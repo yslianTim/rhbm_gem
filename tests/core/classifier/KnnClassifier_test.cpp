@@ -1,5 +1,6 @@
 #include "core/classifier/ClassificationEvaluation.hpp"
 #include "core/classifier/KnnClassifier.hpp"
+#include "../../../resources/tools/developer/KnnNeighborhoodStudy.hpp"
 
 #include <gtest/gtest.h>
 
@@ -132,6 +133,106 @@ TEST(KnnClassifierTest, ReportsUnsafeDistancesAndMasksInactiveCoordinates)
     EXPECT_EQ(model.Predict(FeatureVector{largest}, 1).failure, "squared-distance-bound-overflow");
     EXPECT_EQ(model.Predict(FeatureVector{tiny}, 1).failure, "nonzero-coordinate-gap-squares-below-normal-range");
     EXPECT_THROW(KnnClassifier::Fit(points, labels, labels, 2, 2), std::invalid_argument);
+}
+
+TEST(KnnClassifierTest, WeightedGapDistanceMatchesAnalyticOracleAndChecksRange)
+{
+    const std::array<FeatureVector,4> points{{{1.,4.},{-1.,4.},{2.,0.},{-2.,0.}}};
+    const std::array<std::size_t,4> labels{1,0,0,1}, ids{7,2,9,1};
+    const std::array scales{1.,.5};
+    const auto model = KnnClassifier::Fit(points,labels,ids,2,2,scales);
+    const auto predicted = model.Nearest({},4);
+    const std::vector<KnnNeighbor> expected{{4.,1,1},{4.,9,0},{5.,2,0},{5.,7,1}};
+    EXPECT_EQ(predicted.rows, expected);
+    EXPECT_EQ(model.Nearest({},1).rows.front(), expected.front());
+    EXPECT_EQ(model.Nearest({std::numeric_limits<double>::max()},1).failure, "squared-distance-bound-overflow");
+    EXPECT_EQ(model.Nearest({0.,std::numeric_limits<double>::min()},1).failure,
+        "nonzero-coordinate-gap-squares-below-normal-range");
+    EXPECT_THROW(KnnClassifier::Fit(points,labels,ids,2,2,std::array{1.,0.}), std::invalid_argument);
+}
+
+TEST(KnnClassifierTest, BlockEndpointStatePreservesNeighborsAndRawVotingAcrossThreads)
+{
+    auto data = MakeEvaluationFixture(4);
+    for (std::size_t i = 0; i < data.samples.size(); ++i)
+    {
+        auto & f = data.samples[i].local_features.features;
+        f[2] = static_cast<double>(i % 7);
+        f[4] = static_cast<double>(i % 3);
+        f[7] = static_cast<double>(i % 11);
+    }
+    const std::array classes{Element::CARBON,Element::OXYGEN};
+    const auto groups = BuildIndependentGroups(data);
+    const auto folds = BuildGroupedFolds(groups);
+    const auto & fold = folds[0].outer;
+    const auto prepared = study::PrepareBlockFolds(data, study::WithoutPeeling(data), fold, classes, TransformationPolicy::T0);
+    for (const auto weights : {study::BlockWeights{0.,0.}, study::BlockWeights{1.,0.}, study::BlockWeights{1.,1.},
+                               study::BlockWeights{.5,.1}})
+    {
+        const auto & state = prepared[study::BlockMask(weights)];
+        const auto metric = study::PackedMetric(state.training.scaler, weights);
+        const auto model = study::FitBlockKnn(state.training, metric);
+        ASSERT_TRUE(model);
+        const auto reference = study::SearchBlockKnn(*model, metric, state.queries, 5, 1);
+        const auto direct = KnnClassifier::Fit(state.training.features, state.training.labels,
+            state.training.sample_indices, state.training.scaler.dimensions, classes.size());
+        for (int threads : {1,2,4})
+        {
+            const auto actual = study::SearchBlockKnn(*model, metric, state.queries, 5, threads);
+            for (std::size_t i = 0; i < actual.size(); ++i)
+            {
+                EXPECT_EQ(actual[i].rows, reference[i].rows);
+                for (const auto k : {1u,3u,5u})
+                {
+                    const auto first = model->Vote(actual[i], k);
+                    const auto second = model->Vote(reference[i], k);
+                    EXPECT_EQ(first.predicted_class, second.predicted_class);
+                    EXPECT_EQ(first.probabilities, second.probabilities);
+                    if (weights.peeling == 1. || weights == study::BlockWeights{})
+                    {
+                        const auto old = direct.Nearest(*state.queries[i].features, 5);
+                        EXPECT_EQ(old.rows, actual[i].rows);
+                        EXPECT_EQ(direct.Vote(old,k).probabilities, first.probabilities);
+                    }
+                }
+            }
+        }
+    }
+    const auto & scaler = prepared[3].training.scaler;
+    const auto geometry = study::PackedMetric(scaler, {});
+    EXPECT_EQ(geometry.dimensions, 1u);
+    FeatureVector query;
+    query.fill(std::numeric_limits<double>::infinity());
+    query[0] = 2.;
+    EXPECT_EQ(geometry.Pack(query)[0], 2.);
+    EXPECT_EQ(geometry.Pack(query)[1], 0.);
+}
+
+TEST(KnnClassifierTest, HeldOutRowsDoNotChangeInnerWeightedPreprocessing)
+{
+    auto data = MakeEvaluationFixture(4);
+    const std::array classes{Element::CARBON,Element::OXYGEN};
+    const auto groups = BuildIndependentGroups(data);
+    const auto fold = BuildGroupedFolds(groups).front();
+    const auto inner = fold.inner.front();
+    const auto before = study::PrepareBlockFolds(data, study::WithoutPeeling(data), inner, classes, TransformationPolicy::T2);
+    for (const auto i : fold.outer.test)
+    {
+        data.samples[i].element = Element::SULFUR;
+        data.samples[i].local_features.features.fill(std::numeric_limits<double>::max());
+    }
+    const auto after = study::PrepareBlockFolds(data, study::WithoutPeeling(data), inner, classes, TransformationPolicy::T2);
+    for (std::size_t mask = 0; mask < before.size(); ++mask)
+    {
+        EXPECT_EQ(before[mask].training.features, after[mask].training.features);
+        EXPECT_EQ(before[mask].training.labels, after[mask].training.labels);
+        for (std::size_t i = 0; i < before[mask].queries.size(); ++i)
+            EXPECT_EQ(before[mask].queries[i].features, after[mask].queries[i].features);
+    }
+    const auto grid = study::BlockGrid();
+    ASSERT_EQ(grid.size(), 25u);
+    EXPECT_EQ(grid.front(), study::BlockWeights{});
+    EXPECT_EQ(grid[1], (study::BlockWeights{.01,0.}));
 }
 
 TEST(KnnClassifierTest, OuterTestLabelsCannotChangeTuningAndJobsProduceIdenticalPredictions)

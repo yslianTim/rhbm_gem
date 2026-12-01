@@ -1,5 +1,6 @@
 #include "core/classifier/ClassificationEvaluation.hpp"
 #include "GeometryStudy.hpp"
+#include "KnnNeighborhoodStudy.hpp"
 #include "core/estimator/joint_component/JointComponentEstimator.hpp"
 #include "data/io/detail/JointResultJson.hpp"
 #include "data/io/detail/PersistenceSchema.hpp"
@@ -1151,6 +1152,179 @@ void RunGeometryStudy(const fs::path & output, const ClassificationDataset & com
         {"representations",json::array{"d","S","n","S/n","S/d","S,d","n,d"}}});
 }
 
+struct WeightedCandidate
+{
+    study::BlockWeights weights;
+    std::size_t k;
+};
+
+void RunWeightedStudy(const fs::path & output, const ClassificationDataset & data,
+    std::string_view revision, int jobs)
+{
+    using Clock = std::chrono::steady_clock;
+    using study::BlockWeights;
+    const auto groups = BuildIndependentGroups(data);
+    const auto folds = BuildGroupedFolds(groups);
+    const auto without_peeling = study::WithoutPeeling(data);
+    const auto weights = study::BlockGrid();
+    std::vector<WeightedCandidate> candidates;
+    for (const auto weight : weights)
+        for (const auto k : kKnnCandidates) candidates.push_back({weight,k});
+    Csv inner_file(output / "weighted_knn_candidates.csv"), selections(output / "weighted_knn_selected_parameters.csv"),
+        predictions(output / "weighted_knn_predictions.csv"), group_results(output / "weighted_knn_group_results.csv");
+    std::ofstream preprocessing(output / "weighted_knn_preprocessing.jsonl");
+    preprocessing.exceptions(std::ios::failbit | std::ios::badbit);
+    inner_file.Row("cohort","transformation","outer_group","inner_group","peeling","own_signal","k","ba","failure");
+    selections.Row("cohort","policy","transformation","group","peeling","own_signal","k","inner_ba","status");
+    predictions.Row("cohort","policy","group","sample","truth","predicted","k","tie","p_C","p_N","p_O","p_S",
+        "nearest_id","nearest_distance_squared","failure");
+    group_results.Row("cohort","policy","transformation","group","peeling","own_signal","k","target","predicted",
+        "ba","end_to_end_ba","macro_f1","accuracy","recall_C","recall_N","recall_O","recall_S",
+        "correct_C","correct_N","correct_O","correct_S","support_C","support_N","support_O","support_S",
+        "predicted_C","predicted_N","predicted_O","predicted_S","assigned_C","assigned_N","assigned_O","assigned_S");
+    double scaling_seconds{}, search_seconds{};
+    const auto elapsed = [](auto start) { return std::chrono::duration<double>(Clock::now() - start).count(); };
+    for (const auto cohort : {"cno","cnos"})
+    {
+        const auto classes = ParseClasses(std::string_view(cohort) == "cno" ? "C,N,O" : "C,N,O,S");
+        for (const auto policy : {TransformationPolicy::T0, TransformationPolicy::T2})
+        {
+            const auto transformation = TransformationName(policy);
+            for (const auto & nested : folds)
+            {
+                const auto & outer = nested.outer;
+                const auto & group = groups[outer.held_out_group].id;
+                const auto prepare = [&](const GroupedFold & fold, std::string_view inner) {
+                    const auto start = Clock::now();
+                    auto prepared = study::PrepareBlockFolds(data, without_peeling, fold, classes, policy);
+                    scaling_seconds += elapsed(start);
+                    for (std::size_t mask = 0; mask < prepared.size(); ++mask)
+                    {
+                        const auto & training = prepared[mask].training;
+                        json::array nonlinear;
+                        for (const auto i : FeatureIndices(training.scaler.representation))
+                        {
+                            const auto & column = training.transformation.columns[i];
+                            nonlinear.push_back(json::object{{"index",i},{"operation",NonlinearFunctionName(column.function)},
+                                {"scale",json::value_from(column.scale)}});
+                        }
+                        preprocessing << json::serialize(json::object{{"cohort",cohort},{"transformation",transformation},
+                            {"outer",group},{"inner",inner},{"positive_blocks_mask",mask},{"training_rows",training.sample_indices.size()},
+                            {"scaler",ScalerState(training.scaler)},{"nonlinear",std::move(nonlinear)},{"failure",training.failure}}) << '\n';
+                    }
+                    return prepared;
+                };
+                std::vector<std::vector<std::optional<double>>> scores(candidates.size());
+                for (const auto & inner : nested.inner)
+                {
+                    const auto prepared = prepare(inner, groups[inner.held_out_group].id);
+                    std::size_t candidate{};
+                    for (const auto weight : weights)
+                    {
+                        const auto & fold = prepared[study::BlockMask(weight)];
+                        const auto metric = study::PackedMetric(fold.training.scaler, weight);
+                        const auto model = study::FitBlockKnn(fold.training, metric);
+                        const auto search = Clock::now();
+                        const auto nearest = model ? study::SearchBlockKnn(*model, metric, fold.queries,
+                            std::min(kKnnCandidates.front(), fold.training.features.size()), jobs) : std::vector<KnnNeighbors>{};
+                        search_seconds += elapsed(search);
+                        for (const auto k : kKnnCandidates)
+                        {
+                            std::string failure = fold.training.failure;
+                            std::optional<double> ba;
+                            if (failure.empty() && !model) failure = "no-active-distances";
+                            if (failure.empty() && k > fold.training.features.size()) failure = "k-exceeds-training-size";
+                            if (failure.empty())
+                            {
+                                const auto votes = GeometryVotes(*model, nearest, k);
+                                const auto observations = EvaluationObservations(data, classes, inner.test, votes);
+                                const auto m = ComputeClassificationMetrics(observations, classes.size());
+                                if (m.eligible && m.eligible == m.predicted && m.balanced_accuracy) ba = m.balanced_accuracy;
+                                else failure = "incomplete-inner-predictions";
+                            }
+                            scores[candidate++].push_back(ba);
+                            inner_file.Row(cohort,transformation,group,groups[inner.held_out_group].id,weight.peeling,
+                                weight.own_signal,k,ba,failure);
+                        }
+                    }
+                }
+                const auto prepared = prepare(outer, "");
+                using Choice = std::pair<std::string_view, std::optional<BlockWeights>>;
+                const std::vector<Choice> fixed = policy == TransformationPolicy::T0 ?
+                    std::vector<Choice>{{"A0",BlockWeights{0,0}},{"A1",BlockWeights{1,0}},
+                        {"A2",BlockWeights{1,1}},{"A4",std::nullopt}} :
+                    std::vector<Choice>{{"A3",BlockWeights{1,1}},{"A5",std::nullopt}};
+                for (const auto & [id, restricted] : fixed)
+                {
+                    auto comparable = scores;
+                    if (restricted)
+                        for (std::size_t i = 0; i < candidates.size(); ++i)
+                            if (candidates[i].weights != *restricted) comparable[i].clear();
+                    const auto best = SelectGroupedCandidate(comparable, nested.inner.size());
+                    const auto selected = best ? candidates[*best] : WeightedCandidate{restricted.value_or(BlockWeights{}),0};
+                    const auto & fold = prepared[study::BlockMask(selected.weights)];
+                    const auto metric = study::PackedMetric(fold.training.scaler, selected.weights);
+                    const auto model = study::FitBlockKnn(fold.training, metric);
+                    const auto k = best ? selected.k : std::min(kKnnFallback, fold.training.features.size());
+                    const auto ba = best ? std::optional{std::accumulate(scores[*best].begin(), scores[*best].end(), 0.L,
+                        [](long double total, const auto & value) { return total + *value; }) /
+                        static_cast<long double>(nested.inner.size())} : std::nullopt;
+                    selections.Row(cohort,id,transformation,group,selected.weights.peeling,selected.weights.own_signal,k,ba,
+                        best ? "selected-by-inner-groups" : nested.inner.empty() ?
+                        "fallback-insufficient-independent-groups" : "fallback-no-valid-inner-candidate");
+                    const auto search = Clock::now();
+                    const auto nearest = model ? study::SearchBlockKnn(*model, metric, fold.queries, k, jobs) : std::vector<KnnNeighbors>{};
+                    search_seconds += elapsed(search);
+                    auto votes = model ? GeometryVotes(*model, nearest, k) : std::vector<ClassificationPrediction>(outer.test.size());
+                    if (!model)
+                        for (auto & vote : votes) vote.failure = fold.training.failure.empty() ? "no-active-distances" : fold.training.failure;
+                    const auto m = ComputeClassificationMetrics(EvaluationObservations(data, classes, outer.test, votes), classes.size());
+                    group_results.Fields(cohort,id,transformation,group,selected.weights.peeling,selected.weights.own_signal,k,
+                        m.target,m.predicted,m.balanced_accuracy,m.end_to_end_balanced_accuracy,m.macro_f1,m.accuracy);
+                    for (const auto & element : m.elements) group_results.Field(element.recall);
+                    if (classes.size() == 3) group_results.Field("");
+                    for (const auto member : {&ElementMetrics::true_positive,&ElementMetrics::support,
+                            &ElementMetrics::predicted,&ElementMetrics::assigned})
+                    {
+                        for (const auto & element : m.elements) group_results.Field(element.*member);
+                        if (classes.size() == 3) group_results.Field("");
+                    }
+                    group_results.End();
+                    for (std::size_t i = 0; i < outer.test.size(); ++i)
+                    {
+                        const auto & row = data.samples[outer.test[i]];
+                        if (!ClassIndex(classes,row.element)) continue;
+                        const auto & vote = votes[i];
+                        predictions.Fields(cohort,id,group,SampleIdentity(row),Label(row.element),
+                            vote.predicted_class ? Label(classes[*vote.predicted_class]) : "",k,vote.tie);
+                        for (std::size_t e = 0; e < 4; ++e)
+                            predictions.Field(e < vote.probabilities.size() ? std::optional{vote.probabilities[e]} : std::nullopt);
+                        if (model && !nearest[i].rows.empty())
+                            predictions.Fields(SampleIdentity(data.samples[nearest[i].rows.front().sample_index]),
+                                nearest[i].rows.front().squared_distance);
+                        else predictions.Fields("","");
+                        predictions.Field(vote.failure); predictions.End();
+                    }
+                }
+                std::cout << "Weighted KNN " << cohort << ' ' << transformation << ' ' << group << std::endl;
+            }
+        }
+    }
+    inner_file.Close(); selections.Close(); predictions.Close(); group_results.Close(); preprocessing.close();
+    json::array sources, memberships;
+    for (const auto & source : data.sources)
+        sources.push_back(json::object{{"key",source.model_key},{"group",source.validation_group},{"inputs",Metadata(source)}});
+    for (const auto & group : groups)
+        memberships.push_back(json::object{{"id",group.id},{"sources",json::value_from(group.sources)},{"targets",group.samples.size()}});
+    WriteJson(output / "weighted_knn_metadata.json", json::object{{"revision",revision},{"jobs",jobs},
+        {"manifest_sha256",data.manifest_sha256},{"evaluation_status","exploratory"},{"sources",std::move(sources)},
+        {"groups",std::move(memberships)},{"weights",json::value_from(study::kBlockWeights)},{"k",json::value_from(kKnnCandidates)},
+        {"distance","geometry + w_p*peeling + w_s*Own Signal squared distances; positive weights scale deltas by sqrt(w)"},
+        {"selection","complete inner-group BA; ties by lower sum, lower own-signal, larger k"},
+        {"loading_seconds",data.loading_seconds},{"reconstruction_seconds",data.reconstruction_seconds},
+        {"preprocessing_seconds",scaling_seconds},{"neighbor_search_seconds",search_seconds}});
+}
+
 TraceSamples ReadTraceSamples(const fs::path & path)
 {
     std::ifstream file(path);
@@ -1173,7 +1347,7 @@ int main(int argc, char ** argv)
 {
     if (argc < 6 || argc > 8)
     {
-        std::cerr << "Usage: classification_evaluation MANIFEST OUTPUT_DIRECTORY C,N,O JOBS GIT_REVISION [--diagnostics|--inventory-only|--representation-study|--transformation-study|--geometry-study] [TRACE_IDS_JSON]\n";
+        std::cerr << "Usage: classification_evaluation MANIFEST OUTPUT_DIRECTORY C,N,O JOBS GIT_REVISION [--diagnostics|--inventory-only|--representation-study|--transformation-study|--geometry-study|--weighted-study] [TRACE_IDS_JSON]\n";
         return 2;
     }
     try
@@ -1192,7 +1366,8 @@ int main(int argc, char ** argv)
         if (revision.empty()) throw std::invalid_argument("GIT_REVISION must identify the analyzed build.");
         const std::string_view option = argc >= 7 ? argv[6] : "";
         if (!option.empty() && option != "--diagnostics" && option != "--inventory-only" &&
-            option != "--representation-study" && option != "--transformation-study" && option != "--geometry-study")
+            option != "--representation-study" && option != "--transformation-study" && option != "--geometry-study" &&
+            option != "--weighted-study")
             throw std::invalid_argument("Unknown evaluation option.");
         if (argc == 8 && (option.empty() || option == "--inventory-only"))
             throw std::invalid_argument("Trace IDs require a diagnostic evaluation.");
@@ -1226,6 +1401,8 @@ int main(int argc, char ** argv)
 #endif
         if (option == "--geometry-study")
             RunGeometryStudy(output, dataset, geometry, revision, jobs, effective_jobs);
+        else if (option == "--weighted-study")
+            RunWeightedStudy(output, dataset, revision, effective_jobs);
         else if (option == "--representation-study" || option == "--transformation-study")
             RunStudy(output, dataset, argv[3], revision, jobs, effective_jobs, option == "--transformation-study", traces);
         else

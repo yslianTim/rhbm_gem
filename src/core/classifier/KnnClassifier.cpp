@@ -20,14 +20,25 @@ bool Better(const KnnNeighbor & lhs, const KnnNeighbor & rhs)
 } // namespace
 
 KnnClassifier KnnClassifier::Fit(std::span<const FeatureVector> features, std::span<const std::size_t> labels,
-    std::span<const std::size_t> indices, std::size_t dimensions, std::size_t classes)
+    std::span<const std::size_t> indices, std::size_t dimensions, std::size_t classes,
+    std::span<const double> distance_axis_scales)
 {
     if (features.empty() || features.size() != labels.size() || labels.size() != indices.size() ||
-        dimensions == 0 || dimensions > kLocalFittingFeatureCount || classes < 2)
+        dimensions == 0 || dimensions > kLocalFittingFeatureCount || classes < 2 ||
+        (!distance_axis_scales.empty() && distance_axis_scales.size() != dimensions))
         throw std::invalid_argument("Invalid KNN training dimensions.");
     KnnClassifier model;
     model.m_dimensions = dimensions;
     model.m_classes = classes;
+    model.m_axis_scales.fill(1.);
+    for (std::size_t axis = 0; axis < distance_axis_scales.size(); ++axis)
+    {
+        const auto scale = distance_axis_scales[axis];
+        if (!std::isfinite(scale) || scale <= 0.)
+            throw std::invalid_argument("KNN active distance scales must be finite and positive.");
+        model.m_axis_scales[axis] = scale;
+        model.m_weighted |= scale != 1.;
+    }
     model.m_points.reserve(features.size());
     model.m_min = model.m_max = features.front();
     std::set<std::size_t> identities;
@@ -45,7 +56,7 @@ KnnClassifier KnnClassifier::Fit(std::span<const FeatureVector> features, std::s
             point.coordinates[axis] = value;
             model.m_min[axis] = std::min(model.m_min[axis], value);
             model.m_max[axis] = std::max(model.m_max[axis], value);
-            if (std::abs(value) < 2 * kSmallCoordinateMagnitude)
+            if (std::abs(value) < 2 * kSmallCoordinateMagnitude / model.m_axis_scales[axis])
                 model.m_small_coordinates[axis].push_back(value);
         }
         model.m_points.push_back(point);
@@ -71,17 +82,18 @@ KnnNeighbors KnnClassifier::Nearest(const FeatureVector & query, std::size_t k,
     {
         const auto value = query[axis];
         if (!std::isfinite(value)) return {{}, "nonfinite-query-coordinate"};
-        const auto farthest = std::max(std::abs(value - m_min[axis]), std::abs(value - m_max[axis]));
+        const auto scale = m_axis_scales[axis];
+        const auto farthest = std::max(std::abs(value - m_min[axis]), std::abs(value - m_max[axis])) * scale;
         const auto infinity = std::numeric_limits<double>::infinity();
         diagonal = std::nextafter(diagonal + std::nextafter(farthest * farthest, infinity), infinity);
         if (!std::isfinite(diagonal)) return {{}, "squared-distance-bound-overflow"};
-        if (std::abs(value) < kSmallCoordinateMagnitude)
+        if (std::abs(value) < kSmallCoordinateMagnitude / scale)
         {
             const auto & values = m_small_coordinates[axis];
             const auto lower = std::ranges::lower_bound(values, value);
             const auto upper = lower != values.end() && *lower == value ? lower + 1 : lower;
-            if ((lower != values.begin() && value - *(lower - 1) < kMinGap) ||
-                (upper != values.end() && *upper - value < kMinGap))
+            if ((lower != values.begin() && (value - *(lower - 1)) * scale < kMinGap) ||
+                (upper != values.end() && (*upper - value) * scale < kMinGap))
                 return {{}, "nonzero-coordinate-gap-squares-below-normal-range"};
         }
     }
@@ -89,32 +101,37 @@ KnnNeighbors KnnClassifier::Nearest(const FeatureVector & query, std::size_t k,
     KnnNeighbors result;
     auto & heap = result.rows;
     heap.reserve(k);
-    for (const auto & point : m_points)
-    {
-        double squared{};
-        for (std::size_t axis = 0; axis < m_dimensions; ++axis)
+    const auto scan = [&]<bool weighted>() {
+        for (const auto & point : m_points)
         {
-            const auto delta = query[axis] - point.coordinates[axis];
-            squared += delta * delta;
+            double squared{};
+            for (std::size_t axis = 0; axis < m_dimensions; ++axis)
+            {
+                auto delta = query[axis] - point.coordinates[axis];
+                if constexpr (weighted) delta *= m_axis_scales[axis];
+                squared += delta * delta;
+            }
+            const KnnNeighbor candidate{squared, point.sample_index, point.label};
+            if (diagnostic_label)
+            {
+                auto & nearest = point.label == *diagnostic_label ? result.nearest_same : result.nearest_different;
+                if (!nearest || Better(candidate, *nearest)) nearest = candidate;
+            }
+            if (heap.size() < k)
+            {
+                heap.push_back(candidate);
+                std::push_heap(heap.begin(), heap.end(), Better);
+            }
+            else if (Better(candidate, heap.front()))
+            {
+                std::pop_heap(heap.begin(), heap.end(), Better);
+                heap.back() = candidate;
+                std::push_heap(heap.begin(), heap.end(), Better);
+            }
         }
-        const KnnNeighbor candidate{squared, point.sample_index, point.label};
-        if (diagnostic_label)
-        {
-            auto & nearest = point.label == *diagnostic_label ? result.nearest_same : result.nearest_different;
-            if (!nearest || Better(candidate, *nearest)) nearest = candidate;
-        }
-        if (heap.size() < k)
-        {
-            heap.push_back(candidate);
-            std::push_heap(heap.begin(), heap.end(), Better);
-        }
-        else if (Better(candidate, heap.front()))
-        {
-            std::pop_heap(heap.begin(), heap.end(), Better);
-            heap.back() = candidate;
-            std::push_heap(heap.begin(), heap.end(), Better);
-        }
-    }
+    };
+    if (m_weighted) scan.operator()<true>();
+    else scan.operator()<false>();
     std::sort_heap(heap.begin(), heap.end(), Better);
     return result;
 }

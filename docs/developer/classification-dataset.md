@@ -126,3 +126,12 @@ The simulator writes four independent geometric templates, four coordinated clas
 The matched generator uses the JCE Gaussian and charge basis with the same inclusive 2.5 Å support. M0's class-conditional responses are identical by rotation. M1 uses separated synthetic amplitudes and charge coefficients. M2 uses overlapping correlated amplitudes and charges with independent charge variation. Those labels are aliases. The separate neutral five-Gaussian condition uses `ElectricPotential` with zero charge, Gaussian blur σ = 0.60 Å and the tabulated C/N/O/S elastic electron-scattering coefficients. The implementation uses Gaussian variance `b/(8π²) + σ²` and its existing potential conversion factor. The experiment retains its documented spherical support, records the study map units, and uses a declared 1.50 Å analysis-resolution field. Core/tail mixtures are phenomenological. Both alternative responses retain radial observables instead of A/τ/C errors. [Peng et al.](https://doi.org/10.1107/S0108767395014371) [IUCr Table 4.3.2.3](https://it.iucr.org/Cb/ch4o3v0001/ch4o3.html)
 
 Map noise uses the clean full-grid RMS and zero mean. The scale study uses zero additive offset, runs with and without the production normalization path, and rescales parameter truth into each saved fitting unit using the saved divisor. Only the normalized paths divide by the map standard deviation.
+
+### Feature-block weighted KNN
+
+```bash
+build/release/bin/classification_evaluation dataset.json results/weighted 'C,N,O+C,N,O,S' 4 "$(git rev-parse HEAD)" --weighted-study
+python3 resources/tools/developer/classification_knn_study_summary.py results/weighted previous-feature-study
+```
+
+The developer runner compares the predeclared 25 block combinations for each transformation and reuses a single ordered neighbor search per fold and weight across every candidate k. Geometry has weight 1. The scaler packs only active columns. Zero-weight blocks are omitted from the distance and skipped in preprocessing. For positive weights the exact scan multiplies the original MAD-coordinate gap by the square root of the weight before squaring. This preserves zero gaps and avoids cancellation caused by rescaling the two coordinates separately. Nonrepresentable distances remain failed predictions. Tie selection uses smaller total extra block weight, smaller own-signal weight and larger k after mean inner-group balanced accuracy. The F1, F2 and F6 endpoints retain the pre-existing direct scan and uniform voting.
