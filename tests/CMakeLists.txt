@@ -218,6 +218,7 @@ set(INTEGRATION_COMMAND_TEST_SOURCES
 
 set(CLASSIFICATION_TEST_SOURCES
     core/classifier/ClassificationDataset_test.cpp
+    core/classifier/ConditionalKnnStudy_test.cpp
     core/classifier/GroupedValidation_test.cpp
     core/classifier/KnnClassifier_test.cpp
     core/classifier/RegularizedDiscriminantClassifier_test.cpp

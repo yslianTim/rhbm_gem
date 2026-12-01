@@ -1,0 +1,88 @@
+#include "../../../resources/tools/developer/ConditionalKnnStudy.hpp"
+
+#include <gtest/gtest.h>
+
+namespace rhbm_gem::core::classifier {
+namespace {
+using namespace study;
+constexpr std::array<std::size_t,4> kLabels{0,1,0,1}, kIds{0,1,2,3};
+constexpr std::array<FeatureVector,4> kPoints{{{0.,4.},{.1,0.},{-.1,1.},{3.,0.}}};
+
+TEST(ConditionalKnnStudyTest, CandidateBoundaryUsesCanonicalGeometryAndRejectsInvalidCounts)
+{
+    const auto geometry = KnnClassifier::Fit(kPoints,kLabels,kIds,1,2);
+    const auto candidates = geometry.Nearest({},3);
+    ASSERT_EQ(candidates.rows.size(),3u);
+    EXPECT_EQ(candidates.rows[1].sample_index,1u);
+    EXPECT_EQ(candidates.rows[2].sample_index,2u);
+    const auto b0 = Rerank(candidates,2,2,nullptr,{}, {},{},{});
+    ASSERT_EQ(b0.rows.size(),2u);
+    EXPECT_EQ(b0.rows,(std::vector{candidates.rows[0],candidates.rows[1]}));
+    EXPECT_EQ(geometry.Vote(b0,2).probabilities,geometry.Predict({},2).probabilities);
+    EXPECT_EQ(Rerank(candidates,2,3,nullptr,{}, {},{},{}).failure,"candidate-count-out-of-range");
+    EXPECT_EQ(Rerank(candidates,4,1,nullptr,{}, {},{},{}).failure,"candidate-count-out-of-range");
+}
+
+TEST(ConditionalKnnStudyTest, SignalRerankingMatchesRestrictedReferenceAndCanChangeCorrectness)
+{
+    const auto geometry = KnnClassifier::Fit(kPoints,kLabels,kIds,1,2);
+    const auto candidates = geometry.Nearest({},3);
+    const auto metric = PackedBlockMetric{{0,1},{1.,.5},2};
+    const FoldQuery query{9,FeatureVector{},{}};
+    const auto ranked = Rerank(candidates,3,3,&query,kPoints,kIds,metric,{0.,.25});
+    ASSERT_EQ(ranked.rows.size(),3u);
+    EXPECT_EQ(ranked.rows[0].sample_index,1u);
+    EXPECT_EQ(ranked.rows[1].sample_index,2u);
+    EXPECT_EQ(ranked.rows[2].sample_index,0u);
+    EXPECT_DOUBLE_EQ(ranked.rows[0].squared_distance,.01);
+    EXPECT_DOUBLE_EQ(ranked.rows[1].squared_distance,.26);
+    EXPECT_DOUBLE_EQ(ranked.rows[2].squared_distance,4.);
+    const auto before = geometry.Vote(candidates,1).predicted_class;
+    const auto after = geometry.Vote(ranked,1).predicted_class;
+    EXPECT_EQ(before,0u);
+    EXPECT_EQ(after,1u);
+    CorrectionCounts counts;
+    counts.Add(1,before,after);
+    counts.Add(0,before,after);
+    counts.Add(0,before,before);
+    counts.Add(1,before,before);
+    counts.Add(0,before,std::nullopt);
+    EXPECT_EQ(counts.target,5u);
+    EXPECT_EQ(counts.corrected,1u);
+    EXPECT_EQ(counts.introduced,2u);
+    EXPECT_EQ(counts.both_correct,1u);
+    EXPECT_EQ(counts.both_incorrect,1u);
+    EXPECT_EQ(counts.failures,1u);
+}
+
+TEST(ConditionalKnnStudyTest, ThreadCountsPreserveIdentitiesAndMargins)
+{
+    BlockFold state;
+    state.training.features.assign(kPoints.begin(),kPoints.end());
+    state.training.sample_indices.assign(kIds.begin(),kIds.end());
+    state.training.scaler.representation = FeatureRepresentation::F6;
+    state.training.scaler.columns[0].active = state.training.scaler.columns[4].active = true;
+    state.training.scaler.dimensions = 2;
+    const auto model = KnnClassifier::Fit(kPoints,kLabels,kIds,1,2);
+    std::vector<KnnNeighbors> geometry;
+    for (std::size_t i = 0; i < 37; ++i)
+    {
+        const FeatureVector query{static_cast<double>(i)/100., static_cast<double>(i%5)};
+        geometry.push_back(model.Nearest(query,3));
+        state.queries.push_back({i,query,{}});
+    }
+    const auto rows = TrainingRowIndex(state.training,kPoints.size());
+    const auto expected = RankConditional(state,geometry,rows,3,3,{0.,.25},1);
+    for (const int threads : {1,2,4})
+    {
+        const auto actual = RankConditional(state,geometry,rows,3,3,{0.,.25},threads);
+        for (std::size_t i = 0; i < actual.size(); ++i)
+        {
+            EXPECT_EQ(actual[i].rows,expected[i].rows);
+            EXPECT_EQ(model.Vote(actual[i],3).probabilities,model.Vote(expected[i],3).probabilities);
+            EXPECT_EQ(model.Vote(actual[i],1).predicted_class,model.Vote(expected[i],1).predicted_class);
+        }
+    }
+}
+} // namespace
+} // namespace rhbm_gem::core::classifier

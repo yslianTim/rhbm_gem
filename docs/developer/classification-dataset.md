@@ -135,3 +135,17 @@ python3 resources/tools/developer/classification_knn_study_summary.py results/we
 ```
 
 The developer runner compares the predeclared 25 block combinations for each transformation and reuses a single ordered neighbor search per fold and weight across every candidate k. Geometry has weight 1. The scaler packs only active columns. Zero-weight blocks are omitted from the distance and skipped in preprocessing. For positive weights the exact scan multiplies the original MAD-coordinate gap by the square root of the weight before squaring. This preserves zero gaps and avoids cancellation caused by rescaling the two coordinates separately. Nonrepresentable distances remain failed predictions. Tie selection uses smaller total extra block weight, smaller own-signal weight and larger k after mean inner-group balanced accuracy. The F1, F2 and F6 endpoints retain the pre-existing direct scan and uniform voting.
+
+### Geometry-conditioned KNN
+
+```bash
+cmake --build build/release --parallel 4 --target classification_conditional_study
+build/release/bin/classification_conditional_study real dataset.json results/conditional 4 "$(git rev-parse HEAD)"
+build/release/bin/classification_conditional_study simulation results/signal results/conditional-simulation 4 "$(git rev-parse HEAD)"
+python3 resources/tools/developer/classification_conditional_summary.py results/conditional --weighted results/weighted
+python3 resources/tools/developer/classification_conditional_summary.py results/conditional-simulation
+```
+
+An exact F1 search supplies up to 101 geometrically ordered neighbors once per fold and transformation. For each allowed candidate count, the weighted distance reranks only that prefix. All voting counts reuse the same reranked prefix. Candidate families and the B0-first tie order are fixed before outer evaluation. Failure to tune falls back to geometry with the capped baseline k. B0 returns the exact F1 prefix including canonical ties. Simulation joins each run's blind output inventory with its saved truth and keeps rotations of a parent in the same group.
+
+Candidate class availability uses training labels. The output annotates true-class presence after prediction and verifies each reranked identity belongs to its F1 candidate prefix. Margin slices use the top two vote fractions of the first 15 geometry neighbors and account for all target rows. The paired summary counts unsuccessful predictions as incorrect for the end-to-end gain. Its symmetric 0.5 pseudocount applies only to the finite log-loss diagnostic over pairs with two successful predictions.
