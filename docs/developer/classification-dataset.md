@@ -52,3 +52,22 @@ Report accuracy and per-class recall over successful predictions along with end-
 KNN uses the fold's active standardized coordinates and exact squared Euclidean distance. It scans the contiguous training population once and keeps the k smallest neighbors in a bounded heap. Neighbors sort by squared distance followed by canonical sample index. A query with an unrepresentable coordinate span or a nonzero gap with a subnormal square is unavailable. The KD-tree prototype used the existing fixed-dimension builder and preserved the same ordering in three real-data comparisons. With 240 held-out queries at k=51, its query time was 3.74, 17.02 and 104.75 ms at 512, 4,096 and 30,493 training atoms. An exhaustive partial-sort reference took 2.34, 16.40 and 46.61 ms on the same subsets. The exact scan is the evaluation backend.
 
 Voting is uniform, with ties decided by ascending atomic number. Probabilities are empirical neighborhood vote proportions and have no calibration. The declared candidate set is 1, 3, 5, 9, 15, 25 and 51. Ties favor larger legal k. A candidate that exceeds any inner training count is unavailable. If tuning is unavailable, use k=15 capped at the eligible outer training size. The majority baseline uses the outer training class counts for both the majority decision and empirical class probabilities.
+
+## Regularized discriminant models
+
+For class e, the classifier computes its mean and centered scatter S(e) on the current training fold. The pooled covariance is the sum of the scatters divided by N−K. Class covariance is S(e)/(n(e)−1). The model mixes pooled and class covariance with class weight alpha, then shrinks the result toward its own mean diagonal with weight lambda. LDA uses alpha=0, QDA uses alpha=1, and intermediate RDA uses alpha in {0.25, 0.5, 0.75}. The lambda grid is {0.001, 0.01, 0.05, 0.1, 0.25, 0.5}. Ties prefer lower alpha within a model family, then stronger shrinkage. Fallbacks are (0,0.1), (1,0.1) and (0.5,0.1) for LDA, QDA and RDA respectively.
+
+The solver checks covariance symmetry, positive trace, Eigen LLT success, positive finite Cholesky diagonals and a reciprocal condition estimate greater than dimension times binary64 epsilon. Fit factors the pooled LDA matrix once. Prediction uses triangular solves for squared Mahalanobis distance and computes log determinant from the factor diagonal. A singleton class can contribute to LDA if the pooled covariance is usable. QDA and intermediate RDA require estimable class covariances. Both priors use training counts or a uniform policy fixed in advance. Stable softmax retains log probabilities and canonical atomic order breaks score ties.
+
+## Run the developer evaluator
+
+```bash
+export OMP_NUM_THREADS=1 OMP_THREAD_LIMIT=4 OMP_MAX_ACTIVE_LEVELS=1 OMP_DYNAMIC=FALSE
+export OPENBLAS_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1 MKL_NUM_THREADS=1
+cmake --build build/release --parallel 4 --target classification_evaluation
+build/release/bin/classification_evaluation dataset.json results/cno C,N,O 4 "$(git rev-parse HEAD)"
+```
+
+The developer target is available with either UMAP build setting. Pass the revision that matches the executable and a comma-separated class set. Run real and simulated sources in separate manifests and use an output directory for each class set. The runner writes the raw inventory, source/fold metadata, per-atom predictions and failure statuses, exclusions, candidate results, pooled and per-group metrics, group summaries, per-element measures and confusion matrices as CSV and JSON.
+
+CSV blanks indicate unavailable values. Log-loss status distinguishes finite, infinite and unavailable results. The prediction file includes one row per Output Target and classifier/prior variant, including excluded rows. Target-set coverage and per-element/fold training and test counts allow separate inspection of absent classes and unavailable predictions.

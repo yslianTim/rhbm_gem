@@ -2,19 +2,27 @@
 
 #include "core/classifier/ClassificationMetrics.hpp"
 #include "core/classifier/GroupedValidation.hpp"
+#include "core/classifier/RegularizedDiscriminantClassifier.hpp"
 
 namespace rhbm_gem::core::classifier {
 
 inline constexpr std::array<std::size_t, 7> kKnnCandidates{51, 25, 15, 9, 5, 3, 1};
 inline constexpr std::size_t kKnnFallback{15};
 
-enum class Classifier { Majority, Knn };
+enum class Classifier { Majority, Knn, Lda, Qda, Rda };
+inline constexpr std::array kDiscriminantAlphas{0., .25, .5, .75, 1.};
+inline constexpr std::array kDiscriminantLambdas{.5, .25, .1, .05, .01, .001};
+
+std::string_view ClassifierName(Classifier method);
+std::string_view PriorName(Classifier method, std::optional<PriorPolicy> prior);
 
 struct CandidateResult
 {
     Classifier method{};
     std::size_t outer{}, inner{}, k{};
     std::optional<double> balanced_accuracy;
+    std::optional<double> alpha, lambda;
+    std::optional<PriorPolicy> prior;
     std::string failure;
 };
 
@@ -22,6 +30,9 @@ struct FoldEvaluation
 {
     Classifier method{};
     std::size_t group{}, k{};
+    std::optional<double> alpha, lambda;
+    std::optional<PriorPolicy> prior;
+    std::vector<CovarianceDiagnostics> covariance;
     std::vector<std::size_t> training_counts;
     FeatureScaler scaler;
     std::string tuning_status, failure;
@@ -31,7 +42,9 @@ struct FoldEvaluation
 
 struct EvaluationTimings
 {
-    double scaling_seconds{}, knn_fit_seconds{}, knn_prediction_seconds{}, total_seconds{};
+    double scaling_seconds{}, knn_fit_seconds{}, knn_prediction_seconds{};
+    double class_statistics_seconds{}, discriminant_fit_seconds{}, discriminant_prediction_seconds{};
+    double total_seconds{};
 };
 
 struct ClassificationEvaluation

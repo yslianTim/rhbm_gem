@@ -125,7 +125,7 @@ TEST(KnnClassifierTest, OuterTestLabelsCannotChangeTuningAndJobsProduceIdentical
     auto data = MakeEvaluationFixture(4);
     const std::vector classes{Element::CARBON, Element::OXYGEN};
     const auto reference = EvaluateClassification(data, classes, 1);
-    ASSERT_EQ(reference.results.size(), 8u);
+    ASSERT_EQ(reference.results.size(), 32u);
     ASSERT_EQ(reference.results[1].tuning_status, "selected-by-inner-groups");
     const auto expected = reference.results[1];
     ASSERT_EQ(expected.metrics.predicted, 8u);

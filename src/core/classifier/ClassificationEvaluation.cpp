@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <map>
 #include <numeric>
 
 namespace rhbm_gem::core::classifier {
@@ -71,7 +72,89 @@ void ScoreCandidate(CandidateResult & candidate, const ClassificationMetrics & m
     else candidate.balanced_accuracy = metrics.balanced_accuracy;
 }
 
+struct DiscriminantParameters
+{
+    Classifier method;
+    double alpha, lambda;
+};
+
+auto DiscriminantGrid()
+{
+    std::array<DiscriminantParameters, kDiscriminantAlphas.size() * kDiscriminantLambdas.size()> result{};
+    std::size_t i{};
+    for (const auto alpha : kDiscriminantAlphas)
+        for (const auto lambda : kDiscriminantLambdas)
+            result[i++] = {alpha == 0 ? Classifier::Lda : alpha == 1 ? Classifier::Qda : Classifier::Rda, alpha, lambda};
+    return result;
+}
+
+std::vector<FoldQuery> TransformQueries(const ClassificationDataset & dataset, const GroupedFold & fold,
+    const FoldTraining & training, EvaluationTimings & timings)
+{
+    const auto start = Clock::now();
+    auto queries = PrepareFoldQueries(dataset, fold.test, training.scaler);
+    timings.scaling_seconds += Elapsed(start);
+    return queries;
+}
+
+DiscriminantStatistics FitStatistics(const FoldTraining & training, EvaluationTimings & timings)
+{
+    const auto start = Clock::now();
+    auto statistics = ComputeDiscriminantStatistics(training.features, training.labels,
+        training.scaler.dimensions, training.class_counts.size());
+    timings.class_statistics_seconds += Elapsed(start);
+    return statistics;
+}
+
+RegularizedDiscriminantClassifier FitDiscriminant(const DiscriminantStatistics & statistics,
+    const DiscriminantParameters & configuration, EvaluationTimings & timings)
+{
+    const auto start = Clock::now();
+    auto model = RegularizedDiscriminantClassifier::Fit(statistics, configuration.alpha, configuration.lambda);
+    timings.discriminant_fit_seconds += Elapsed(start);
+    return model;
+}
+
+std::vector<ClassificationPrediction> VoteKnn(const KnnClassifier & model, std::span<const KnnNeighbors> neighbors,
+    std::size_t k, EvaluationTimings & timings)
+{
+    const auto start = Clock::now();
+    std::vector<ClassificationPrediction> predictions;
+    predictions.reserve(neighbors.size());
+    for (const auto & result : neighbors) predictions.push_back(model.Vote(result, k));
+    timings.knn_prediction_seconds += Elapsed(start);
+    return predictions;
+}
+
+void SetMetrics(FoldEvaluation & result, const ClassificationDataset & dataset,
+    std::span<const Element> classes, const GroupedFold & fold)
+{
+    if (!result.failure.empty() && result.predictions.empty())
+        result.predictions.assign(fold.test.size(), Failed(result.failure));
+    result.metrics = ComputeClassificationMetrics(
+        EvaluationObservations(dataset, classes, fold.test, result.predictions), classes.size());
+}
+
 } // namespace
+
+std::string_view ClassifierName(Classifier method)
+{
+    switch (method)
+    {
+    case Classifier::Majority: return "majority";
+    case Classifier::Knn: return "knn";
+    case Classifier::Lda: return "regularized-lda";
+    case Classifier::Qda: return "regularized-qda";
+    case Classifier::Rda: return "rda";
+    }
+    throw std::invalid_argument("Unknown classifier.");
+}
+
+std::string_view PriorName(Classifier method, std::optional<PriorPolicy> prior)
+{
+    if (prior) return *prior == PriorPolicy::Uniform ? "uniform" : "empirical";
+    return method == Classifier::Knn ? "training-neighborhood" : "training-frequency";
+}
 
 std::vector<MetricObservation> EvaluationObservations(const ClassificationDataset & dataset,
     std::span<const Element> classes, std::span<const std::size_t> samples,
@@ -99,44 +182,100 @@ ClassificationEvaluation EvaluateClassification(const ClassificationDataset & da
     run.groups = BuildIndependentGroups(dataset);
     run.folds = BuildGroupedFolds(run.groups);
     auto & timings = run.timings;
+    const auto grid = DiscriminantGrid();
     for (const auto & fold : run.folds)
     {
         const auto outer = fold.outer.held_out_group;
-        std::vector<std::vector<std::optional<double>>> scores(kKnnCandidates.size());
+        std::vector<std::vector<std::optional<double>>> knn_scores(kKnnCandidates.size());
+        std::array<std::vector<std::vector<std::optional<double>>>, kDiscriminantPriors.size()> rda_scores;
+        for (auto & scores : rda_scores) scores.resize(grid.size());
         for (const auto & inner : fold.inner)
         {
             const auto training = PrepareFoldTraining(dataset, inner.training, run.classes);
             timings.scaling_seconds += training.scaling_seconds;
             std::optional<KnnClassifier> model;
             std::vector<KnnNeighbors> neighbors;
+            std::vector<FoldQuery> queries;
             if (training.failure.empty())
             {
                 model = FitKnn(training, timings);
-                const auto queries = PrepareFoldQueries(dataset, inner.test, training.scaler);
+                queries = TransformQueries(dataset, inner, training, timings);
                 neighbors = SearchKnn(*model, queries, std::min(kKnnCandidates.front(), training.features.size()), jobs, timings);
             }
             for (std::size_t i = 0; i < kKnnCandidates.size(); ++i)
             {
                 const auto k = kKnnCandidates[i];
-                CandidateResult candidate{Classifier::Knn, outer, inner.held_out_group, k, {}, training.failure};
+                CandidateResult candidate;
+                candidate.method = Classifier::Knn;
+                candidate.outer = outer;
+                candidate.inner = inner.held_out_group;
+                candidate.k = k;
+                candidate.failure = training.failure;
                 if (candidate.failure.empty() && k > training.features.size()) candidate.failure = "k-exceeds-training-size";
                 if (candidate.failure.empty())
                 {
-                    std::vector<ClassificationPrediction> predictions;
-                    predictions.reserve(neighbors.size());
-                    const auto vote_start = Clock::now();
-                    for (const auto & result : neighbors) predictions.push_back(model->Vote(result, k));
-                    timings.knn_prediction_seconds += Elapsed(vote_start);
+                    const auto predictions = VoteKnn(*model, neighbors, k, timings);
                     const auto rows = EvaluationObservations(dataset, run.classes, inner.test, predictions);
                     ScoreCandidate(candidate, ComputeClassificationMetrics(rows, run.classes.size()));
                 }
-                scores[i].push_back(candidate.balanced_accuracy);
+                knn_scores[i].push_back(candidate.balanced_accuracy);
                 run.candidates.push_back(std::move(candidate));
             }
+            const auto statistics = training.failure.empty() ? FitStatistics(training, timings) : DiscriminantStatistics{};
+            for (std::size_t config = 0; config < grid.size(); ++config)
+            {
+                const auto & parameters = grid[config];
+                std::string failure = training.failure;
+                std::array<std::vector<ClassificationPrediction>, kDiscriminantPriors.size()> predictions;
+                if (failure.empty())
+                {
+                    const auto discriminant = FitDiscriminant(statistics, parameters, timings);
+                    failure = discriminant.Failure();
+                    if (failure.empty())
+                    {
+                        const auto prediction_start = Clock::now();
+                        for (auto & rows : predictions) rows.resize(queries.size());
+                        ForQueries(queries.size(), jobs, [&](std::size_t i) {
+                            const auto & query = queries[i];
+                            if (query.features)
+                            {
+                                auto pair = discriminant.PredictPriors(*query.features);
+                                for (std::size_t prior = 0; prior < pair.size(); ++prior)
+                                    predictions[prior][i] = std::move(pair[prior]);
+                            }
+                            else for (auto & rows : predictions) rows[i] = Failed(query.failure);
+                        });
+                        timings.discriminant_prediction_seconds += Elapsed(prediction_start);
+                    }
+                }
+                for (std::size_t prior = 0; prior < kDiscriminantPriors.size(); ++prior)
+                {
+                    CandidateResult candidate;
+                    candidate.method = parameters.method;
+                    candidate.outer = outer;
+                    candidate.inner = inner.held_out_group;
+                    candidate.alpha = parameters.alpha;
+                    candidate.lambda = parameters.lambda;
+                    candidate.prior = kDiscriminantPriors[prior];
+                    candidate.failure = failure;
+                    if (failure.empty())
+                    {
+                        const auto rows = EvaluationObservations(dataset, run.classes, inner.test, predictions[prior]);
+                        ScoreCandidate(candidate, ComputeClassificationMetrics(rows, run.classes.size()));
+                    }
+                    rda_scores[prior][config].push_back(candidate.balanced_accuracy);
+                    run.candidates.push_back(std::move(candidate));
+                }
+            }
         }
-        const auto selected = SelectGroupedCandidate(scores, fold.inner.size());
+
+        const auto selected = SelectGroupedCandidate(knn_scores, fold.inner.size());
         const auto training = PrepareFoldTraining(dataset, fold.outer.training, run.classes);
         timings.scaling_seconds += training.scaling_seconds;
+        const auto queries = training.failure.empty() ? TransformQueries(dataset, fold.outer, training, timings) :
+            std::vector<FoldQuery>{};
+        const auto fallback = fold.inner.empty() ? "fallback-insufficient-independent-groups" :
+            "fallback-no-valid-inner-candidate";
         FoldEvaluation majority, knn;
         majority.method = Classifier::Majority;
         knn.method = Classifier::Knn;
@@ -144,8 +283,7 @@ ClassificationEvaluation EvaluateClassification(const ClassificationDataset & da
         majority.training_counts = knn.training_counts = training.class_counts;
         knn.scaler = training.scaler;
         majority.tuning_status = "training-frequency";
-        knn.tuning_status = selected ? "selected-by-inner-groups" :
-            fold.inner.empty() ? "fallback-insufficient-independent-groups" : "fallback-no-valid-inner-candidate";
+        knn.tuning_status = selected ? "selected-by-inner-groups" : fallback;
         knn.k = selected ? kKnnCandidates[*selected] : std::min(kKnnFallback, training.sample_indices.size());
         knn.failure = training.failure;
 
@@ -156,20 +294,66 @@ ClassificationEvaluation EvaluateClassification(const ClassificationDataset & da
         if (knn.failure.empty())
         {
             const auto model = FitKnn(training, timings);
-            const auto query_start = Clock::now();
-            const auto queries = PrepareFoldQueries(dataset, fold.outer.test, training.scaler);
-            timings.scaling_seconds += Elapsed(query_start);
             const auto neighbors = SearchKnn(model, queries, knn.k, jobs, timings);
-            const auto vote_start = Clock::now();
-            for (const auto & result : neighbors) knn.predictions.push_back(model.Vote(result, knn.k));
-            timings.knn_prediction_seconds += Elapsed(vote_start);
+            knn.predictions = VoteKnn(model, neighbors, knn.k, timings);
         }
-        else knn.predictions.assign(fold.outer.test.size(), Failed(knn.failure));
         for (auto * result : {&majority, &knn})
         {
-            const auto rows = EvaluationObservations(dataset, run.classes, fold.outer.test, result->predictions);
-            result->metrics = ComputeClassificationMetrics(rows, run.classes.size());
+            SetMetrics(*result, dataset, run.classes, fold.outer);
             run.results.push_back(std::move(*result));
+        }
+
+        const auto statistics = training.failure.empty() ? FitStatistics(training, timings) : DiscriminantStatistics{};
+        std::map<std::pair<double, double>, RegularizedDiscriminantClassifier> fitted;
+        for (const auto & default_config : {DiscriminantParameters{Classifier::Lda, 0., .1},
+            DiscriminantParameters{Classifier::Qda, 1., .1}, DiscriminantParameters{Classifier::Rda, .5, .1}})
+        {
+            for (std::size_t prior = 0; prior < kDiscriminantPriors.size(); ++prior)
+            {
+                std::vector<std::vector<std::optional<double>>> comparable;
+                std::vector<std::size_t> configs;
+                for (std::size_t i = 0; i < grid.size(); ++i)
+                    if (grid[i].method == default_config.method)
+                    {
+                        configs.push_back(i);
+                        comparable.push_back(rda_scores[prior][i]);
+                    }
+                const auto best = SelectGroupedCandidate(comparable, fold.inner.size());
+                const auto & config = best ? grid[configs[*best]] : default_config;
+                FoldEvaluation result;
+                result.method = config.method;
+                result.group = outer;
+                result.alpha = config.alpha;
+                result.lambda = config.lambda;
+                result.prior = kDiscriminantPriors[prior];
+                result.training_counts = training.class_counts;
+                result.scaler = training.scaler;
+                result.tuning_status = best ? "selected-by-inner-groups" : fallback;
+                result.failure = training.failure;
+                if (result.failure.empty())
+                {
+                    const auto key = std::pair{config.alpha, config.lambda};
+                    auto model = fitted.find(key);
+                    if (model == fitted.end())
+                        model = fitted.emplace(key, FitDiscriminant(statistics, config, timings)).first;
+                    const auto & discriminant = model->second;
+                    result.failure = discriminant.Failure();
+                    result.covariance = discriminant.Diagnostics();
+                    if (result.failure.empty())
+                    {
+                        const auto prediction_start = Clock::now();
+                        result.predictions.resize(queries.size());
+                        ForQueries(queries.size(), jobs, [&](std::size_t i) {
+                            const auto & query = queries[i];
+                            result.predictions[i] = query.features ?
+                                discriminant.Predict(*query.features, *result.prior) : Failed(query.failure);
+                        });
+                        timings.discriminant_prediction_seconds += Elapsed(prediction_start);
+                    }
+                }
+                SetMetrics(result, dataset, run.classes, fold.outer);
+                run.results.push_back(std::move(result));
+            }
         }
     }
     timings.total_seconds = Elapsed(start);
