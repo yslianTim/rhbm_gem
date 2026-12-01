@@ -6,6 +6,7 @@ import csv
 import math
 import statistics as st
 from collections import Counter, defaultdict
+from itertools import combinations
 from pathlib import Path
 
 
@@ -68,6 +69,7 @@ def domain(folder):
             partitions[field, val].append(row)
     availability = []
     distributions = []
+    correlations = []
     for (field, val), records in partitions.items():
         for feature in FEATURES:
             observed = sorted(values(records, feature))
@@ -86,11 +88,23 @@ def domain(folder):
                                maximum=observed[-1], **{name: quantile(observed, q) for name, q in
                                zip(("q01", "q25", "q75", "q99"), (.01, .25, .75, .99))})
             distributions.append(summary)
+        for lhs, rhs in combinations(FEATURES, 2):
+            paired = [(float(row[lhs]), float(row[rhs])) for row in records if row[lhs] and row[rhs]]
+            coefficient = None
+            if len(paired) >= 2:
+                try:
+                    coefficient = st.correlation(*zip(*paired))
+                except st.StatisticsError:
+                    pass
+            correlations.append(dict(stratum=field, value=val, left=lhs, right=rhs,
+                                     paired=len(paired), pearson=coefficient))
     write(folder / "derived_signal_feature_availability.csv",
           ("stratum", "value", "feature", "status", "count", "total"), availability)
     write(folder / "derived_signal_feature_statistics.csv",
           ("stratum", "value", "feature", "total", "available", "missing", "mean", "median", "sd", "mad",
            "minimum", "q01", "q25", "q75", "q99", "maximum"), distributions)
+    write(folder / "derived_signal_correlations.csv",
+          ("stratum", "value", "left", "right", "paired", "pearson"), correlations)
     variance = []
     for feature in FEATURES:
         element_values = defaultdict(list)
