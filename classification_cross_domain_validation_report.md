@@ -158,3 +158,15 @@ Clean geometry 的 CNO／CNOS 分別為 98.09%／94.05%。CNO D2 的 F5 conditio
 真實四組只執行 σ=0／0.050 Å、seed 20261201。0.025／0.100 Å 的真實研究限於 pilot。8RQB 的 paired JCE、其餘完整鏈範圍矩陣與兩個額外真實 seeds 為 Not Run。逐群組 common-qualified BA、N／S recall、candidate class availability 和 corrected／introduced 計數保存在 real-grouped 下。
 
 [合成 recovery](local/classification-cross-domain-validation/geometry-degraded/geometry_degraded_simulation_recovery.csv) [逐群組、尺度及 D1／D2 分類](local/classification-cross-domain-validation/geometry-degraded/geometry_degraded_signal_compensation.csv) [6Z6U Joint 品質](local/classification-cross-domain-validation/geometry-degraded/real-pilot/geometry_degraded_jce_quality.csv)
+
+## K. Independent Cohort Confirmation
+
+A priori scope 固定使用 clean coordinates 和 deposited label chain A。共同以四個原 development groups 訓練。F1／T0 為主要 endpoint，X4／R1 為主要 standalone signal 比較，並保留 F2、F3、F5、X3、原始和相對訊號的 weighted／conditional 政策。投票數和 block weights 從四次 development outer 選擇的眾數固定。固定候選池、tie-break、資格與可用率均寫入版本控制下的 frozen manifest。該 manifest 在任何外部結果前產生。對 external set 的每個 Joint run，唯一使用 test 分布的步驟是該 run 的無標籤 accepted Width median。 [Frozen policy](classification_frozen_policy_manifest.json)
+
+| 獨立家族 | Model／Map | Deposited resolution Å | 本機 voxel spacing Å | 格式與 refinement 證據 |
+|---|---|---:|---:|---|
+| Mitochondrial calcium uniporter | 6XJX／EMD-22216 | 4.60 | 1.6660 | 局部保存的 deposited volume。已盤點的 refinement metadata 未列細項。 [EMDB](https://www.ebi.ac.uk/emdb/EMD-22216) [PDB](https://www.rcsb.org/structure/6XJX) |
+| GABA-A receptor β3 | 7A5V／EMD-11657 | 1.70 | 0.8117 | 局部保存的 deposited volume。mmCIF 記錄 REFMAC。 [EMDB](https://www.ebi.ac.uk/emdb/EMD-11657) [PDB](https://www.rcsb.org/structure/7A5V) |
+| Phycobilisome rod | 8TO5／EMD-41435 | 1.87 | 0.7270 | 本機檔名標示 unsharpened。Deposited reconstruction 為 C1 local refinement。 [EMDB](https://www.ebi.ac.uk/emdb/EMD-41435) [PDB](https://www.rcsb.org/structure/8TO5) |
+
+家族判定基於 deposition 的分子組成、experimental parent 和 Model／Map fingerprints。8TO5 來自 phycobilisome 天線複合體。相同生物來源或光合功能仍須檢查 experimental parent。6DRV、7KOD、7N8O、7UTD 分別與已有 beta-galactosidase、apoferritin、PSII、Huc 家族相連；8TO2 與 8TO5 共享實驗來源；8GLP 為 RNP domain-extension 候選。三個選定來源在可取得的前次 manifests、驗收紀錄和報告都沒有出現。執行器重新驗證 development 與 holdout 的 map family、structure family、model SHA-256 和 map SHA-256 無交集。 [Source audit](independent_source_manifest.json)

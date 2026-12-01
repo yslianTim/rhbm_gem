@@ -1,0 +1,251 @@
+{
+  "policy_version": 1,
+  "development_revision": "097d857a2d1b5964596494dfa859c32b986b6afb",
+  "development_manifest_sha256": "306b7a162bfe4f1193afeee57fb9b798e282affee719f0ce2258abc5d6780ed7",
+  "development_inputs": [
+    {
+      "model_key": "6z6u_unsharpened",
+      "validation_group": "apoferritin",
+      "map_family": "emd-11103",
+      "model_sha256": "349ca6da5546b7d8bae53e6edaca9a65985b69f8e6c24316378c4ea04404a4aa",
+      "map_sha256": "fa9a6b15ad86d471130fc83495754cbf0a2e4084adc5327bf09f21d7e5ec60d1"
+    },
+    {
+      "model_key": "8rqb_unsharpened",
+      "validation_group": "apoferritin",
+      "map_family": "emd-19436",
+      "model_sha256": "935a76f998d14ce88b220b317fc54866704ca7dbe540913bb7ee6aebe501d778",
+      "map_sha256": "f6291929d941a6c81e6480b809d98fce948c8b21589681224cb9e34519be5a42"
+    },
+    {
+      "model_key": "6cvm_unsharpened",
+      "validation_group": "beta-galactosidase",
+      "map_family": "emd-7770",
+      "model_sha256": "8483d9096eadd9fb6538ff88b78daf010957f9718779ee613c97764a985d7a1d",
+      "map_sha256": "e4b6e7bf92d0452f14e2f2f8c2dcca0e21818de62ebc3808040f7086ab584da7"
+    },
+    {
+      "model_key": "8dqv_unsharpened",
+      "validation_group": "huc-hydrogenase",
+      "map_family": "emd-27661",
+      "model_sha256": "78fe57b1bf671b26efc4226d80b844f0b0714c0a70632eccb7766440d07093d7",
+      "map_sha256": "6efd345a180681e99f6e1fc5e55fa825607ce74d6130356816bcc1fc9d5e94a6"
+    },
+    {
+      "model_key": "9evx_unsharpened",
+      "validation_group": "photosystem-ii",
+      "map_family": "emd-50019",
+      "model_sha256": "e5d18a339a910992a29197faa17d4e1fa3b107a2f40ceabe8e0124fbd2c17211",
+      "map_sha256": "29d0a77e23d60b44ea845bc20b34f7f8379d4f28bf25eebf76ce97ca6e83807c"
+    }
+  ],
+  "classifier_family": "exact KNN; canonical ties and uniform votes",
+  "primary_policy": "F1/T0 geometry; retain X4/R1 as the primary standalone signal comparison",
+  "selection": "mode of four nested development outer choices; ties lower sum weights, lower signal weight, larger k, smaller kg",
+  "choice_of_primary_new_representation": "X4, best R1 direct KNN end-to-end group-average BA in CNO development evidence; same representation retained for CNOS",
+  "eligibility": "Output target with qualified Joint stage and reconstruction, accepted point and required columns; restrict evaluation to the frozen class set",
+  "missingness": "report unavailable; keep in end-to-end denominators; zero-weight block excluded",
+  "fallback": "fixed search and voting settings; numerical failure makes prediction unavailable",
+  "inference_contract": "run-local unlabeled accepted Width median; nonlinear scales and MAD from development only",
+  "relative_width_population": "all finite positive accepted JointStage component Widths in the same run and fitting mapping, including optimized Buffer and legal bounds, excluding Fixed Halo",
+  "metrics": [
+    "group-average BA",
+    "worst-group BA",
+    "pooled BA",
+    "end-to-end BA",
+    "coverage",
+    "per-element recall",
+    "paired corrected and introduced errors"
+  ],
+  "paired_comparisons": [
+    "X3 and X4 versus F3/F5",
+    "weighted and conditional versus F1"
+  ],
+  "perturbation_confirmation": "clean coordinates only",
+  "class_sets": {
+    "CNO": [
+      {
+        "id": "F1",
+        "representation": "F1",
+        "transformation": "T0",
+        "k": 3,
+        "kg": 0,
+        "peeling": 0,
+        "signal": 0
+      },
+      {
+        "id": "F2",
+        "representation": "F2",
+        "transformation": "T0",
+        "k": 1,
+        "kg": 0,
+        "peeling": 0,
+        "signal": 0
+      },
+      {
+        "id": "F3",
+        "representation": "F3",
+        "transformation": "T0",
+        "k": 1,
+        "kg": 0,
+        "peeling": 0,
+        "signal": 0
+      },
+      {
+        "id": "F5",
+        "representation": "F5",
+        "transformation": "T0",
+        "k": 51,
+        "kg": 0,
+        "peeling": 0,
+        "signal": 0
+      },
+      {
+        "id": "X3",
+        "representation": "X3",
+        "transformation": "R1",
+        "k": 51,
+        "kg": 0,
+        "peeling": 0,
+        "signal": 0
+      },
+      {
+        "id": "X4",
+        "representation": "X4",
+        "transformation": "R1",
+        "k": 51,
+        "kg": 0,
+        "peeling": 0,
+        "signal": 0
+      },
+      {
+        "id": "original-conditional",
+        "representation": "F5",
+        "transformation": "T2",
+        "k": 3,
+        "kg": 15,
+        "peeling": 0.0,
+        "signal": 0.0
+      },
+      {
+        "id": "relative-conditional",
+        "representation": "X3",
+        "transformation": "R1",
+        "k": 3,
+        "kg": 15,
+        "peeling": 0.0,
+        "signal": 0.0
+      },
+      {
+        "id": "original-weighted",
+        "representation": "F1",
+        "transformation": "T0",
+        "k": 3,
+        "kg": 0,
+        "peeling": 0.0,
+        "signal": 0.0
+      },
+      {
+        "id": "relative-weighted",
+        "representation": "F1",
+        "transformation": "T0",
+        "k": 3,
+        "kg": 0,
+        "peeling": 0.0,
+        "signal": 0.0
+      }
+    ],
+    "CNOS": [
+      {
+        "id": "F1",
+        "representation": "F1",
+        "transformation": "T0",
+        "k": 3,
+        "kg": 0,
+        "peeling": 0,
+        "signal": 0
+      },
+      {
+        "id": "F2",
+        "representation": "F2",
+        "transformation": "T0",
+        "k": 1,
+        "kg": 0,
+        "peeling": 0,
+        "signal": 0
+      },
+      {
+        "id": "F3",
+        "representation": "F3",
+        "transformation": "T0",
+        "k": 3,
+        "kg": 0,
+        "peeling": 0,
+        "signal": 0
+      },
+      {
+        "id": "F5",
+        "representation": "F5",
+        "transformation": "T0",
+        "k": 9,
+        "kg": 0,
+        "peeling": 0,
+        "signal": 0
+      },
+      {
+        "id": "X3",
+        "representation": "X3",
+        "transformation": "R1",
+        "k": 51,
+        "kg": 0,
+        "peeling": 0,
+        "signal": 0
+      },
+      {
+        "id": "X4",
+        "representation": "X4",
+        "transformation": "R1",
+        "k": 15,
+        "kg": 0,
+        "peeling": 0,
+        "signal": 0
+      },
+      {
+        "id": "original-conditional",
+        "representation": "F5",
+        "transformation": "T2",
+        "k": 15,
+        "kg": 101,
+        "peeling": 0.1,
+        "signal": 0.0
+      },
+      {
+        "id": "relative-conditional",
+        "representation": "X3",
+        "transformation": "R1",
+        "k": 15,
+        "kg": 101,
+        "peeling": 0.1,
+        "signal": 0.0
+      },
+      {
+        "id": "original-weighted",
+        "representation": "F5",
+        "transformation": "T0",
+        "k": 1,
+        "kg": 0,
+        "peeling": 0.01,
+        "signal": 0.0
+      },
+      {
+        "id": "relative-weighted",
+        "representation": "X3",
+        "transformation": "R1",
+        "k": 15,
+        "kg": 0,
+        "peeling": 0.01,
+        "signal": 0.0
+      }
+    ]
+  }
+}

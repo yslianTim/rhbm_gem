@@ -18,6 +18,11 @@ add_executable(classification_geometry_replay EXCLUDE_FROM_ALL
 target_include_directories(classification_geometry_replay PRIVATE "${PROJECT_SOURCE_DIR}/src")
 target_link_libraries(classification_geometry_replay PRIVATE rhbm_gem CompilerFlags)
 
+add_executable(classification_frozen_signal_study EXCLUDE_FROM_ALL
+    "${PROJECT_SOURCE_DIR}/resources/tools/developer/FrozenSignalStudyMain.cpp")
+target_include_directories(classification_frozen_signal_study PRIVATE "${PROJECT_SOURCE_DIR}/src")
+target_link_libraries(classification_frozen_signal_study PRIVATE rhbm_gem CompilerFlags)
+
 add_executable(classification_conditional_study EXCLUDE_FROM_ALL
     "${PROJECT_SOURCE_DIR}/resources/tools/developer/ConditionalKnnStudyMain.cpp")
 target_include_directories(classification_conditional_study PRIVATE "${PROJECT_SOURCE_DIR}/src")
