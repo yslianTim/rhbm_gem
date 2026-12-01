@@ -86,3 +86,15 @@ python3 resources/tools/developer/classification_study_summary.py results/repres
 ```
 
 The runner shares one immutable F6 inventory and one set of nested folds. F1 uses indices 0–1 (geometry), F2 uses 0–3 (geometry and peeling), F3 uses 4–6 (Joint parameters), F4 uses 7–9 (model response), F5 uses 4–9 (own signal) and F6 uses 0–9. The raw complete-case requirements are applied before selecting columns. MAD fits operate on the selected original indices and pack only training-active columns in canonical order. Each fixed representation independently tunes all classifiers within the same inner groups. The per-run experiment metadata records both inner and outer scalers, selected indices, active dimensions, common membership, and tuning provenance. Paired deltas subtract the reference score within each held-out group.
+
+### Transformation study
+
+```bash
+python3 resources/tools/developer/classification_study_summary.py results/representations results/summaries --trace-samples
+build/release/bin/classification_evaluation dataset.json results/transformations 'C,N,O+C,N,O,S' 4 "$(git rev-parse HEAD)" --transformation-study results/summaries/classification_trace_samples.json
+python3 resources/tools/developer/classification_study_summary.py results/transformations results/summaries --transformation-reference results/representations
+```
+
+Each inner and outer training fold fits its own transformation followed by its own MAD scaler. Nonlinear scales are medians of nonzero absolute training values. T0 is identity. T1 applies `log1p` to A and the Gaussian integral, `log` to width, and signed `asinh` to C, center height and the charge integral. T2 applies `asinh` to all six own-signal columns. T3 applies `asinh` to A and center height. All other columns use identity. The transformation study executes T1–T3 on F3–F6 and reuses the representation study's T0 metrics. F1/F2 contain only identity columns.
+
+Bounded direct division and anchored logarithmic tails avoid ratio overflow and preserve representable subnormals. A nonzero ratio that rounds to zero, an invalid domain, or collapse of an entire distinct training range produces an explicit failure. An all-zero nonlinear column has an unavailable scale and becomes inactive. Output includes fold-level scales, MAD state, numerical failures, standardized magnitude and covariance diagnostics. Optional trace IDs track a fixed set of atoms across policies, including large raw values, width endpoints and baseline QDA losses. They affect only the emitted diagnostics. Comparisons across predeclared policies using the same held-out groups remain exploratory.

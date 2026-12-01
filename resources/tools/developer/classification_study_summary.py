@@ -250,14 +250,73 @@ def representation_study(root, output):
     write(output / "classification_paired_group_differences.csv", paired(groups))
 
 
+def trace_samples(root, output):
+    records = defaultdict(set)
+    for case in ("cno", "cnos"):
+        run = root / case / "F6"
+        for row in read(run / "classification_discriminant_trace.csv"):
+            if row["method"] == "regularized-qda" and row["class"] == row["actual"]:
+                records[row["sample"], row["joint_run"]].add(f"{case}:T0-QDA-extreme")
+        metadata = json.loads((run / "classification_dataset.metadata.json").read_text())
+        sources = metadata["sources"]
+        groups = defaultdict(list)
+        for row in read(run / "classification_dataset.csv"):
+            if row["eligible"] == "1":
+                group = sources[int(row["source_index"])]["validation_group"]
+                for boundary in ("all", row["width_boundary"]):
+                    if boundary in ("all", "lower", "upper"):
+                        groups[group, boundary].append(row)
+        features = metadata["feature_order"]
+        for (_, boundary), rows in sorted(groups.items()):
+            for feature in (features[i] for i in (4, 7, 8, 9)):
+                candidates = [row for row in rows if row[feature]]
+                candidates.sort(key=lambda row: (-abs(float(row[feature])), row["sample"]))
+                for row in candidates[:3]:
+                    records[row["sample"], row["joint_run"]].add(f"{case}:{boundary}:absolute-{feature}")
+    (output / "classification_trace_samples.json").write_text(json.dumps([
+        dict(sample=sample, joint_run=joint, reasons=sorted(reasons))
+        for (sample, joint), reasons in sorted(records.items())], indent=2) + "\n")
+
+
+def transformation_study(root, reference, output):
+    pooled, groups, influence = [], [], []
+    for case in ("cno", "cnos"):
+        for i in range(1, 7):
+            rep = f"F{i}"
+            for t in range(4 if i >= 3 else 1):
+                policy = f"T{t}"
+                run = root / case / rep / policy if t else reference / case / rep
+                p, g = study_metrics(run, case, rep, policy)
+                diagnostics = loss_influence(run, run)
+                key_diagnostics = {(record["group"], variant(record)): record for record in diagnostics}
+                for row in p + g:
+                    loss = key_diagnostics.get((row.get("group", ""), variant(row)), {})
+                    row["maximum_finite_nll"] = loss.get("maximum_finite_nll")
+                    row["infinite_loss_count"] = loss.get("infinite_loss", 0)
+                pooled.extend(p)
+                groups.extend(g)
+                influence.extend(dict(class_set=case, representation=rep, transformation=policy, **row)
+                                 for row in diagnostics)
+    write(output / "classification_transformation_summary.csv", pooled)
+    write(output / "classification_transformation_group_results.csv", groups)
+    write(output / "classification_paired_group_differences.csv", paired(groups))
+    write(output / "classification_transformation_loss_diagnostics.csv", influence)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("baseline", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--representation-study", action="store_true")
+    parser.add_argument("--trace-samples", action="store_true")
+    parser.add_argument("--transformation-reference", type=Path)
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
-    if args.representation_study:
+    if args.transformation_reference:
+        transformation_study(args.baseline, args.transformation_reference, args.output)
+    elif args.trace_samples:
+        trace_samples(args.baseline, args.output)
+    elif args.representation_study:
         representation_study(args.baseline, args.output)
     else:
         baseline(args.baseline, args.output)

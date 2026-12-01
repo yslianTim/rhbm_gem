@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <numbers>
 
 namespace rhbm_gem::core::classifier {
 namespace {
@@ -197,6 +198,154 @@ TEST(GroupedValidationTest, RepresentationStudyKeepsF6EligibilityAndCommonNested
         EXPECT_EQ(run.results[1].scaler.dimensions, FeatureIndices(representation).size());
         EXPECT_EQ(run.results[1].predictions[0].failure, "feature-or-source-ineligible");
     }
+}
+
+TEST(FeatureTransformationTest, ExactPoliciesAndTrainingMedianOfNonzeroMagnitudes)
+{
+    const FeatureVector a{1, 2, .2, .5, 0, 1, -4, -10, 4, -2};
+    const FeatureVector b{2, 3, .3, .7, 2, 2, -2, 0, 6, 4};
+    const FeatureVector c{3, 4, .4, .6, 8, 3, 10, 2, 8, -6};
+    const auto rows = std::array{a, b, c};
+    using enum NonlinearFunction;
+    constexpr std::array<std::array<NonlinearFunction, 6>, 4> expected{{
+        {Identity, Identity, Identity, Identity, Identity, Identity}, {Log1p, Log, Asinh, Asinh, Log1p, Asinh},
+        {Asinh, Asinh, Asinh, Asinh, Asinh, Asinh}, {Asinh, Identity, Identity, Asinh, Identity, Identity}}};
+    const std::array<double, 6> expected_scales{5, 2, 4, 6, 6, 4};
+    for (std::size_t i = 0; i < expected.size(); ++i)
+    {
+        const auto fitted = FitFeatureTransformation(rows, FeatureRepresentation::F6, kTransformationPolicies[i]);
+        const auto value = TransformRawFeatures(a, fitted);
+        for (std::size_t j = 0; j < 4; ++j) EXPECT_EQ(value[j], a[j]);
+        for (std::size_t j = 0; j < expected[i].size(); ++j)
+        {
+            const auto & column = fitted.columns[j + 4];
+            EXPECT_EQ(column.function, expected[i][j]);
+            if (column.function == Identity)
+            {
+                EXPECT_FALSE(column.scale);
+                EXPECT_EQ(value[j + 4], a[j + 4]);
+                continue;
+            }
+            ASSERT_EQ(column.scale, expected_scales[j]);
+            const auto ratio = a[j + 4] / *column.scale;
+            const auto reference = column.function == Log1p ? std::log1p(ratio) :
+                column.function == Log ? std::log(ratio) : std::asinh(ratio);
+            EXPECT_NEAR(value[j + 4], reference, 1e-15);
+        }
+        for (const auto rep : {FeatureRepresentation::F1, FeatureRepresentation::F2})
+            EXPECT_EQ(TransformRawFeatures(a, FitFeatureTransformation(rows, rep, kTransformationPolicies[i])), a);
+    }
+}
+
+TEST(FeatureTransformationTest, ExtremeFiniteValuesAndInvalidDomains)
+{
+    using enum NonlinearFunction;
+    const auto tiny = std::numeric_limits<double>::denorm_min();
+    const auto maximum = std::numeric_limits<double>::max();
+    const NonlinearColumn asinh{Asinh, tiny}, log1p{Log1p, tiny}, log{Log, tiny};
+    const auto log_ratio = std::log(maximum) - std::log(tiny);
+    EXPECT_NEAR(*TransformNonlinearValue(maximum, log1p), log_ratio, 4e-13);
+    EXPECT_NEAR(*TransformNonlinearValue(maximum, log), log_ratio, 4e-13);
+    EXPECT_NEAR(*TransformNonlinearValue(-maximum, asinh), -log_ratio - std::numbers::ln2, 4e-13);
+    EXPECT_NEAR(*TransformNonlinearValue(tiny, {Log, maximum}), -log_ratio, 4e-13);
+    EXPECT_EQ(TransformNonlinearValue(tiny, {Asinh, 1.}), tiny);
+    EXPECT_EQ(TransformNonlinearValue(-tiny, {Asinh, 1.}), -tiny);
+    EXPECT_TRUE(std::signbit(*TransformNonlinearValue(-0., asinh)));
+    EXPECT_TRUE(std::signbit(*TransformNonlinearValue(-0., log1p)));
+    EXPECT_THROW(TransformNonlinearValue(tiny, {Asinh, maximum}), FeatureTransformationError);
+    EXPECT_THROW(TransformNonlinearValue(tiny, {Log1p, maximum}), FeatureTransformationError);
+    EXPECT_THROW(TransformNonlinearValue(0., log), FeatureTransformationError);
+    EXPECT_THROW(TransformNonlinearValue(-1., log), FeatureTransformationError);
+    EXPECT_THROW(TransformNonlinearValue(-1., log1p), FeatureTransformationError);
+    EXPECT_THROW(TransformNonlinearValue(std::numeric_limits<double>::quiet_NaN(), asinh), FeatureTransformationError);
+    EXPECT_THROW(TransformNonlinearValue(1., {Asinh, std::nullopt}), FeatureTransformationError);
+    EXPECT_GT(*TransformNonlinearValue(std::nextafter(1., 2.), {Log, 1.}), 0.);
+    for (const auto scale : {.537, .999, 1., 1.106, 1.41, 2.})
+        for (const auto function : {Asinh, Log1p, Log})
+            for (const auto anchor_ratio : {.5, 2., 0x1p512})
+            {
+                const NonlinearColumn column{function, scale};
+                const auto anchor = scale * anchor_ratio;
+                EXPECT_LE(TransformNonlinearValue(std::nextafter(anchor, 0.), column), TransformNonlinearValue(anchor, column));
+                EXPECT_LE(TransformNonlinearValue(anchor, column), TransformNonlinearValue(std::nextafter(anchor, maximum), column));
+            }
+    for (const auto column : {asinh, log1p, log})
+    {
+        auto previous = TransformNonlinearValue(tiny, column);
+        for (const auto value : {2 * tiny, 1e-200, 1., 1e200, maximum})
+        {
+            const auto transformed = TransformNonlinearValue(value, column);
+            ASSERT_TRUE(transformed);
+            EXPECT_TRUE(std::isfinite(*transformed));
+            EXPECT_GE(*transformed, *previous);
+            previous = transformed;
+        }
+        EXPECT_EQ(TransformNonlinearValue(maximum, column),
+            TransformNonlinearValue(std::nextafter(maximum, 0.), column));
+    }
+}
+
+TEST(FeatureTransformationTest, ZeroAndNonzeroConstantsAreTrainingLocal)
+{
+    const FeatureVector a{1, 0, 0, 0, 0, 2, -4, 0};
+    const FeatureVector b{2, 0, 0, 0, 0, 2, -4, 0};
+    const auto transformation = FitFeatureTransformation(std::array{a, b}, FeatureRepresentation::F6, TransformationPolicy::T2);
+    EXPECT_TRUE(transformation.columns[4].all_zero);
+    EXPECT_TRUE(transformation.columns[4].training_constant);
+    EXPECT_FALSE(transformation.columns[4].scale);
+    EXPECT_FALSE(TransformNonlinearValue(30, transformation.columns[4]));
+    EXPECT_TRUE(transformation.columns[6].training_constant);
+    EXPECT_EQ(transformation.columns[6].scale, 4.);
+    const auto scaler = FitFeatureScaler(std::array{TransformRawFeatures(a, transformation),
+        TransformRawFeatures(b, transformation)});
+    EXPECT_EQ(scaler.dimensions, 1u);
+    EXPECT_FALSE(scaler.columns[4].active);
+    EXPECT_FALSE(scaler.columns[6].active);
+}
+
+TEST(GroupedValidationTest, NonlinearFoldsPreventLeakageAndRetainFailedQueryCoverage)
+{
+    auto data = Fixture();
+    for (std::size_t i = 0; i < data.samples.size(); ++i)
+        for (std::size_t j = 1; j < kLocalFittingFeatureCount; ++j)
+            data.samples[i].local_features.features[j] = static_cast<double>((i + 1) * (j + 1));
+    const std::vector<Element> targets(classes.begin(), classes.end());
+    const auto evaluate = [&](int jobs) { return EvaluateClassification(data, targets, jobs, true,
+        FeatureRepresentation::F6, nullptr, TransformationPolicy::T1); };
+    const auto before = evaluate(1);
+    ASSERT_EQ(before.preprocessing.size(), 16u);
+    ASSERT_EQ(before.results[1].metrics.predicted, 2u);
+    for (const int jobs : {2, 4})
+    {
+        const auto run = evaluate(jobs);
+        ASSERT_EQ(run.results.size(), before.results.size());
+        for (std::size_t r = 0; r < run.results.size(); ++r)
+        {
+            EXPECT_EQ(run.results[r].k, before.results[r].k);
+            EXPECT_EQ(run.results[r].alpha, before.results[r].alpha);
+            EXPECT_EQ(run.results[r].lambda, before.results[r].lambda);
+            for (std::size_t i = 0; i < run.results[r].predictions.size(); ++i)
+            {
+                EXPECT_EQ(run.results[r].predictions[i].probabilities, before.results[r].predictions[i].probabilities);
+                EXPECT_EQ(run.results[r].predictions[i].log_probabilities, before.results[r].predictions[i].log_probabilities);
+            }
+        }
+    }
+    data.samples[before.folds[0].outer.test.front()].local_features.features[5] = 0;
+    data.samples[before.folds[0].outer.test.back()].element = Element::CARBON;
+    const auto changed = evaluate(1);
+    EXPECT_EQ(changed.results[1].k, before.results[1].k);
+    EXPECT_EQ(changed.results[1].metrics.eligible, 2u);
+    EXPECT_EQ(changed.results[1].metrics.failed, 1u);
+    EXPECT_EQ(changed.results[1].predictions[0].failure, "nonlinear-log-requires-positive-width");
+    for (std::size_t i = 0; i < 4; ++i)
+        EXPECT_EQ(changed.preprocessing[i].transformation.columns[5].scale, before.preprocessing[i].transformation.columns[5].scale);
+    const auto & inner = before.folds[0].inner[0];
+    const auto inner_before = PrepareFoldTraining(data, inner.training, targets, FeatureRepresentation::F6, TransformationPolicy::T1);
+    data.samples[inner.test.front()].local_features.features[4] = 1e20;
+    const auto inner_after = PrepareFoldTraining(data, inner.training, targets, FeatureRepresentation::F6, TransformationPolicy::T1);
+    EXPECT_EQ(inner_before.features, inner_after.features);
+    EXPECT_EQ(inner_before.transformation.columns[4].scale, inner_after.transformation.columns[4].scale);
 }
 
 TEST(ClassificationMetricsTest, FailureAndMissingLabelsRemainInTheCoverageDenominators)

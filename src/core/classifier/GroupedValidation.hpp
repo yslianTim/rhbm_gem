@@ -1,7 +1,7 @@
 #pragma once
 
 #include "core/classifier/ClassificationDataset.hpp"
-#include "core/classifier/FeatureScaler.hpp"
+#include "core/classifier/FeatureTransformation.hpp"
 
 namespace rhbm_gem::core::classifier {
 
@@ -35,15 +35,18 @@ bool EligibleFeatures(const ClassificationDataset & dataset, std::size_t sample_
 struct FoldTraining
 {
     FeatureScaler scaler;
+    FittedFeatureTransformation transformation;
     std::vector<FeatureVector> features;
     std::vector<std::size_t> labels, sample_indices, class_counts;
     std::string failure;
     double scaling_seconds{};
+    double transformation_fit_seconds{}, transformation_application_seconds{};
 };
 
 FoldTraining PrepareFoldTraining(const ClassificationDataset & dataset,
     std::span<const std::size_t> training, std::span<const Element> classes,
-    FeatureRepresentation representation = FeatureRepresentation::F6);
+    FeatureRepresentation representation = FeatureRepresentation::F6,
+    TransformationPolicy policy = TransformationPolicy::T0);
 
 struct FoldQuery
 {
@@ -53,7 +56,8 @@ struct FoldQuery
 };
 
 std::vector<FoldQuery> PrepareFoldQueries(const ClassificationDataset & dataset,
-    std::span<const std::size_t> samples, const FeatureScaler & scaler);
+    std::span<const std::size_t> samples, const FeatureScaler & scaler,
+    const FittedFeatureTransformation & transformation = {}, double * nonlinear_seconds = nullptr);
 
 // One score per inner group is required. Candidates are supplied in tie-break
 // preference order. A missing score disqualifies the candidate.

@@ -94,8 +94,10 @@ std::vector<FoldQuery> TransformQueries(const ClassificationDataset & dataset, c
     const FoldTraining & training, EvaluationTimings & timings)
 {
     const auto start = Clock::now();
-    auto queries = PrepareFoldQueries(dataset, fold.test, training.scaler);
-    timings.scaling_seconds += Elapsed(start);
+    double nonlinear{};
+    auto queries = PrepareFoldQueries(dataset, fold.test, training.scaler, training.transformation, &nonlinear);
+    timings.scaling_seconds += Elapsed(start) - nonlinear;
+    timings.transformation_application_seconds += nonlinear;
     return queries;
 }
 
@@ -176,7 +178,7 @@ std::vector<MetricObservation> EvaluationObservations(const ClassificationDatase
 
 ClassificationEvaluation EvaluateClassification(const ClassificationDataset & dataset,
     std::vector<Element> classes, int jobs, bool diagnostics, FeatureRepresentation representation,
-    const ClassificationDesign * design)
+    const ClassificationDesign * design, TransformationPolicy policy)
 {
     if (jobs < 1 || jobs > 4) throw std::invalid_argument("Evaluation jobs must be between one and four.");
     const auto start = Clock::now();
@@ -194,11 +196,13 @@ ClassificationEvaluation EvaluateClassification(const ClassificationDataset & da
         for (auto & scores : rda_scores) scores.resize(grid.size());
         for (const auto & inner : fold.inner)
         {
-            const auto training = PrepareFoldTraining(dataset, inner.training, run.classes, representation);
+            const auto training = PrepareFoldTraining(dataset, inner.training, run.classes, representation, policy);
             if (diagnostics)
                 run.preprocessing.push_back({outer, inner.held_out_group, training.scaler,
-                    training.sample_indices.size(), training.failure});
+                    training.transformation, training.sample_indices.size(), training.failure});
             timings.scaling_seconds += training.scaling_seconds;
+            timings.transformation_fit_seconds += training.transformation_fit_seconds;
+            timings.transformation_application_seconds += training.transformation_application_seconds;
             std::optional<KnnClassifier> model;
             std::vector<KnnNeighbors> neighbors;
             std::vector<FoldQuery> queries;
@@ -282,10 +286,13 @@ ClassificationEvaluation EvaluateClassification(const ClassificationDataset & da
         }
 
         const auto selected = SelectGroupedCandidate(knn_scores, fold.inner.size());
-        auto training = PrepareFoldTraining(dataset, fold.outer.training, run.classes, representation);
+        auto training = PrepareFoldTraining(dataset, fold.outer.training, run.classes, representation, policy);
         if (diagnostics)
-            run.preprocessing.push_back({outer, std::nullopt, training.scaler, training.sample_indices.size(), training.failure});
+            run.preprocessing.push_back({outer, std::nullopt, training.scaler,
+                training.transformation, training.sample_indices.size(), training.failure});
         timings.scaling_seconds += training.scaling_seconds;
+        timings.transformation_fit_seconds += training.transformation_fit_seconds;
+        timings.transformation_application_seconds += training.transformation_application_seconds;
         auto queries = training.failure.empty() ? TransformQueries(dataset, fold.outer, training, timings) :
             std::vector<FoldQuery>{};
         const auto fallback = fold.inner.empty() ? "fallback-insufficient-independent-groups" :

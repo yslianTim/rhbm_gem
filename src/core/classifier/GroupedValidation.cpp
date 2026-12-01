@@ -118,10 +118,13 @@ bool EligibleFeatures(const ClassificationDataset & dataset, std::size_t index)
 }
 
 FoldTraining PrepareFoldTraining(const ClassificationDataset & dataset,
-    std::span<const std::size_t> training, std::span<const Element> classes, FeatureRepresentation representation)
+    std::span<const std::size_t> training, std::span<const Element> classes, FeatureRepresentation representation,
+    TransformationPolicy policy)
 {
     FoldTraining result;
     result.scaler.representation = representation;
+    result.transformation.representation = representation;
+    result.transformation.policy = policy;
     result.class_counts.resize(classes.size());
     std::vector<FeatureVector> raw;
     for (const auto i : training)
@@ -139,7 +142,28 @@ FoldTraining PrepareFoldTraining(const ClassificationDataset & dataset,
         result.failure = "missing-training-class";
         return result;
     }
-    const auto start = std::chrono::steady_clock::now();
+    using Clock = std::chrono::steady_clock;
+    const auto elapsed = [](Clock::time_point start) {
+        return std::chrono::duration<double>(Clock::now() - start).count();
+    };
+    if (policy != TransformationPolicy::T0)
+    {
+        auto start = Clock::now();
+        try
+        {
+            result.transformation = FitFeatureTransformation(raw, representation, policy);
+            result.transformation_fit_seconds = elapsed(start);
+            start = Clock::now();
+            for (auto & row : raw) row = TransformRawFeatures(row, result.transformation);
+            result.transformation_application_seconds = elapsed(start);
+        }
+        catch (const FeatureTransformationError & error)
+        {
+            result.failure = error.what();
+            return result;
+        }
+    }
+    const auto start = Clock::now();
     try
     {
         result.scaler = FitFeatureScaler(raw, representation);
@@ -152,12 +176,13 @@ FoldTraining PrepareFoldTraining(const ClassificationDataset & dataset,
         result.failure = error.what();
         result.features.clear();
     }
-    result.scaling_seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+    result.scaling_seconds = elapsed(start);
     return result;
 }
 
 std::vector<FoldQuery> PrepareFoldQueries(const ClassificationDataset & dataset,
-    std::span<const std::size_t> samples, const FeatureScaler & scaler)
+    std::span<const std::size_t> samples, const FeatureScaler & scaler,
+    const FittedFeatureTransformation & transformation, double * nonlinear_seconds)
 {
     if (!scaler.dimensions) throw std::invalid_argument("Prediction requires a fitted feature scaler.");
     std::vector<FoldQuery> queries;
@@ -168,7 +193,30 @@ std::vector<FoldQuery> PrepareFoldQueries(const ClassificationDataset & dataset,
         if (!EligibleFeatures(dataset, i)) query.failure = "feature-or-source-ineligible";
         else
         {
-            try { query.features = TransformFeatures(dataset.samples[i].local_features.features, scaler); }
+            const auto & raw = dataset.samples[i].local_features.features;
+            try
+            {
+                if (transformation.policy == TransformationPolicy::T0)
+                    query.features = TransformFeatures(raw, scaler);
+                else
+                {
+                    auto values = raw;
+                    const auto start = std::chrono::steady_clock::now();
+                    try
+                    {
+                        for (const auto index : FeatureIndices(scaler.representation))
+                        {
+                            const auto & column = transformation.columns[index];
+                            if (scaler.columns[index].active && column.function != NonlinearFunction::Identity)
+                                values[index] = *TransformNonlinearValue(raw[index], column);
+                        }
+                    }
+                    catch (const FeatureTransformationError & error) { query.failure = error.what(); }
+                    if (nonlinear_seconds)
+                        *nonlinear_seconds += std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+                    if (query.failure.empty()) query.features = TransformFeatures(values, scaler);
+                }
+            }
             catch (const MadScalingError & error) { query.failure = error.what(); }
         }
         queries.push_back(std::move(query));

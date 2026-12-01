@@ -28,6 +28,7 @@
 #include <map>
 #include <numeric>
 #include <sstream>
+#include <set>
 #include <type_traits>
 
 #ifdef USE_OPENMP
@@ -39,6 +40,7 @@ using namespace rhbm_gem;
 using namespace rhbm_gem::core::classifier;
 namespace json = boost::json;
 namespace fs = std::filesystem;
+using TraceSamples = std::set<std::pair<std::string, std::string>>;
 
 class Csv
 {
@@ -455,17 +457,26 @@ void WriteMetadata(const fs::path & output, const ClassificationDataset & datase
     {
         const auto representation = evaluation.preprocessing.front().scaler.representation;
         const auto indices = FeatureIndices(representation);
+        const auto policy = evaluation.preprocessing.front().transformation.policy;
         json::array selected, state, magnitudes;
         for (const auto index : indices) selected.emplace_back(index);
         for (const auto & part : evaluation.preprocessing)
         {
-            json::array constant;
-            for (const auto index : indices) constant.emplace_back(part.scaler.dimensions ?
-                json::value(!part.scaler.columns[index].active) : json::value(nullptr));
+            json::array constant, nonlinear;
+            for (const auto index : indices)
+            {
+                constant.emplace_back(part.scaler.dimensions ?
+                    json::value(!part.scaler.columns[index].active) : json::value(nullptr));
+                const auto & column = part.transformation.columns[index];
+                nonlinear.push_back(json::object{{"index", index}, {"function", NonlinearFunctionName(column.function)},
+                    {"scale", json::value_from(column.scale)}, {"all_zero", column.all_zero},
+                    {"training_constant", column.training_constant}});
+            }
             state.push_back(json::object{{"outer", evaluation.groups[part.outer].id},
                 {"inner", part.inner ? json::value(evaluation.groups[*part.inner].id) : json::value(nullptr)},
                 {"training_rows", part.training_rows}, {"effective_dimensions", part.scaler.dimensions},
                 {"constant_mask_in_selected_order", std::move(constant)}, {"scaler", ScalerState(part.scaler)},
+                {"nonlinear_columns", std::move(nonlinear)},
                 {"failure", part.failure}});
         }
         for (std::size_t idx = 0; idx < evaluation.diagnostics.size(); ++idx)
@@ -488,7 +499,10 @@ void WriteMetadata(const fs::path & output, const ClassificationDataset & datase
         }
         WriteJson(output / "classification_experiment_metadata.json", json::object{
             {"representation", RepresentationName(representation)}, {"selected_original_feature_indices", std::move(selected)},
-            {"transformation", "T0"}, {"preprocessing", std::move(state)},
+            {"transformation", TransformationName(policy)}, {"preprocessing", std::move(state)},
+            {"transformation_scale_policy", "training median of nonzero absolute values; all-zero columns excluded"},
+            {"timings_seconds", json::object{{"transformation_fitting", evaluation.timings.transformation_fit_seconds},
+                {"transformation_application", evaluation.timings.transformation_application_seconds}}},
             {"maximum_absolute_standardized_feature", std::move(magnitudes)},
             {"manifest_sha256", dataset.manifest_sha256}, {"sources", sources}, {"groups", groups},
             {"class_set", classes}, {"git_revision", revision}, {"threads", effective_jobs},
@@ -521,7 +535,8 @@ void WriteMetadata(const fs::path & output, const ClassificationDataset & datase
         {"limitations", json::array{"fixed modeled coordinates carry chemical priors", "group independence depends on manifest provenance",
             "closed-set predictions", "uncalibrated probabilities", "validation on the provided fitted sources"}},
         {"timings_seconds", json::object{{"sqlite_loading", dataset.loading_seconds}, {"reconstruction", dataset.reconstruction_seconds},
-            {"scaling", timing.scaling_seconds}, {"knn_fit", timing.knn_fit_seconds}, {"knn_prediction", timing.knn_prediction_seconds},
+            {"scaling", timing.scaling_seconds}, {"transformation_fitting", timing.transformation_fit_seconds},
+            {"transformation_application", timing.transformation_application_seconds}, {"knn_fit", timing.knn_fit_seconds}, {"knn_prediction", timing.knn_prediction_seconds},
             {"discriminant_statistics", timing.class_statistics_seconds}, {"discriminant_factorization", timing.discriminant_fit_seconds},
             {"discriminant_prediction", timing.discriminant_prediction_seconds}, {"nested_total", timing.total_seconds}}}
     });
@@ -564,7 +579,7 @@ std::optional<long double> NegativeLogProbability(const ClassificationPrediction
 }
 
 void WriteDiagnostics(const fs::path & output, const ClassificationDataset & dataset,
-    const ClassificationEvaluation & evaluation)
+    const ClassificationEvaluation & evaluation, const TraceSamples & trace_samples)
 {
     Csv tuning(output / "classification_knn_candidates.csv"), neighbors(output / "classification_neighbor_diagnostics.csv"),
         covariance(output / "classification_covariance_diagnostics.csv"),
@@ -591,7 +606,7 @@ void WriteDiagnostics(const fs::path & output, const ClassificationDataset & dat
         "class_rank", "pooled_rank", "regularized_rank", "class_eigenvalues", "pooled_eigenvalues",
         "regularized_eigenvalues", "class_mean", "class_covariance", "pooled_covariance", "regularized_covariance",
         "mahalanobis_count", "mahalanobis_median_squared", "mahalanobis_q95_squared", "mahalanobis_maximum_squared");
-    extreme.Row("group", "sample", "source_identity", "joint_run", "method", "prior", "feature", "raw", "standardized",
+    extreme.Row("group", "sample", "source_identity", "joint_run", "method", "prior", "feature", "raw", "function", "scale", "transformed", "standardized",
         "selected", "active", "training_median", "training_mad", "positive_deviation_fallback", "scaler_deviation", "training_fraction_at_or_below",
         "width_boundary", "local_conditioning", "point_quality", "reconstruction");
     scores.Row("group", "sample", "model_key", "joint_run", "method", "prior", "actual", "predicted", "class",
@@ -681,6 +696,8 @@ void WriteDiagnostics(const fs::path & output, const ClassificationDataset & dat
             if (sample.local_features.serial_id == 2770 && dataset.sources[sample.source_index].model_key == "9evx_unsharpened" &&
                 sample.joint_run_id == "d9e88db8-1d27-44ca-97bd-c2e66cf6883d")
                 traced[i] = true;
+            if (!trace_samples.empty() && trace_samples.contains({SampleIdentity(sample), sample.joint_run_id}))
+                traced[i] = true;
             if (const auto truth = ClassIndex(evaluation.classes, sample.element))
                 if (const auto loss = NegativeLogProbability(result.predictions[i], *truth); loss && std::isfinite(*loss))
                     losses.emplace_back(*loss, i);
@@ -701,7 +718,13 @@ void WriteDiagnostics(const fs::path & output, const ClassificationDataset & dat
                 const auto & column = training.scaler.columns[j];
                 const auto indices = FeatureIndices(training.scaler.representation);
                 const bool selected = std::ranges::find(indices, j) != indices.end();
-                std::optional<double> standardized, fraction;
+                const auto & nonlinear = training.transformation.columns[j];
+                std::optional<double> transformed, standardized, fraction;
+                if (selected)
+                {
+                    try { transformed = TransformNonlinearValue(raw, nonlinear); }
+                    catch (const FeatureTransformationError &) { /* An inactive coordinate can have an invalid test value. */ }
+                }
                 if (column.active)
                 {
                     standardized = (*query.features)[dimension];
@@ -712,7 +735,8 @@ void WriteDiagnostics(const fs::path & output, const ClassificationDataset & dat
                 }
                 const auto deviation = std::scalbn(column.denominator / kMadNormalConsistencyFactor, column.exponent);
                 extreme.Row(group, SampleIdentity(sample), source.Identity(), sample.joint_run_id, method, prior,
-                    kLocalFittingFeatureNames[j], raw, standardized, selected, column.active,
+                    kLocalFittingFeatureNames[j], raw, selected ? NonlinearFunctionName(nonlinear.function) : "",
+                    nonlinear.scale, transformed, standardized, selected, column.active,
                     selected ? std::optional{std::scalbn(std::midpoint(column.lower, column.upper), column.exponent)} : std::nullopt,
                     selected ? std::optional{column.zero_mad_fallback ? 0.L : deviation} : std::nullopt,
                     column.zero_mad_fallback, selected ? std::optional{deviation} : std::nullopt,
@@ -788,22 +812,24 @@ std::vector<Element> ParseClasses(std::string_view text)
 void RunEvaluation(const fs::path & output, const ClassificationDataset & dataset,
     const std::vector<Element> & classes, std::string_view revision, int jobs, int effective_jobs,
     bool diagnostics, FeatureRepresentation representation = FeatureRepresentation::F6,
-    const ClassificationDesign * design = nullptr)
+    const ClassificationDesign * design = nullptr, TransformationPolicy policy = TransformationPolicy::T0,
+    const TraceSamples & traces = {})
 {
-    const auto evaluation = EvaluateClassification(dataset, classes, effective_jobs, diagnostics, representation, design);
+    const auto evaluation = EvaluateClassification(dataset, classes, effective_jobs, diagnostics, representation, design, policy);
     fs::create_directories(output);
     WriteInventory(output, dataset, evaluation.classes);
     const auto failures = WritePredictions(output, dataset, evaluation);
     WriteMetrics(output, dataset, evaluation);
-    if (!evaluation.diagnostics.empty()) WriteDiagnostics(output, dataset, evaluation);
+    if (!evaluation.diagnostics.empty()) WriteDiagnostics(output, dataset, evaluation, traces);
     WriteMetadata(output, dataset, evaluation, failures, revision, jobs, effective_jobs);
     std::cout << output.generic_string() << ": " << dataset.samples.size() << " Output Targets, "
               << evaluation.groups.size() << " held-out groups, " << effective_jobs << " prediction threads"
               << std::endl;
 }
 
-void RunRepresentationStudy(const fs::path & output, const ClassificationDataset & dataset,
-    std::string_view class_sets, std::string_view revision, int jobs, int effective_jobs)
+void RunStudy(const fs::path & output, const ClassificationDataset & dataset,
+    std::string_view class_sets, std::string_view revision, int jobs, int effective_jobs,
+    bool nonlinear, const TraceSamples & traces)
 {
     ClassificationDesign design;
     design.groups = BuildIndependentGroups(dataset);
@@ -816,20 +842,44 @@ void RunRepresentationStudy(const fs::path & output, const ClassificationDataset
         for (const auto element : classes) directory += Label(element);
         std::ranges::transform(directory, directory.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
         for (const auto rep : kFeatureRepresentations)
-            RunEvaluation(output / directory / RepresentationName(rep), dataset, classes, revision, jobs, effective_jobs,
-                true, rep, &design);
+        {
+            const auto path = output / directory / RepresentationName(rep);
+            if (!nonlinear)
+                RunEvaluation(path, dataset, classes, revision, jobs, effective_jobs, true, rep, &design,
+                    TransformationPolicy::T0, traces);
+            else if (rep != FeatureRepresentation::F1 && rep != FeatureRepresentation::F2)
+                for (const auto policy : std::span(kTransformationPolicies).subspan<1>())
+                    RunEvaluation(path / TransformationName(policy), dataset, classes, revision, jobs, effective_jobs,
+                        true, rep, &design, policy, traces);
+        }
         if (separator == std::string_view::npos) break;
         class_sets.remove_prefix(separator + 1);
     }
+}
+
+TraceSamples ReadTraceSamples(const fs::path & path)
+{
+    std::ifstream file(path);
+    if (!file) throw std::runtime_error("Cannot read diagnostic trace IDs.");
+    std::ostringstream text;
+    text << file.rdbuf();
+    const auto records = json::parse(text.str());
+    TraceSamples samples;
+    for (const auto & record : records.as_array())
+    {
+        const auto & row = record.as_object();
+        samples.emplace(std::string(row.at("sample").as_string()), std::string(row.at("joint_run").as_string()));
+    }
+    return samples;
 }
 
 } // namespace
 
 int main(int argc, char ** argv)
 {
-    if (argc != 6 && argc != 7)
+    if (argc < 6 || argc > 8)
     {
-        std::cerr << "Usage: classification_evaluation MANIFEST OUTPUT_DIRECTORY C,N,O JOBS GIT_REVISION [--diagnostics|--inventory-only|--representation-study]\n";
+        std::cerr << "Usage: classification_evaluation MANIFEST OUTPUT_DIRECTORY C,N,O JOBS GIT_REVISION [--diagnostics|--inventory-only|--representation-study|--transformation-study] [TRACE_IDS_JSON]\n";
         return 2;
     }
     try
@@ -846,9 +896,13 @@ int main(int argc, char ** argv)
             throw std::invalid_argument("JOBS must be an integer from one to four.");
         const std::string_view revision = argv[5];
         if (revision.empty()) throw std::invalid_argument("GIT_REVISION must identify the analyzed build.");
-        const std::string_view option = argc == 7 ? argv[6] : "";
-        if (!option.empty() && option != "--diagnostics" && option != "--inventory-only" && option != "--representation-study")
+        const std::string_view option = argc >= 7 ? argv[6] : "";
+        if (!option.empty() && option != "--diagnostics" && option != "--inventory-only" &&
+            option != "--representation-study" && option != "--transformation-study")
             throw std::invalid_argument("Unknown evaluation option.");
+        if (argc == 8 && (option.empty() || option == "--inventory-only"))
+            throw std::invalid_argument("Trace IDs require a diagnostic evaluation.");
+        const auto traces = argc == 8 ? ReadTraceSamples(argv[7]) : TraceSamples{};
         const fs::path output = argv[2];
         fs::create_directories(output);
         const auto dataset = LoadClassificationDataset(argv[1]);
@@ -873,10 +927,11 @@ int main(int argc, char ** argv)
             effective_jobs = omp_get_num_threads();
         }
 #endif
-        if (option == "--representation-study")
-            RunRepresentationStudy(output, dataset, argv[3], revision, jobs, effective_jobs);
+        if (option == "--representation-study" || option == "--transformation-study")
+            RunStudy(output, dataset, argv[3], revision, jobs, effective_jobs, option == "--transformation-study", traces);
         else
-            RunEvaluation(output, dataset, ParseClasses(argv[3]), revision, jobs, effective_jobs, option == "--diagnostics");
+            RunEvaluation(output, dataset, ParseClasses(argv[3]), revision, jobs, effective_jobs, option == "--diagnostics",
+                FeatureRepresentation::F6, nullptr, TransformationPolicy::T0, traces);
     }
     catch (const std::exception & error)
     {

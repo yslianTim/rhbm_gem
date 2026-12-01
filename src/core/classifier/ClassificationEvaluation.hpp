@@ -48,6 +48,7 @@ struct FoldEvaluation
 struct EvaluationTimings
 {
     double scaling_seconds{}, knn_fit_seconds{}, knn_prediction_seconds{};
+    double transformation_fit_seconds{}, transformation_application_seconds{};
     double class_statistics_seconds{}, discriminant_fit_seconds{}, discriminant_prediction_seconds{};
     double total_seconds{};
 };
@@ -66,6 +67,7 @@ struct FoldPreprocessing
     std::size_t outer{};
     std::optional<std::size_t> inner;
     FeatureScaler scaler;
+    FittedFeatureTransformation transformation;
     std::size_t training_rows{};
     std::string failure;
 };
@@ -90,7 +92,8 @@ struct ClassificationEvaluation
 
 ClassificationEvaluation EvaluateClassification(const ClassificationDataset & dataset,
     std::vector<Element> classes, int jobs, bool diagnostics = false,
-    FeatureRepresentation representation = FeatureRepresentation::F6, const ClassificationDesign * design = nullptr);
+    FeatureRepresentation representation = FeatureRepresentation::F6, const ClassificationDesign * design = nullptr,
+    TransformationPolicy policy = TransformationPolicy::T0);
 
 std::vector<MetricObservation> EvaluationObservations(const ClassificationDataset & dataset,
     std::span<const Element> classes, std::span<const std::size_t> samples,

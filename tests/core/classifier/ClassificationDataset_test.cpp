@@ -1,4 +1,5 @@
 #include "core/classifier/ClassificationDataset.hpp"
+#include "core/classifier/ClassificationEvaluation.hpp"
 #include "core/estimator/PotentialFittingWorkflow.hpp"
 #include "support/CommandTestHelpers.hpp"
 #include "support/JointPartialSelection.hpp"
@@ -194,6 +195,14 @@ TEST(ClassificationDatasetTest, LoadsMultipleV28SourcesInCanonicalOrderAndReject
     EXPECT_EQ(dataset.samples[0].local_features.serial_id, dataset.samples[kOutputCount].local_features.serial_id);
     EXPECT_NE(dataset.samples[0].source_index, dataset.samples[kOutputCount].source_index);
     EXPECT_FALSE(dataset.samples[0].joint_run_id.empty());
+    for (const auto policy : kTransformationPolicies)
+    {
+        const auto run = EvaluateClassification(dataset, {labels.begin(), labels.end()}, 1, true,
+            FeatureRepresentation::F6, nullptr, policy);
+        ASSERT_EQ(run.folds.size(), 2u);
+        EXPECT_EQ(run.results[1].metrics.inventory, kOutputCount);
+        EXPECT_GT(run.results[1].metrics.predicted, 0u) << run.results[1].failure;
+    }
     write("duplicate");
     EXPECT_THROW(LoadClassificationDataset(manifest), std::runtime_error);
     const auto nonexistent = dir.path() / "missing.sqlite";

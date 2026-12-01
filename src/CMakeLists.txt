@@ -50,6 +50,7 @@ target_sources(rhbm_gem PRIVATE
     core/classifier/LocalFittingFeatures.cpp
     core/classifier/ClassificationDataset.cpp
     core/classifier/FeatureScaler.cpp
+    core/classifier/FeatureTransformation.cpp
     core/classifier/GroupedValidation.cpp
     core/classifier/ClassificationMetrics.cpp
     core/classifier/ClassificationEvaluation.cpp
