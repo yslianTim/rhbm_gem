@@ -219,6 +219,7 @@ set(INTEGRATION_COMMAND_TEST_SOURCES
 set(CLASSIFICATION_TEST_SOURCES
     core/classifier/ClassificationDataset_test.cpp
     core/classifier/GroupedValidation_test.cpp
+    core/classifier/KnnClassifier_test.cpp
 )
 
 set(RHBM_GEM_ALL_GTEST_SOURCES

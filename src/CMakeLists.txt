@@ -52,6 +52,8 @@ target_sources(rhbm_gem PRIVATE
     core/classifier/FeatureScaler.cpp
     core/classifier/GroupedValidation.cpp
     core/classifier/ClassificationMetrics.cpp
+    core/classifier/ClassificationEvaluation.cpp
+    core/classifier/KnnClassifier.cpp
     core/QScoreHelper.cpp
     core/TestDataFactory.cpp
     core/command/CommandSystem.cpp
