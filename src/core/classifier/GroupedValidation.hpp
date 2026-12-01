@@ -42,7 +42,8 @@ struct FoldTraining
 };
 
 FoldTraining PrepareFoldTraining(const ClassificationDataset & dataset,
-    std::span<const std::size_t> training, std::span<const Element> classes);
+    std::span<const std::size_t> training, std::span<const Element> classes,
+    FeatureRepresentation representation = FeatureRepresentation::F6);
 
 struct FoldQuery
 {

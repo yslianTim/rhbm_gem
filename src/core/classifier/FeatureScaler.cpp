@@ -94,11 +94,12 @@ double TransformMadValue(double raw, const MadColumn & column)
     return value;
 }
 
-FeatureScaler FitFeatureScaler(std::span<const FeatureVector> training)
+FeatureScaler FitFeatureScaler(std::span<const FeatureVector> training, FeatureRepresentation representation)
 {
     FeatureScaler scaler;
+    scaler.representation = representation;
     std::vector<long double> scratch(training.size());
-    for (std::size_t feature = 0; feature < scaler.columns.size(); ++feature)
+    for (const auto feature : FeatureIndices(representation))
     {
         for (std::size_t row = 0; row < training.size(); ++row) scratch[row] = training[row][feature];
         auto & column = scaler.columns[feature];
@@ -113,7 +114,7 @@ FeatureVector TransformFeatures(const FeatureVector & raw, const FeatureScaler &
 {
     FeatureVector result{};
     std::size_t dimension{};
-    for (std::size_t feature = 0; feature < raw.size(); ++feature)
+    for (const auto feature : FeatureIndices(scaler.representation))
     {
         const auto & column = scaler.columns[feature];
         const auto value = TransformMadValue(raw[feature], column);

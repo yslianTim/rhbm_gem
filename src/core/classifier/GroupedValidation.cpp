@@ -118,9 +118,10 @@ bool EligibleFeatures(const ClassificationDataset & dataset, std::size_t index)
 }
 
 FoldTraining PrepareFoldTraining(const ClassificationDataset & dataset,
-    std::span<const std::size_t> training, std::span<const Element> classes)
+    std::span<const std::size_t> training, std::span<const Element> classes, FeatureRepresentation representation)
 {
     FoldTraining result;
+    result.scaler.representation = representation;
     result.class_counts.resize(classes.size());
     std::vector<FeatureVector> raw;
     for (const auto i : training)
@@ -141,7 +142,7 @@ FoldTraining PrepareFoldTraining(const ClassificationDataset & dataset,
     const auto start = std::chrono::steady_clock::now();
     try
     {
-        result.scaler = FitFeatureScaler(raw);
+        result.scaler = FitFeatureScaler(raw, representation);
         result.features.reserve(raw.size());
         for (const auto & features : raw)
             result.features.push_back(TransformFeatures(features, result.scaler));

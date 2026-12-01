@@ -173,13 +173,94 @@ def baseline(run, output):
     write(output / "classification_knn_candidate_summary.csv", knn_candidate_summary(run))
 
 
+def variant(row):
+    return row["method"], row["prior"]
+
+
+def study_metrics(run, case, representation, transformation):
+    per_group = list(read(run / "classification_group_metrics.csv"))
+    summaries = {(variant(row), row["metric"]): row for row in read(run / "classification_group_summary.csv")}
+    elements = {(row["group"], variant(row), row["element"]): row
+                for row in read(run / "classification_element_metrics.csv")}
+    covariance = defaultdict(list)
+    for row in read(run / "classification_covariance_diagnostics.csv"):
+        if row["rcond"]:
+            covariance[variant(row)].append(float(row["rcond"]))
+    metadata = json.loads((run / "classification_experiment_metadata.json").read_text())
+    max_test = max((row["test"] for row in metadata["maximum_absolute_standardized_feature"]
+                    if row["test"] is not None), default=None)
+    prefix = dict(class_set=case, representation=representation, transformation=transformation)
+    group_rows, pooled_rows = [], []
+    for row in per_group:
+        recalls = {f"recall_{element}": elements[row["group"], variant(row), element]["recall"]
+                   if (row["group"], variant(row), element) in elements else "" for element in ("N", "S")}
+        group_rows.append(dict(**prefix, **row, **recalls))
+    for row in read(run / "classification_metrics.csv"):
+        key = variant(row)
+        summary = summaries[key, "balanced_accuracy"]
+        group_ba = [float(item["balanced_accuracy"]) for item in per_group
+                    if variant(item) == key and item["balanced_accuracy"]]
+        recalls = {f"recall_{element}": elements["", key, element]["recall"]
+                   if ("", key, element) in elements else "" for element in ("N", "S")}
+        pooled_rows.append(dict(**prefix, **row, group_average_ba=summary["mean"], group_median_ba=summary["median"],
+            group_population_sd_ba=summary["population_sd"], worst_group_ba=min(group_ba, default=None),
+            groups_with_ba=len(group_ba), minimum_rcond=min(covariance[key], default=None),
+            max_abs_standardized_test=max_test, **recalls))
+    return pooled_rows, group_rows
+
+
+REPRESENTATION_CONTRASTS = (("F2", "F1"), ("F4", "F3"), ("F5", "F3"),
+                            ("F5", "F4"), ("F6", "F2"), ("F6", "F5"))
+
+
+def paired(rows):
+    index = {(row["class_set"], row["representation"], row["transformation"],
+              row["group"], variant(row)): row for row in rows}
+    differences = []
+    for row in rows:
+        case, rep, policy = row["class_set"], row["representation"], row["transformation"]
+        reference = [(b, "T0") for a, b in REPRESENTATION_CONTRASTS if a == rep] if policy == "T0" else [(rep, "T0")]
+        for other_rep, other_policy in reference:
+            before = index[case, other_rep, other_policy, row["group"], variant(row)]
+
+            def delta(metric):
+                a, b = row[metric], before[metric]
+                return float(a) - float(b) if a and b else None
+
+            differences.append(dict(class_set=case, representation=rep, reference_representation=other_rep,
+                transformation=policy, reference_transformation=other_policy,
+                group=row["group"], method=row["method"], prior=row["prior"],
+                balanced_accuracy_delta=delta("balanced_accuracy"),
+                end_to_end_balanced_accuracy_delta=delta("end_to_end_balanced_accuracy"),
+                nitrogen_recall_delta=delta("recall_N"), sulfur_recall_delta=delta("recall_S"),
+                prediction_coverage_delta=delta("successful_prediction_coverage")))
+    return differences
+
+
+def representation_study(root, output):
+    pooled, groups = [], []
+    for case in ("cno", "cnos"):
+        for i in range(1, 7):
+            rep = f"F{i}"
+            p, g = study_metrics(root / case / rep, case, rep, "T0")
+            pooled.extend(p)
+            groups.extend(g)
+    write(output / "classification_representation_summary.csv", pooled)
+    write(output / "classification_representation_group_results.csv", groups)
+    write(output / "classification_paired_group_differences.csv", paired(groups))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("baseline", type=Path)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--representation-study", action="store_true")
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
-    baseline(args.baseline, args.output)
+    if args.representation_study:
+        representation_study(args.baseline, args.output)
+    else:
+        baseline(args.baseline, args.output)
 
 
 if __name__ == "__main__":

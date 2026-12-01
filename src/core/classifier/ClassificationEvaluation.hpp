@@ -61,6 +61,21 @@ struct FoldDiagnostics
     std::map<std::pair<double, double>, RegularizedDiscriminantClassifier> models;
 };
 
+struct FoldPreprocessing
+{
+    std::size_t outer{};
+    std::optional<std::size_t> inner;
+    FeatureScaler scaler;
+    std::size_t training_rows{};
+    std::string failure;
+};
+
+struct ClassificationDesign
+{
+    std::vector<IndependentGroup> groups;
+    std::vector<NestedGroupedFold> folds;
+};
+
 struct ClassificationEvaluation
 {
     std::vector<Element> classes;
@@ -70,10 +85,12 @@ struct ClassificationEvaluation
     std::vector<FoldEvaluation> results;
     EvaluationTimings timings;
     std::vector<FoldDiagnostics> diagnostics;
+    std::vector<FoldPreprocessing> preprocessing;
 };
 
 ClassificationEvaluation EvaluateClassification(const ClassificationDataset & dataset,
-    std::vector<Element> classes, int jobs, bool diagnostics = false);
+    std::vector<Element> classes, int jobs, bool diagnostics = false,
+    FeatureRepresentation representation = FeatureRepresentation::F6, const ClassificationDesign * design = nullptr);
 
 std::vector<MetricObservation> EvaluationObservations(const ClassificationDataset & dataset,
     std::span<const Element> classes, std::span<const std::size_t> samples,

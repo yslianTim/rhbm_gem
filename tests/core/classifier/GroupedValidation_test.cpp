@@ -1,4 +1,4 @@
-#include "core/classifier/ClassificationMetrics.hpp"
+#include "core/classifier/ClassificationEvaluation.hpp"
 #include "core/classifier/GroupedValidation.hpp"
 
 #include <gtest/gtest.h>
@@ -148,6 +148,55 @@ TEST(GroupedValidationTest, CandidateNeedsCompleteInnerScoresAndTiesUseDeclaredO
     EXPECT_EQ(SelectGroupedCandidate(scores, 2), 0u);
     EXPECT_FALSE(SelectGroupedCandidate(scores, 1));
     EXPECT_FALSE(SelectGroupedCandidate(scores, 3));
+}
+
+TEST(GroupedValidationTest, CanonicalRepresentationsSelectAndPackOnlyTheirActiveColumns)
+{
+    const std::array<std::vector<std::size_t>, 6> expected{{
+        {0, 1}, {0, 1, 2, 3}, {4, 5, 6}, {7, 8, 9}, {4, 5, 6, 7, 8, 9}, {0, 1, 2, 3, 4, 5, 6, 7, 8, 9}}};
+    FeatureVector low{}, high{}, held_out{};
+    for (std::size_t j = 0; j < high.size(); ++j)
+        low[j] = high[j] = held_out[j] = static_cast<double>(j + 1);
+    for (std::size_t j = 0; j < high.size(); ++j)
+        if (j != 1) high[j] += 2;
+    for (std::size_t i = 0; i < expected.size(); ++i)
+    {
+        const auto r = kFeatureRepresentations[i];
+        EXPECT_TRUE(std::ranges::equal(FeatureIndices(r), expected[i]));
+        const auto scaler = FitFeatureScaler(std::array{low, high}, r);
+        EXPECT_EQ(scaler.dimensions, expected[i].size() - static_cast<std::size_t>(std::ranges::count(expected[i], 1u)));
+        for (std::size_t j = 0; j < high.size(); ++j)
+            if (std::ranges::find(expected[i], j) == expected[i].end())
+                held_out[j] = std::numeric_limits<double>::quiet_NaN();
+        held_out[1] = 100;
+        EXPECT_EQ(TransformFeatures(held_out, scaler), TransformFeatures(low, scaler));
+        held_out = low;
+    }
+    EXPECT_EQ(TransformFeatures(high, FitFeatureScaler(std::array{low, high})),
+        TransformFeatures(high, FitFeatureScaler(std::array{low, high}, FeatureRepresentation::F6)));
+}
+
+TEST(GroupedValidationTest, RepresentationStudyKeepsF6EligibilityAndCommonNestedFolds)
+{
+    auto data = Fixture();
+    for (std::size_t i = 0; i < data.samples.size(); ++i)
+        for (std::size_t j = 1; j < kLocalFittingFeatureCount; ++j)
+            data.samples[i].local_features.features[j] = static_cast<double>((i + 1) * (j + 1));
+    data.samples.front().missing.set(9);
+    ClassificationDesign design;
+    design.groups = BuildIndependentGroups(data);
+    design.folds = BuildGroupedFolds(design.groups);
+    for (const auto representation : kFeatureRepresentations)
+    {
+        const auto run = EvaluateClassification(data, {classes.begin(), classes.end()}, 1, true, representation, &design);
+        ASSERT_EQ(run.preprocessing.size(), 16u);
+        EXPECT_EQ(run.folds[0].outer.test, design.folds[0].outer.test);
+        EXPECT_EQ(run.folds[0].inner[0].training, design.folds[0].inner[0].training);
+        EXPECT_EQ(run.results[1].metrics.eligible, 1u);
+        EXPECT_EQ(run.results[1].metrics.predicted, 1u);
+        EXPECT_EQ(run.results[1].scaler.dimensions, FeatureIndices(representation).size());
+        EXPECT_EQ(run.results[1].predictions[0].failure, "feature-or-source-ineligible");
+    }
 }
 
 TEST(ClassificationMetricsTest, FailureAndMissingLabelsRemainInTheCoverageDenominators)

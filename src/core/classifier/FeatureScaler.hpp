@@ -1,6 +1,6 @@
 #pragma once
 
-#include "core/classifier/LocalFittingFeatureNames.hpp"
+#include "core/classifier/FeatureRepresentation.hpp"
 
 #include <array>
 #include <optional>
@@ -34,10 +34,12 @@ struct FeatureScaler
 {
     std::array<MadColumn, kLocalFittingFeatureCount> columns;
     std::size_t dimensions{};
+    FeatureRepresentation representation{FeatureRepresentation::F6};
 };
 
 // The transformed vector packs active dimensions in canonical order. Its unused suffix is zero.
-FeatureScaler FitFeatureScaler(std::span<const FeatureVector> training);
+FeatureScaler FitFeatureScaler(std::span<const FeatureVector> training,
+    FeatureRepresentation representation = FeatureRepresentation::F6);
 FeatureVector TransformFeatures(const FeatureVector & raw, const FeatureScaler & scaler);
 
 } // namespace rhbm_gem::core::classifier

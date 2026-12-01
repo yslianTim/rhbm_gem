@@ -17,6 +17,7 @@
 #include <algorithm>
 #include <bit>
 #include <charconv>
+#include <cctype>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
@@ -395,6 +396,21 @@ void CompareSupport(const fs::path & original, const fs::path & permuted,
         {"contributor_mapping_equal", a.FittingToOriginalContributors() == b.FittingToOriginalContributors()}});
 }
 
+json::array ScalerState(const FeatureScaler & scaler)
+{
+    json::array state;
+    if (!scaler.dimensions) return state;
+    for (std::size_t i = 0; i < scaler.columns.size(); ++i)
+    {
+        const auto & c = scaler.columns[i];
+        state.push_back(json::object{{"feature", kLocalFittingFeatureNames[i]}, {"active", c.active},
+            {"positive_deviation_fallback", c.zero_mad_fallback}, {"exponent", c.exponent},
+            {"lower", Decimal(c.lower)}, {"upper", Decimal(c.upper)},
+            {"half_gap", Decimal(c.half_gap)}, {"normalized_denominator", Decimal(c.denominator)}});
+    }
+    return state;
+}
+
 void WriteMetadata(const fs::path & output, const ClassificationDataset & dataset,
     const ClassificationEvaluation & evaluation, const std::map<std::string, std::size_t> & failures,
     std::string_view revision, int jobs, int effective_jobs)
@@ -424,25 +440,61 @@ void WriteMetadata(const fs::path & output, const ClassificationDataset & datase
         for (const auto & model : evaluation.results)
         {
             if (model.group != fold.outer.held_out_group) continue;
-            json::array scaler, conditioning;
-            if (model.scaler.dimensions)
-                for (std::size_t i = 0; i < model.scaler.columns.size(); ++i)
-                {
-                    const auto & c = model.scaler.columns[i];
-                    scaler.push_back(json::object{{"feature", kLocalFittingFeatureNames[i]}, {"active", c.active},
-                        {"positive_deviation_fallback", c.zero_mad_fallback}, {"exponent", c.exponent},
-                        {"lower", Decimal(c.lower)}, {"upper", Decimal(c.upper)},
-                        {"half_gap", Decimal(c.half_gap)}, {"normalized_denominator", Decimal(c.denominator)}});
-                }
+            json::array conditioning;
             for (const auto & factor : model.covariance)
                 conditioning.push_back(json::object{{"log_determinant", factor.log_determinant},
                     {"reciprocal_condition", factor.reciprocal_condition}});
             selections.push_back(json::object{{"method", ClassifierName(model.method)}, {"prior", PriorName(model.method, model.prior)},
                 {"k", model.k ? json::value(model.k) : json::value(nullptr)}, {"alpha", json::value_from(model.alpha)}, {"lambda", json::value_from(model.lambda)},
                 {"status", model.tuning_status}, {"failure", model.failure}, {"active_dimensions", model.scaler.dimensions},
-                {"training_classes", json::value_from(model.training_counts)}, {"scaler", std::move(scaler)}, {"conditioning", std::move(conditioning)}});
+                {"training_classes", json::value_from(model.training_counts)}, {"scaler", ScalerState(model.scaler)}, {"conditioning", std::move(conditioning)}});
         }
         folds.push_back(json::object{{"outer", fold_json(fold.outer, std::nullopt)}, {"inner", std::move(inner)}, {"selections", std::move(selections)}});
+    }
+    if (!evaluation.preprocessing.empty())
+    {
+        const auto representation = evaluation.preprocessing.front().scaler.representation;
+        const auto indices = FeatureIndices(representation);
+        json::array selected, state, magnitudes;
+        for (const auto index : indices) selected.emplace_back(index);
+        for (const auto & part : evaluation.preprocessing)
+        {
+            json::array constant;
+            for (const auto index : indices) constant.emplace_back(part.scaler.dimensions ?
+                json::value(!part.scaler.columns[index].active) : json::value(nullptr));
+            state.push_back(json::object{{"outer", evaluation.groups[part.outer].id},
+                {"inner", part.inner ? json::value(evaluation.groups[*part.inner].id) : json::value(nullptr)},
+                {"training_rows", part.training_rows}, {"effective_dimensions", part.scaler.dimensions},
+                {"constant_mask_in_selected_order", std::move(constant)}, {"scaler", ScalerState(part.scaler)},
+                {"failure", part.failure}});
+        }
+        for (std::size_t idx = 0; idx < evaluation.diagnostics.size(); ++idx)
+        {
+            const auto & audit = evaluation.diagnostics[idx];
+            const auto maximum = [](std::span<const FeatureVector> rows) -> std::optional<double> {
+                if (rows.empty()) return std::nullopt;
+                double result{};
+                for (const auto & values : rows)
+                    for (auto value : values) result = std::max(result, std::abs(value));
+                return result;
+            };
+            std::vector<FeatureVector> test;
+            for (const auto & query : audit.queries)
+                if (query.features && ClassIndex(evaluation.classes, dataset.samples[query.sample_index].element))
+                    test.push_back(*query.features);
+            magnitudes.push_back(json::object{{"group", evaluation.groups[idx].id},
+                {"training", json::value_from(maximum(audit.training.features))},
+                {"test", json::value_from(maximum(test))}});
+        }
+        WriteJson(output / "classification_experiment_metadata.json", json::object{
+            {"representation", RepresentationName(representation)}, {"selected_original_feature_indices", std::move(selected)},
+            {"transformation", "T0"}, {"preprocessing", std::move(state)},
+            {"maximum_absolute_standardized_feature", std::move(magnitudes)},
+            {"manifest_sha256", dataset.manifest_sha256}, {"sources", sources}, {"groups", groups},
+            {"class_set", classes}, {"git_revision", revision}, {"threads", effective_jobs},
+            {"prediction_failure_counts", json::value_from(failures)},
+            {"selection_policy", "equal-weight complete inner-group balanced accuracy, predeclared candidate grids and tie order"},
+            {"evaluation_status", "predeclared fixed policy; comparisons across policies are exploratory"}});
     }
     WriteJson(output / "classification_folds.json", json::object{{"groups", std::move(groups)}, {"folds", std::move(folds)}});
     const auto & timing = evaluation.timings;
@@ -540,7 +592,7 @@ void WriteDiagnostics(const fs::path & output, const ClassificationDataset & dat
         "regularized_eigenvalues", "class_mean", "class_covariance", "pooled_covariance", "regularized_covariance",
         "mahalanobis_count", "mahalanobis_median_squared", "mahalanobis_q95_squared", "mahalanobis_maximum_squared");
     extreme.Row("group", "sample", "source_identity", "joint_run", "method", "prior", "feature", "raw", "standardized",
-        "active", "training_median", "training_mad", "positive_deviation_fallback", "scaler_deviation", "training_fraction_at_or_below",
+        "selected", "active", "training_median", "training_mad", "positive_deviation_fallback", "scaler_deviation", "training_fraction_at_or_below",
         "width_boundary", "local_conditioning", "point_quality", "reconstruction");
     scores.Row("group", "sample", "model_key", "joint_run", "method", "prior", "actual", "predicted", "class",
         "mahalanobis_squared", "log_determinant", "score", "log_posterior", "negative_log_probability",
@@ -647,6 +699,8 @@ void WriteDiagnostics(const fs::path & output, const ClassificationDataset & dat
             {
                 const auto raw = sample.local_features.features[j];
                 const auto & column = training.scaler.columns[j];
+                const auto indices = FeatureIndices(training.scaler.representation);
+                const bool selected = std::ranges::find(indices, j) != indices.end();
                 std::optional<double> standardized, fraction;
                 if (column.active)
                 {
@@ -658,9 +712,10 @@ void WriteDiagnostics(const fs::path & output, const ClassificationDataset & dat
                 }
                 const auto deviation = std::scalbn(column.denominator / kMadNormalConsistencyFactor, column.exponent);
                 extreme.Row(group, SampleIdentity(sample), source.Identity(), sample.joint_run_id, method, prior,
-                    kLocalFittingFeatureNames[j], raw, standardized, column.active,
-                    std::scalbn(std::midpoint(column.lower, column.upper), column.exponent),
-                    column.zero_mad_fallback ? 0.L : deviation, column.zero_mad_fallback, deviation,
+                    kLocalFittingFeatureNames[j], raw, standardized, selected, column.active,
+                    selected ? std::optional{std::scalbn(std::midpoint(column.lower, column.upper), column.exponent)} : std::nullopt,
+                    selected ? std::optional{column.zero_mad_fallback ? 0.L : deviation} : std::nullopt,
+                    column.zero_mad_fallback, selected ? std::optional{deviation} : std::nullopt,
                     fraction, Boundary(sample.quality.width_boundary),
                     sample.quality.local_conditioning, sample.quality.point_quality,
                     joint_result_io::StatusText(sample.quality.reconstruction));
@@ -730,13 +785,51 @@ std::vector<Element> ParseClasses(std::string_view text)
     }
 }
 
+void RunEvaluation(const fs::path & output, const ClassificationDataset & dataset,
+    const std::vector<Element> & classes, std::string_view revision, int jobs, int effective_jobs,
+    bool diagnostics, FeatureRepresentation representation = FeatureRepresentation::F6,
+    const ClassificationDesign * design = nullptr)
+{
+    const auto evaluation = EvaluateClassification(dataset, classes, effective_jobs, diagnostics, representation, design);
+    fs::create_directories(output);
+    WriteInventory(output, dataset, evaluation.classes);
+    const auto failures = WritePredictions(output, dataset, evaluation);
+    WriteMetrics(output, dataset, evaluation);
+    if (!evaluation.diagnostics.empty()) WriteDiagnostics(output, dataset, evaluation);
+    WriteMetadata(output, dataset, evaluation, failures, revision, jobs, effective_jobs);
+    std::cout << output.generic_string() << ": " << dataset.samples.size() << " Output Targets, "
+              << evaluation.groups.size() << " held-out groups, " << effective_jobs << " prediction threads"
+              << std::endl;
+}
+
+void RunRepresentationStudy(const fs::path & output, const ClassificationDataset & dataset,
+    std::string_view class_sets, std::string_view revision, int jobs, int effective_jobs)
+{
+    ClassificationDesign design;
+    design.groups = BuildIndependentGroups(dataset);
+    design.folds = BuildGroupedFolds(design.groups);
+    for (;;)
+    {
+        const auto separator = class_sets.find('+');
+        const auto classes = ParseClasses(class_sets.substr(0, separator));
+        std::string directory;
+        for (const auto element : classes) directory += Label(element);
+        std::ranges::transform(directory, directory.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        for (const auto rep : kFeatureRepresentations)
+            RunEvaluation(output / directory / RepresentationName(rep), dataset, classes, revision, jobs, effective_jobs,
+                true, rep, &design);
+        if (separator == std::string_view::npos) break;
+        class_sets.remove_prefix(separator + 1);
+    }
+}
+
 } // namespace
 
 int main(int argc, char ** argv)
 {
     if (argc != 6 && argc != 7)
     {
-        std::cerr << "Usage: classification_evaluation MANIFEST OUTPUT_DIRECTORY C,N,O JOBS GIT_REVISION [--diagnostics|--inventory-only]\n";
+        std::cerr << "Usage: classification_evaluation MANIFEST OUTPUT_DIRECTORY C,N,O JOBS GIT_REVISION [--diagnostics|--inventory-only|--representation-study]\n";
         return 2;
     }
     try
@@ -753,9 +846,8 @@ int main(int argc, char ** argv)
             throw std::invalid_argument("JOBS must be an integer from one to four.");
         const std::string_view revision = argv[5];
         if (revision.empty()) throw std::invalid_argument("GIT_REVISION must identify the analyzed build.");
-        auto classes = ParseClasses(argv[3]);
         const std::string_view option = argc == 7 ? argv[6] : "";
-        if (!option.empty() && option != "--diagnostics" && option != "--inventory-only")
+        if (!option.empty() && option != "--diagnostics" && option != "--inventory-only" && option != "--representation-study")
             throw std::invalid_argument("Unknown evaluation option.");
         const fs::path output = argv[2];
         fs::create_directories(output);
@@ -770,7 +862,7 @@ int main(int argc, char ** argv)
         }
         if (option == "--inventory-only")
         {
-            WriteInventory(output, dataset, classes);
+            WriteInventory(output, dataset, ParseClasses(argv[3]));
             return 0;
         }
         int effective_jobs = 1;
@@ -781,14 +873,10 @@ int main(int argc, char ** argv)
             effective_jobs = omp_get_num_threads();
         }
 #endif
-        const auto evaluation = EvaluateClassification(dataset, std::move(classes), effective_jobs, option == "--diagnostics");
-        WriteInventory(output, dataset, evaluation.classes);
-        const auto failures = WritePredictions(output, dataset, evaluation);
-        WriteMetrics(output, dataset, evaluation);
-        if (!evaluation.diagnostics.empty()) WriteDiagnostics(output, dataset, evaluation);
-        WriteMetadata(output, dataset, evaluation, failures, revision, jobs, effective_jobs);
-        std::cout << dataset.samples.size() << " Output Targets, " << evaluation.groups.size()
-                  << " held-out groups, " << effective_jobs << " prediction threads\n";
+        if (option == "--representation-study")
+            RunRepresentationStudy(output, dataset, argv[3], revision, jobs, effective_jobs);
+        else
+            RunEvaluation(output, dataset, ParseClasses(argv[3]), revision, jobs, effective_jobs, option == "--diagnostics");
     }
     catch (const std::exception & error)
     {
