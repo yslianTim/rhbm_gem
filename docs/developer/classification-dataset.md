@@ -78,6 +78,8 @@ Append `--diagnostics` to retain the outer-fold training geometry, exact nearest
 
 `qualification_label_invariance.py` runs the paired deposited 6Z6U analysis from the pinned manifest in an independent output directory. It verifies the recorded model and map digests, shuffles C/N/O/S `_atom_site.type_symbol` values with seed 20261201, and compares actual imported labels, identities, persisted Joint and local stage evidence, and the reconstruction used by classification. The evaluator's `--compare-support` mode checks Original and Fitting observation values, incidences, distances and row mappings directly using the production problem builder. An independent `--inventory-only` mode exports each fitting result without grouped validation. Measurements are conditional on the deposited atomic coordinates.
 
+Both generation and `--compare-only` write `label_invariance.json` with individual checks and an aggregate status. The exit codes are 0 for Passed, 1 for Failed and 2 for Unavailable evidence. Replay requires both saved inventories, the saved permutation and support evidence, and an evaluator that can rebuild support from the pair. The regression tests can be run with `python3 -B -O resources/tools/developer/qualification_label_invariance_test.py`.
+
 ### Representation study
 
 ```bash
