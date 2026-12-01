@@ -67,6 +67,10 @@ M0 真值的 C/A 全零、relative width 全一，X1／X2／X3 的 Direct KNN �
 
 同一 R0 表示下，M1 clean→variable-width 的 X0、X3、X4、F5 都降至 25%，單獨 X1 仍為 100%。Clean→1／5／10% Noise 的 X1 亦維持 100%，有 Width 的多欄組合約為 chance。以該變寬或噪音條件重訓時，相關多欄表示仍可利用本控制的強 class signal。Relative Width 保留變異的尺度，無法單獨解決近乎常數 training width 的 MAD 問題。
 
+以 M1 的 parent-0 為例，X0／R0 training τ 的 raw MAD 為 2.58×10⁻⁹ Å，effective denominator 為 3.83×10⁻⁹ Å，zero-MAD fallback 未啟用。同條件 holdout 的最大 |z| 約 19.7。E3-width 和 5% noise 的最大 |z| 分別達 3.87×10⁷ 和 8.01×10⁵。固定 training scaler 的這些變化顯示，near-zero MAD 本身即可讓 Width 距離支配鄰居排序。9EVX atom 2770 在 CNO X0／R1 的 A、τ、C z-value 約為 14.83、−4.23、−1.19，預測 C。在 X3／R1 兩欄為 +1.52 與 −8.21，預測為 O。這個案例保留為逐筆診斷。
+
+[Fold MAD 與標準化距離](local/classification-cross-domain-validation/simulation/derived_signal_scaling_diagnostics.csv) [9EVX atom 2770](local/classification-cross-domain-validation/real-domain/9evx-2770-training-only-trace.csv)
+
 ## H. Representation Evaluation
 
 以下以完整 CNO／CNOS 母群的端到端 group-average BA 比較 Direct KNN。原始 F3（X0）與 F4／F5 使用 T0、T2 作對照。另有 pooled、worst group、LDA／QDA、macro F1、每類指標和 common-qualified 配對結果，保存於 `real-domain/` 的研究 CSV。
@@ -90,6 +94,8 @@ X2 與 X3 的 CNO 端到端差小於 0.02 pp。X4 在 R1 相對 X0 的同政策�
 
 全域 R1 加權的自適應 A5 在 X0、X3、X6、X7 合計 32 次 outer 權重選擇中，只有 X3 的一個 CNOS fold 選了正 signal weight。X3／CNOS 的 group-average／worst-group 端到端 BA 為 96.28%／91.65%，成功 39,811／39,861。X0、X6、X7 在 CNOS 都是 96.86%／93.97%，全部目標可預測。CNO 的四個 A5 都是 98.34%，且全部選 zero signal weight。固定正權重的 X3／A3 在 CNOS 為 90.81%，X0／A3 為 83.29%；這組比較顯示替換後的訊號 block 尺度影響分類，但沒有在訓練受限的完整比較中帶來穩定的正權重或改善。
 
+唯一的正權重為 CNOS／beta-galactosidase 的 X3 A5，`k=1, w_p=0.01, w_s=0.01`。以實際第一近鄰的 saved scaler 重算，9,190 筆的 signal squared-distance contribution 中位數為 0.000597，在非零總距離中的比重中位數為 31.22%。數值權重與實際距離比重需各自報告。 [逐筆距離貢獻](local/classification-cross-domain-validation/relative-weighted/X3/relative_signal_weighted_distance.csv)
+
 | Synthetic condition，vs matched baseline | median absolute Δ C/A（Å⁻²） | median absolute Δ relative width | Qualification |
 |---|---:|---:|---:|
 | M1 Map 0.5×／2× | 0／0 | 0／0 | 384／384，各條件 |
@@ -98,3 +104,57 @@ X2 與 X3 的 CNO 端到端差小於 0.02 pp。X4 在 R1 相對 X0 的同政策�
 | U-neutral blur 0.45／0.75 Å | 0.001248／0.000750 | 0.005400／0.004008 | 384／384，各條件 |
 
 基準 C/A 和 relative width 以已完成的實際 Joint 參數計算。尺度試驗的非零配對數值偏差保存於 CSV，表中的零是中位數。Width-scale 的真值範圍 0.44–1.0625 Å，既有 bounds 保留。這些控制符合縮放不變性，也顯示 additive blur 會改變同一 relative representation。
+
+## J. Geometry-degraded Signal Contribution
+
+擾動使用每軸 Gaussian σ。Seed derivation 為 `std::seed_seq{seed, source_index, 0}`，同一來源的同一 atom 在全流程保持同一擾動。累計更新全部存入研究用模型副本，保留 serial、元素、鏈和 atom names。Map 的 SHA-256 在各次 fitting 前後固定。每個 run 經公開 `potential_analysis` 重跑 model import、map sampling、InitialStage、Width Calibration、JointStage、Buffer／Halo、重建和 Peeling，並擷取自己的 accepted-width median。D1 由 clean development folds 選參與做 scaler，D2 在同一 sigma 的各獨立來源重選、重擬。
+
+固定幾何合成控制包含 M0、M1、M2、U-neutral。M1 的真值分離度固定。下表顯示匹配模型 M1 同一強訊號生成條件下的 recovery，估計與生成的中心隨 σ 分離。Radial RMSE 各自以自身中心評估。Spatial RMSE 在同一組原始 clean voxel 座標評估。
+
+| σ Å | Median absolute C/A error | Median absolute relative-width error | Median radial RMSE | Median common-grid spatial RMSE | Ratio pairs |
+|---|---:|---:|---:|---:|---:|
+| 0 | 2.09×10⁻¹⁰ | 4.56×10⁻⁹ | 3.75×10⁻⁹ | 1.20×10⁻⁹ | 384／384 |
+| 0.025 | 0.000374 | 0.003697 | 0.003063 | 0.009826 | 384／384 |
+| 0.050 | 0.000680 | 0.007301 | 0.007606 | 0.018614 | 384／384 |
+| 0.100 | 0.001253 | 0.014721 | 0.020313 | 0.035750 | 384／384 |
+
+下表使用 M1、seed 20261201 的 group-average 端到端 BA。每欄皆有 384／384 預測。幾何固定控制的 F1 在全部條件為 25%。「訊號增益」欄是 X3 weighted 相對 F1 的配對差。
+
+| σ Å | D1 F5／X3 weighted | D1 F5／X3 conditional | D1 X3 訊號增益 | D2 F5／X3 weighted | D2 F5／X3 conditional | D2 X3 訊號增益 |
+|---|---:|---:|---:|---:|---:|---:|
+| 0 | 97.40%／88.28% | 98.44%／85.68% | +63.28 pp | 97.40%／88.28% | 98.44%／85.68% | +63.28 pp |
+| 0.025 | 25.00%／34.64% | 28.13%／29.43% | +9.64 pp | 98.96%／87.50% | 98.70%／87.76% | +62.50 pp |
+| 0.050 | 25.00%／35.16% | 29.17%／29.43% | +10.16 pp | 99.22%／92.71% | 98.44%／87.76% | +67.71 pp |
+| 0.100 | 25.00%／34.90% | 31.25%／30.21% | +9.90 pp | 98.96%／88.54% | 98.44%／85.68% | +63.54 pp |
+
+在 0.050 Å，X3 weighted 的補償增益相對 σ=0 為 D1 −53.13 pp、D2 +4.43 pp。重擬 training preprocessing 能找回受控的分離訊號。M1 的幾何設計在所有 σ 保持 chance，這項 synthetic 證據限於 center misalignment 與訓練條件轉移。需用真實群組判斷幾何高基線退化後的分類補償。
+
+另外兩組 seeds（20261202、20261203）都完成 0.025／0.050 Å 的 M0／M1／M2／U-neutral 重播。M1 0.050 Å 的 X3 weighted across-seed BA 範圍為 D1 35.16%–36.98%、D2 90.10%–92.71%。代表性 0.050 Å 依序以 1／2／4 threads 完整重估，truth、recovery、radial／spatial response、weighted／conditional 群組 metrics、直接 KNN 預測、raw probabilities 和 cross-condition 數值逐位元相同。
+
+6Z6U／EMD-11103 的真實 pilot 使用原選鏈 A、YA，seed 20261201。所有擾動都通過 Joint qualification，Output 保持 1,557 顆，每次各有一顆 optimized Buffer，accepted Width 母群均為 1,558。
+
+| σ Å | Fixed Halo | Fitting rows | Joint τ median Å | Calibration q50 Å | Full fit wall 秒 |
+|---|---:|---:|---:|---:|---:|
+| 0 | 608 | 243,848 | 0.626094 | 0.623767 | 83.47 |
+| 0.025 | 615 | 243,736 | 0.626101 | 0.623812 | 139.85 |
+| 0.050 | 615 | 243,653 | 0.628406 | 0.628164 | 152.52 |
+| 0.100 | 620 | 243,484 | 0.637093 | 0.634224 | 192.81 |
+
+在 0.050 Å，C/A 配對可用 1,556／1,557 顆，absolute shift 中位數是 0.002151 Å⁻²。Relative width 的 absolute shift 中位數是 0.01536，兩項 Peeling 則分別為 0.01949 和 0.01383。Pilot peak RSS 為 2.56 GB。這些單來源數值描述 physical fitting／coverage 敏感度。跨結構分類效應使用獨立四組輸出另行判讀。
+
+四組真實比較固定在 0／0.050 Å、seed 20261201。6CVM、6Z6U、8DQV 保留原選鏈，9EVX 採 pinned inventory 中最短且含 CNO／S 的 R 鏈。6CVM、8DQV 的 clean 參考沿用原始 pinned runs；6Z6U 和 9EVX 的 clean 參考完整重跑。四個擾動來源均通過 Joint qualification。6CVM、8DQV 的 0.050 Å fitting wall 分別為 361.01 與 464.25 秒。9EVX R 鏈的 clean／0.050 Å fitting wall 為 25.49／23.50 秒。此矩陣中的 apoferritin 組由 6Z6U 代表。
+
+配對母群共有 17,705 個 CNO 與 17,791 個 CNOS 目標。下表提供 group-average 端到端 BA。依該臂的 nested selection 使用 weighted／conditional model，包含選權重零的 fold。
+
+| 0.050 Å 擾動 | Geometry | Peeling | F5 weighted／conditional | X3 weighted／conditional |
+|---|---:|---:|---:|---:|
+| CNO D1 | 73.04% | 72.47% | 73.04%／72.88% | 73.04%／72.15% |
+| CNO D2 | 82.17% | 80.66% | 81.42%／83.17% | 81.81%／82.17% |
+| CNOS D1 | 75.64% | 77.59% | 76.10%／74.99% | 76.00%／75.50% |
+| CNOS D2 | 79.10% | 81.12% | 81.02%／78.97% | 76.93%／81.40% |
+
+Clean geometry 的 CNO／CNOS 分別為 98.09%／94.05%。CNO D2 的 F5 conditional 比 geometry 高 1.00 pp，修正 59 筆、引入 25 筆錯誤。Apoferritin 與 PSII 的正 signal weight 對應 +2.53／+1.46 pp，另一半群組採零權重。此 F5 政策的 clean 增益為 +0.24 pp，補償增益約 +0.76 pp。CNOS D2 的 X3 conditional 高 2.30 pp，但四組 signal weight 都是零。相同條件的 X3 weighted 三組採正權重，BA 低於幾何 2.17 pp，成功預測 17,736／17,791。其 CNO D2 版本一組採正權重，成功預測 17,700／17,705，其 BA 低於 geometry 0.37 pp。以固定比較而言，原始 F5 在重擬合後提供有限補償，X3 這次缺乏穩定的額外貢獻。
+
+真實四組只執行 σ=0／0.050 Å、seed 20261201。0.025／0.100 Å 的真實研究限於 pilot。8RQB 的 paired JCE、其餘完整鏈範圍矩陣與兩個額外真實 seeds 為 Not Run。逐群組 common-qualified BA、N／S recall、candidate class availability 和 corrected／introduced 計數保存在 real-grouped 下。
+
+[合成 recovery](local/classification-cross-domain-validation/geometry-degraded/geometry_degraded_simulation_recovery.csv) [逐群組、尺度及 D1／D2 分類](local/classification-cross-domain-validation/geometry-degraded/geometry_degraded_signal_compensation.csv) [6Z6U Joint 品質](local/classification-cross-domain-validation/geometry-degraded/real-pilot/geometry_degraded_jce_quality.csv)

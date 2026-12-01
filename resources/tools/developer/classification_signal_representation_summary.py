@@ -3,6 +3,7 @@
 
 import argparse
 import csv
+import json
 import math
 import statistics as st
 from collections import Counter, defaultdict
@@ -13,6 +14,13 @@ from pathlib import Path
 FEATURES = ("A", "tau", "C", "charge_to_amplitude", "relative_width")
 PAIRINGS = (("X1", "X2"), ("X3", "X1"), ("X3", "X2"), ("X4", "X0"), ("X3", "X5"),
             ("X6", "X3"), ("X7", "X0"), ("X3", "F4"), ("X3", "F5"), ("X6", "F4"), ("X6", "F5"))
+FEATURE_FIELDS = {
+    "amplitude joint": "A", "joint amplitude": "A", "width joint": "tau", "joint width": "tau",
+    "offset joint": "C", "joint charge coefficient": "C", "joint model center height": "H0",
+    "joint signal gaussian integral": "IG", "joint signal charge integral": "IC",
+    "joint charge-to-amplitude ratio": "charge_to_amplitude",
+    "joint width relative to global joint median": "relative_width",
+}
 
 
 def rows(path):
@@ -230,14 +238,137 @@ def paired_simulation(folder):
             write(folder / f"signal_ratio_{experiment}.csv", tuple(result[0]), result)
 
 
+def standardized(raw, col):
+    if not col["active"]:
+        return 0.
+    operation = col["operation"]
+    if operation == "asinh":
+        raw = math.asinh(raw / col["transform_scale"])
+    elif operation != "identity":
+        raise ValueError(f"Unexpected R0/R1 operation {operation}")
+    exponent = col["exponent"]
+    value = math.ldexp(raw, -exponent)
+    lower, upper = col["median_lower_scaled"], col["median_upper_scaled"]
+    half = (upper - lower) / 2
+    deviation = (value - lower) - half if value <= lower else (value - upper) + half
+    scaled = deviation / math.ldexp(col["denominator"], -exponent)
+    if not math.isfinite(scaled) or (scaled == 0 and deviation != 0):
+        raise ArithmeticError("Standardized value outside representable range")
+    return scaled
+
+
+def scaling_simulation(folder):
+    conditions = ("M1", "E3-width", "E5-noise1", "E5-noise5", "E5-noise10")
+    features = {condition: list(rows(folder / condition / "derived_signal_features.csv")) for condition in conditions}
+    result = []
+    with (folder / "signal_ratio_scaling_diagnostics.jsonl").open() as stream:
+        for line in stream:
+            fold = json.loads(line)
+            train, rep = fold["cohort"], fold["representation"]
+            if train not in features or rep not in ("X0", "X3", "X4", "F5") or "columns" not in fold:
+                continue
+            columns, outer, inner = fold["columns"], fold["outer"], fold["inner"]
+            if fold["failure"]:
+                continue
+            fields = [FEATURE_FIELDS[c["feature"]] for c in columns]
+            active = [i for i, col in enumerate(columns) if col["active"]]
+
+            def extract(records):
+                return [tuple(float(row[f]) for f in fields) for row in records if row["joint_qualified"] == "1"
+                        and (rep != "F5" or row["original_complete"] == "1") and all(row[f] for f in fields)]
+
+            def scale(records):
+                good = []
+                for row in records:
+                    try:
+                        good.append(tuple(standardized(row[i], columns[i]) for i in active))
+                    except (ArithmeticError, ValueError):
+                        pass
+                return good
+
+            raw_training = extract(r for r in features[train] if r["group"] not in (outer, inner))
+            normalized_training = scale(raw_training)
+            if not raw_training or not normalized_training:
+                continue
+            for test in (conditions if train == "M1" and not inner else (train,)):
+                raw_test = extract(r for r in features[test] if r["group"] == (inner or outer))
+                normalized_test = scale(raw_test)
+                distances = [[] for _ in active]
+                if not inner:
+                    for point in normalized_test:
+                        # Existing canonical fitted row order provides the second component of the tie-break.
+                        candidates = [tuple((a - b) * (a - b) for a, b in zip(point, fitted))
+                                      for fitted in normalized_training]
+                        best = min(enumerate(candidates), key=lambda item: (sum(item[1]), item[0]))[1]
+                        for d, square in zip(distances, best):
+                            d.append(square)
+                for i, (col, field) in enumerate(zip(columns, fields)):
+                    values_ = [row[i] for row in raw_training]
+                    middle = st.median(values_)
+                    deviations = [abs(value - middle) for value in values_]
+                    positive = [d for d in deviations if d > 0.]
+                    scores, contributions = [], []
+                    if i in active:
+                        packed = active.index(i)
+                        scores = sorted(row[packed] for row in normalized_test)
+                        contributions = distances[packed]
+                    result.append(dict(training_condition=train, test_condition=test, representation=rep,
+                                       transformation=fold["transformation"], outer=outer, inner=inner, field=field,
+                                       training_count=len(raw_training), test_count=len(raw_test),
+                                       raw_median=middle, raw_mad=st.median(deviations),
+                                       minimum_positive_deviation=min(positive, default=None),
+                                       denominator=col["denominator"], active=col["active"],
+                                       zero_mad_fallback=col["zero_mad_fallback"],
+                                       test_z_q01=quantile(scores, .01) if scores else None,
+                                       test_z_q50=quantile(scores, .50) if scores else None,
+                                       test_z_q99=quantile(scores, .99) if scores else None,
+                                       maximum_abs_test_z=max(map(abs, scores), default=None),
+                                       median_first_neighbor_squared_contribution=st.median(contributions) if contributions else None,
+                                       numerical_failures=len(raw_test) - len(normalized_test)))
+    write(folder / "derived_signal_scaling_diagnostics.csv", tuple(result[0]), result)
+
+
+def trace_2770(folder):
+    atom = next(row for row in rows(folder / "derived_signal_features.csv")
+                if row["source"] == "9evx_unsharpened" and row["serial"] == "2770")
+    positions = {}
+    with (folder / "derived_signal_scaling_diagnostics.jsonl").open() as stream:
+        for line in stream:
+            row = json.loads(line)
+            if row["outer"] != "photosystem-ii" or "columns" not in row or row["inner"] or row["failure"]:
+                continue
+            key = tuple(row[k] for k in ("cohort", "representation", "transformation"))
+            positions[key] = {c["feature"]: standardized(float(atom[FEATURE_FIELDS[c["feature"]]]), c)
+                              for c in row["columns"] if atom[FEATURE_FIELDS[c["feature"]]]}
+    selected = []
+    with (folder / "signal_representation_predictions.csv").open() as stream:
+        header = next(stream)
+        lines = (line for line in stream if ",9evx_unsharpened,2770," in line)
+        for row in csv.DictReader(lines, fieldnames=header.strip().split(",")):
+            if row["method"] != "knn":
+                continue
+            key = tuple(row[k] for k in ("cohort", "representation", "transformation"))
+            for feature, z_score in positions.get(key, {}).items():
+                selected.append(dict(cohort=key[0], representation=key[1], transformation=key[2],
+                                     source=atom["source"], serial=atom["serial"], label=atom["element"],
+                                     prediction=row["prediction"], feature=feature,
+                                     raw=atom[FEATURE_FIELDS[feature]], z_score=z_score))
+    write(folder / "9evx-2770-training-only-trace.csv", tuple(selected[0]), selected)
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("directory", type=Path)
     parser.add_argument("--simulation", action="store_true")
+    parser.add_argument("--scaling", action="store_true")
     args = parser.parse_args()
     if args.simulation:
         summarize(args.directory, "signal_ratio_group_results.csv", "signal_ratio_simulation_results.csv")
         paired_simulation(args.directory)
+        if args.scaling:
+            scaling_simulation(args.directory)
+    elif args.scaling:
+        trace_2770(args.directory)
     else:
         policies = summarize(args.directory, "signal_representation_group_results.csv", "signal_representation_results.csv")
         paired(args.directory, policies, domain(args.directory))

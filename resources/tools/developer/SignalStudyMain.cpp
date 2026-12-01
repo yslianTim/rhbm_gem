@@ -1,5 +1,6 @@
 #include "SignalStudy.hpp"
 #include "GeometryStudy.hpp"
+#include "CoordinateReplay.hpp"
 #include "core/classifier/ClassificationEvaluation.hpp"
 #include "core/estimator/joint_component/ContributorReconstruction.hpp"
 #include "core/estimator/joint_component/JointComponentEstimator.hpp"
@@ -182,7 +183,44 @@ constexpr std::array kRatioConditions{
     SignalCondition{"neutral-normalized-double",1.8,.5,0,2.,1,false,true,Response::NeutralFiveGaussian}
 };
 
-void Run(const fs::path & output, int jobs, std::string_view revision, std::span<const SignalCondition> experiment)
+constexpr std::array kPerturbedConditions{
+    SignalCondition{"P-M0",1.8,.5,0,1,0}, SignalCondition{"P-M1"},
+    SignalCondition{"P-M2",1.8,.5,0,1,2},
+    SignalCondition{"P-U-neutral",1.8,.5,0,1,1,false,false,Response::NeutralFiveGaussian}
+};
+
+double SpatialResponseRmse(const SignalCondition & condition, const SignalSite & truth, const SignalSite & fit,
+    double scale)
+{
+    const auto spacing = condition.spacing;
+    const auto neutral = condition.response == Response::NeutralFiveGaussian ?
+        std::optional{NeutralPotential(condition.neutral_blur)} : std::nullopt;
+    std::array<int,3> first{}, last{};
+    for (std::size_t i = 0; i < 3; ++i)
+    {
+        first[i] = static_cast<int>(std::ceil((truth.position[i] - kSignalCutoff) / spacing));
+        last[i] = static_cast<int>(std::floor((truth.position[i] + kSignalCutoff) / spacing));
+    }
+    double squared{};
+    std::size_t count{};
+    for (int z = first[2]; z <= last[2]; ++z)
+    for (int y = first[1]; y <= last[1]; ++y)
+    for (int x = first[0]; x <= last[0]; ++x)
+    {
+        const auto point = simulation::GridPosition({x,y,z}, {spacing,spacing,spacing}, {0.,0.,0.});
+        const auto original_radius_squared = simulation::SupportSquare(point, truth.position);
+        if (original_radius_squared > kSignalCutoff * kSignalCutoff) continue;
+        const auto predicted = SignalValue(Response::Matched, fit, simulation::SupportSquare(point, fit.position));
+        const auto observed = scale * SignalValue(condition.response, truth, original_radius_squared, neutral ? &*neutral : nullptr);
+        const double delta = predicted - observed;
+        squared += delta * delta;
+        ++count;
+    }
+    return std::sqrt(squared / static_cast<double>(count));
+}
+
+void Run(const fs::path & output, int jobs, std::string_view revision, std::span<const SignalCondition> experiment,
+    std::optional<std::pair<double,unsigned>> perturbation = std::nullopt)
 {
     auto truth = Open(output / "signal_simulation_truth.csv");
     truth << "condition,parent,rotation,key,serial,signal_class,analysis_element,x,y,z,A,tau,C,grid,noise,scale,normalized\n";
@@ -193,6 +231,12 @@ void Run(const fs::path & output, int jobs, std::string_view revision, std::span
     auto response = Open(output / "signal_response_recovery.csv");
     response << "condition,key,parent,serial,radial_rmse,true_center,fitted_center,neighbors,nearest,"
         "original_rows,support_incidences,shared_support_rows,components,fitting_rows,normalized_half_rss,sampled_rmse\n";
+    std::optional<std::ofstream> centers;
+    if (perturbation)
+    {
+        centers.emplace(Open(output / "geometry_degraded_feature_shift.csv"));
+        *centers << "condition,key,serial,dx,dy,dz,radial_rmse,common_clean_grid_spatial_rmse\n";
+    }
     auto scores = Open(output / "signal_condition_group_results.csv");
     scores << "condition,population,representation,transformation,group,method,prior,k,generated,complete,eligible,"
         "predicted,ba,end_to_end_ba,macro_f1";
@@ -227,8 +271,14 @@ void Run(const fs::path & output, int jobs, std::string_view revision, std::span
         for (unsigned parent = 0; parent < kSignalParents; ++parent)
         {
             const auto group = "parent-" + std::to_string(parent);
-            const auto model_path = directory / (group + ".cif");
-            WriteBlindModel(model_path, SignalSites(condition, parent, 0));
+            const auto clean_model = directory / (group + ".cif");
+            auto model_path = clean_model;
+            WriteBlindModel(clean_model, SignalSites(condition, parent, 0));
+            if (perturbation && perturbation->first > 0.)
+            {
+                model_path = directory / (group + "-analysis.cif");
+                WritePerturbedCif(clean_model, model_path, perturbation->first, perturbation->second, parent);
+            }
             for (unsigned rotation = 0; rotation < kSignalRotations; ++rotation)
             {
                 const auto started = Clock::now();
@@ -321,6 +371,22 @@ void Run(const fs::path & output, int jobs, std::string_view revision, std::span
                     if (matched && bounds) recovery << static_cast<int>(bounds->Classify(std::log(parameter[1])));
                     const std::array scaled{fit_scale * parameter[0], parameter[1], fit_scale * parameter[2]};
                     const std::array estimate{f[4], f[5], f[6]};
+                    if (centers)
+                    {
+                        const auto & fitted_center = model->FindAtomPtr(serial)->GetPositionRef();
+                        *centers << condition.name << ',' << key << ',' << serial;
+                        for (std::size_t axis = 0; axis < 3; ++axis)
+                            *centers << ',' << fitted_center[axis] - site.position[axis];
+                        *centers << ',';
+                        if (std::isfinite(f[5]) && f[5] > 0.)
+                        {
+                            const SignalSite fitted{fitted_center, site.label, estimate};
+                            *centers << ResponseRmse(condition,site,fitted,fit_scale) << ','
+                                << SpatialResponseRmse(condition,site,fitted,fit_scale);
+                        }
+                        else *centers << ',';
+                        *centers << '\n';
+                    }
                     for (const auto v : scaled) { recovery << ','; if (matched) recovery << v; }
                     for (const auto v : estimate) { recovery << ','; Optional(recovery, std::optional{v}); }
                     for (unsigned i = 0; i < 3; ++i)
@@ -406,6 +472,8 @@ void Run(const fs::path & output, int jobs, std::string_view revision, std::span
         {"neutral_gaussian_blur_sigma_angstrom",kNeutralBlur},{"assumed_analysis_resolution_angstrom",1.5},
         {"map_precision","float64 generation, float32 CCP4 storage"},{"generator_cutoff_angstrom",kSignalCutoff},
         {"noise_definition","fraction of clean full-grid RMS before scaling"},{"conditions",std::move(conditions)},
+        {"coordinate_sigma",perturbation ? json::value(perturbation->first) : json::value{}},
+        {"coordinate_seed",perturbation ? json::value(perturbation->second) : json::value{}},
         {"generation_seconds",generation_seconds},{"fitting_seconds",fitting_seconds},{"loading_seconds",loading_seconds}}) << '\n';
 }
 
@@ -415,8 +483,10 @@ int main(int argc, char ** argv)
 {
     try
     {
-        if (argc < 4 || argc > 5 || (argc == 5 && std::string_view(argv[4]) != "--ratio-conditions"))
-            throw std::invalid_argument("Usage: classification_signal_study OUTPUT JOBS REVISION [--ratio-conditions]");
+        const std::string_view mode = argc >= 5 ? argv[4] : "";
+        if (argc != 4 && !(argc == 5 && mode == "--ratio-conditions") && !(argc == 7 && mode == "--geometry-perturbation"))
+            throw std::invalid_argument("Usage: classification_signal_study OUTPUT JOBS REVISION "
+                "[--ratio-conditions | --geometry-perturbation SIGMA SEED]");
         int jobs{};
         const std::string_view text = argv[2];
         const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), jobs);
@@ -424,7 +494,14 @@ int main(int argc, char ** argv)
             throw std::invalid_argument("JOBS must be between one and four.");
         const auto output = fs::absolute(argv[1]);
         fs::create_directories(output);
-        Run(output, jobs, argv[3], argc == 5 ? std::span<const SignalCondition>{kRatioConditions} :
+        if (mode == "--geometry-perturbation")
+        {
+            const double sigma = std::stod(argv[5]);
+            if (!std::isfinite(sigma) || sigma < 0.) throw std::invalid_argument("Invalid coordinate sigma.");
+            Run(output, jobs, argv[3], kPerturbedConditions,
+                std::pair{sigma,static_cast<unsigned>(std::stoul(argv[6]))});
+        }
+        else Run(output, jobs, argv[3], mode == "--ratio-conditions" ? std::span<const SignalCondition>{kRatioConditions} :
             std::span<const SignalCondition>{kSignalConditions});
     }
     catch (const std::exception & error)

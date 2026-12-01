@@ -1,5 +1,7 @@
 #include "../../../resources/tools/developer/SignalStudy.hpp"
+#include "../../../resources/tools/developer/CoordinateReplay.hpp"
 #include "core/classifier/GroupedValidation.hpp"
+#include "support/CommandTestHelpers.hpp"
 
 #include <gtest/gtest.h>
 #include <numbers>
@@ -106,6 +108,35 @@ TEST(SignalStudyTest, AllRotationsOfEachParentStayInOneGroup)
         for (const auto sample : group.samples)
             EXPECT_EQ(data.sources[data.samples[sample].source_index].validation_group, group.id);
     }
+}
+
+TEST(SignalStudyTest, PerturbationIsReproducibleAndKeepsNoncoordinateFields)
+{
+    const command_test::ScopedTempDir temporary("rhbm_geometry_replay");
+    const auto & directory = temporary.path();
+    const auto input = directory / "clean.cif";
+    {
+        std::ofstream out(input);
+        out << "data_replay\n_refine.ls_d_res_high 1.50\nloop_\n_atom_site.id\n_atom_site.type_symbol\n"
+            "_atom_site.label_atom_id\n_atom_site.Cartn_x\n_atom_site.Cartn_y\n_atom_site.Cartn_z\n"
+            "1 C 'CA carbon' 3.0 4.0 5.0\n2 H H1 6.0 7.0 8.0\n3 N N1 9.0 10.0 11.0\n#\n";
+    }
+    const auto a = directory / "a.cif", b = directory / "b.cif", c = directory / "c.cif";
+    EXPECT_EQ(WritePerturbedCif(input,a,.05,20261201,1), 2u);
+    EXPECT_EQ(WritePerturbedCif(input,b,.05,20261201,1), 2u);
+    EXPECT_EQ(WritePerturbedCif(input,c,.05,20261202,1), 2u);
+    const auto read = [](const auto & path) {
+        std::ifstream stream(path);
+        std::ostringstream text;
+        text << stream.rdbuf();
+        return text.str();
+    };
+    EXPECT_EQ(read(a),read(b));
+    EXPECT_NE(read(a),read(c));
+    EXPECT_NE(read(a),read(input));
+    EXPECT_NE(read(a).find("2 H H1 6.0 7.0 8.0"),std::string::npos);
+    EXPECT_NE(read(a).find("1 C 'CA carbon' "),std::string::npos);
+    EXPECT_NE(read(a).find("_refine.ls_d_res_high 1.50"),std::string::npos);
 }
 } // namespace
 } // namespace rhbm_gem::core::classifier

@@ -1,4 +1,6 @@
 #include "DerivedSignalStudy.hpp"
+#include "GeometrySignalStudy.hpp"
+#include "GeometryStudy.hpp"
 
 #include <rhbm_gem/data/io/DataRepository.hpp>
 #include <rhbm_gem/data/object/AtomObject.hpp>
@@ -282,7 +284,8 @@ struct SimulationCohort
 {
     ClassificationDataset data;
     std::vector<RunScope> scopes;
-    std::vector<DerivedSignalRecord> estimated, truth;
+    std::vector<DerivedSignalRecord> estimated, truth, common_truth;
+    ClassificationDataset::ResearchFeatures geometry;
 };
 
 void LoadSimulation(const fs::path & directory, std::map<std::string, SimulationCohort> & cohorts)
@@ -344,7 +347,10 @@ void LoadSimulation(const fs::path & directory, std::map<std::string, Simulation
             json::value_from(source.metadata->map_sha256) != saved.at("map_sha256"))
             throw std::runtime_error("Simulation input fingerprints disagree: " + key);
         const auto & scope = cohort.scopes.emplace_back(CaptureRun(*model));
+        const auto geometry = ComputeGeometry(CaptureGeometry(*model));
+        cohort.geometry.names = {kLocalFittingFeatureNames[0], kLocalFittingFeatureNames[1]};
         JointSignalRun reference;
+        std::optional<double> common_median;
         if (truth.contains(key))
         {
             reference.points = truth.at(key);
@@ -352,6 +358,10 @@ void LoadSimulation(const fs::path & directory, std::map<std::string, Simulation
             std::vector<double> widths;
             for (const auto & [id, p] : reference.points) widths.push_back(p.width);
             reference.median = AcceptedWidthMedian(std::move(widths));
+            widths.clear();
+            for (const auto & [id, p] : reference.points)
+                if (scope.signal.points.contains(id)) widths.push_back(p.width);
+            common_median = AcceptedWidthMedian(std::move(widths));
         }
         for (auto & sample : samples)
         {
@@ -359,7 +369,12 @@ void LoadSimulation(const fs::path & directory, std::map<std::string, Simulation
             if (sample.element != Element::CARBON) throw std::runtime_error("Expected blinded simulation model.");
             sample.element = labels.at({key, id});
             cohort.truth.push_back(ExtractDerivedSignal(reference, id));
-            cohort.estimated.push_back(ExtractDerivedSignal(scope.signal, id));
+            const auto & estimated = cohort.estimated.emplace_back(ExtractDerivedSignal(scope.signal, id));
+            auto & common = cohort.common_truth.emplace_back(estimated.point ? cohort.truth.back() : DerivedSignalRecord{});
+            if (common.point && common_median) common.relative_width = SignalRatio(common.point->width, *common_median);
+            const auto & g = geometry.at(id).geometry;
+            cohort.geometry.rows.push_back(std::isfinite(g.sum) && std::isfinite(g.distance) ?
+                std::optional{FeatureVector{g.sum,g.distance}} : std::nullopt);
         }
         std::ranges::move(samples, std::back_inserter(data.samples));
         data.sources.push_back(std::move(source));
@@ -401,11 +416,38 @@ void SimulationStudy(const fs::path & saved, const fs::path & output, int jobs, 
     std::map<std::string, SimulationCohort> cohorts;
     LoadSimulation(saved, cohorts);
     if (!extra.empty()) LoadSimulation(extra, cohorts);
+    const bool perturbation = cohorts.contains("P-M0");
+    if (perturbation)
+    {
+        std::erase_if(cohorts, [](const auto & cohort) {
+            using namespace std::string_view_literals;
+            constexpr std::array keep{"M0"sv,"M1"sv,"M2"sv,"U-neutral"sv};
+            return !cohort.first.starts_with("P-") && std::ranges::find(keep, cohort.first) == keep.end();
+        });
+        for (const auto & [name, shifted] : cohorts)
+        {
+            if (!name.starts_with("P-")) continue;
+            const auto & clean = cohorts.at(name.substr(2));
+            if (shifted.data.sources.size() != clean.data.sources.size())
+                throw std::runtime_error("Perturbation changed the number of simulation runs.");
+            for (std::size_t i = 0; i < clean.data.sources.size(); ++i)
+                if (clean.data.sources[i].metadata->map_sha256 != shifted.data.sources[i].metadata->map_sha256)
+                    throw std::runtime_error("The simulated Map is not fixed.");
+        }
+    }
     auto groups = Output(output / "signal_ratio_group_results.csv");
     auto predictions = Output(output / "signal_ratio_simulation_predictions.csv");
     auto diagnostics = Output(output / "signal_ratio_scaling_diagnostics.jsonl");
     auto recovery = Output(output / "signal_ratio_truth_estimated_comparison.csv");
     auto cross = Output(output / "signal_ratio_cross_condition_results.csv");
+    std::optional<std::ofstream> blocks;
+    if (perturbation)
+    {
+        blocks.emplace(Output(output / "geometry_degraded_classification_results.csv"));
+        *blocks << "condition,training_policy,representation,group,method,k,kg,peeling,signal,target,complete,"
+            "predicted,end_to_end_ba,signal_gain,corrected,introduced,N_recall,S_recall,selected,"
+            "common_target,common_ba,common_geometry_ba,truth_candidate_available,candidate_targets\n";
+    }
     groups << "cohort,representation,transformation,group,method,prior,k,alpha,lambda,targets,complete,eligible,"
         "predicted,ba,end_to_end_ba,macro_f1,accuracy,brier,log_loss,tuning,failure";
     for (const auto e : {"C","N","O","S"})
@@ -414,7 +456,7 @@ void SimulationStudy(const fs::path & saved, const fs::path & output, int jobs, 
     predictions << "cohort,representation,transformation,group,method,prior,source,serial,element,prediction,"
         "complete,failure,p_C,p_N,p_O,p_S\n";
     recovery << "condition,run_key,serial,truth_charge_to_amplitude,estimated_charge_to_amplitude,"
-        "truth_relative_width,estimated_relative_width,truth_width,estimated_width\n";
+        "truth_relative_width,estimated_relative_width,truth_width,estimated_width,truth_relative_width_common_population\n";
     cross << "training_condition,test_condition,representation,transformation,group,k,target,predicted,ba,end_to_end_ba\n";
     const std::vector classes{Element::CARBON,Element::NITROGEN,Element::OXYGEN,Element::SULFUR};
     for (auto & [name, cohort] : cohorts)
@@ -432,7 +474,7 @@ void SimulationStudy(const fs::path & saved, const fs::path & output, int jobs, 
             };
             recovery << name << ',' << cohort.data.sources[item.source_index].model_key << ',' << item.local_features.serial_id;
             for (const auto v : {t.charge_to_amplitude.value,e.charge_to_amplitude.value,
-                t.relative_width.value,e.relative_width.value,width(t),width(e)})
+                t.relative_width.value,e.relative_width.value,width(t),width(e),cohort.common_truth[i].relative_width.value})
             {
                 recovery << ',';
                 Value(recovery, v);
@@ -441,6 +483,13 @@ void SimulationStudy(const fs::path & saved, const fs::path & output, int jobs, 
         }
         auto truth = cohort.data;
         truth.population = ClassificationDataset::Population::ReferenceFeatures;
+        if (perturbation)
+        {
+            auto geometry = truth;
+            geometry.research = cohort.geometry;
+            Evaluate(groups, predictions, diagnostics, geometry, name, "F1", false, classes, FeatureRepresentation::F1, jobs);
+            Evaluate(groups, predictions, diagnostics, cohort.data, name, "F2", false, classes, FeatureRepresentation::F2, jobs);
+        }
         for (const bool robust : {false,true})
         {
             for (unsigned i = 0; i < kSignalLayouts.size(); ++i)
@@ -452,6 +501,8 @@ void SimulationStudy(const fs::path & saved, const fs::path & output, int jobs, 
                 {
                     truth.research = SignalFeatureRows(cohort.truth, kSignalLayouts[i], robust);
                     Evaluate(groups, predictions, diagnostics, truth, name + "/truth", rep, robust, classes, FeatureRepresentation::F3, jobs);
+                    truth.research = SignalFeatureRows(cohort.common_truth, kSignalLayouts[i], robust);
+                    Evaluate(groups, predictions, diagnostics, truth, name + "/truth-common", rep, robust, classes, FeatureRepresentation::F3, jobs);
                 }
             }
             cohort.data.research.reset();
@@ -461,20 +512,44 @@ void SimulationStudy(const fs::path & saved, const fs::path & output, int jobs, 
     }
     for (auto & [name, test] : cohorts)
     {
-        const std::string baseline = name.starts_with("neutral-normalized") ? "neutral-normalized" :
+        if (perturbation && !name.starts_with("P-")) continue;
+        const std::string baseline = name.starts_with("P-") ? name.substr(2) : name.starts_with("neutral-normalized") ? "neutral-normalized" :
             name.starts_with("neutral-") ? "U-neutral" : name.starts_with("width-") ? "E3-width" :
             name.starts_with("E6-normalized") ? "E6-normalized" : "M1";
         if (!cohorts.contains(baseline) || name == "M0" || name == "M2" || name == "U-core-tail") continue;
         auto & train = cohorts.at(baseline);
+        if (blocks)
+        {
+            train.data.research.reset();
+            test.data.research.reset();
+            for (const auto index : {-1,1,2,3,6})
+            {
+                const std::string rep = index < 0 ? "F5" : "X" + std::to_string(index);
+                const auto layout = index < 0 ? std::span<const SignalColumn>{} :
+                    std::span<const SignalColumn>{kSignalLayouts[static_cast<std::size_t>(index)]};
+                const GeometrySignalCohort clean(train.data, train.geometry, train.estimated, layout);
+                const GeometrySignalCohort shifted(test.data, test.geometry, test.estimated, layout);
+                EvaluateGeometrySignalBlocks(*blocks, clean, shifted, classes, name, "D1", rep, jobs);
+                EvaluateGeometrySignalBlocks(*blocks, shifted, shifted, classes, name, "D2", rep, jobs);
+            }
+        }
         for (const bool robust : {false,true})
-        for (unsigned i = 0; i <= kSignalLayouts.size(); ++i)
+        for (unsigned i = 0; i <= kSignalLayouts.size() + (perturbation ? 1u : 0u); ++i)
         {
             const auto comparison = i == kSignalLayouts.size();
-            const auto rep = comparison ? FeatureRepresentation::F5 : FeatureRepresentation::F3;
+            const auto geometry = i > kSignalLayouts.size();
+            if (geometry && robust) continue;
+            const auto rep = geometry ? FeatureRepresentation::F1 : comparison ? FeatureRepresentation::F5 : FeatureRepresentation::F3;
             const auto policy = comparison && robust ? TransformationPolicy::T2 : TransformationPolicy::T0;
             for (auto * item : {&train, &test})
             {
-                if (comparison) item->data.research.reset(); else UseSignalLayout(*item, i, robust);
+                if (geometry)
+                {
+                    item->data.population = ClassificationDataset::Population::ReferenceFeatures;
+                    item->data.research = item->geometry;
+                }
+                else if (comparison) item->data.research.reset();
+                else UseSignalLayout(*item, i, robust);
             }
             const auto select = EvaluateClassification(train.data, classes, jobs, false, rep, nullptr, policy);
             const auto held_out = BuildIndependentGroups(test.data);
@@ -486,12 +561,82 @@ void SimulationStudy(const fs::path & saved, const fs::path & output, int jobs, 
                 const auto fit = PrepareFoldTraining(train.data, select.folds[fold.group].outer.training, classes, rep, policy);
                 const auto values = PredictKnn(test.data, targets, fit, fold.k, jobs);
                 const auto metrics = ComputeClassificationMetrics(EvaluationObservations(test.data, classes, targets, values), classes.size());
-                cross << baseline << ',' << name << ',' << (comparison ? "F5" : "X" + std::to_string(i)) << ','
-                    << (comparison ? TransformationName(policy) : robust ? "R1" : "R0") << ',' << group << ','
+                cross << baseline << ',' << name << ',' << (geometry ? "F1" : comparison ? "F5" : "X" + std::to_string(i)) << ','
+                    << (geometry || comparison ? TransformationName(policy) : robust ? "R1" : "R0") << ',' << group << ','
                     << fold.k << ',' << metrics.target << ',' << metrics.predicted << ',';
                 Value(cross, metrics.balanced_accuracy); cross << ',';
                 Value(cross, metrics.end_to_end_balanced_accuracy); cross << '\n';
             }
+            if (geometry) train.data.population = test.data.population = ClassificationDataset::Population::FittedOutputs;
+        }
+    }
+}
+
+SimulationCohort LoadGeometryCohort(const fs::path & manifest)
+{
+    SimulationCohort cohort;
+    std::vector<GeometryRows> geometry;
+    cohort.data = LoadClassificationDataset(manifest, [&](const ModelObject & model, std::size_t) {
+        cohort.scopes.push_back(CaptureRun(model));
+        geometry.push_back(ComputeGeometry(CaptureGeometry(model)));
+    });
+    std::ranges::sort(cohort.data.samples, {}, [&](const ClassificationSample & sample) {
+        const auto & source = cohort.data.sources[sample.source_index];
+        return std::tie(source.validation_group, source.map_family, sample.local_features.serial_id);
+    });
+    cohort.geometry.names = {kLocalFittingFeatureNames[0],kLocalFittingFeatureNames[1]};
+    for (const auto & sample : cohort.data.samples)
+    {
+        const auto id = sample.local_features.serial_id;
+        cohort.estimated.push_back(ExtractDerivedSignal(cohort.scopes[sample.source_index].signal, id));
+        const auto & rows = geometry[sample.source_index];
+        const auto found = rows.find(id);
+        auto & values = cohort.geometry.rows.emplace_back();
+        if (found != rows.end())
+        {
+            const auto & g = found->second.geometry;
+            if (std::isfinite(g.sum) && std::isfinite(g.distance)) values = FeatureVector{g.sum,g.distance};
+        }
+    }
+    return cohort;
+}
+
+void GeometryPairStudy(const fs::path & development, const fs::path & perturbed, const fs::path & output, int jobs)
+{
+    const auto clean = LoadGeometryCohort(development);
+    const auto test = LoadGeometryCohort(perturbed);
+    const auto identity = [](const SimulationCohort & cohort) {
+        std::set<std::tuple<std::string,std::string,std::string,int,Element>> atoms;
+        for (const auto & sample : cohort.data.samples)
+        {
+            const auto & source = cohort.data.sources[sample.source_index];
+            atoms.emplace(source.validation_group, source.map_family, source.metadata->map_sha256.value_or(""),
+                sample.local_features.serial_id, sample.element);
+        }
+        return atoms;
+    };
+    if (identity(clean) != identity(test))
+        throw std::invalid_argument("Geometry pair changed the fixed Map, group or Output identity.");
+    if (BuildIndependentGroups(clean.data).size() < 4 || BuildIndependentGroups(test.data).size() < 4)
+        throw std::invalid_argument("Real geometry-degraded nested evaluation requires four independent structure groups.");
+    auto blocks = Output(output / "geometry_degraded_classification_results.csv");
+    blocks << "condition,training_policy,representation,group,method,k,kg,peeling,signal,target,complete,"
+        "predicted,end_to_end_ba,signal_gain,corrected,introduced,N_recall,S_recall,selected,"
+        "common_target,common_ba,common_geometry_ba,truth_candidate_available,candidate_targets\n";
+    constexpr std::array elements{Element::CARBON,Element::NITROGEN,Element::OXYGEN,Element::SULFUR};
+    for (const auto index : {-1,1,2,3,6})
+    {
+        const std::string rep = index < 0 ? "F5" : "X" + std::to_string(index);
+        const auto layout = index < 0 ? std::span<const SignalColumn>{} :
+            std::span<const SignalColumn>{kSignalLayouts[static_cast<std::size_t>(index)]};
+        const GeometrySignalCohort original(clean.data, clean.geometry, clean.estimated, layout);
+        const GeometrySignalCohort shifted(test.data, test.geometry, test.estimated, layout);
+        for (const auto count : {3u,4u})
+        {
+            const auto classes = std::span(elements).first(count);
+            const auto label = count == 3u ? "CNO" : "CNOS";
+            EvaluateGeometrySignalBlocks(blocks, original, shifted, classes, label, "D1", rep, jobs);
+            EvaluateGeometrySignalBlocks(blocks, shifted, shifted, classes, label, "D2", rep, jobs);
         }
     }
 }
@@ -504,7 +649,7 @@ int main(int argc, char ** argv)
     {
         if (argc < 5 || argc > 7)
             throw std::invalid_argument("Usage: classification_signal_representation INPUT OUTPUT JOBS REVISION "
-                "[--audit-only | --simulation [EXTRA_SIMULATIONS]]");
+                "[--audit-only | --simulation [EXTRA_SIMULATIONS] | --geometry-pair PERTURBED_MANIFEST]");
         int jobs{};
         const std::string_view count(argv[3]);
         const auto [end, error] = std::from_chars(count.begin(), count.end(), jobs);
@@ -515,6 +660,7 @@ int main(int argc, char ** argv)
         const std::string_view mode = argc >= 6 ? argv[5] : "";
         if (mode == "--simulation")
             SimulationStudy(argv[1], argv[2], jobs, argc == 7 ? fs::path(argv[6]) : fs::path{});
+        else if (mode == "--geometry-pair" && argc == 7) GeometryPairStudy(argv[1],argv[6],argv[2],jobs);
         else if (argc == 5 || (argc == 6 && mode == "--audit-only"))
             RealStudy(argv[1], argv[2], jobs, argv[4], argc == 6);
         else throw std::invalid_argument("Invalid study mode.");
