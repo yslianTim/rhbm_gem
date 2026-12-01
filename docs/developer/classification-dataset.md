@@ -100,3 +100,15 @@ python3 resources/tools/developer/classification_study_summary.py results/transf
 Each inner and outer training fold fits its own transformation followed by its own MAD scaler. Nonlinear scales are medians of nonzero absolute training values. T0 is identity. T1 applies `log1p` to A and the Gaussian integral, `log` to width, and signed `asinh` to C, center height and the charge integral. T2 applies `asinh` to all six own-signal columns. T3 applies `asinh` to A and center height. All other columns use identity. The transformation study executes T1–T3 on F3–F6 and reuses the representation study's T0 metrics. F1/F2 contain only identity columns.
 
 Bounded direct division and anchored logarithmic tails avoid ratio overflow and preserve representable subnormals. A nonzero ratio that rounds to zero, an invalid domain, or collapse of an entire distinct training range produces an explicit failure. An all-zero nonlinear column has an unavailable scale and becomes inactive. Output includes fold-level scales, MAD state, numerical failures, standardized magnitude and covariance diagnostics. Optional trace IDs track a fixed set of atoms across policies, including large raw values, width endpoints and baseline QDA losses. They affect only the emitted diagnostics. Comparisons across predeclared policies using the same held-out groups remain exploratory.
+
+### Geometry prior audit
+
+```bash
+build/release/bin/classification_evaluation dataset.json results/geometry 'C,N,O+C,N,O,S' 4 "$(git rev-parse HEAD)" --geometry-study
+python3 resources/tools/developer/classification_geometry_summary.py results/geometry
+root -l -b -q 'resources/tools/developer/classification_geometry_plot.C("results/geometry/geometry_scatter_points.tsv","results/geometry/geometry_scatter.png")'
+```
+
+The audit uses the full non-hydrogen atom catalogue to query each selected target. It verifies bitwise compatibility between G6 and the accepted F1 geometry before evaluation. The KD-tree range search includes points at 2 Å by squared distance and excludes the query by pointer identity. Nearby duplicate coordinates contribute to the count, while the two-neighbor query preserves the existing nearest-distance contract. Undefined ratios remain unavailable. The extra inventory uses atom identity, label and geometry independent of Joint eligibility. Residue, atom name and structure category appear only in distribution diagnostics.
+
+D1 uses clean nested selections and clean training MAD statistics with perturbed held-out coordinates. D2 nests and refits using perturbed training. A realization perturbs every non-hydrogen position once per source and uses that position for every neighborhood query. Seed derivation uses the requested seed, source index and training, validation or test role. The test realization is shared between D1 and D2 for a paired comparison. The scale is the standard deviation of each Cartesian coordinate.

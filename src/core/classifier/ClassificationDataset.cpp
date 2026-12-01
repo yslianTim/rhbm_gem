@@ -268,7 +268,8 @@ std::vector<ClassificationSample> BuildClassificationSamples(
     return samples;
 }
 
-ClassificationDataset LoadClassificationDataset(const std::filesystem::path & manifest_path)
+ClassificationDataset LoadClassificationDataset(const std::filesystem::path & manifest_path,
+    const std::function<void(const ModelObject &, std::size_t)> & inspect_model)
 {
     const auto manifest = std::filesystem::canonical(manifest_path);
     ClassificationDataset dataset;
@@ -309,6 +310,7 @@ ClassificationDataset LoadClassificationDataset(const std::filesystem::path & ma
                     throw std::invalid_argument("Repeated Model/Map pair already present as " + first->second +
                         ". Choose one fitting run or chain selection for that pair.");
             }
+            if (inspect_model) inspect_model(*model, dataset.sources.size());
             std::ranges::move(samples, std::back_inserter(dataset.samples));
         }
         catch (const std::exception & error)

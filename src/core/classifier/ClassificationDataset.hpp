@@ -7,6 +7,7 @@
 
 #include <bitset>
 #include <filesystem>
+#include <functional>
 #include <optional>
 
 namespace rhbm_gem {
@@ -74,7 +75,8 @@ std::vector<ClassificationSample> BuildClassificationSamples(
 
 // Manifest paths are relative to the manifest directory. Rows are sorted by
 // canonical database path, model key, then numeric serial ID.
-ClassificationDataset LoadClassificationDataset(const std::filesystem::path & manifest_path);
+ClassificationDataset LoadClassificationDataset(const std::filesystem::path & manifest_path,
+    const std::function<void(const ModelObject &, std::size_t)> & inspect_model = {});
 
 } // namespace core::classifier
 } // namespace rhbm_gem

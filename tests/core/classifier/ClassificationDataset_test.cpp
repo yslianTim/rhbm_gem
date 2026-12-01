@@ -1,5 +1,6 @@
 #include "core/classifier/ClassificationDataset.hpp"
 #include "core/classifier/ClassificationEvaluation.hpp"
+#include "../../../resources/tools/developer/GeometryStudy.hpp"
 #include "core/estimator/PotentialFittingWorkflow.hpp"
 #include "support/CommandTestHelpers.hpp"
 #include "support/JointPartialSelection.hpp"
@@ -75,6 +76,79 @@ void SetFingerprints(ModelObject & model, char model_digest, char map_digest)
 }
 
 } // namespace
+
+TEST(ClassificationDatasetTest, GeometryCataloguePreservesCutoffDuplicatesAndUndefinedRatios)
+{
+    study::GeometrySource source;
+    source.atoms = {{1,{0.,0.,0.}}, {2,{0.,0.,0.}}, {3,{1.,0.,0.}}, {4,{0.,2.,0.}},
+        {5,{0.,0.,2.001}}, {6,{8.,0.,0.}}};
+    for (const int id : {1, 6}) source.selected.emplace(id, study::Site{Element::CARBON, "ALA", "CA", {}});
+    const auto rows = study::ComputeGeometry(source);
+    const auto & g = rows.at(1).geometry;
+    EXPECT_EQ(rows.at(1).members, (std::vector{2,3,4}));
+    EXPECT_EQ(g.count, 3u);
+    EXPECT_EQ(g.sum, 3.);
+    EXPECT_EQ(g.distance, 0.);
+    EXPECT_TRUE(std::isnan(study::GeometryFeatures(g, 5)[0]));
+    EXPECT_EQ(study::GeometryFeatures(g, 4)[0], 1.);
+    const auto & isolated = rows.at(6).geometry;
+    EXPECT_EQ(isolated.count, 0u);
+    EXPECT_EQ(isolated.sum, 0.);
+    EXPECT_EQ(isolated.distance, 7.);
+    EXPECT_TRUE(std::isnan(study::GeometryFeatures(isolated, 4)[0]));
+    source.atoms.resize(1);
+    EXPECT_TRUE(std::isnan(study::ComputeGeometry(source).at(1).geometry.distance));
+}
+
+TEST(ClassificationDatasetTest, GeometryInventoryUsesUnselectedNonHydrogenNeighborsWithoutFitting)
+{
+    std::vector<std::unique_ptr<AtomObject>> atoms;
+    for (int i = 0; i < 4; ++i)
+    {
+        auto atom = std::make_unique<AtomObject>();
+        atom->SetSerialID(i + 1);
+        atom->SetElement(i == 1 ? Element::HYDROGEN : Element::CARBON);
+        atom->SetPosition(i * .5, 0., 0.);
+        atoms.push_back(std::move(atom));
+    }
+    ModelObject model(std::move(atoms));
+    model.SelectAtoms([](const auto & atom) { return atom.GetSerialID() < 3; });
+    const auto source = study::CaptureGeometry(model);
+    EXPECT_EQ(source.selected.size(), 1u);
+    EXPECT_EQ(source.atoms.size(), 3u);
+    const auto before = study::ComputeGeometry(source);
+    EXPECT_EQ(before.at(1).members, (std::vector{3,4}));
+    EXPECT_EQ(before.at(1).geometry.sum, 2.5);
+    EXPECT_EQ(before.at(1).geometry.distance, 1.);
+    for (const auto id : {1,3,4}) model.FindAtomPtr(id)->SetElement(Element::OXYGEN);
+    const auto after = study::ComputeGeometry(study::CaptureGeometry(model));
+    EXPECT_EQ(before.at(1).members, after.at(1).members);
+    ExpectBits(before.at(1).geometry.sum, after.at(1).geometry.sum);
+    ExpectBits(before.at(1).geometry.distance, after.at(1).geometry.distance);
+    ClassificationSource persisted;
+    const auto unqualified = BuildClassificationSamples(model, persisted, 0);
+    ASSERT_FALSE(unqualified.empty());
+    EXPECT_FALSE(unqualified.front().HasCompleteFeatures());
+}
+
+TEST(ClassificationDatasetTest, GeometryPerturbationReproduciblyRebuildsMembership)
+{
+    study::GeometrySource source;
+    source.atoms = {{1,{0.,0.,0.}}, {2,{2.,0.,0.}}, {3,{-2.,0.,0.}}};
+    source.selected.emplace(1, study::Site{Element::CARBON, "ALA", "CA", {}});
+    const auto run = [&](unsigned seed, unsigned role) {
+        return study::ComputeGeometry(source, .2, seed, 0, role).at(1);
+    };
+    const auto a = run(20261201, 1), repeated = run(20261201, 1), b = run(20261201, 2);
+    EXPECT_EQ(a.members, repeated.members);
+    ExpectBits(a.geometry.sum, repeated.geometry.sum);
+    ExpectBits(a.geometry.distance, repeated.geometry.distance);
+    EXPECT_NE(a.geometry.distance, b.geometry.distance);
+    bool membership_changed = false;
+    for (unsigned seed = 20261201; seed <= 20261203; ++seed)
+        membership_changed |= run(seed, 3).members != study::ComputeGeometry(source).at(1).members;
+    EXPECT_TRUE(membership_changed);
+}
 
 TEST(ClassificationDatasetTest, NonHydrogenElementPermutationPreservesFixedMapFeaturesAndEvidence)
 {

@@ -1,4 +1,5 @@
 #include "core/classifier/ClassificationEvaluation.hpp"
+#include "GeometryStudy.hpp"
 #include "core/estimator/joint_component/JointComponentEstimator.hpp"
 #include "data/io/detail/JointResultJson.hpp"
 #include "data/io/detail/PersistenceSchema.hpp"
@@ -17,6 +18,7 @@
 #include <algorithm>
 #include <bit>
 #include <charconv>
+#include <chrono>
 #include <cctype>
 #include <cmath>
 #include <filesystem>
@@ -857,6 +859,298 @@ void RunStudy(const fs::path & output, const ClassificationDataset & dataset,
     }
 }
 
+using study::GeometryRows;
+using study::GeometrySource;
+
+ClassificationDataset GeometryDataset(const ClassificationDataset & common,
+    std::span<const GeometryRows> rows, unsigned representation)
+{
+    auto dataset = common;
+    for (auto & sample : dataset.samples)
+    {
+        if (!sample.HasCompleteFeatures()) continue;
+        const auto & source = rows[sample.source_index];
+        const auto row = source.find(sample.local_features.serial_id);
+        const auto missing = std::numeric_limits<double>::quiet_NaN();
+        const auto values = row == source.end() ? std::array{missing, missing} :
+            study::GeometryFeatures(row->second.geometry, representation);
+        for (std::size_t i = 0; i < values.size(); ++i)
+        {
+            sample.local_features.features[i] = values[i];
+            sample.missing.set(i, !std::isfinite(values[i]));
+        }
+    }
+    return dataset;
+}
+
+std::vector<KnnNeighbors> GeometrySearch(const KnnClassifier & model, const ClassificationDataset & data,
+    const GroupedFold & fold, const FoldTraining & training, std::size_t k, int jobs)
+{
+    const auto queries = PrepareFoldQueries(data, fold.test, training.scaler);
+    std::vector<KnnNeighbors> neighbors(queries.size());
+#ifndef USE_OPENMP
+    (void)jobs;
+#else
+    #pragma omp parallel for num_threads(jobs) schedule(static)
+#endif
+    for (std::size_t i = 0; i < queries.size(); ++i)
+        neighbors[i] = queries[i].features ? model.Nearest(*queries[i].features, k) :
+            KnnNeighbors{{}, queries[i].failure};
+    return neighbors;
+}
+
+std::vector<ClassificationPrediction> GeometryVotes(const KnnClassifier & model,
+    std::span<const KnnNeighbors> neighbors, std::size_t k)
+{
+    std::vector<ClassificationPrediction> predictions;
+    predictions.reserve(neighbors.size());
+    for (const auto & result : neighbors) predictions.push_back(model.Vote(result, k));
+    return predictions;
+}
+
+void RunGeometryStudy(const fs::path & output, const ClassificationDataset & common,
+    std::span<const GeometrySource> sources, std::string_view revision, int jobs, int effective_jobs)
+{
+    using Clock = std::chrono::steady_clock;
+    double extraction_seconds{};
+    const auto extract = [&](double sigma, unsigned seed, unsigned role) {
+        const auto start = Clock::now();
+        std::vector<GeometryRows> rows;
+        for (std::size_t i = 0; i < sources.size(); ++i)
+            rows.push_back(study::ComputeGeometry(sources[i], sigma, seed, static_cast<unsigned>(i), role));
+        extraction_seconds += std::chrono::duration<double>(Clock::now() - start).count();
+        return rows;
+    };
+    const auto clean = extract(0., 0, 0);
+    const auto groups = BuildIndependentGroups(common);
+    const ClassificationDesign design{groups, BuildGroupedFolds(groups)};
+    std::vector<std::string> group_by_source(sources.size());
+    for (const auto & group : groups)
+        for (const auto i : group.sources) group_by_source[i] = group.id;
+    std::map<std::pair<std::size_t, int>, std::size_t> sample_by_site;
+    for (std::size_t i = 0; i < common.samples.size(); ++i)
+    {
+        const auto & sample = common.samples[i];
+        const auto & fitted = sample.local_features;
+        sample_by_site.emplace(std::pair{sample.source_index, fitted.serial_id}, i);
+        if (!EligibleFeatures(common, i)) continue;
+        const auto & g = clean[sample.source_index].at(fitted.serial_id).geometry;
+        if (std::bit_cast<std::uint64_t>(g.sum) != std::bit_cast<std::uint64_t>(fitted.features[0]) ||
+            std::bit_cast<std::uint64_t>(g.distance) != std::bit_cast<std::uint64_t>(fitted.features[1]))
+            throw std::runtime_error("G6/F1 mismatch at " + SampleIdentity(sample));
+    }
+    Csv inventory(output / "geometry_inventory_coverage.csv");
+    inventory.Row("source","group","selected_nonhydrogen","valid_geometry","geometry_only_eligible",
+        "f6_eligible","additional_geometry_only","resolution");
+    Csv sites(output / "geometry_sites.csv");
+    sites.Row("source","group","serial","element","residue","atom_name","structure_category","f6_eligible",
+        "geometry_eligible","S","d","n","S/n","S/d","nearest");
+    for (std::size_t i = 0; i < sources.size(); ++i)
+    {
+        std::size_t geometry_eligible{}, common_eligible{}, additional{};
+        for (const auto & [serial, site] : sources[i].selected)
+        {
+            const auto found = clean[i].find(serial);
+            const auto sample = sample_by_site.find({i, serial});
+            const auto f6 = sample != sample_by_site.end() && EligibleFeatures(common, sample->second);
+            const auto eligible = serial > 0 && site.element > Element::HYDROGEN &&
+                site.element <= Element::THORIUM && found != clean[i].end() &&
+                std::isfinite(found->second.geometry.distance);
+            common_eligible += f6;
+            geometry_eligible += eligible;
+            additional += eligible && !f6;
+            const auto & key = common.sources[i].model_key;
+            sites.Fields(key, group_by_source[i], serial, Label(site.element), site.residue, site.name,
+                static_cast<int>(site.structure), f6, eligible);
+            if (found != clean[i].end())
+            {
+                const auto & g = found->second.geometry;
+                sites.Fields(g.sum, g.distance, g.count, study::GeometryFeatures(g, 4)[0],
+                    study::GeometryFeatures(g, 5)[0], g.nearest ? std::optional{g.nearest} : std::nullopt);
+            }
+            else sites.Fields("", "", "", "", "", "");
+            sites.End();
+        }
+        inventory.Row(common.sources[i].model_key, group_by_source[i], sources[i].selected.size(),
+            clean[i].size(), geometry_eligible, common_eligible, additional, sources[i].resolution);
+    }
+    sites.Close(); inventory.Close();
+    constexpr std::array<std::string_view, 2> cohorts{"cno", "cnos"};
+    const std::array classes{ParseClasses("C,N,O"), ParseClasses("C,N,O,S")};
+    using CleanKey = std::tuple<std::size_t, unsigned, std::size_t>;
+    std::map<CleanKey, std::pair<std::size_t, ClassificationMetrics>> baseline;
+    Csv agreement(output / "geometry_neighbor_agreement.csv");
+    agreement.Row("cohort","source","group","sample","truth","predicted","k","truth_vote_fraction","neighbor_agreement");
+    for (unsigned representation = 1; representation <= 7; ++representation)
+    {
+        const auto data = GeometryDataset(common, clean, representation);
+        for (std::size_t cohort = 0; cohort < cohorts.size(); ++cohort)
+        {
+            const auto evaluation = EvaluateClassification(data, classes[cohort], effective_jobs, representation == 6,
+                FeatureRepresentation::F1, &design);
+            const auto folder = output / "decomposition" / cohorts[cohort] / ("G" + std::to_string(representation));
+            fs::create_directories(folder);
+            WriteMetrics(folder, data, evaluation);
+            const auto failures = WritePredictions(folder, data, evaluation);
+            WriteMetadata(folder, data, evaluation, failures, revision, jobs, effective_jobs);
+            for (const auto & result : evaluation.results)
+            {
+                if (result.method != Classifier::Knn) continue;
+                if (representation >= 6) baseline[{cohort, representation, result.group}] = {result.k, result.metrics};
+                if (representation != 6) continue;
+                const auto & fold = design.folds.at(result.group).outer;
+                for (std::size_t i = 0; i < fold.test.size(); ++i)
+                {
+                    const auto & sample = data.samples[fold.test[i]];
+                    const auto truth = ClassIndex(classes[cohort], sample.element);
+                    const auto & pred = result.predictions[i];
+                    if (!truth || !pred.predicted_class) continue;
+                    agreement.Row(cohorts[cohort], data.sources[sample.source_index].model_key, groups[result.group].id,
+                        SampleIdentity(sample), Label(sample.element), Label(classes[cohort][*pred.predicted_class]), result.k,
+                        pred.probabilities[*truth], pred.probabilities[*pred.predicted_class]);
+                }
+            }
+        }
+    }
+    agreement.Close();
+    constexpr std::array scales{0., .01, .025, .05, .10, .20};
+    constexpr std::array<unsigned, 3> seeds{20261201, 20261202, 20261203};
+    Csv shifts(output / "geometry_perturbation_shifts.csv");
+    shifts.Row("source","group","sigma","seed","role","compared","nearest_identity_changes","count_changes",
+        "membership_changes","mean_absolute_S_shift","mean_absolute_d_shift");
+    Csv perturb(output / "geometry_perturbation_group_results.csv");
+    perturb.Row("cohort","representation","design","sigma","seed","group","k","tuning","targets","predicted",
+        "balanced_accuracy","paired_delta_ba","end_to_end_ba","macro_f1","recall_C","recall_N","recall_O","recall_S",
+        "correct_C","correct_N","correct_O","correct_S","support_C","support_N","support_O","support_S",
+        "predicted_C","predicted_N","predicted_O","predicted_S","assigned_C","assigned_N","assigned_O","assigned_S");
+    Csv tuning(output / "geometry_perturbation_candidates.csv");
+    tuning.Row("cohort","representation","sigma","seed","outer_group","inner_group","k","ba","predicted","eligible");
+    const auto write = [&](std::size_t cohort, unsigned rep, std::string_view mode, double sigma, unsigned seed,
+        std::size_t group, std::size_t k, std::string_view tuning, const ClassificationMetrics & m) {
+        const auto clean_ba = baseline.at({cohort, rep, group}).second.balanced_accuracy;
+        perturb.Fields(cohorts[cohort], rep, mode, sigma, seed, groups[group].id, k, tuning, m.target, m.predicted,
+            m.balanced_accuracy, clean_ba && m.balanced_accuracy ? std::optional{*m.balanced_accuracy - *clean_ba} : std::nullopt,
+            m.end_to_end_balanced_accuracy, m.macro_f1);
+        for (const auto member : {&ElementMetrics::recall})
+        {
+            for (const auto & e : m.elements) perturb.Field(e.*member);
+            if (cohort == 0) perturb.Field("");
+        }
+        for (const auto member : {&ElementMetrics::true_positive, &ElementMetrics::support,
+                &ElementMetrics::predicted, &ElementMetrics::assigned})
+        {
+            for (const auto & e : m.elements) perturb.Field(e.*member);
+            if (cohort == 0) perturb.Field("");
+        }
+        perturb.End();
+    };
+    for (const auto & [key, result] : baseline)
+    {
+        const auto [cohort, rep, group] = key;
+        for (const auto mode : {"D1","D2"})
+            write(cohort, rep, mode, 0., 0, group, result.first, "clean-inner", result.second);
+    }
+    for (const auto sigma : std::span(scales).subspan<1>())
+    {
+        for (const auto seed : seeds)
+        {
+            const auto train_rows = extract(sigma, seed, 1), validation_rows = extract(sigma, seed, 2),
+                test_rows = extract(sigma, seed, 3);
+            unsigned role{};
+            for (const auto & set : {std::cref(train_rows), std::cref(validation_rows), std::cref(test_rows)})
+            {
+                ++role;
+                for (std::size_t i = 0; i < sources.size(); ++i)
+                {
+                    std::size_t nearest{}, count{}, membership{}, compared{};
+                    double s_shift{}, d_shift{};
+                    for (const auto & [id, a] : clean[i])
+                    {
+                        const auto sample = sample_by_site.find({i,id});
+                        if (sample == sample_by_site.end() || !EligibleFeatures(common, sample->second)) continue;
+                        const auto & b = set.get()[i].at(id);
+                        nearest += a.geometry.nearest != b.geometry.nearest;
+                        count += a.geometry.count != b.geometry.count;
+                        membership += a.members != b.members;
+                        s_shift += std::abs(a.geometry.sum - b.geometry.sum);
+                        d_shift += std::abs(a.geometry.distance - b.geometry.distance);
+                        ++compared;
+                    }
+                    shifts.Row(common.sources[i].model_key, group_by_source[i], sigma, seed, role, compared,
+                        nearest, count, membership, s_shift / static_cast<double>(compared), d_shift / static_cast<double>(compared));
+                }
+            }
+            for (const auto rep : {6u, 7u})
+            {
+                const auto clean_data = GeometryDataset(common, clean, rep);
+                const auto train = GeometryDataset(common, train_rows, rep);
+                const auto validation = GeometryDataset(common, validation_rows, rep);
+                const auto test = GeometryDataset(common, test_rows, rep);
+                for (std::size_t cohort = 0; cohort < classes.size(); ++cohort)
+                    for (const auto & fold : design.folds)
+                    {
+                        const auto & c = classes[cohort];
+                        const auto group = fold.outer.held_out_group;
+                        const auto evaluate = [&](const auto & training_data, const auto & query_data, const auto & partition,
+                            std::span<const std::size_t> ks) {
+                            const auto training = PrepareFoldTraining(training_data, partition.training, c, FeatureRepresentation::F1);
+                            std::vector<ClassificationMetrics> metrics;
+                            std::optional<KnnClassifier> model;
+                            std::vector<KnnNeighbors> neighbors;
+                            if (training.failure.empty())
+                            {
+                                model = KnnClassifier::Fit(training.features, training.labels, training.sample_indices,
+                                    training.scaler.dimensions, c.size());
+                                neighbors = GeometrySearch(*model, query_data, partition, training,
+                                    std::min(training.features.size(), ks.front()), effective_jobs);
+                            }
+                            for (const auto k : ks)
+                            {
+                                const auto predictions = model ? GeometryVotes(*model, neighbors, k) :
+                                    std::vector<ClassificationPrediction>(partition.test.size());
+                                metrics.push_back(ComputeClassificationMetrics(
+                                    EvaluationObservations(query_data, c, partition.test, predictions), c.size()));
+                            }
+                            return metrics;
+                        };
+                        const auto k1 = baseline.at({cohort, rep, group}).first;
+                        write(cohort, rep, "D1", sigma, seed, group, k1, "clean-inner",
+                            evaluate(clean_data, test, fold.outer, std::span(&k1,1)).front());
+                        std::vector<std::vector<std::optional<double>>> scores(kKnnCandidates.size());
+                        for (const auto & inner : fold.inner)
+                        {
+                            const auto metrics = evaluate(train, validation, inner, kKnnCandidates);
+                            for (std::size_t j = 0; j < scores.size(); ++j)
+                            {
+                                const auto & m = metrics[j];
+                                scores[j].push_back(m.predicted && m.eligible == m.predicted ? m.balanced_accuracy : std::nullopt);
+                                tuning.Row(cohorts[cohort], rep, sigma, seed, groups[group].id,
+                                    groups[inner.held_out_group].id, kKnnCandidates[j], scores[j].back(), m.predicted, m.eligible);
+                            }
+                        }
+                        const auto best = SelectGroupedCandidate(scores, fold.inner.size());
+                        const auto available = std::ranges::count_if(fold.outer.training, [&](std::size_t i) {
+                            return EligibleFeatures(train, i) && ClassIndex(c, train.samples[i].element);
+                        });
+                        const auto k2 = best ? kKnnCandidates[*best] :
+                            std::min(kKnnFallback, static_cast<std::size_t>(available));
+                        write(cohort, rep, "D2", sigma, seed, group, k2, best ? "perturbed-inner" : "fallback-no-valid-candidate",
+                            evaluate(train, test, fold.outer, std::span(&k2,1)).front());
+                    }
+            }
+            std::cout << "Geometry perturbation " << sigma << " seed " << seed << std::endl;
+        }
+    }
+    shifts.Close(); perturb.Close(); tuning.Close();
+    WriteJson(output / "geometry_study_metadata.json", json::object{
+        {"revision",revision},{"manifest_sha256",common.manifest_sha256},{"setup","exploratory"},
+        {"parity","bitwise G6/F1 for all eligible Output Targets"}, {"geometry_extraction_seconds",extraction_seconds},
+        {"loading_seconds",common.loading_seconds},{"reconstruction_seconds",common.reconstruction_seconds},
+        {"jobs",effective_jobs},{"sigmas",json::value_from(scales)},{"seeds",json::value_from(seeds)},
+        {"roles",json::object{{"1","training"},{"2","validation"},{"3","test"}}},
+        {"representations",json::array{"d","S","n","S/n","S/d","S,d","n,d"}}});
+}
+
 TraceSamples ReadTraceSamples(const fs::path & path)
 {
     std::ifstream file(path);
@@ -879,7 +1173,7 @@ int main(int argc, char ** argv)
 {
     if (argc < 6 || argc > 8)
     {
-        std::cerr << "Usage: classification_evaluation MANIFEST OUTPUT_DIRECTORY C,N,O JOBS GIT_REVISION [--diagnostics|--inventory-only|--representation-study|--transformation-study] [TRACE_IDS_JSON]\n";
+        std::cerr << "Usage: classification_evaluation MANIFEST OUTPUT_DIRECTORY C,N,O JOBS GIT_REVISION [--diagnostics|--inventory-only|--representation-study|--transformation-study|--geometry-study] [TRACE_IDS_JSON]\n";
         return 2;
     }
     try
@@ -898,14 +1192,17 @@ int main(int argc, char ** argv)
         if (revision.empty()) throw std::invalid_argument("GIT_REVISION must identify the analyzed build.");
         const std::string_view option = argc >= 7 ? argv[6] : "";
         if (!option.empty() && option != "--diagnostics" && option != "--inventory-only" &&
-            option != "--representation-study" && option != "--transformation-study")
+            option != "--representation-study" && option != "--transformation-study" && option != "--geometry-study")
             throw std::invalid_argument("Unknown evaluation option.");
         if (argc == 8 && (option.empty() || option == "--inventory-only"))
             throw std::invalid_argument("Trace IDs require a diagnostic evaluation.");
         const auto traces = argc == 8 ? ReadTraceSamples(argv[7]) : TraceSamples{};
         const fs::path output = argv[2];
         fs::create_directories(output);
-        const auto dataset = LoadClassificationDataset(argv[1]);
+        std::vector<GeometrySource> geometry;
+        const auto dataset = option == "--geometry-study" ? LoadClassificationDataset(argv[1],
+            [&](const ModelObject & model, std::size_t) { geometry.push_back(study::CaptureGeometry(model)); }) :
+            LoadClassificationDataset(argv[1]);
         std::optional<bool> simulation;
         for (const auto & source : dataset.sources)
         {
@@ -927,7 +1224,9 @@ int main(int argc, char ** argv)
             effective_jobs = omp_get_num_threads();
         }
 #endif
-        if (option == "--representation-study" || option == "--transformation-study")
+        if (option == "--geometry-study")
+            RunGeometryStudy(output, dataset, geometry, revision, jobs, effective_jobs);
+        else if (option == "--representation-study" || option == "--transformation-study")
             RunStudy(output, dataset, argv[3], revision, jobs, effective_jobs, option == "--transformation-study", traces);
         else
             RunEvaluation(output, dataset, ParseClasses(argv[3]), revision, jobs, effective_jobs, option == "--diagnostics",

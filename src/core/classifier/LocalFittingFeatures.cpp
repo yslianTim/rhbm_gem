@@ -1,12 +1,11 @@
 #include "core/classifier/LocalFittingFeatures.hpp"
+#include "core/classifier/LocalGeometry.hpp"
 
 #include <rhbm_gem/data/object/AtomLocalPotentialView.hpp>
 #include <rhbm_gem/data/object/AtomObject.hpp>
 #include <rhbm_gem/data/object/ModelObject.hpp>
-#include <rhbm_gem/utils/algorithm/KDTreeAlgorithm.hpp>
 #include <rhbm_gem/utils/domain/ChemicalDataHelper.hpp>
 #include <rhbm_gem/utils/hrl/GaussianEstimationTypes.hpp>
-#include <rhbm_gem/utils/math/ArrayHelper.hpp>
 #include <rhbm_gem/utils/math/GaussianModel3D.hpp>
 
 #include <boost/math/constants/constants.hpp>
@@ -162,31 +161,7 @@ std::vector<LocalFittingFeatureRow> BuildLocalFittingFeatureRows(const ModelObje
         };
         auto tail_assessment{ local_view.AssessLocalFittingPeelingRatio(PeelingRegion::Tail) };
 
-        const auto neighbors{ KDTreeAlgorithm<AtomObject>::RangeSearch(
-            non_hydrogen_kd_tree_root.get(), atom, 2.0)
-        };
-        const auto & position{ atom->GetPositionRef() };
-        auto closest_neighbors{ KDTreeAlgorithm<AtomObject>::KNearestNeighbors(
-            non_hydrogen_kd_tree_root.get(),
-            atom,
-            std::min(std::size_t{ 2 }, non_hydrogen_atoms.size()))
-        };
-        closest_neighbors.erase(
-            std::remove(closest_neighbors.begin(), closest_neighbors.end(), atom),
-            closest_neighbors.end());
-        const double distance_to_closest_neighbor = closest_neighbors.empty() ? missing :
-            array_helper::ComputeNorm(closest_neighbors.front()->GetPositionRef(), position);
-
-        double neighbor_distance_sum{ 0.0 };
-        for (const auto * neighbor : neighbors)
-        {
-            if (neighbor == atom) continue;
-            const auto & neighbor_position{ neighbor->GetPositionRef() };
-            const auto distance{
-                array_helper::ComputeNorm(neighbor_position, position)
-            };
-            neighbor_distance_sum += distance;
-        }
+        const auto geometry = FindLocalGeometry(non_hydrogen_kd_tree_root.get(), atom, non_hydrogen_atoms.size());
 
         const auto response{ point ? EvaluateJointModelResponseFeatures(*point) :
             JointModelResponseFeatures{ missing, missing, missing } };
@@ -195,8 +170,8 @@ std::vector<LocalFittingFeatureRow> BuildLocalFittingFeatureRows(const ModelObje
         row.residue = ChemicalDataHelper::GetLabel(atom->GetResidue());
         row.spot = atom->GetAtomID();
         row.features = {
-            neighbor_distance_sum,
-            distance_to_closest_neighbor,
+            geometry.sum,
+            geometry.distance,
             OptionalFeatureValue(signal_assessment.ratio),
             OptionalFeatureValue(tail_assessment.ratio),
             point ? point->GetAmplitude() : missing,
