@@ -2,6 +2,8 @@
 
 #include "core/classifier/FeatureScaler.hpp"
 
+#include <bitset>
+
 namespace rhbm_gem::core::classifier {
 
 enum class TransformationPolicy { T0, T1, T2, T3 };
@@ -34,11 +36,14 @@ struct FittedFeatureTransformation
     TransformationPolicy policy{TransformationPolicy::T0};
     FeatureRepresentation representation{FeatureRepresentation::F6};
     std::array<NonlinearColumn, kLocalFittingFeatureCount> columns{};
+    bool research{};
 };
 
 std::string_view NonlinearFunctionName(NonlinearFunction function);
 FittedFeatureTransformation FitFeatureTransformation(std::span<const FeatureVector> training,
     FeatureRepresentation representation, TransformationPolicy policy);
+FittedFeatureTransformation FitResearchFeatureTransformation(std::span<const FeatureVector> training,
+    const std::bitset<kLocalFittingFeatureCount> & asinh_columns);
 // A null result denotes an excluded all-zero training column with no fitted scale.
 std::optional<double> TransformNonlinearValue(double raw, const NonlinearColumn & column);
 FeatureVector TransformRawFeatures(const FeatureVector & raw, const FittedFeatureTransformation & fitted);

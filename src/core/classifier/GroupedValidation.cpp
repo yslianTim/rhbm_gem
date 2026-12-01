@@ -105,18 +105,31 @@ std::optional<std::size_t> ClassIndex(std::span<const Element> classes, Element 
     return static_cast<std::size_t>(item - classes.begin());
 }
 
+bool CompleteFeatures(const ClassificationDataset & dataset, std::size_t index)
+{
+    return dataset.research ? dataset.research->rows.at(index).has_value() :
+        dataset.samples.at(index).HasCompleteFeatures();
+}
+
 bool EligibleFeatures(const ClassificationDataset & dataset, std::size_t index)
 {
+    if (!CompleteFeatures(dataset, index)) return false;
     const auto & sample = dataset.samples.at(index);
     if (dataset.population == ClassificationDataset::Population::ReferenceFeatures)
-        return sample.HasCompleteFeatures();
+        return true;
     using Status = JointCheckStatus;
     return dataset.sources.at(sample.source_index).exclusions.empty() &&
-        sample.HasCompleteFeatures() && sample.quality.role == FittingRole::OutputTarget &&
+        sample.quality.role == FittingRole::OutputTarget &&
         sample.quality.joint_qualification == Status::Passed &&
         sample.quality.local_convergence == Status::Passed &&
         sample.quality.parameter_validity == Status::Passed &&
         sample.quality.reconstruction == Status::Passed && !sample.joint_run_id.empty();
+}
+
+static const FeatureVector & RawFeatures(const ClassificationDataset & dataset, std::size_t index)
+{
+    return dataset.research ? dataset.research->rows.at(index).value() :
+        dataset.samples.at(index).local_features.features;
 }
 
 FoldTraining PrepareFoldTraining(const ClassificationDataset & dataset,
@@ -135,7 +148,7 @@ FoldTraining PrepareFoldTraining(const ClassificationDataset & dataset,
         const auto label = ClassIndex(classes, sample.element);
         if (!label || !EligibleFeatures(dataset, i)) continue;
         result.sample_indices.push_back(i);
-        raw.push_back(sample.local_features.features);
+        raw.push_back(RawFeatures(dataset, i));
         result.labels.push_back(*label);
         ++result.class_counts[*label];
     }
@@ -148,12 +161,14 @@ FoldTraining PrepareFoldTraining(const ClassificationDataset & dataset,
     const auto elapsed = [](Clock::time_point start) {
         return std::chrono::duration<double>(Clock::now() - start).count();
     };
-    if (policy != TransformationPolicy::T0)
+    if (policy != TransformationPolicy::T0 || (dataset.research && dataset.research->asinh_columns.any()))
     {
         auto start = Clock::now();
         try
         {
-            result.transformation = FitFeatureTransformation(raw, representation, policy);
+            result.transformation = dataset.research ?
+                FitResearchFeatureTransformation(raw, dataset.research->asinh_columns) :
+                FitFeatureTransformation(raw, representation, policy);
             result.transformation_fit_seconds = elapsed(start);
             start = Clock::now();
             for (auto & row : raw) row = TransformRawFeatures(row, result.transformation);
@@ -168,7 +183,7 @@ FoldTraining PrepareFoldTraining(const ClassificationDataset & dataset,
     const auto start = Clock::now();
     try
     {
-        result.scaler = FitFeatureScaler(raw, representation);
+        result.scaler = FitFeatureScaler(raw, representation, dataset.research ? dataset.research->names.size() : 0);
         result.features.reserve(raw.size());
         for (const auto & features : raw)
             result.features.push_back(TransformFeatures(features, result.scaler));
@@ -195,10 +210,10 @@ std::vector<FoldQuery> PrepareFoldQueries(const ClassificationDataset & dataset,
         if (!EligibleFeatures(dataset, i)) query.failure = "feature-or-source-ineligible";
         else
         {
-            const auto & raw = dataset.samples[i].local_features.features;
+            const auto & raw = RawFeatures(dataset, i);
             try
             {
-                if (transformation.policy == TransformationPolicy::T0)
+                if (transformation.policy == TransformationPolicy::T0 && !transformation.research)
                     query.features = TransformFeatures(raw, scaler);
                 else
                 {
@@ -206,7 +221,7 @@ std::vector<FoldQuery> PrepareFoldQueries(const ClassificationDataset & dataset,
                     const auto start = std::chrono::steady_clock::now();
                     try
                     {
-                        for (const auto index : FeatureIndices(scaler.representation))
+                        for (const auto index : ScalerFeatureIndices(scaler))
                         {
                             const auto & column = transformation.columns[index];
                             if (scaler.columns[index].active && column.function != NonlinearFunction::Identity)

@@ -223,6 +223,7 @@ set(CLASSIFICATION_TEST_SOURCES
     core/classifier/KnnClassifier_test.cpp
     core/classifier/RegularizedDiscriminantClassifier_test.cpp
     core/classifier/SignalStudy_test.cpp
+    core/classifier/DerivedSignalStudy_test.cpp
 )
 
 set(RHBM_GEM_ALL_GTEST_SOURCES

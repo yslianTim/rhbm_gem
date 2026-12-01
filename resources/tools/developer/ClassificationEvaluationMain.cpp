@@ -1,5 +1,6 @@
 #include "core/classifier/ClassificationEvaluation.hpp"
 #include "GeometryStudy.hpp"
+#include "DerivedSignalStudy.hpp"
 #include "KnnNeighborhoodStudy.hpp"
 #include "core/estimator/joint_component/JointComponentEstimator.hpp"
 #include "data/io/detail/JointResultJson.hpp"
@@ -401,14 +402,15 @@ void CompareSupport(const fs::path & original, const fs::path & permuted,
         {"contributor_mapping_equal", a.FittingToOriginalContributors() == b.FittingToOriginalContributors()}});
 }
 
-json::array ScalerState(const FeatureScaler & scaler)
+json::array ScalerState(const FeatureScaler & scaler, std::span<const std::string_view> research_names = {})
 {
     json::array state;
     if (!scaler.dimensions) return state;
-    for (std::size_t i = 0; i < scaler.columns.size(); ++i)
+    const auto names = research_names.empty() ? std::span<const std::string_view>{kLocalFittingFeatureNames} : research_names;
+    for (std::size_t i = 0; i < names.size(); ++i)
     {
         const auto & c = scaler.columns[i];
-        state.push_back(json::object{{"feature", kLocalFittingFeatureNames[i]}, {"active", c.active},
+        state.push_back(json::object{{"feature", names[i]}, {"active", c.active},
             {"positive_deviation_fallback", c.zero_mad_fallback}, {"exponent", c.exponent},
             {"lower", Decimal(c.lower)}, {"upper", Decimal(c.upper)},
             {"half_gap", Decimal(c.half_gap)}, {"normalized_denominator", Decimal(c.denominator)}});
@@ -1159,19 +1161,30 @@ struct WeightedCandidate
 };
 
 void RunWeightedStudy(const fs::path & output, const ClassificationDataset & data,
-    std::string_view revision, int jobs)
+    std::string_view revision, int jobs, std::span<const study::DerivedSignalRecord> records = {},
+    std::span<const study::SignalColumn> layout = {})
 {
     using Clock = std::chrono::steady_clock;
     using study::BlockWeights;
     const auto groups = BuildIndependentGroups(data);
     const auto folds = BuildGroupedFolds(groups);
     const auto without_peeling = study::WithoutPeeling(data);
+    const auto research_signal = layout.empty() ? std::nullopt :
+        std::optional{study::WithSignalBlock(data, records, layout, false)};
+    const auto research_all = layout.empty() ? std::nullopt :
+        std::optional{study::WithSignalBlock(data, records, layout, true)};
     const auto weights = study::BlockGrid();
     std::vector<WeightedCandidate> candidates;
     for (const auto weight : weights)
         for (const auto k : kKnnCandidates) candidates.push_back({weight,k});
     Csv inner_file(output / "weighted_knn_candidates.csv"), selections(output / "weighted_knn_selected_parameters.csv"),
         predictions(output / "weighted_knn_predictions.csv"), group_results(output / "weighted_knn_group_results.csv");
+    std::optional<Csv> signal_distances;
+    if (research_all)
+    {
+        signal_distances.emplace(output / "relative_signal_weighted_distance.csv");
+        signal_distances->Row("cohort","policy","group","sample","signal_distance_squared");
+    }
     std::ofstream preprocessing(output / "weighted_knn_preprocessing.jsonl");
     preprocessing.exceptions(std::ios::failbit | std::ios::badbit);
     inner_file.Row("cohort","transformation","outer_group","inner_group","peeling","own_signal","k","ba","failure");
@@ -1189,28 +1202,32 @@ void RunWeightedStudy(const fs::path & output, const ClassificationDataset & dat
         const auto classes = ParseClasses(std::string_view(cohort) == "cno" ? "C,N,O" : "C,N,O,S");
         for (const auto policy : {TransformationPolicy::T0, TransformationPolicy::T2})
         {
-            const auto transformation = TransformationName(policy);
+            if (research_all && policy != TransformationPolicy::T2) continue;
+            const auto transformation = research_all ? "R1" : TransformationName(policy);
             for (const auto & nested : folds)
             {
                 const auto & outer = nested.outer;
                 const auto & group = groups[outer.held_out_group].id;
                 const auto prepare = [&](const GroupedFold & fold, std::string_view inner) {
                     const auto start = Clock::now();
-                    auto prepared = study::PrepareBlockFolds(data, without_peeling, fold, classes, policy);
+                    auto prepared = study::PrepareBlockFolds(data, without_peeling, fold, classes, policy,
+                        research_signal ? &*research_signal : nullptr, research_all ? &*research_all : nullptr);
                     scaling_seconds += elapsed(start);
                     for (std::size_t mask = 0; mask < prepared.size(); ++mask)
                     {
                         const auto & training = prepared[mask].training;
                         json::array nonlinear;
-                        for (const auto i : FeatureIndices(training.scaler.representation))
+                        for (const auto i : ScalerFeatureIndices(training.scaler))
                         {
                             const auto & column = training.transformation.columns[i];
                             nonlinear.push_back(json::object{{"index",i},{"operation",NonlinearFunctionName(column.function)},
                                 {"scale",json::value_from(column.scale)}});
                         }
+                        const auto names = research_all && mask >= 2 ?
+                            std::span<const std::string_view>{research_all->research->names} : std::span<const std::string_view>{};
                         preprocessing << json::serialize(json::object{{"cohort",cohort},{"transformation",transformation},
                             {"outer",group},{"inner",inner},{"positive_blocks_mask",mask},{"training_rows",training.sample_indices.size()},
-                            {"scaler",ScalerState(training.scaler)},{"nonlinear",std::move(nonlinear)},{"failure",training.failure}}) << '\n';
+                            {"scaler",ScalerState(training.scaler,names)},{"nonlinear",std::move(nonlinear)},{"failure",training.failure}}) << '\n';
                     }
                     return prepared;
                 };
@@ -1239,7 +1256,8 @@ void RunWeightedStudy(const fs::path & output, const ClassificationDataset & dat
                                 const auto votes = GeometryVotes(*model, nearest, k);
                                 const auto observations = EvaluationObservations(data, classes, inner.test, votes);
                                 const auto m = ComputeClassificationMetrics(observations, classes.size());
-                                if (m.eligible && m.eligible == m.predicted && m.balanced_accuracy) ba = m.balanced_accuracy;
+                                if (research_all && m.predicted > 0) ba = m.end_to_end_balanced_accuracy;
+                                else if (m.eligible && m.eligible == m.predicted && m.balanced_accuracy) ba = m.balanced_accuracy;
                                 else failure = "incomplete-inner-predictions";
                             }
                             scores[candidate++].push_back(ba);
@@ -1300,8 +1318,18 @@ void RunWeightedStudy(const fs::path & output, const ClassificationDataset & dat
                         for (std::size_t e = 0; e < 4; ++e)
                             predictions.Field(e < vote.probabilities.size() ? std::optional{vote.probabilities[e]} : std::nullopt);
                         if (model && !nearest[i].rows.empty())
+                        {
+                            const auto & best_neighbor = nearest[i].rows.front();
                             predictions.Fields(SampleIdentity(data.samples[nearest[i].rows.front().sample_index]),
                                 nearest[i].rows.front().squared_distance);
+                            if (signal_distances)
+                            {
+                                const auto pos = std::ranges::lower_bound(fold.training.sample_indices, best_neighbor.sample_index);
+                                const auto training_row = static_cast<std::size_t>(pos - fold.training.sample_indices.begin());
+                                signal_distances->Row(cohort,id,group,SampleIdentity(row),
+                                    study::SignalDistanceContribution(fold,i,training_row,selected.weights.own_signal));
+                            }
+                        }
                         else predictions.Fields("","");
                         predictions.Field(vote.failure); predictions.End();
                     }
@@ -1311,6 +1339,7 @@ void RunWeightedStudy(const fs::path & output, const ClassificationDataset & dat
         }
     }
     inner_file.Close(); selections.Close(); predictions.Close(); group_results.Close(); preprocessing.close();
+    if (signal_distances) signal_distances->Close();
     json::array sources, memberships;
     for (const auto & source : data.sources)
         sources.push_back(json::object{{"key",source.model_key},{"group",source.validation_group},{"inputs",Metadata(source)}});
@@ -1347,7 +1376,7 @@ int main(int argc, char ** argv)
 {
     if (argc < 6 || argc > 8)
     {
-        std::cerr << "Usage: classification_evaluation MANIFEST OUTPUT_DIRECTORY C,N,O JOBS GIT_REVISION [--diagnostics|--inventory-only|--representation-study|--transformation-study|--geometry-study|--weighted-study] [TRACE_IDS_JSON]\n";
+        std::cerr << "Usage: classification_evaluation MANIFEST OUTPUT_DIRECTORY C,N,O JOBS GIT_REVISION [--diagnostics|--inventory-only|--representation-study|--transformation-study|--geometry-study|--weighted-study|--relative-weighted-study] [TRACE_IDS_JSON]\n";
         return 2;
     }
     try
@@ -1367,7 +1396,7 @@ int main(int argc, char ** argv)
         const std::string_view option = argc >= 7 ? argv[6] : "";
         if (!option.empty() && option != "--diagnostics" && option != "--inventory-only" &&
             option != "--representation-study" && option != "--transformation-study" && option != "--geometry-study" &&
-            option != "--weighted-study")
+            option != "--weighted-study" && option != "--relative-weighted-study")
             throw std::invalid_argument("Unknown evaluation option.");
         if (argc == 8 && (option.empty() || option == "--inventory-only"))
             throw std::invalid_argument("Trace IDs require a diagnostic evaluation.");
@@ -1375,9 +1404,15 @@ int main(int argc, char ** argv)
         const fs::path output = argv[2];
         fs::create_directories(output);
         std::vector<GeometrySource> geometry;
-        const auto dataset = option == "--geometry-study" ? LoadClassificationDataset(argv[1],
-            [&](const ModelObject & model, std::size_t) { geometry.push_back(study::CaptureGeometry(model)); }) :
-            LoadClassificationDataset(argv[1]);
+        std::vector<study::JointSignalRun> joint_signals;
+        const auto dataset = LoadClassificationDataset(argv[1], [&](const ModelObject & model, std::size_t) {
+            if (option == "--geometry-study") geometry.push_back(study::CaptureGeometry(model));
+            if (option == "--relative-weighted-study")
+            {
+                const auto & joint = model.GetAnalysisView().GetJointResult();
+                joint_signals.push_back(joint ? study::ExtractJointSignal(*joint) : study::JointSignalRun{});
+            }
+        });
         std::optional<bool> simulation;
         for (const auto & source : dataset.sources)
         {
@@ -1403,6 +1438,19 @@ int main(int argc, char ** argv)
             RunGeometryStudy(output, dataset, geometry, revision, jobs, effective_jobs);
         else if (option == "--weighted-study")
             RunWeightedStudy(output, dataset, revision, effective_jobs);
+        else if (option == "--relative-weighted-study")
+        {
+            std::vector<study::DerivedSignalRecord> records;
+            for (const auto & sample : dataset.samples)
+                records.push_back(study::ExtractDerivedSignal(joint_signals.at(sample.source_index),
+                    sample.local_features.serial_id));
+            for (const auto index : {0u, 3u, 6u, 7u})
+            {
+                const auto path = output / ("X" + std::to_string(index));
+                fs::create_directories(path);
+                RunWeightedStudy(path, dataset, revision, effective_jobs, records, study::kSignalLayouts[index]);
+            }
+        }
         else if (option == "--representation-study" || option == "--transformation-study")
             RunStudy(output, dataset, argv[3], revision, jobs, effective_jobs, option == "--transformation-study", traces);
         else

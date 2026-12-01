@@ -59,7 +59,7 @@ inline PackedBlockMetric PackedMetric(const FeatureScaler & scaler, BlockWeights
             throw std::invalid_argument("Block weights must be finite and nonnegative.");
     PackedBlockMetric result;
     std::size_t packed{};
-    for (const auto index : FeatureIndices(scaler.representation))
+    for (const auto index : ScalerFeatureIndices(scaler))
     {
         if (!scaler.columns[index].active) continue;
         const auto weight = index < 2 ? 1. : index < 4 ? weights.peeling : weights.own_signal;
@@ -79,13 +79,36 @@ struct BlockFold
     std::vector<FoldQuery> queries;
 };
 
+inline std::optional<double> SignalDistanceContribution(const BlockFold & fold, std::size_t query,
+    std::size_t training_row, double weight)
+{
+    if (weight == 0.) return 0.;
+    if (!fold.queries.at(query).features || training_row >= fold.training.features.size()) return std::nullopt;
+    const auto & lhs = *fold.queries[query].features;
+    const auto & rhs = fold.training.features[training_row];
+    double squared{};
+    std::size_t packed{};
+    for (const auto index : ScalerFeatureIndices(fold.training.scaler))
+    {
+        if (!fold.training.scaler.columns[index].active) continue;
+        if (index >= 4)
+        {
+            const double delta = (lhs[packed] - rhs[packed]) * std::sqrt(weight);
+            squared += delta * delta;
+        }
+        ++packed;
+    }
+    return std::isfinite(squared) ? std::optional{squared} : std::nullopt;
+}
+
 inline std::size_t BlockMask(BlockWeights weights)
 {
     return (weights.peeling > 0. ? 1u : 0u) + (weights.own_signal > 0. ? 2u : 0u);
 }
 
 inline auto PrepareBlockFolds(const ClassificationDataset & common, const ClassificationDataset & without_peeling,
-    const GroupedFold & fold, std::span<const Element> classes, TransformationPolicy policy)
+    const GroupedFold & fold, std::span<const Element> classes, TransformationPolicy policy,
+    const ClassificationDataset * research_signal = nullptr, const ClassificationDataset * research_all = nullptr)
 {
     using Rep = FeatureRepresentation;
     constexpr std::array reps{Rep::F1, Rep::F2, Rep::F6, Rep::F6};
@@ -93,7 +116,8 @@ inline auto PrepareBlockFolds(const ClassificationDataset & common, const Classi
     for (std::size_t mask = 0; mask < reps.size(); ++mask)
     {
         auto & data = result[mask];
-        const auto & dataset = mask == 2 ? without_peeling : common;
+        const auto & dataset = mask == 2 ? (research_signal ? *research_signal : without_peeling) :
+            mask == 3 && research_all ? *research_all : common;
         data.training = PrepareFoldTraining(dataset, fold.training, classes, reps[mask], policy);
         if (data.training.failure.empty())
             data.queries = PrepareFoldQueries(dataset, fold.test, data.training.scaler, data.training.transformation);

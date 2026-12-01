@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <functional>
 #include <optional>
 #include <random>
 #include <span>
@@ -17,6 +18,7 @@
 namespace rhbm_gem::core::classifier::study {
 
 enum class Response { Matched, NeutralFiveGaussian, CoreTail };
+inline constexpr double kNeutralBlur{.60};
 
 struct SignalCondition
 {
@@ -25,6 +27,7 @@ struct SignalCondition
     int control{1};
     bool width_variation{}, normalized{};
     Response response{Response::Matched};
+    double width_scale{1.}, neutral_blur{kNeutralBlur};
 };
 
 // Fixed before evaluation. Noise is a fraction of the clean full-grid RMS.
@@ -44,7 +47,7 @@ inline constexpr std::array kSignalConditions{
 };
 inline constexpr std::array kSignalElements{Element::CARBON, Element::NITROGEN, Element::OXYGEN, Element::SULFUR};
 inline constexpr unsigned kSignalParents{4}, kSignalRotations{4}, kSignalSites{24};
-inline constexpr double kSignalCutoff{2.5}, kNeutralBlur{.60};
+inline constexpr double kSignalCutoff{2.5};
 inline constexpr unsigned kAssignmentSeed{20261211}, kNoiseSeed{20261221};
 
 struct SignalSite
@@ -77,24 +80,29 @@ inline auto SignalSites(const SignalCondition & condition, unsigned parent, unsi
                         3.73 + (8.2 + .21 * parent) * (block / 3) + .017 * block,
                         3.4 + .09 * parent + .027 * block},
                     label, {7.2 + contrast * shift + (condition.control == 2 ? 1.7 : .28) * u,
-                            width, condition.control == 0 ? 0. : .04 * contrast * shift + charge_noise}};
+                            condition.width_scale * width,
+                            condition.control == 0 ? 0. : .04 * contrast * shift + charge_noise}};
     }
     return sites;
 }
 
-inline double SignalValue(Response response, const SignalSite & site, double square)
+inline ElectricPotential NeutralPotential(double blur)
+{
+    ElectricPotential result;
+    result.SetModelChoice(1);
+    result.SetBlurringWidth(blur);
+    return result;
+}
+
+inline double SignalValue(Response response, const SignalSite & site, double square,
+    const ElectricPotential * neutral = nullptr)
 {
     if (square > kSignalCutoff * kSignalCutoff) return 0.;
     const auto [amplitude, width, charge] = site.parameters;
     if (response == Response::NeutralFiveGaussian)
     {
-        static const auto potential = [] {
-            ElectricPotential result;
-            result.SetModelChoice(1);
-            result.SetBlurringWidth(kNeutralBlur);
-            return result;
-        }();
-        return potential.GetPotentialValue(kSignalElements[site.label], std::sqrt(square), 0.);
+        static const auto potential = NeutralPotential(kNeutralBlur);
+        return (neutral ? *neutral : potential).GetPotentialValue(kSignalElements[site.label], std::sqrt(square), 0.);
     }
     const auto basis = joint_component::EvaluateKernel(square, width, kSignalCutoff);
     if (response == Response::CoreTail)
@@ -114,6 +122,8 @@ inline MapObject SignalMap(const SignalCondition & condition, std::span<const Si
     const std::array dims{static_cast<int>(std::ceil(42. / spacing)),
         static_cast<int>(std::ceil(36. / spacing)), static_cast<int>(std::ceil(8. / spacing))};
     const auto size = static_cast<std::size_t>(dims[0] * dims[1] * dims[2]);
+    const auto neutral = condition.response == Response::NeutralFiveGaussian ?
+        std::optional{NeutralPotential(condition.neutral_blur)} : std::nullopt;
     auto values = std::make_unique<double[]>(size);
     for (const auto & site : sites)
     {
@@ -129,7 +139,8 @@ inline MapObject SignalMap(const SignalCondition & condition, std::span<const Si
                 {
                     const auto where = simulation::GridPosition({x, y, z}, voxel, origin);
                     const auto i = static_cast<std::size_t>(x + dims[0] * (y + dims[1] * z));
-                    values[i] += SignalValue(condition.response, site, simulation::SupportSquare(where, site.position));
+                    values[i] += SignalValue(condition.response, site, simulation::SupportSquare(where, site.position),
+                        neutral ? &*neutral : nullptr);
                 }
     }
     double square_sum{};

@@ -8,6 +8,11 @@ add_executable(classification_signal_study EXCLUDE_FROM_ALL
 target_include_directories(classification_signal_study PRIVATE "${PROJECT_SOURCE_DIR}/src")
 target_link_libraries(classification_signal_study PRIVATE rhbm_gem CompilerFlags)
 
+add_executable(classification_signal_representation EXCLUDE_FROM_ALL
+    "${PROJECT_SOURCE_DIR}/resources/tools/developer/SignalRepresentationStudyMain.cpp")
+target_include_directories(classification_signal_representation PRIVATE "${PROJECT_SOURCE_DIR}/src")
+target_link_libraries(classification_signal_representation PRIVATE rhbm_gem CompilerFlags)
+
 add_executable(classification_conditional_study EXCLUDE_FROM_ALL
     "${PROJECT_SOURCE_DIR}/resources/tools/developer/ConditionalKnnStudyMain.cpp")
 target_include_directories(classification_conditional_study PRIVATE "${PROJECT_SOURCE_DIR}/src")

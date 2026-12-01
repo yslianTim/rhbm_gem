@@ -67,13 +67,16 @@ void WriteBlindModel(const fs::path & path, std::span<const SignalSite> sites)
     out << "#\n";
 }
 
-double ResponseRmse(Response response, const SignalSite & site, const SignalSite & fitted, double scale)
+double ResponseRmse(const SignalCondition & condition, const SignalSite & site, const SignalSite & fitted, double scale)
 {
+    const auto neutral = condition.response == Response::NeutralFiveGaussian ?
+        std::optional{NeutralPotential(condition.neutral_blur)} : std::nullopt;
     double squared{};
     for (int i = 0; i <= 50; ++i)
     {
         const double r = i * .05;
-        const double delta = SignalValue(Response::Matched, fitted, r*r) - scale * SignalValue(response, site, r*r);
+        const double delta = SignalValue(Response::Matched, fitted, r*r) -
+            scale * SignalValue(condition.response, site, r*r, neutral ? &*neutral : nullptr);
         squared += delta * delta;
     }
     return std::sqrt(squared / 51.);
@@ -167,7 +170,19 @@ void WriteConditionShift(std::ostream & out, const ClassificationDataset & basel
     }
 }
 
-void Run(const fs::path & output, int jobs, std::string_view revision)
+constexpr std::array kRatioConditions{
+    SignalCondition{"width-0.8",1.8,.5,0,1.,1,true,false,Response::Matched,.8},
+    SignalCondition{"width-1.25",1.8,.5,0,1.,1,true,false,Response::Matched,1.25},
+    SignalCondition{"neutral-blur-0.45",1.8,.5,0,1.,1,false,false,Response::NeutralFiveGaussian,1.,.45},
+    SignalCondition{"neutral-blur-0.75",1.8,.5,0,1.,1,false,false,Response::NeutralFiveGaussian,1.,.75},
+    SignalCondition{"neutral-half",1.8,.5,0,.5,1,false,false,Response::NeutralFiveGaussian},
+    SignalCondition{"neutral-double",1.8,.5,0,2.,1,false,false,Response::NeutralFiveGaussian},
+    SignalCondition{"neutral-normalized",1.8,.5,0,1.,1,false,true,Response::NeutralFiveGaussian},
+    SignalCondition{"neutral-normalized-half",1.8,.5,0,.5,1,false,true,Response::NeutralFiveGaussian},
+    SignalCondition{"neutral-normalized-double",1.8,.5,0,2.,1,false,true,Response::NeutralFiveGaussian}
+};
+
+void Run(const fs::path & output, int jobs, std::string_view revision, std::span<const SignalCondition> experiment)
 {
     auto truth = Open(output / "signal_simulation_truth.csv");
     truth << "condition,parent,rotation,key,serial,signal_class,analysis_element,x,y,z,A,tau,C,grid,noise,scale,normalized\n";
@@ -194,9 +209,11 @@ void Run(const fs::path & output, int jobs, std::string_view revision)
     json::array conditions;
     std::optional<ClassificationDataset> matched_baseline, normalized_baseline;
     double generation_seconds{}, fitting_seconds{}, loading_seconds{};
-    for (const auto & condition : kSignalConditions)
+    for (const auto & condition : experiment)
     {
         const bool matched = condition.response == Response::Matched;
+        const auto neutral = condition.response == Response::NeutralFiveGaussian ?
+            std::optional{NeutralPotential(condition.neutral_blur)} : std::nullopt;
         auto directory = output / condition.name;
         fs::create_directories(directory);
         ClassificationDataset estimated, ideal, geometry;
@@ -205,7 +222,8 @@ void Run(const fs::path & output, int jobs, std::string_view revision)
             condition.response == Response::CoreTail ? "phenomenological-core-tail" : "neutral-Peng-five-Gaussian";
         conditions.push_back(json::object{{"name",condition.name},{"response",response_name},{"neighbor_distance",condition.distance},
             {"spacing",condition.spacing},{"noise_rms_fraction",condition.noise},{"scale",condition.scale},{"offset",0.},
-            {"simulation_flag",!condition.normalized},{"width_variation",condition.width_variation},{"control",condition.control}});
+            {"simulation_flag",!condition.normalized},{"width_variation",condition.width_variation},{"control",condition.control},
+            {"width_scale",condition.width_scale},{"neutral_blur",condition.neutral_blur}});
         for (unsigned parent = 0; parent < kSignalParents; ++parent)
         {
             const auto group = "parent-" + std::to_string(parent);
@@ -319,8 +337,8 @@ void Run(const fs::path & output, int jobs, std::string_view revision)
                     const auto & local = g.at(serial).geometry;
                     response << condition.name << ',' << key << ',' << group << ',' << serial << ',';
                     if (std::isfinite(f[5]) && f[5] > 0.)
-                        response << ResponseRmse(condition.response, site, SignalSite{site.position, site.label, estimate}, fit_scale);
-                    response << ',' << fit_scale * SignalValue(condition.response, site, 0.) << ',';
+                        response << ResponseRmse(condition, site, SignalSite{site.position, site.label, estimate}, fit_scale);
+                    response << ',' << fit_scale * SignalValue(condition.response, site, 0., neutral ? &*neutral : nullptr) << ',';
                     Optional(response, std::optional{f[7]});
                     response << ',' << local.count << ',' << local.distance << ',' << original.row_ids.size() << ','
                         << incidences << ',' << shared << ',' << joint.components.size() << ',' << joint.fitting_row_ids.size() << ',';
@@ -397,7 +415,8 @@ int main(int argc, char ** argv)
 {
     try
     {
-        if (argc != 4) throw std::invalid_argument("Usage: classification_signal_study OUTPUT JOBS REVISION");
+        if (argc < 4 || argc > 5 || (argc == 5 && std::string_view(argv[4]) != "--ratio-conditions"))
+            throw std::invalid_argument("Usage: classification_signal_study OUTPUT JOBS REVISION [--ratio-conditions]");
         int jobs{};
         const std::string_view text = argv[2];
         const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), jobs);
@@ -405,7 +424,8 @@ int main(int argc, char ** argv)
             throw std::invalid_argument("JOBS must be between one and four.");
         const auto output = fs::absolute(argv[1]);
         fs::create_directories(output);
-        Run(output, jobs, argv[3]);
+        Run(output, jobs, argv[3], argc == 5 ? std::span<const SignalCondition>{kRatioConditions} :
+            std::span<const SignalCondition>{kSignalConditions});
     }
     catch (const std::exception & error)
     {

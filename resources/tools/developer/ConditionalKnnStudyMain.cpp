@@ -1,7 +1,9 @@
 #include "ConditionalKnnStudy.hpp"
+#include "DerivedSignalStudy.hpp"
 
 #include <rhbm_gem/data/io/DataRepository.hpp>
 #include <rhbm_gem/data/object/ModelObject.hpp>
+#include <rhbm_gem/data/object/ModelAnalysisView.hpp>
 #include <rhbm_gem/utils/domain/ChemicalDataHelper.hpp>
 
 #include <boost/json.hpp>
@@ -88,12 +90,17 @@ void Neighbors(std::ostream & out, std::span<const KnnNeighbor> rows, const Clas
 
 struct Files
 {
-    explicit Files(const fs::path & path) :
+    explicit Files(const fs::path & path, bool research = false) :
         candidate(Open(path/"conditional_knn_candidates.csv")), selected(Open(path/"conditional_knn_selected_parameters.csv")),
         group(Open(path/"conditional_knn_group_results.csv")), prediction(Open(path/"conditional_knn_predictions.csv")),
         availability(Open(path/"conditional_candidate_availability.csv")), preprocessing(Open(path/"conditional_preprocessing.jsonl")),
         corrections(Open(path/"conditional_f1_correction_accounting.csv"))
     {
+        if (research)
+        {
+            same_k.emplace(Open(path/"relative_signal_correction_gain.csv"));
+            *same_k << "cohort,policy,group,sample,truth,kv,geometry_log_loss,conditional_log_loss,signal_distance_squared\n";
+        }
         candidate << "cohort,transformation,outer_group,inner_group,reranking_policy,kg,kv,peeling,own_signal,ba,failure\n";
         selected << "cohort,policy,transformation,group,reranking_policy,kg,kv,peeling,own_signal,inner_ba,status\n";
         group << "cohort,policy,transformation,group,target,predicted,ba,end_to_end_ba,macro_f1,accuracy";
@@ -107,15 +114,19 @@ struct Files
         corrections << "cohort,policy,group,element,target,corrected,introduced,both_correct,both_incorrect,failures\n";
     }
     std::ofstream candidate, selected, group, prediction, availability, preprocessing, corrections;
+    std::optional<std::ofstream> same_k;
     double preprocessing_seconds{}, geometry_seconds{}, reranking_seconds{};
 };
 
 void RunCohort(Files & files, const ClassificationDataset & data, std::string_view cohort,
-    std::span<const Element> classes, int jobs)
+    std::span<const Element> classes, int jobs, std::span<const DerivedSignalRecord> records = {},
+    std::span<const SignalColumn> layout = {})
 {
     const auto groups = BuildIndependentGroups(data);
     const auto folds = BuildGroupedFolds(groups);
     const auto unpeeled = WithoutPeeling(data);
+    const auto research_signal = layout.empty() ? std::nullopt : std::optional{WithSignalBlock(data, records, layout, false)};
+    const auto research_all = layout.empty() ? std::nullopt : std::optional{WithSignalBlock(data, records, layout, true)};
     std::vector<std::optional<std::size_t>> geometry_prediction(data.samples.size());
     std::vector<Candidate> candidates;
     for (std::size_t w = 0; w < kConditionalWeights.size(); ++w)
@@ -124,7 +135,7 @@ void RunCohort(Files & files, const ClassificationDataset & data, std::string_vi
                 if (kv <= kg) candidates.push_back({w,kg,kv});
     for (const auto transform : {TransformationPolicy::T0,TransformationPolicy::T2})
     {
-        const auto transformation = TransformationName(transform);
+        const auto transformation = research_all && transform == TransformationPolicy::T2 ? "R1" : TransformationName(transform);
         for (const auto & nested : folds)
         {
             const auto & outer = nested.outer;
@@ -132,13 +143,14 @@ void RunCohort(Files & files, const ClassificationDataset & data, std::string_vi
             const auto prepare = [&](const GroupedFold & fold, std::string_view inner) {
                 const auto start = Clock::now();
                 Prepared p;
-                p.blocks = PrepareBlockFolds(data, unpeeled, fold, classes, transform);
+                p.blocks = PrepareBlockFolds(data, unpeeled, fold, classes, transform,
+                    research_signal ? &*research_signal : nullptr, research_all ? &*research_all : nullptr);
                 for (std::size_t mask = 0; mask < p.blocks.size(); ++mask)
                 {
                     const auto & training = p.blocks[mask].training;
                     p.rows[mask] = TrainingRowIndex(training,data.samples.size());
                     json::array columns;
-                    for (const auto i : FeatureIndices(training.scaler.representation))
+                    for (const auto i : ScalerFeatureIndices(training.scaler))
                     {
                         const auto & s = training.scaler.columns[i];
                         const auto & n = training.transformation.columns[i];
@@ -179,6 +191,7 @@ void RunCohort(Files & files, const ClassificationDataset & data, std::string_vi
                 for (std::size_t i = 0; i < candidates.size(); ++i)
                 {
                     const auto c = candidates[i];
+                    if (research_all && transform == TransformationPolicy::T0 && c.policy != 0) continue;
                     const auto weights = kConditionalWeights[c.policy];
                     const auto & training = prepared.blocks[0].training;
                     std::string_view failure = training.failure;
@@ -191,7 +204,8 @@ void RunCohort(Files & files, const ClassificationDataset & data, std::string_vi
                             ranked.emplace(key,rank(prepared,c,std::min(c.kg,kKnnCandidates.front())));
                         const auto predictions = Votes(prepared.model,ranked.at(key),c.kv);
                         const auto m = ComputeClassificationMetrics(EvaluationObservations(data,classes,inner.test,predictions),classes.size());
-                        if (m.eligible > 0 && m.predicted == m.eligible && m.balanced_accuracy) ba = m.balanced_accuracy;
+                        if (research_all && m.predicted > 0) ba = m.end_to_end_balanced_accuracy;
+                        else if (m.eligible > 0 && m.predicted == m.eligible && m.balanced_accuracy) ba = m.balanced_accuracy;
                         else failure = "incomplete-inner-predictions";
                         if (c.kv == kKnnCandidates.back()) ranked.erase(key);
                     }
@@ -203,9 +217,10 @@ void RunCohort(Files & files, const ClassificationDataset & data, std::string_vi
             }
             const auto prepared = prepare(outer,"");
             const auto training_count = prepared.blocks[0].training.features.size();
-            const std::vector<std::tuple<std::string_view,std::size_t,std::size_t>> policies = transform == TransformationPolicy::T0 ?
+            std::vector<std::tuple<std::string_view,std::size_t,std::size_t>> policies = transform == TransformationPolicy::T0 ?
                 std::vector<std::tuple<std::string_view,std::size_t,std::size_t>>{{"C0",0,0},{"C8_T0",0,5}} :
                 std::vector<std::tuple<std::string_view,std::size_t,std::size_t>>{{"C5",1,1},{"C6",2,2},{"C7",3,5},{"C8",0,5}};
+            if (research_all && transform == TransformationPolicy::T0) policies.resize(1);
             for (const auto & [id, low, high] : policies)
             {
                 auto comparable = scores;
@@ -259,6 +274,26 @@ void RunCohort(Files & files, const ClassificationDataset & data, std::string_vi
                     else files.prediction << ',';
                     files.prediction << ',' << pred.failure << '\n';
                     const auto & geometry = prepared.geometry[i];
+                    if (files.same_k)
+                    {
+                        const auto loss = [&](const ClassificationPrediction & value) -> std::optional<double> {
+                            if (!value.predicted_class) return std::nullopt;
+                            const auto votes = static_cast<double>(c.kv);
+                            return -std::log((votes * value.probabilities[*truth] + .5) /
+                                (votes + .5 * static_cast<double>(classes.size())));
+                        };
+                        auto & out = prefix(*files.same_k);
+                        out << ',' << c.kv << ',';
+                        if (prepared.model) Write(out, loss(prepared.model->Vote(geometry, c.kv)));
+                        out << ','; Write(out, loss(pred)); out << ',';
+                        if (!final[i].rows.empty())
+                        {
+                            const auto mask = BlockMask(w);
+                            const auto fitted = prepared.rows[mask][final[i].rows.front().sample_index];
+                            Write(out, SignalDistanceContribution(prepared.blocks[mask], i, fitted, w.own_signal));
+                        }
+                        out << '\n';
+                    }
                     const auto pool = std::span(geometry.rows).first(std::min(c.kg,geometry.rows.size()));
                     std::array<std::size_t,4> counts{};
                     for (const auto & neighbor : pool) ++counts[neighbor.label];
@@ -373,20 +408,48 @@ void Run(const fs::path & input, const fs::path & output, bool simulation, int j
         {"preprocessing_seconds",files.preprocessing_seconds},{"geometry_search_seconds",files.geometry_seconds},
         {"reranking_seconds",files.reranking_seconds}}) << '\n';
 }
+
+void RunRelative(const fs::path & input, const fs::path & output, int jobs, std::string_view revision)
+{
+    std::vector<JointSignalRun> runs;
+    const auto data = LoadClassificationDataset(input, [&](const ModelObject & model, std::size_t) {
+        const auto & joint = model.GetAnalysisView().GetJointResult();
+        runs.push_back(joint ? ExtractJointSignal(*joint) : JointSignalRun{});
+    });
+    std::vector<DerivedSignalRecord> records;
+    for (const auto & sample : data.samples)
+        records.push_back(ExtractDerivedSignal(runs.at(sample.source_index), sample.local_features.serial_id));
+    constexpr std::array classes{Element::CARBON,Element::NITROGEN,Element::OXYGEN,Element::SULFUR};
+    for (const auto i : {3u,6u,7u})
+    {
+        const auto folder = output / ("X" + std::to_string(i));
+        fs::create_directories(folder);
+        Files files(folder, true);
+        RunCohort(files, data, "cno", std::span(classes).first(3), jobs, records, kSignalLayouts[i]);
+        RunCohort(files, data, "cnos", classes, jobs, records, kSignalLayouts[i]);
+        auto metadata = Open(folder / "conditional_knn_metadata.json");
+        metadata << json::serialize(json::object{{"revision",revision},{"jobs",jobs},{"representation",i},
+            {"transformation","R1"},{"evaluation_status","exploratory"},{"manifest_sha256",data.manifest_sha256},
+            {"preprocessing_seconds",files.preprocessing_seconds},{"geometry_search_seconds",files.geometry_seconds},
+            {"reranking_seconds",files.reranking_seconds}}) << '\n';
+    }
+}
 } // namespace
 
 int main(int argc,char ** argv)
 {
     try
     {
-        if (argc != 6 || (std::string_view(argv[1]) != "real" && std::string_view(argv[1]) != "simulation"))
-            throw std::invalid_argument("Usage: classification_conditional_study real|simulation INPUT OUTPUT JOBS REVISION");
+        const std::string_view mode = argc == 6 ? argv[1] : "";
+        if (mode != "real" && mode != "simulation" && mode != "relative")
+            throw std::invalid_argument("Usage: classification_conditional_study real|simulation|relative INPUT OUTPUT JOBS REVISION");
         int jobs{};
         const std::string_view arg = argv[4];
         const auto [end,ec] = std::from_chars(arg.data(),arg.data()+arg.size(),jobs);
         if (ec != std::errc{} || end != arg.data()+arg.size() || jobs < 1 || jobs > 4)
             throw std::invalid_argument("JOBS must be between one and four.");
-        Run(argv[2],argv[3],std::string_view(argv[1]) == "simulation",jobs,argv[5]);
+        if (mode == "relative") RunRelative(argv[2],argv[3],jobs,argv[5]);
+        else Run(argv[2],argv[3],mode == "simulation",jobs,argv[5]);
     }
     catch (const std::exception & e)
     {

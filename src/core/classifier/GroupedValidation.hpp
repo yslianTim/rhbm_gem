@@ -31,6 +31,7 @@ std::vector<NestedGroupedFold> BuildGroupedFolds(std::span<const IndependentGrou
 std::vector<Element> CanonicalClasses(std::vector<Element> classes);
 std::optional<std::size_t> ClassIndex(std::span<const Element> classes, Element element);
 bool EligibleFeatures(const ClassificationDataset & dataset, std::size_t sample_index);
+bool CompleteFeatures(const ClassificationDataset & dataset, std::size_t sample_index);
 
 struct FoldTraining
 {

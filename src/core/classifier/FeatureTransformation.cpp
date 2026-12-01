@@ -80,20 +80,15 @@ std::optional<double> TransformNonlinearValue(double raw, const NonlinearColumn 
     return std::copysign(output, raw);
 }
 
-FittedFeatureTransformation FitFeatureTransformation(std::span<const FeatureVector> training,
-    FeatureRepresentation representation, TransformationPolicy policy)
+namespace {
+void FitNonlinearColumns(std::span<const FeatureVector> training, FittedFeatureTransformation & result)
 {
-    FittedFeatureTransformation result;
-    result.policy = policy;
-    result.representation = representation;
-    if (policy == TransformationPolicy::T0) return result;
     if (training.empty()) throw FeatureTransformationError("nonlinear-training-empty");
     std::vector<double> absolute;
     absolute.reserve(training.size());
-    for (const auto index : FeatureIndices(representation))
+    for (const auto index : kCanonicalFeatureIndices)
     {
         auto & column = result.columns[index];
-        column.function = FunctionAt(policy, index);
         if (column.function == NonlinearFunction::Identity) continue;
         absolute.clear();
         auto minimum = training.front()[index], maximum = minimum;
@@ -114,14 +109,40 @@ FittedFeatureTransformation FitFeatureTransformation(std::span<const FeatureVect
         if (!column.training_constant && TransformNonlinearValue(minimum, column) == TransformNonlinearValue(maximum, column))
             throw FeatureTransformationError("nonlinear-distinct-training-range-collapsed");
     }
+}
+} // namespace
+
+FittedFeatureTransformation FitFeatureTransformation(std::span<const FeatureVector> training,
+    FeatureRepresentation representation, TransformationPolicy policy)
+{
+    FittedFeatureTransformation result;
+    result.policy = policy;
+    result.representation = representation;
+    if (policy == TransformationPolicy::T0) return result;
+    for (const auto index : FeatureIndices(representation))
+        result.columns[index].function = FunctionAt(policy, index);
+    FitNonlinearColumns(training, result);
+    return result;
+}
+
+FittedFeatureTransformation FitResearchFeatureTransformation(std::span<const FeatureVector> training,
+    const std::bitset<kLocalFittingFeatureCount> & asinh_columns)
+{
+    FittedFeatureTransformation result;
+    result.research = true;
+    for (const auto index : kCanonicalFeatureIndices)
+        if (asinh_columns.test(index)) result.columns[index].function = NonlinearFunction::Asinh;
+    if (asinh_columns.any()) FitNonlinearColumns(training, result);
     return result;
 }
 
 FeatureVector TransformRawFeatures(const FeatureVector & raw, const FittedFeatureTransformation & fitted)
 {
-    if (fitted.policy == TransformationPolicy::T0) return raw;
+    if (fitted.policy == TransformationPolicy::T0 && !fitted.research) return raw;
     auto result = raw;
-    for (const auto index : FeatureIndices(fitted.representation))
+    const auto indices = fitted.research ? std::span<const std::size_t>{kCanonicalFeatureIndices} :
+        FeatureIndices(fitted.representation);
+    for (const auto index : indices)
     {
         const auto & column = fitted.columns[index];
         if (column.function == NonlinearFunction::Identity) continue;

@@ -170,7 +170,7 @@ std::vector<MetricObservation> EvaluationObservations(const ClassificationDatase
     {
         const auto index = samples[i];
         const auto & sample = dataset.samples.at(index);
-        rows.push_back({ClassIndex(classes, sample.element), sample.HasCompleteFeatures(),
+        rows.push_back({ClassIndex(classes, sample.element), CompleteFeatures(dataset, index),
             EligibleFeatures(dataset, index), &predictions[i]});
     }
     return rows;

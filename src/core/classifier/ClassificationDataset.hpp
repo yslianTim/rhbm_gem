@@ -70,6 +70,13 @@ struct ClassificationDataset
     double loading_seconds{};
     double reconstruction_seconds{};
     Population population{Population::FittedOutputs};
+    struct ResearchFeatures
+    {
+        std::vector<std::optional<std::array<double, kLocalFittingFeatureCount>>> rows;
+        std::vector<std::string_view> names;
+        std::bitset<kLocalFittingFeatureCount> asinh_columns;
+    };
+    std::optional<ResearchFeatures> research;
 };
 
 // Reconstruct one model's Output inventory. The source is updated with provenance.
