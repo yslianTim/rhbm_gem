@@ -157,8 +157,8 @@ std::vector<LocalFittingFeatureRow> BuildLocalFittingFeatureRows(const ModelObje
         const auto & point = joint.point;
         const double missing=std::numeric_limits<double>::quiet_NaN();
 
-        const auto signal_peeling_ratio{
-            local_view.AssessLocalFittingPeelingRatio(PeelingRegion::Signal).ratio
+        auto signal_assessment{
+            local_view.AssessLocalFittingPeelingRatio(PeelingRegion::Signal)
         };
         auto tail_assessment{ local_view.AssessLocalFittingPeelingRatio(PeelingRegion::Tail) };
 
@@ -197,7 +197,7 @@ std::vector<LocalFittingFeatureRow> BuildLocalFittingFeatureRows(const ModelObje
         row.features = {
             neighbor_distance_sum,
             distance_to_closest_neighbor,
-            OptionalFeatureValue(signal_peeling_ratio),
+            OptionalFeatureValue(signal_assessment.ratio),
             OptionalFeatureValue(tail_assessment.ratio),
             point ? point->GetAmplitude() : missing,
             point ? point->GetWidth() : missing,
@@ -207,6 +207,7 @@ std::vector<LocalFittingFeatureRow> BuildLocalFittingFeatureRows(const ModelObje
             response.charge_integral,
         };
         row.tail_peeling_ratio_unavailable_reason = std::move(tail_assessment.reason);
+        row.signal_peeling_ratio_unavailable_reason = std::move(signal_assessment.reason);
         rows.emplace_back(std::move(row));
     }
     return rows;

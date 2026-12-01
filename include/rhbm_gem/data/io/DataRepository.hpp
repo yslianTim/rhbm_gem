@@ -16,7 +16,10 @@ class DataRepository
     mutable std::mutex m_db_mutex;
 
 public:
+    enum class Access { ReadWrite, ReadOnly };
+
     explicit DataRepository(const std::filesystem::path & database_path);
+    DataRepository(const std::filesystem::path & database_path, Access access);
     ~DataRepository();
     DataRepository(const DataRepository &) = delete;
     DataRepository & operator=(const DataRepository &) = delete;

@@ -36,6 +36,7 @@ struct LocalFittingFeatureRow
     std::string spot{};
     std::array<double, kLocalFittingFeatureCount> features{};
     std::string tail_peeling_ratio_unavailable_reason;
+    std::string signal_peeling_ratio_unavailable_reason{};
 };
 
 struct JointModelResponseFeatures

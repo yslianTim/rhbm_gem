@@ -354,8 +354,19 @@ void EnsureCurrentSchema(rhbm_gem::SQLiteWrapper & database)
 namespace rhbm_gem {
 
 DataRepository::DataRepository(const std::filesystem::path & database_path) :
+    DataRepository(database_path, Access::ReadWrite)
+{
+}
+
+DataRepository::DataRepository(const std::filesystem::path & database_path, Access access) :
     m_database{ nullptr }
 {
+    if (access == Access::ReadOnly)
+    {
+        m_database = std::make_unique<SQLiteWrapper>(database_path, true);
+        ValidateCurrentSchema(*m_database);
+        return;
+    }
     const auto resolved_database_path{
         database_path.empty() ? std::filesystem::path{ "database.sqlite" } : database_path
     };

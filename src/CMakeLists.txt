@@ -47,6 +47,8 @@ target_sources(rhbm_gem PRIVATE
     core/estimator/gaussian_fit/PreparedLocalGaussianFit.cpp
     core/sampling/MapSampler.cpp
     core/estimator/joint_component/PostJointQScore.cpp
+    core/classifier/LocalFittingFeatures.cpp
+    core/classifier/ClassificationDataset.cpp
     core/QScoreHelper.cpp
     core/TestDataFactory.cpp
     core/command/CommandSystem.cpp
@@ -118,7 +120,6 @@ endif()
 if(RHBM_GEM_ENABLE_UMAP)
     target_sources(rhbm_gem PRIVATE
         core/command/UmapEmbeddingCommand.cpp
-        core/classifier/LocalFittingFeatures.cpp
         core/classifier/UmapEmbeddingFeatures.cpp
         core/classifier/UmapEmbeddingAlgorithm.cpp
         core/classifier/UmapEmbeddingOutput.cpp

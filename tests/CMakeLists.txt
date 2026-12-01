@@ -216,9 +216,12 @@ set(INTEGRATION_COMMAND_TEST_SOURCES
     integration/CommandApiPipeline_test.cpp
 )
 
+set(CLASSIFICATION_TEST_SOURCES core/classifier/ClassificationDataset_test.cpp)
+
 set(RHBM_GEM_ALL_GTEST_SOURCES
     ${CORE_COMMAND_TEST_SOURCES}
     ${CORE_CLASSIFIER_TEST_SOURCES}
+    ${CLASSIFICATION_TEST_SOURCES}
     ${CORE_ESTIMATOR_TEST_SOURCES}
     ${CORE_QSCORE_TEST_SOURCES}
     ${CORE_SAMPLER_TEST_SOURCES}
@@ -355,6 +358,9 @@ if(RHBM_GEM_ENABLE_UMAP)
         SOURCES ${CORE_CLASSIFIER_TEST_SOURCES}
     )
 endif()
+
+add_rhbm_gtest_group(rhbm_tests_classification
+    DOMAIN core INTENTS algorithm contract SOURCES ${CLASSIFICATION_TEST_SOURCES})
 
 add_rhbm_gtest_group(rhbm_tests_core_sampler
     DOMAIN core

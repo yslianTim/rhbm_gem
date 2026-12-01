@@ -1,6 +1,5 @@
 #include "ContributorReconstruction.hpp"
 
-#include "WidthBounds.hpp"
 #include "TargetEvidence.hpp"
 #include <rhbm_gem/data/object/AtomObject.hpp>
 #include <rhbm_gem/data/object/ModelObject.hpp>
@@ -49,6 +48,7 @@ enum DonorExclusion : unsigned { LowerWidth=1, UpperWidth=2, Conditioning=4 };
 using joint_component::WidthBoundaryStatus;
 using joint_component::WidthBounds;
 using Status=JointCheckStatus;
+}
 
 WidthBounds AcceptedWidthBounds(const JointAnalysisResult & result)
 {
@@ -73,6 +73,7 @@ WidthBounds AcceptedWidthBounds(const JointAnalysisResult & result)
     return bounds;
 }
 
+namespace {
 ContributorAssessment AssessContributors(const JointAnalysisResult & result)
 {
     const auto count=result.atom_ids.size();

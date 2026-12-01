@@ -80,28 +80,30 @@ public:
         TransactionGuard & operator=(const TransactionGuard &) = delete;
     };
 
-    explicit SQLiteWrapper(const std::filesystem::path & database_path) :
+    explicit SQLiteWrapper(const std::filesystem::path & database_path, bool read_only = false) :
         m_database_ptr{ nullptr }, m_statement_ptr{ nullptr }
     {
-    #ifdef _WIN32
-        std::wstring wpath{ database_path.wstring() };
-        auto return_code{ sqlite3_open16(wpath.c_str(), &m_database_ptr) };
-    #else
         const auto path_u8 = database_path.u8string();
 
         const std::string path_utf8{
             reinterpret_cast<const char*>(path_u8.data()),
             path_u8.size()
         };
-        auto return_code{ sqlite3_open_v2(path_utf8.c_str(), &m_database_ptr,
-                                        SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE,
-                                        nullptr) };
-    #endif
+        const auto return_code{ [&]
+        {
+#ifdef _WIN32
+            if (!read_only)
+                return sqlite3_open16(database_path.wstring().c_str(), &m_database_ptr);
+#endif
+            return sqlite3_open_v2(path_utf8.c_str(), &m_database_ptr,
+                read_only ? SQLITE_OPEN_READONLY : SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE, nullptr);
+        }() };
         if (return_code != SQLITE_OK)
         {
+            const auto reason = ErrorMessage();
             sqlite3_close(m_database_ptr);
             m_database_ptr = nullptr;
-            throw std::runtime_error("Cannot open database: " + ErrorMessage());
+            throw std::runtime_error("Cannot open database: " + reason);
         }
         Execute("PRAGMA foreign_keys = ON;");
     }

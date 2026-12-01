@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/estimator/joint_component/JointComponentEstimator.hpp"
+#include "core/estimator/joint_component/WidthBounds.hpp"
 #include <rhbm_gem/data/object/JointAnalysisResult.hpp>
 #include <cstddef>
 #include <array>
@@ -59,6 +60,7 @@ struct ContributorReconstructionBuildResult
 
 std::array<double,3> GeometryLocalFittingMedian(
     const std::vector<const ReconstructionDonor *> &);
+joint_component::WidthBounds AcceptedWidthBounds(const JointAnalysisResult &);
 std::vector<ReconstructionDonor> CollectQualifiedReconstructionDonors(
     const ModelObject &,const JointAnalysisResult &);
 ContributorReconstructionBuildResult BuildContributorReconstruction(
