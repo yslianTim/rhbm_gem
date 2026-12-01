@@ -62,11 +62,14 @@ struct ClassificationSample
 
 struct ClassificationDataset
 {
+    enum class Population { FittedOutputs, ReferenceFeatures };
+
     std::string manifest_sha256;
     std::vector<ClassificationSource> sources;
     std::vector<ClassificationSample> samples;
     double loading_seconds{};
     double reconstruction_seconds{};
+    Population population{Population::FittedOutputs};
 };
 
 // Reconstruct one model's Output inventory. The source is updated with provenance.

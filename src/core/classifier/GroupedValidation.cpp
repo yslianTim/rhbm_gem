@@ -108,6 +108,8 @@ std::optional<std::size_t> ClassIndex(std::span<const Element> classes, Element 
 bool EligibleFeatures(const ClassificationDataset & dataset, std::size_t index)
 {
     const auto & sample = dataset.samples.at(index);
+    if (dataset.population == ClassificationDataset::Population::ReferenceFeatures)
+        return sample.HasCompleteFeatures();
     using Status = JointCheckStatus;
     return dataset.sources.at(sample.source_index).exclusions.empty() &&
         sample.HasCompleteFeatures() && sample.quality.role == FittingRole::OutputTarget &&

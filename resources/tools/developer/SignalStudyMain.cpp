@@ -1,0 +1,415 @@
+#include "SignalStudy.hpp"
+#include "GeometryStudy.hpp"
+#include "core/classifier/ClassificationEvaluation.hpp"
+#include "core/estimator/joint_component/ContributorReconstruction.hpp"
+#include "core/estimator/joint_component/JointComponentEstimator.hpp"
+
+#include <rhbm_gem/core/CommandSystem.hpp>
+#include <rhbm_gem/data/io/DataRepository.hpp>
+#include <rhbm_gem/data/io/ModelMapFileIO.hpp>
+#include <rhbm_gem/data/object/ModelAnalysisView.hpp>
+#include <rhbm_gem/utils/domain/ChemicalDataHelper.hpp>
+
+#include <boost/json.hpp>
+
+#include <charconv>
+#include <chrono>
+#include <filesystem>
+#include <fstream>
+#include <iomanip>
+#include <iostream>
+#include <limits>
+
+namespace {
+
+using namespace rhbm_gem;
+using namespace rhbm_gem::core;
+using namespace rhbm_gem::core::classifier;
+using namespace rhbm_gem::core::classifier::study;
+namespace fs = std::filesystem;
+namespace json = boost::json;
+using Clock = std::chrono::steady_clock;
+
+double Seconds(Clock::time_point start)
+{
+    return std::chrono::duration<double>(Clock::now() - start).count();
+}
+
+std::ofstream Open(const fs::path & path)
+{
+    std::ofstream stream;
+    stream.exceptions(std::ios::failbit | std::ios::badbit);
+    stream.open(path);
+    stream << std::setprecision(std::numeric_limits<double>::max_digits10);
+    return stream;
+}
+
+template<class T>
+void Optional(std::ostream & stream, std::optional<T> value)
+{
+    if (value && std::isfinite(*value)) stream << *value;
+}
+
+std::string_view Label(Element element) { return ChemicalDataHelper::GetLabel(element); }
+
+void WriteBlindModel(const fs::path & path, std::span<const SignalSite> sites)
+{
+    auto out = Open(path);
+    out << "data_signal\n_refine.ls_d_res_high 1.50\nloop_\n_atom_site.group_PDB\n_atom_site.id\n"
+        "_atom_site.type_symbol\n_atom_site.label_atom_id\n_atom_site.label_alt_id\n_atom_site.label_comp_id\n"
+        "_atom_site.label_asym_id\n_atom_site.label_seq_id\n_atom_site.Cartn_x\n_atom_site.Cartn_y\n"
+        "_atom_site.Cartn_z\n_atom_site.occupancy\n_atom_site.B_iso_or_equiv\n_atom_site.pdbx_PDB_model_num\n"
+        << std::fixed << std::setprecision(3);
+    for (std::size_t i = 0; i < sites.size(); ++i)
+        out << "ATOM " << i + 1 << " C CA . ALA A " << i + 1 << ' '
+            << sites[i].position[0] << ' ' << sites[i].position[1] << ' '
+            << sites[i].position[2] << " 1.0 10.0 1\n";
+    out << "#\n";
+}
+
+double ResponseRmse(Response response, const SignalSite & site, const SignalSite & fitted, double scale)
+{
+    double squared{};
+    for (int i = 0; i <= 50; ++i)
+    {
+        const double r = i * .05;
+        const double delta = SignalValue(Response::Matched, fitted, r*r) - scale * SignalValue(response, site, r*r);
+        squared += delta * delta;
+    }
+    return std::sqrt(squared / 51.);
+}
+
+void WriteEvaluation(std::ostream & out, std::ostream & tuning, std::ostream & preprocessing,
+    const ClassificationDataset & data, std::string_view condition, std::string_view population,
+    FeatureRepresentation rep, TransformationPolicy transform, int jobs)
+{
+    const auto evaluation = EvaluateClassification(data, {kSignalElements.begin(), kSignalElements.end()},
+        jobs, true, rep, nullptr, transform);
+    const auto prefix = [&](std::ostream & stream) -> std::ostream & {
+        return stream << condition << ',' << population << ',' << RepresentationName(rep) << ',' << TransformationName(transform);
+    };
+    for (const auto & result : evaluation.results)
+    {
+        const auto & m = result.metrics;
+        prefix(out) << ',' << evaluation.groups[result.group].id << ',' << ClassifierName(result.method)
+            << ',' << PriorName(result.method, result.prior) << ',' << result.k << ',' << m.target
+            << ',' << m.complete << ',' << m.eligible << ',' << m.predicted << ',';
+        Optional(out, m.balanced_accuracy);
+        out << ',';
+        Optional(out, m.end_to_end_balanced_accuracy);
+        out << ',';
+        Optional(out, m.macro_f1);
+        for (const auto & e : m.elements)
+            out << ',' << e.true_positive << ',' << e.support << ',' << e.predicted << ',' << e.assigned;
+        out << ',' << result.tuning_status << ',' << result.failure << '\n';
+    }
+    for (const auto & candidate : evaluation.candidates)
+    {
+        prefix(tuning) << ',' << evaluation.groups[candidate.outer].id << ','
+            << evaluation.groups[candidate.inner].id << ',' << ClassifierName(candidate.method) << ','
+            << PriorName(candidate.method, candidate.prior) << ',' << candidate.k << ',';
+        Optional(tuning, candidate.alpha); tuning << ',';
+        Optional(tuning, candidate.lambda); tuning << ',';
+        Optional(tuning, candidate.balanced_accuracy); tuning << ',' << candidate.failure << '\n';
+    }
+    for (const auto & state : evaluation.preprocessing)
+    {
+        json::array columns;
+        for (const auto i : FeatureIndices(rep))
+        {
+            const auto & col = state.scaler.columns[i];
+            const auto & transform_col = state.transformation.columns[i];
+            columns.push_back(json::object{{"feature", kLocalFittingFeatureNames[i]}, {"active", col.active},
+                {"exponent", col.exponent}, {"lower", static_cast<double>(col.lower)},
+                {"upper", static_cast<double>(col.upper)}, {"denominator", static_cast<double>(col.denominator)},
+                {"zero_mad_fallback", col.zero_mad_fallback}, {"operation", NonlinearFunctionName(transform_col.function)},
+                {"transform_scale", json::value_from(transform_col.scale)}});
+        }
+        preprocessing << json::serialize(json::object{{"condition",condition},{"population",population},
+            {"representation",RepresentationName(rep)},{"transformation",TransformationName(transform)},
+            {"outer",evaluation.groups[state.outer].id},{"inner",state.inner ? json::value(evaluation.groups[*state.inner].id) : json::value{}},
+            {"training_rows",state.training_rows},{"failure",state.failure},{"columns",std::move(columns)}}) << '\n';
+    }
+}
+
+void WriteConditionShift(std::ostream & out, const ClassificationDataset & baseline, const ClassificationDataset & test,
+    std::string_view train_name, std::string_view test_name, int jobs)
+{
+    const std::vector<Element> classes(kSignalElements.begin(), kSignalElements.end());
+    const auto test_groups = BuildIndependentGroups(test);
+    for (const auto policy : {TransformationPolicy::T0, TransformationPolicy::T2})
+    {
+        const auto selection = EvaluateClassification(baseline, classes, jobs, false, FeatureRepresentation::F5, nullptr, policy);
+        for (const auto & result : selection.results)
+        {
+            if (result.method != Classifier::Knn) continue;
+            const auto & group = selection.groups[result.group].id;
+            const auto found = std::ranges::find(test_groups, group, &IndependentGroup::id);
+            if (found == test_groups.end()) throw std::runtime_error("Missing held-out simulation parent.");
+            const auto & targets = found->samples;
+            const auto & fold = selection.folds[result.group].outer;
+            const auto training = PrepareFoldTraining(baseline, fold.training, classes, FeatureRepresentation::F5, policy);
+            std::vector<ClassificationPrediction> predictions(targets.size());
+            if (training.failure.empty())
+            {
+                const auto model = KnnClassifier::Fit(training.features, training.labels, training.sample_indices,
+                    training.scaler.dimensions, classes.size());
+                const auto queries = PrepareFoldQueries(test, targets, training.scaler, training.transformation);
+                for (std::size_t i = 0; i < queries.size(); ++i)
+                    if (queries[i].features) predictions[i] = model.Predict(*queries[i].features, result.k);
+            }
+            const auto m = ComputeClassificationMetrics(EvaluationObservations(test, classes, targets, predictions), classes.size());
+            out << train_name << ',' << test_name << ",F5," << TransformationName(policy) << ',' << group
+                << ',' << result.k << ',' << m.target << ',' << m.predicted << ',';
+            Optional(out, m.balanced_accuracy); out << ',';
+            Optional(out, m.end_to_end_balanced_accuracy); out << ',' << training.failure << '\n';
+        }
+    }
+}
+
+void Run(const fs::path & output, int jobs, std::string_view revision)
+{
+    auto truth = Open(output / "signal_simulation_truth.csv");
+    truth << "condition,parent,rotation,key,serial,signal_class,analysis_element,x,y,z,A,tau,C,grid,noise,scale,normalized\n";
+    auto recovery = Open(output / "signal_parameter_recovery.csv");
+    recovery << "condition,key,parent,serial,signal_class,normalization_divisor,joint_qualified,complete,conditioning,"
+        "reconstruction,width_state,truth_width_state,true_A,true_tau,true_C,estimated_A,estimated_tau,estimated_C,"
+        "error_A,error_tau,error_C,relative_A,relative_tau,relative_C\n";
+    auto response = Open(output / "signal_response_recovery.csv");
+    response << "condition,key,parent,serial,radial_rmse,true_center,fitted_center,neighbors,nearest,"
+        "original_rows,support_incidences,shared_support_rows,components,fitting_rows,normalized_half_rss,sampled_rmse\n";
+    auto scores = Open(output / "signal_condition_group_results.csv");
+    scores << "condition,population,representation,transformation,group,method,prior,k,generated,complete,eligible,"
+        "predicted,ba,end_to_end_ba,macro_f1";
+    for (const auto e : kSignalElements) scores << ",correct_" << Label(e) << ",support_" << Label(e)
+        << ",predicted_" << Label(e) << ",assigned_" << Label(e);
+    scores << ",selection,failure\n";
+    auto tuning = Open(output / "signal_candidates.csv");
+    tuning << "condition,population,representation,transformation,outer,inner,method,prior,k,alpha,lambda,ba,failure\n";
+    auto preprocessing = Open(output / "signal_preprocessing.jsonl");
+    auto persisted = Open(output / "signal_run_fingerprints.jsonl");
+    auto cross_condition = Open(output / "signal_cross_condition_group_results.csv");
+    cross_condition << "training_condition,test_condition,representation,transformation,held_out_parent,k,generated,predicted,ba,end_to_end_ba,failure\n";
+    const auto database = output / "signal.sqlite";
+    json::array conditions;
+    std::optional<ClassificationDataset> matched_baseline, normalized_baseline;
+    double generation_seconds{}, fitting_seconds{}, loading_seconds{};
+    for (const auto & condition : kSignalConditions)
+    {
+        const bool matched = condition.response == Response::Matched;
+        auto directory = output / condition.name;
+        fs::create_directories(directory);
+        ClassificationDataset estimated, ideal, geometry;
+        ideal.population = geometry.population = ClassificationDataset::Population::ReferenceFeatures;
+        const std::string_view response_name = matched ? "matched" :
+            condition.response == Response::CoreTail ? "phenomenological-core-tail" : "neutral-Peng-five-Gaussian";
+        conditions.push_back(json::object{{"name",condition.name},{"response",response_name},{"neighbor_distance",condition.distance},
+            {"spacing",condition.spacing},{"noise_rms_fraction",condition.noise},{"scale",condition.scale},{"offset",0.},
+            {"simulation_flag",!condition.normalized},{"width_variation",condition.width_variation},{"control",condition.control}});
+        for (unsigned parent = 0; parent < kSignalParents; ++parent)
+        {
+            const auto group = "parent-" + std::to_string(parent);
+            const auto model_path = directory / (group + ".cif");
+            WriteBlindModel(model_path, SignalSites(condition, parent, 0));
+            for (unsigned rotation = 0; rotation < kSignalRotations; ++rotation)
+            {
+                const auto started = Clock::now();
+                const auto sites = SignalSites(condition, parent, rotation);
+                const auto key = std::string(condition.name) + "-" + group + "-r" + std::to_string(rotation);
+                const auto map_path = directory / (key + ".map");
+                const auto map = SignalMap(condition, sites, parent, rotation);
+                WriteMap(map_path, map);
+                generation_seconds += Seconds(started);
+                PotentialAnalysisRequest request;
+                request.database_path = database;
+                request.model_file_path = model_path;
+                request.map_file_path = map_path;
+                request.selected_chain_ids = {"A"};
+                request.saved_key_tag = key;
+                request.simulation_flag = !condition.normalized;
+                request.simulated_map_resolution = 1.5;
+                request.job_count = jobs;
+                request.verbosity = 0;
+                const auto fit_start = Clock::now();
+                const auto result = RunCommand(request);
+                fitting_seconds += Seconds(fit_start);
+                if (!result.succeeded)
+                {
+                    for (const auto & issue : result.issues) std::cerr << key << ' ' << issue.message << '\n';
+                    throw std::runtime_error("Failed to persist simulation fit: " + key);
+                }
+                const auto load_start = Clock::now();
+                const DataRepository repository(database, DataRepository::Access::ReadOnly);
+                const auto model = repository.LoadModel(key);
+                const auto & joint = *model->GetAnalysisView().GetJointResult();
+                ClassificationSource source;
+                source.database = database;
+                source.model_key = key;
+                source.validation_group = source.map_family = group;
+                auto samples = BuildClassificationSamples(*model, source, estimated.sources.size());
+                const auto g = ComputeGeometry(CaptureGeometry(*model));
+                loading_seconds += Seconds(load_start);
+                const auto & metadata = joint.metadata;
+                const auto divisor = metadata.map_normalization->divisor;
+                const auto fit_scale = condition.scale / divisor;
+                const bool width_available = std::ranges::any_of(joint.evidence, [](const auto & check) {
+                    return check.name == "global-width-calibration" && check.status == JointCheckStatus::Passed;
+                });
+                const auto bounds = width_available ? std::optional{core::detail::AcceptedWidthBounds(joint)} : std::nullopt;
+                auto sampled_map = ReadMap(map_path);
+                if (condition.normalized) sampled_map->MapValueArrayNormalization();
+                const auto support = BuildJointProblem(*sampled_map, *model);
+                const auto & original = support.OriginalInput();
+                std::vector<unsigned> multiplicity(original.row_ids.size());
+                std::size_t incidences{};
+                for (const auto & contributor : original.support)
+                    for (const auto & incidence : contributor) { ++multiplicity[incidence.row]; ++incidences; }
+                const auto shared = std::ranges::count_if(multiplicity, [](unsigned n) { return n > 1; });
+                const auto sampled_rmse = joint.objective && !joint.fitting_row_ids.empty() ? std::optional{
+                    joint.observation_scale * std::sqrt(2 * *joint.objective / static_cast<double>(joint.fitting_row_ids.size()))} :
+                    std::nullopt;
+                json::array unavailable_checks;
+                for (const auto & evidence : joint.evidence)
+                    if (evidence.status != JointCheckStatus::Passed)
+                        unavailable_checks.push_back(json::object{{"name",evidence.name},{"reason",evidence.reason}});
+                persisted << json::serialize(json::object{{"condition",condition.name},{"group",group},{"rotation",rotation},
+                    {"key",key},{"response",response_name},{"model_sha256",json::value_from(metadata.model_sha256)},
+                    {"map_sha256",json::value_from(metadata.map_sha256)},{"grid",json::value_from(metadata.grid_size)},
+                    {"origin",json::value_from(metadata.origin)},{"spacing",json::value_from(metadata.grid_spacing)},
+                    {"assignment_seed",kAssignmentSeed+parent},{"noise_seed",kNoiseSeed+31*parent+(condition.control==0?0:rotation)},
+                    {"normalization_divisor",divisor},{"outcome",static_cast<int>(result.outcome)},
+                    {"qualified",IsQualifiedJointAnalysisResult(joint)},{"initialization",joint.initialization.reason},
+                    {"unpassed_joint_checks",std::move(unavailable_checks)},
+                    {"width_lower",bounds && bounds->lower ? json::value(std::exp(*bounds->lower)) : json::value{}},
+                    {"width_upper",bounds && bounds->upper ? json::value(std::exp(*bounds->upper)) : json::value{}}}) << '\n';
+                if (samples.size() != sites.size()) throw std::runtime_error("Generated Output inventory mismatch: " + key);
+                for (auto & sample : samples)
+                {
+                    const auto serial = sample.local_features.serial_id;
+                    const auto & site = sites.at(static_cast<std::size_t>(serial - 1));
+                    const auto label = kSignalElements[site.label];
+                    if (sample.element != Element::CARBON) throw std::runtime_error("Blind analysis label changed.");
+                    const auto parameter = site.parameters;
+                    truth << condition.name << ',' << group << ',' << rotation << ',' << key << ',' << serial << ','
+                        << Label(label) << ",C," << site.position[0] << ',' << site.position[1] << ',' << site.position[2];
+                    for (const auto value : parameter) { truth << ','; if (matched) truth << value; }
+                    truth << ',' << condition.spacing << ',' << condition.noise << ',' << condition.scale << ',' << condition.normalized << '\n';
+                    sample.element = label;
+                    const auto & f = sample.local_features.features;
+                    recovery << condition.name << ',' << key << ',' << group << ',' << serial << ',' << Label(label) << ','
+                        << divisor << ',' << (sample.quality.joint_qualification == JointCheckStatus::Passed) << ','
+                        << sample.HasCompleteFeatures() << ',' << sample.quality.local_conditioning << ','
+                        << static_cast<int>(sample.quality.reconstruction) << ',' << static_cast<int>(sample.quality.width_boundary) << ',';
+                    if (matched && bounds) recovery << static_cast<int>(bounds->Classify(std::log(parameter[1])));
+                    const std::array scaled{fit_scale * parameter[0], parameter[1], fit_scale * parameter[2]};
+                    const std::array estimate{f[4], f[5], f[6]};
+                    for (const auto v : scaled) { recovery << ','; if (matched) recovery << v; }
+                    for (const auto v : estimate) { recovery << ','; Optional(recovery, std::optional{v}); }
+                    for (unsigned i = 0; i < 3; ++i)
+                    {
+                        recovery << ',';
+                        if (matched) Optional(recovery, std::optional{estimate[i] - scaled[i]});
+                    }
+                    for (unsigned i = 0; i < 3; ++i)
+                    {
+                        recovery << ',';
+                        if (matched) Optional(recovery, RelativeError(estimate[i], scaled[i]));
+                    }
+                    recovery << '\n';
+                    const auto & local = g.at(serial).geometry;
+                    response << condition.name << ',' << key << ',' << group << ',' << serial << ',';
+                    if (std::isfinite(f[5]) && f[5] > 0.)
+                        response << ResponseRmse(condition.response, site, SignalSite{site.position, site.label, estimate}, fit_scale);
+                    response << ',' << fit_scale * SignalValue(condition.response, site, 0.) << ',';
+                    Optional(response, std::optional{f[7]});
+                    response << ',' << local.count << ',' << local.distance << ',' << original.row_ids.size() << ','
+                        << incidences << ',' << shared << ',' << joint.components.size() << ',' << joint.fitting_row_ids.size() << ',';
+                    Optional(response, joint.objective); response << ','; Optional(response, sampled_rmse); response << '\n';
+                    auto reference = sample;
+                    reference.missing.reset();
+                    auto & raw = reference.local_features.features;
+                    raw.fill(0.);
+                    raw[0] = local.sum;
+                    raw[1] = local.distance;
+                    reference.missing.set(1, !std::isfinite(local.distance));
+                    geometry.samples.push_back(reference);
+                    if (matched)
+                    {
+                        std::copy(scaled.begin(), scaled.end(), raw.begin() + 4);
+                        const auto r = EvaluateJointModelResponseFeatures(GaussianModel3D(scaled[0], scaled[1], scaled[2]));
+                        raw[7] = r.center_height; raw[8] = r.gaussian_integral; raw[9] = r.charge_integral;
+                        ideal.samples.push_back(std::move(reference));
+                    }
+                }
+                std::ranges::move(samples, std::back_inserter(estimated.samples));
+                estimated.sources.push_back(source);
+                ideal.sources.push_back(source);
+                geometry.sources.push_back(std::move(source));
+            }
+        }
+        const auto evaluate = [&](const auto & data, std::string_view name, auto rep, auto policy) {
+            WriteEvaluation(scores, tuning, preprocessing, data, condition.name, name, rep, policy, jobs);
+        };
+        evaluate(geometry, "geometry-all", FeatureRepresentation::F1, TransformationPolicy::T0);
+        for (const auto policy : {TransformationPolicy::T0, TransformationPolicy::T2})
+        {
+            for (const auto rep : {FeatureRepresentation::F3, FeatureRepresentation::F4, FeatureRepresentation::F5})
+                evaluate(estimated, "estimated", rep, policy);
+            if (matched)
+            {
+                auto qualified = ideal;
+                for (std::size_t i = 0; i < qualified.samples.size(); ++i)
+                    if (!EligibleFeatures(estimated, i)) qualified.samples[i].missing.set();
+                for (const auto rep : {FeatureRepresentation::F3, FeatureRepresentation::F4})
+                {
+                    evaluate(ideal, "truth-all", rep, policy);
+                    evaluate(qualified, "truth-qualified", rep, policy);
+                }
+            }
+        }
+        evaluate(estimated, "environment", FeatureRepresentation::F2, TransformationPolicy::T0);
+        if (condition.name == "M1") matched_baseline = std::move(estimated);
+        else if (condition.name == "E6-normalized") normalized_baseline = std::move(estimated);
+        else if (matched && condition.name.starts_with("E") && matched_baseline)
+        {
+            if (condition.normalized && normalized_baseline)
+                WriteConditionShift(cross_condition, *normalized_baseline, estimated, "E6-normalized", condition.name, jobs);
+            else if (!condition.normalized)
+                WriteConditionShift(cross_condition, *matched_baseline, estimated, "M1", condition.name, jobs);
+        }
+        std::cout << condition.name << " finished\n" << std::flush;
+    }
+    auto manifest = Open(output / "signal_simulation_manifest.json");
+    manifest << json::serialize(json::object{{"revision",revision},{"contract","fixed-geometry-signal-v1"},
+        {"study_status","exploratory"},{"jobs",jobs},{"parents",kSignalParents},{"rotations_per_parent",kSignalRotations},
+        {"targets_per_map",kSignalSites},{"assignment_seed_base",kAssignmentSeed},{"noise_seed_base",kNoiseSeed},
+        {"blinded_analysis_element","C"},{"matched_labels","C/N/O/S aliases for four synthetic classes"},
+        {"neutral_labels","C/N/O/S neutral scattering response, Peng et al. 1996; IUCr Table 4.3.2.3"},
+        {"neutral_gaussian_blur_sigma_angstrom",kNeutralBlur},{"assumed_analysis_resolution_angstrom",1.5},
+        {"map_precision","float64 generation, float32 CCP4 storage"},{"generator_cutoff_angstrom",kSignalCutoff},
+        {"noise_definition","fraction of clean full-grid RMS before scaling"},{"conditions",std::move(conditions)},
+        {"generation_seconds",generation_seconds},{"fitting_seconds",fitting_seconds},{"loading_seconds",loading_seconds}}) << '\n';
+}
+
+} // namespace
+
+int main(int argc, char ** argv)
+{
+    try
+    {
+        if (argc != 4) throw std::invalid_argument("Usage: classification_signal_study OUTPUT JOBS REVISION");
+        int jobs{};
+        const std::string_view text = argv[2];
+        const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), jobs);
+        if (error != std::errc{} || end != text.data() + text.size() || jobs < 1 || jobs > 4)
+            throw std::invalid_argument("JOBS must be between one and four.");
+        const auto output = fs::absolute(argv[1]);
+        fs::create_directories(output);
+        Run(output, jobs, argv[3]);
+    }
+    catch (const std::exception & error)
+    {
+        std::cerr << error.what() << '\n';
+        return 1;
+    }
+}

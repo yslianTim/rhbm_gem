@@ -3,6 +3,11 @@ add_executable(classification_evaluation EXCLUDE_FROM_ALL
 target_include_directories(classification_evaluation PRIVATE "${PROJECT_SOURCE_DIR}/src")
 target_link_libraries(classification_evaluation PRIVATE rhbm_gem CompilerFlags)
 
+add_executable(classification_signal_study EXCLUDE_FROM_ALL
+    "${PROJECT_SOURCE_DIR}/resources/tools/developer/SignalStudyMain.cpp")
+target_include_directories(classification_signal_study PRIVATE "${PROJECT_SOURCE_DIR}/src")
+target_link_libraries(classification_signal_study PRIVATE rhbm_gem CompilerFlags)
+
 if(BUILD_TESTING)
     include(GoogleTest)
     add_subdirectory("${PROJECT_SOURCE_DIR}/tests" "${PROJECT_BINARY_DIR}/tests")
