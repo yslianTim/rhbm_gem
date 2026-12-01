@@ -54,12 +54,14 @@ KnnClassifier FitKnn(const FoldTraining & training, EvaluationTimings & timings)
 }
 
 std::vector<KnnNeighbors> SearchKnn(const KnnClassifier & model, std::span<const FoldQuery> queries,
-    std::size_t k, int jobs, EvaluationTimings & timings)
+    std::size_t k, int jobs, EvaluationTimings & timings,
+    std::span<const std::optional<std::size_t>> diagnostic_labels = {})
 {
     const auto start = Clock::now();
     std::vector<KnnNeighbors> result(queries.size());
     ForQueries(queries.size(), jobs, [&](std::size_t i) {
-        result[i] = queries[i].features ? model.Nearest(*queries[i].features, k) : KnnNeighbors{{}, queries[i].failure};
+        result[i] = queries[i].features ? model.Nearest(*queries[i].features, k,
+            diagnostic_labels.empty() ? std::nullopt : diagnostic_labels[i]) : KnnNeighbors{{}, queries[i].failure};
     });
     timings.knn_prediction_seconds += Elapsed(start);
     return result;
@@ -173,7 +175,7 @@ std::vector<MetricObservation> EvaluationObservations(const ClassificationDatase
 }
 
 ClassificationEvaluation EvaluateClassification(const ClassificationDataset & dataset,
-    std::vector<Element> classes, int jobs)
+    std::vector<Element> classes, int jobs, bool diagnostics)
 {
     if (jobs < 1 || jobs > 4) throw std::invalid_argument("Evaluation jobs must be between one and four.");
     const auto start = Clock::now();
@@ -216,7 +218,13 @@ ClassificationEvaluation EvaluateClassification(const ClassificationDataset & da
                 {
                     const auto predictions = VoteKnn(*model, neighbors, k, timings);
                     const auto rows = EvaluationObservations(dataset, run.classes, inner.test, predictions);
-                    ScoreCandidate(candidate, ComputeClassificationMetrics(rows, run.classes.size()));
+                    const auto metrics = ComputeClassificationMetrics(rows, run.classes.size());
+                    ScoreCandidate(candidate, metrics);
+                    if (diagnostics)
+                    {
+                        candidate.macro_f1 = metrics.macro_f1;
+                        for (const auto & element : metrics.elements) candidate.recall.push_back(element.recall);
+                    }
                 }
                 knn_scores[i].push_back(candidate.balanced_accuracy);
                 run.candidates.push_back(std::move(candidate));
@@ -270,9 +278,9 @@ ClassificationEvaluation EvaluateClassification(const ClassificationDataset & da
         }
 
         const auto selected = SelectGroupedCandidate(knn_scores, fold.inner.size());
-        const auto training = PrepareFoldTraining(dataset, fold.outer.training, run.classes);
+        auto training = PrepareFoldTraining(dataset, fold.outer.training, run.classes);
         timings.scaling_seconds += training.scaling_seconds;
-        const auto queries = training.failure.empty() ? TransformQueries(dataset, fold.outer, training, timings) :
+        auto queries = training.failure.empty() ? TransformQueries(dataset, fold.outer, training, timings) :
             std::vector<FoldQuery>{};
         const auto fallback = fold.inner.empty() ? "fallback-insufficient-independent-groups" :
             "fallback-no-valid-inner-candidate";
@@ -291,10 +299,16 @@ ClassificationEvaluation EvaluateClassification(const ClassificationDataset & da
         majority.failure = baseline.failure;
         for (const auto sample_index : fold.outer.test)
             majority.predictions.push_back(EligibleFeatures(dataset, sample_index) ? baseline : Failed("feature-or-source-ineligible"));
+        std::vector<KnnNeighbors> neighbors;
         if (knn.failure.empty())
         {
             const auto model = FitKnn(training, timings);
-            const auto neighbors = SearchKnn(model, queries, knn.k, jobs, timings);
+            std::vector<std::optional<std::size_t>> diagnostic_labels;
+            if (diagnostics)
+                for (const auto & query : queries)
+                    diagnostic_labels.push_back(ClassIndex(run.classes, dataset.samples[query.sample_index].element));
+            const auto search_k = diagnostics ? std::min(kKnnCandidates.front(), training.features.size()) : knn.k;
+            neighbors = SearchKnn(model, queries, search_k, jobs, timings, diagnostic_labels);
             knn.predictions = VoteKnn(model, neighbors, knn.k, timings);
         }
         for (auto * result : {&majority, &knn})
@@ -303,7 +317,7 @@ ClassificationEvaluation EvaluateClassification(const ClassificationDataset & da
             run.results.push_back(std::move(*result));
         }
 
-        const auto statistics = training.failure.empty() ? FitStatistics(training, timings) : DiscriminantStatistics{};
+        auto statistics = training.failure.empty() ? FitStatistics(training, timings) : DiscriminantStatistics{};
         std::map<std::pair<double, double>, RegularizedDiscriminantClassifier> fitted;
         for (const auto & default_config : {DiscriminantParameters{Classifier::Lda, 0., .1},
             DiscriminantParameters{Classifier::Qda, 1., .1}, DiscriminantParameters{Classifier::Rda, .5, .1}})
@@ -355,6 +369,9 @@ ClassificationEvaluation EvaluateClassification(const ClassificationDataset & da
                 run.results.push_back(std::move(result));
             }
         }
+        if (diagnostics)
+            run.diagnostics.push_back({std::move(training), std::move(queries), std::move(neighbors),
+                std::move(statistics), std::move(fitted)});
     }
     timings.total_seconds = Elapsed(start);
     return run;

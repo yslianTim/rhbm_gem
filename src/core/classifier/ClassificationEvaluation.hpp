@@ -2,7 +2,10 @@
 
 #include "core/classifier/ClassificationMetrics.hpp"
 #include "core/classifier/GroupedValidation.hpp"
+#include "core/classifier/KnnClassifier.hpp"
 #include "core/classifier/RegularizedDiscriminantClassifier.hpp"
+
+#include <map>
 
 namespace rhbm_gem::core::classifier {
 
@@ -24,6 +27,8 @@ struct CandidateResult
     std::optional<double> alpha, lambda;
     std::optional<PriorPolicy> prior;
     std::string failure;
+    std::optional<double> macro_f1;
+    std::vector<std::optional<double>> recall;
 };
 
 struct FoldEvaluation
@@ -47,6 +52,15 @@ struct EvaluationTimings
     double total_seconds{};
 };
 
+struct FoldDiagnostics
+{
+    FoldTraining training;
+    std::vector<FoldQuery> queries;
+    std::vector<KnnNeighbors> neighbors;
+    DiscriminantStatistics statistics;
+    std::map<std::pair<double, double>, RegularizedDiscriminantClassifier> models;
+};
+
 struct ClassificationEvaluation
 {
     std::vector<Element> classes;
@@ -55,10 +69,11 @@ struct ClassificationEvaluation
     std::vector<CandidateResult> candidates;
     std::vector<FoldEvaluation> results;
     EvaluationTimings timings;
+    std::vector<FoldDiagnostics> diagnostics;
 };
 
 ClassificationEvaluation EvaluateClassification(const ClassificationDataset & dataset,
-    std::vector<Element> classes, int jobs);
+    std::vector<Element> classes, int jobs, bool diagnostics = false);
 
 std::vector<MetricObservation> EvaluationObservations(const ClassificationDataset & dataset,
     std::span<const Element> classes, std::span<const std::size_t> samples,

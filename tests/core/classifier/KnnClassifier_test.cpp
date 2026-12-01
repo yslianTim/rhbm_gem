@@ -105,6 +105,20 @@ TEST(KnnClassifierTest, TenDimensionsMatchFullSortAcrossSizesAndReversedTraining
     }
 }
 
+TEST(KnnClassifierTest, DiagnosticLabelFindsBothCategoriesWithoutAffectingVotes)
+{
+    const std::array<FeatureVector, 4> points{{{0}, {1}, {3}, {4}}};
+    const std::array<std::size_t, 4> labels{0, 0, 1, 1}, ids{1, 2, 3, 4};
+    const auto model = KnnClassifier::Fit(points, labels, ids, 1, 2);
+    const FeatureVector query{};
+    const auto before = model.Nearest(query, 1);
+    const auto audit = model.Nearest(query, 1, 1);
+    ASSERT_EQ(audit.rows, before.rows);
+    EXPECT_EQ(audit.nearest_same, (KnnNeighbor{9., 3, 1}));
+    EXPECT_EQ(audit.nearest_different, (KnnNeighbor{0., 1, 0}));
+    EXPECT_EQ(model.Vote(audit, 1).probabilities, model.Vote(before, 1).probabilities);
+}
+
 TEST(KnnClassifierTest, ReportsUnsafeDistancesAndMasksInactiveCoordinates)
 {
     const auto nan = std::numeric_limits<double>::quiet_NaN();

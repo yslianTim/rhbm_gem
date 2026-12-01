@@ -40,6 +40,7 @@ public:
     static RegularizedDiscriminantClassifier Fit(const DiscriminantStatistics & statistics, double alpha, double lambda);
     const std::string & Failure() const { return m_failure; }
     std::vector<CovarianceDiagnostics> Diagnostics() const;
+    const Eigen::MatrixXd & CholeskyFactor(std::size_t label) const;
 
     ClassificationPrediction Predict(const FeatureVector & features, PriorPolicy prior) const;
     std::array<ClassificationPrediction, 2> PredictPriors(const FeatureVector & features) const;

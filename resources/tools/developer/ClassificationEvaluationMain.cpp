@@ -1,13 +1,21 @@
 #include "core/classifier/ClassificationEvaluation.hpp"
+#include "core/estimator/joint_component/JointComponentEstimator.hpp"
 #include "data/io/detail/JointResultJson.hpp"
 #include "data/io/detail/PersistenceSchema.hpp"
 
+#include <rhbm_gem/data/io/DataRepository.hpp>
+#include <rhbm_gem/data/io/ModelMapFileIO.hpp>
+#include <rhbm_gem/data/object/MapObject.hpp>
+#include <rhbm_gem/data/object/ModelAnalysisView.hpp>
+#include <rhbm_gem/data/object/ModelObject.hpp>
 #include <rhbm_gem/utils/domain/ChemicalDataHelper.hpp>
 #include <rhbm_gem/utils/hrl/GaussianEstimationTypes.hpp>
 
 #include <boost/json.hpp>
+#include <Eigen/Eigenvalues>
 
 #include <algorithm>
+#include <bit>
 #include <charconv>
 #include <cmath>
 #include <filesystem>
@@ -17,6 +25,7 @@
 #include <limits>
 #include <locale>
 #include <map>
+#include <numeric>
 #include <sstream>
 #include <type_traits>
 
@@ -133,7 +142,7 @@ void Quality(Csv & csv, const ClassificationQuality & q)
 }
 
 void WriteInventory(const fs::path & output, const ClassificationDataset & dataset,
-    const ClassificationEvaluation & evaluation)
+    std::span<const Element> classes)
 {
     Csv inventory(output / "classification_dataset.csv"), exclusions(output / "classification_exclusions.csv");
     inventory.Fields("sample", "source_index", "source_identity", "model_key", "serial", "joint_run",
@@ -149,7 +158,7 @@ void WriteInventory(const fs::path & output, const ClassificationDataset & datas
         const auto & sample = dataset.samples[i];
         const auto & source = dataset.sources[sample.source_index];
         const auto id = SampleIdentity(sample);
-        const bool target = ClassIndex(evaluation.classes, sample.element).has_value();
+        const bool target = ClassIndex(classes, sample.element).has_value();
         inventory.Fields(id, sample.source_index, source_ids[sample.source_index], source.model_key,
             sample.local_features.serial_id, sample.joint_run_id,
             Label(sample.element), sample.HasLabel(), target, sample.HasCompleteFeatures(),
@@ -344,6 +353,48 @@ void WriteJson(const fs::path & file, const json::value & value)
     out.close();
 }
 
+void CompareSupport(const fs::path & original, const fs::path & permuted,
+    const std::string & key, const fs::path & output)
+{
+    const DataRepository before(original, DataRepository::Access::ReadOnly);
+    const DataRepository after(permuted, DataRepository::Access::ReadOnly);
+    const auto left = before.LoadModel(key);
+    const auto right = after.LoadModel(key);
+    const auto & metadata = left->GetAnalysisView().GetJointResult()->metadata;
+    const auto & changed = right->GetAnalysisView().GetJointResult()->metadata;
+    if (metadata.map_sha256 != changed.map_sha256 || !metadata.map_normalization)
+        throw std::invalid_argument("Support comparison requires the same map and saved normalization.");
+    auto map = ReadMap(metadata.map_path);
+    if (!map) throw std::runtime_error("Could not load the recorded map.");
+    const auto normalization = metadata.map_normalization->requested ? map->MapValueArrayNormalization() : std::nullopt;
+    if (normalization.has_value() != metadata.map_normalization->applied ||
+        normalization.value_or(1) != metadata.map_normalization->divisor)
+        throw std::runtime_error("Map normalization differs from the saved fitting run.");
+    const auto a = core::BuildJointProblem(*map, *left);
+    const auto b = core::BuildJointProblem(*map, *right);
+    const auto same = [](double x, double y) {
+        return std::bit_cast<std::uint64_t>(x) == std::bit_cast<std::uint64_t>(y);
+    };
+    const auto compare = [&](const core::JointProblemInput & first, const core::JointProblemInput & second) {
+        const auto supports_equal = std::ranges::equal(first.support, second.support, [&](const auto & x, const auto & y) {
+            return std::ranges::equal(x, y, [&](const auto & u, const auto & v) {
+                return u.row == v.row && same(u.squared_distance, v.squared_distance);
+            });
+        });
+        const auto incidences = std::accumulate(first.support.begin(), first.support.end(), std::size_t{},
+            [](std::size_t total, const auto & entries) { return total + entries.size(); });
+        return json::object{{"support_incidence_and_distances_equal", supports_equal}, {"incidences", incidences},
+            {"observations_equal", std::ranges::equal(first.observations, second.observations, same)},
+            {"rows", first.row_ids.size()}, {"row_identities_equal", first.row_ids == second.row_ids},
+            {"contributors", first.atom_ids.size()}, {"contributor_identities_equal", first.atom_ids == second.atom_ids},
+            {"selection_equal", first.selection_domain == second.selection_domain}};
+    };
+    WriteJson(output, json::object{{"original_domain", compare(a.OriginalInput(), b.OriginalInput())},
+        {"fitting_domain", compare(a.Input(), b.Input())},
+        {"row_mapping_equal", a.FittingToOriginalRows() == b.FittingToOriginalRows()},
+        {"contributor_mapping_equal", a.FittingToOriginalContributors() == b.FittingToOriginalContributors()}});
+}
+
 void WriteMetadata(const fs::path & output, const ClassificationDataset & dataset,
     const ClassificationEvaluation & evaluation, const std::map<std::string, std::size_t> & failures,
     std::string_view revision, int jobs, int effective_jobs)
@@ -424,6 +475,249 @@ void WriteMetadata(const fs::path & output, const ClassificationDataset & datase
     });
 }
 
+struct Spectrum
+{
+    json::array eigenvalues;
+    std::optional<std::size_t> rank;
+};
+
+Spectrum AnalyzeCovariance(const Eigen::MatrixXd & matrix)
+{
+    Eigen::SelfAdjointEigenSolver<Eigen::MatrixXd> solver(matrix, Eigen::EigenvaluesOnly);
+    if (solver.info() != Eigen::Success || !solver.eigenvalues().allFinite()) return {};
+    const auto threshold = solver.eigenvalues().cwiseAbs().maxCoeff() *
+        static_cast<double>(matrix.rows()) * std::numeric_limits<double>::epsilon();
+    json::array values;
+    for (const auto value : solver.eigenvalues()) values.emplace_back(value);
+    return {std::move(values), static_cast<std::size_t>((solver.eigenvalues().array() > threshold).count())};
+}
+
+json::array MatrixRows(const Eigen::MatrixXd & matrix)
+{
+    json::array rows;
+    for (Eigen::Index i = 0; i < matrix.rows(); ++i)
+    {
+        json::array values;
+        for (Eigen::Index j = 0; j < matrix.cols(); ++j) values.emplace_back(matrix(i, j));
+        rows.push_back(std::move(values));
+    }
+    return rows;
+}
+
+std::optional<long double> NegativeLogProbability(const ClassificationPrediction & prediction, std::size_t label)
+{
+    if (!prediction.predicted_class) return std::nullopt;
+    if (!prediction.log_probabilities.empty()) return -prediction.log_probabilities[label];
+    return -std::log(static_cast<long double>(prediction.probabilities[label]));
+}
+
+void WriteDiagnostics(const fs::path & output, const ClassificationDataset & dataset,
+    const ClassificationEvaluation & evaluation)
+{
+    Csv tuning(output / "classification_knn_candidates.csv"), neighbors(output / "classification_neighbor_diagnostics.csv"),
+        covariance(output / "classification_covariance_diagnostics.csv"),
+        extreme(output / "classification_extreme_feature_diagnostics.csv"),
+        scores(output / "classification_discriminant_trace.csv");
+    tuning.Fields("outer", "inner", "k", "balanced_accuracy", "macro_f1", "failure");
+    for (const auto label : evaluation.classes) tuning.Field("recall_" + std::string(Label(label)));
+    tuning.End();
+    for (const auto & c : evaluation.candidates)
+    {
+        if (c.method != Classifier::Knn) continue;
+        tuning.Fields(evaluation.groups[c.outer].id, evaluation.groups[c.inner].id, c.k,
+            c.balanced_accuracy, c.macro_f1, c.failure);
+        for (std::size_t i = 0; i < evaluation.classes.size(); ++i)
+            tuning.Field(i < c.recall.size() ? c.recall[i] : std::nullopt);
+        tuning.End();
+    }
+    neighbors.Fields("group", "sample", "model_key", "joint_run", "truth", "nearest_sample", "nearest_group",
+        "nearest_source", "nearest_element", "first_distance", "k", "k_distance", "same_distance",
+        "different_distance", "local_label_agreement", "top_k_source_counts", "top_k_group_counts", "failure");
+    for (const auto name : kLocalFittingFeatureNames) neighbors.Field(name);
+    neighbors.End();
+    covariance.Row("group", "method", "prior", "class", "count", "alpha", "lambda", "rcond", "log_determinant",
+        "class_rank", "pooled_rank", "regularized_rank", "class_eigenvalues", "pooled_eigenvalues",
+        "regularized_eigenvalues", "class_mean", "class_covariance", "pooled_covariance", "regularized_covariance",
+        "mahalanobis_count", "mahalanobis_median_squared", "mahalanobis_q95_squared", "mahalanobis_maximum_squared");
+    extreme.Row("group", "sample", "source_identity", "joint_run", "method", "prior", "feature", "raw", "standardized",
+        "active", "training_median", "training_mad", "positive_deviation_fallback", "scaler_deviation", "training_fraction_at_or_below",
+        "width_boundary", "local_conditioning", "point_quality", "reconstruction");
+    scores.Row("group", "sample", "model_key", "joint_run", "method", "prior", "actual", "predicted", "class",
+        "mahalanobis_squared", "log_determinant", "score", "log_posterior", "negative_log_probability",
+        "triangular_whitened_coordinates");
+    std::vector<std::string_view> sample_groups(dataset.samples.size());
+    for (const auto & group : evaluation.groups)
+        for (auto index : group.samples) sample_groups[index] = group.id;
+    std::vector<std::array<std::vector<double>, kLocalFittingFeatureCount>> training_distributions(evaluation.diagnostics.size());
+    for (std::size_t group = 0; group < evaluation.diagnostics.size(); ++group)
+    {
+        const auto & training = evaluation.diagnostics[group].training;
+        for (std::size_t j = 0; j < training.scaler.dimensions; ++j)
+        {
+            auto & column = training_distributions[group][j];
+            for (const auto & row : training.features) column.push_back(row[j]);
+            std::ranges::sort(column);
+        }
+    }
+    for (const auto & result : evaluation.results)
+    {
+        const auto & audit = evaluation.diagnostics[result.group];
+        const auto & group = evaluation.groups[result.group].id;
+        const auto & training = audit.training;
+        const auto method = ClassifierName(result.method);
+        const auto prior = PriorName(result.method, result.prior);
+        if (result.method == Classifier::Knn)
+        {
+            for (std::size_t i = 0; i < audit.neighbors.size(); ++i)
+            {
+                const auto & query = audit.queries[i];
+                const auto & found = audit.neighbors[i];
+                const auto & sample = dataset.samples[query.sample_index];
+                if (!ClassIndex(evaluation.classes, sample.element)) continue;
+                const auto & source = dataset.sources[sample.source_index];
+                neighbors.Fields(group, SampleIdentity(sample), source.model_key, sample.joint_run_id, Label(sample.element));
+                if (found.rows.size() < result.k)
+                {
+                    neighbors.Fields("", "", "", "", "", result.k, "", "", "", "", "", "", found.failure);
+                    for (std::size_t j = 0; j < kLocalFittingFeatureCount; ++j) neighbors.Field("");
+                    neighbors.End();
+                    continue;
+                }
+                const auto & first = found.rows.front();
+                const auto & match = dataset.samples[first.sample_index];
+                const auto train_index = std::ranges::lower_bound(training.sample_indices, first.sample_index) - training.sample_indices.begin();
+                const auto & near = training.features.at(static_cast<std::size_t>(train_index));
+                json::object counts, groups;
+                std::size_t agreement{};
+                for (const auto & n : std::span(found.rows).first(result.k))
+                {
+                    const auto & neighbor = dataset.samples[n.sample_index];
+                    const auto accumulate = [](json::object & keys, std::string_view key) {
+                        if (auto * value = keys.if_contains(key)) ++value->as_uint64();
+                        else keys[key] = std::uint64_t{1};
+                    };
+                    accumulate(counts, dataset.sources[neighbor.source_index].model_key);
+                    accumulate(groups, sample_groups[n.sample_index]);
+                    agreement += neighbor.element == sample.element;
+                }
+                const auto distance = [](const auto & n) { return n ? std::optional{std::sqrt(n->squared_distance)} : std::nullopt; };
+                neighbors.Fields(SampleIdentity(match), sample_groups[first.sample_index],
+                    dataset.sources[match.source_index].model_key, Label(match.element), std::sqrt(first.squared_distance),
+                    result.k, std::sqrt(found.rows[result.k - 1].squared_distance), distance(found.nearest_same),
+                    distance(found.nearest_different), static_cast<double>(agreement) / static_cast<double>(result.k),
+                    json::serialize(counts), json::serialize(groups), "");
+                std::size_t dimension{};
+                for (const auto & column : training.scaler.columns)
+                {
+                    if (!column.active) { neighbors.Field(""); continue; }
+                    const double gap = (*query.features)[dimension] - near[dimension];
+                    neighbors.Field(gap * gap);
+                    ++dimension;
+                }
+                neighbors.End();
+            }
+        }
+        if (!result.alpha || !result.failure.empty()) continue;
+        const auto & model = audit.models.at({*result.alpha, *result.lambda});
+        const auto & pooled = audit.statistics.pooled_covariance;
+        const auto pooled_spectrum = AnalyzeCovariance(pooled);
+        std::vector<std::pair<long double, std::size_t>> losses;
+        std::vector<bool> traced(audit.queries.size());
+        for (std::size_t i = 0; i < audit.queries.size(); ++i)
+        {
+            const auto & sample = dataset.samples[audit.queries[i].sample_index];
+            if (sample.local_features.serial_id == 2770 && dataset.sources[sample.source_index].model_key == "9evx_unsharpened" &&
+                sample.joint_run_id == "d9e88db8-1d27-44ca-97bd-c2e66cf6883d")
+                traced[i] = true;
+            if (const auto truth = ClassIndex(evaluation.classes, sample.element))
+                if (const auto loss = NegativeLogProbability(result.predictions[i], *truth); loss && std::isfinite(*loss))
+                    losses.emplace_back(*loss, i);
+        }
+        const auto end = losses.begin() + static_cast<std::ptrdiff_t>(std::min<std::size_t>(10, losses.size()));
+        std::partial_sort(losses.begin(), end, losses.end(), std::greater{});
+        for (auto it = losses.begin(); it != end; ++it) traced[it->second] = true;
+        for (std::size_t i = 0; i < audit.queries.size(); ++i)
+        {
+            if (!traced[i] || !audit.queries[i].features) continue;
+            const auto & query = audit.queries[i];
+            const auto & sample = dataset.samples[query.sample_index];
+            const auto & source = dataset.sources[sample.source_index];
+            std::size_t dimension{};
+            for (std::size_t j = 0; j < kLocalFittingFeatureCount; ++j)
+            {
+                const auto raw = sample.local_features.features[j];
+                const auto & column = training.scaler.columns[j];
+                std::optional<double> standardized, fraction;
+                if (column.active)
+                {
+                    standardized = (*query.features)[dimension];
+                    const auto & distribution = training_distributions[result.group][dimension];
+                    const auto below = std::ranges::upper_bound(distribution, *standardized) - distribution.begin();
+                    fraction = static_cast<double>(below) / static_cast<double>(distribution.size());
+                    ++dimension;
+                }
+                const auto deviation = std::scalbn(column.denominator / kMadNormalConsistencyFactor, column.exponent);
+                extreme.Row(group, SampleIdentity(sample), source.Identity(), sample.joint_run_id, method, prior,
+                    kLocalFittingFeatureNames[j], raw, standardized, column.active,
+                    std::scalbn(std::midpoint(column.lower, column.upper), column.exponent),
+                    column.zero_mad_fallback ? 0.L : deviation, column.zero_mad_fallback, deviation,
+                    fraction, Boundary(sample.quality.width_boundary),
+                    sample.quality.local_conditioning, sample.quality.point_quality,
+                    joint_result_io::StatusText(sample.quality.reconstruction));
+            }
+        }
+        for (std::size_t j = 0; j < evaluation.classes.size(); ++j)
+        {
+            const auto & stat = audit.statistics.classes[j];
+            const auto & factor = model.CholeskyFactor(j);
+            const auto & health = result.covariance[result.covariance.size() == 1 ? 0 : j];
+            const Eigen::MatrixXd regularized = factor * factor.transpose();
+            const auto regularized_spectrum = AnalyzeCovariance(regularized);
+            const bool has_class_covariance = stat.count > 1;
+            const Eigen::MatrixXd class_matrix = has_class_covariance ?
+                Eigen::MatrixXd(stat.scatter / static_cast<double>(stat.count - 1)) : Eigen::MatrixXd{};
+            const auto class_spectrum = has_class_covariance ? AnalyzeCovariance(class_matrix) : Spectrum{};
+            const json::array mean = MatrixRows(stat.mean);
+            std::vector<long double> distances;
+            for (std::size_t i = 0; i < audit.queries.size(); ++i)
+            {
+                const auto & prediction = result.predictions[i];
+                if (!prediction.predicted_class) continue;
+                const auto & query = audit.queries[i];
+                const auto & sample = dataset.samples[query.sample_index];
+                const auto truth = ClassIndex(evaluation.classes, sample.element);
+                if (!truth) continue;
+                Eigen::VectorXd whitened = Eigen::Map<const Eigen::VectorXd>(query.features->data(), stat.mean.size()) - stat.mean;
+                factor.triangularView<Eigen::Lower>().solveInPlace(whitened);
+                long double squared{};
+                for (const auto value : whitened) squared += static_cast<long double>(value) * value;
+                distances.push_back(squared);
+                if (!traced[i]) continue;
+                const auto score = -.5L * (squared + health.log_determinant) +
+                    (*result.prior == PriorPolicy::Empirical ?
+                        std::log(static_cast<long double>(stat.count) / static_cast<long double>(audit.statistics.count)) : 0.L);
+                scores.Row(group, SampleIdentity(sample), dataset.sources[sample.source_index].model_key, sample.joint_run_id,
+                    method, prior, Label(sample.element), Label(evaluation.classes[*prediction.predicted_class]),
+                    Label(evaluation.classes[j]), squared, health.log_determinant, score,
+                    prediction.log_probabilities[j], -prediction.log_probabilities[*truth],
+                    json::serialize(MatrixRows(whitened)));
+            }
+            std::ranges::sort(distances);
+            const auto quantile = [&](double fraction) -> std::optional<long double> {
+                if (distances.empty()) return std::nullopt;
+                return distances[static_cast<std::size_t>(fraction * static_cast<double>(distances.size() - 1))];
+            };
+            covariance.Row(group, method, prior, Label(evaluation.classes[j]), stat.count, result.alpha, result.lambda,
+                health.reciprocal_condition, health.log_determinant, class_spectrum.rank, pooled_spectrum.rank,
+                regularized_spectrum.rank, json::serialize(class_spectrum.eigenvalues),
+                json::serialize(pooled_spectrum.eigenvalues), json::serialize(regularized_spectrum.eigenvalues),
+                json::serialize(mean), json::serialize(MatrixRows(class_matrix)), json::serialize(MatrixRows(pooled)),
+                json::serialize(MatrixRows(regularized)), distances.size(), quantile(.5), quantile(.95), quantile(1));
+        }
+    }
+    tuning.Close(); neighbors.Close(); covariance.Close(); extreme.Close(); scores.Close();
+}
+
 std::vector<Element> ParseClasses(std::string_view text)
 {
     std::vector<Element> classes;
@@ -440,13 +734,18 @@ std::vector<Element> ParseClasses(std::string_view text)
 
 int main(int argc, char ** argv)
 {
-    if (argc != 6)
+    if (argc != 6 && argc != 7)
     {
-        std::cerr << "Usage: classification_evaluation MANIFEST OUTPUT_DIRECTORY C,N,O JOBS GIT_REVISION\n";
+        std::cerr << "Usage: classification_evaluation MANIFEST OUTPUT_DIRECTORY C,N,O JOBS GIT_REVISION [--diagnostics|--inventory-only]\n";
         return 2;
     }
     try
     {
+        if (std::string_view(argv[1]) == "--compare-support" && argc == 6)
+        {
+            CompareSupport(argv[2], argv[3], argv[4], argv[5]);
+            return 0;
+        }
         int jobs{};
         const std::string_view workers = argv[4];
         const auto [end, error] = std::from_chars(workers.data(), workers.data() + workers.size(), jobs);
@@ -455,6 +754,11 @@ int main(int argc, char ** argv)
         const std::string_view revision = argv[5];
         if (revision.empty()) throw std::invalid_argument("GIT_REVISION must identify the analyzed build.");
         auto classes = ParseClasses(argv[3]);
+        const std::string_view option = argc == 7 ? argv[6] : "";
+        if (!option.empty() && option != "--diagnostics" && option != "--inventory-only")
+            throw std::invalid_argument("Unknown evaluation option.");
+        const fs::path output = argv[2];
+        fs::create_directories(output);
         const auto dataset = LoadClassificationDataset(argv[1]);
         std::optional<bool> simulation;
         for (const auto & source : dataset.sources)
@@ -464,6 +768,11 @@ int main(int argc, char ** argv)
                 throw std::invalid_argument("Run real and simulated sources in separate manifests.");
             simulation = source.metadata->simulation;
         }
+        if (option == "--inventory-only")
+        {
+            WriteInventory(output, dataset, classes);
+            return 0;
+        }
         int effective_jobs = 1;
 #ifdef USE_OPENMP
         #pragma omp parallel num_threads(jobs)
@@ -472,12 +781,11 @@ int main(int argc, char ** argv)
             effective_jobs = omp_get_num_threads();
         }
 #endif
-        const auto evaluation = EvaluateClassification(dataset, std::move(classes), effective_jobs);
-        const fs::path output = argv[2];
-        fs::create_directories(output);
-        WriteInventory(output, dataset, evaluation);
+        const auto evaluation = EvaluateClassification(dataset, std::move(classes), effective_jobs, option == "--diagnostics");
+        WriteInventory(output, dataset, evaluation.classes);
         const auto failures = WritePredictions(output, dataset, evaluation);
         WriteMetrics(output, dataset, evaluation);
+        if (!evaluation.diagnostics.empty()) WriteDiagnostics(output, dataset, evaluation);
         WriteMetadata(output, dataset, evaluation, failures, revision, jobs, effective_jobs);
         std::cout << dataset.samples.size() << " Output Targets, " << evaluation.groups.size()
                   << " held-out groups, " << effective_jobs << " prediction threads\n";

@@ -158,6 +158,11 @@ std::vector<CovarianceDiagnostics> RegularizedDiscriminantClassifier::Diagnostic
     return diagnostics;
 }
 
+const Eigen::MatrixXd & RegularizedDiscriminantClassifier::CholeskyFactor(std::size_t label) const
+{
+    return m_factors.at(m_factors.size() == 1 ? 0 : label).lower;
+}
+
 std::optional<std::vector<long double>> RegularizedDiscriminantClassifier::Scores(const FeatureVector & features) const
 {
     if (!m_failure.empty()) return std::nullopt;

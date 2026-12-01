@@ -16,6 +16,7 @@ struct KnnNeighbors
 {
     std::vector<KnnNeighbor> rows;
     std::string failure;
+    std::optional<KnnNeighbor> nearest_same{}, nearest_different{};
 };
 
 class KnnClassifier
@@ -24,7 +25,8 @@ public:
     static KnnClassifier Fit(std::span<const FeatureVector> features, std::span<const std::size_t> labels,
         std::span<const std::size_t> canonical_indices, std::size_t dimensions, std::size_t classes);
 
-    KnnNeighbors Nearest(const FeatureVector & features, std::size_t k) const;
+    KnnNeighbors Nearest(const FeatureVector & features, std::size_t k,
+        std::optional<std::size_t> diagnostic_label = std::nullopt) const;
     ClassificationPrediction Vote(const KnnNeighbors & neighbors, std::size_t k) const;
     ClassificationPrediction Predict(const FeatureVector & features, std::size_t k) const;
 

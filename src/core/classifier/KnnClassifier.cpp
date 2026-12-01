@@ -60,7 +60,8 @@ KnnClassifier KnnClassifier::Fit(std::span<const FeatureVector> features, std::s
     return model;
 }
 
-KnnNeighbors KnnClassifier::Nearest(const FeatureVector & query, std::size_t k) const
+KnnNeighbors KnnClassifier::Nearest(const FeatureVector & query, std::size_t k,
+    std::optional<std::size_t> diagnostic_label) const
 {
     if (k == 0 || k > m_points.size()) return {{}, "k-out-of-range"};
     // Certify the distance bound for the complete training population. Near zero, binary64
@@ -97,6 +98,11 @@ KnnNeighbors KnnClassifier::Nearest(const FeatureVector & query, std::size_t k) 
             squared += delta * delta;
         }
         const KnnNeighbor candidate{squared, point.sample_index, point.label};
+        if (diagnostic_label)
+        {
+            auto & nearest = point.label == *diagnostic_label ? result.nearest_same : result.nearest_different;
+            if (!nearest || Better(candidate, *nearest)) nearest = candidate;
+        }
         if (heap.size() < k)
         {
             heap.push_back(candidate);
