@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/classifier/LocalFittingFeatures.hpp"
+#include "core/classifier/FeatureScaler.hpp"
 #include "core/classifier/UmapEmbeddingTypes.hpp"
 
 #include <rhbm_gem/data/object/JointAnalysisResult.hpp>
@@ -12,7 +13,6 @@
 
 namespace rhbm_gem::core::classifier {
 
-inline constexpr double kMadNormalConsistencyFactor{ 1.482602218505602 };
 
 struct PreparedUmapInput
 {

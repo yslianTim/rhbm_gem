@@ -12,7 +12,6 @@
 #include <numeric>
 #include <span>
 #include <stdexcept>
-#include <tuple>
 #include <utility>
 
 namespace rhbm_gem::core::classifier {
@@ -113,15 +112,6 @@ double MedianOfValues(std::vector<double> & values)
     return std::midpoint(values[(values.size() - 1) / 2], values[middle]);
 }
 
-auto FindMiddleValues(std::span<long double> values)
-{
-    const auto middle{ values.begin() + static_cast<std::ptrdiff_t>(values.size() / 2) };
-    std::nth_element(values.begin(), middle, values.end());
-    const auto lower{ values.size() % 2 == 0
-        ? *std::max_element(values.begin(), middle) : *middle };
-    return std::pair{ lower, *middle };
-}
-
 class MadRobustScaler
 {
 public:
@@ -156,59 +146,14 @@ public:
         } };
 
         for (std::size_t row = 0; row < rows_.size(); ++row) scratch_[row] = input_at(row);
-        const auto [minimum, maximum]{ std::minmax_element(scratch_.begin(), scratch_.end()) };
-        if (*minimum == *maximum)
+        MadColumn fitted;
+        try { fitted = FitMadColumn(scratch_); }
+        catch (const MadScalingError & error) { throw error_at(error.row, error.what()); }
+        if (!fitted.active)
         {
             for (std::size_t row = 0; row < rows_.size(); ++row) output_at(row) = 0.0;
             return false;
         }
-
-        // Normalize before subtracting. Only a subnormal (or zero) scaled value
-        // can lose bits. Check those values even when long double has binary64 range.
-        const int exponent{ std::ilogb(std::max(std::abs(*minimum), std::abs(*maximum))) };
-        const long double multiplier{ -exponent < std::numeric_limits<long double>::max_exponent
-            ? std::scalbn(1.0L, -exponent) : 0.0L };
-        const auto scale{ [=](long double value)
-        {
-            return multiplier == 0 ? std::scalbn(value, -exponent) : value * multiplier;
-        } };
-        for (std::size_t row = 0; row < rows_.size(); ++row)
-        {
-            const auto raw{ scratch_[row] };
-            const auto scaled{ scale(raw) };
-            if (raw != 0 && std::abs(scaled) < std::numeric_limits<long double>::min()
-                && std::scalbn(scaled, exponent) != raw)
-            {
-                throw error_at(row, "column exponent scaling loses a nonzero value or its precision");
-            }
-            scratch_[row] = scaled;
-        }
-
-        // Keep the midpoint as two endpoints plus half their gap. Rounding
-        // the center to a single value can erase half-ULP differences at large offsets.
-        const auto [lower, upper]{ FindMiddleValues(scratch_) };
-        const auto gap{ upper - lower };
-        const auto half_gap{ gap * 0.5L };
-        if (half_gap * 2 != gap)
-            throw error_at(std::nullopt, "median midpoint underflows in scaled coordinates");
-        const auto centered{ [=](long double value)
-        {
-            return value <= lower ? (value - lower) - half_gap : (value - upper) + half_gap;
-        } };
-        for (auto & value : scratch_) value = std::abs(centered(value));
-
-        auto [mad_lower, mad_upper]{ FindMiddleValues(scratch_) };
-        const bool use_positive_deviations{ mad_upper == 0 };
-        if (use_positive_deviations)
-        {
-            const auto positive_end{ std::remove(scratch_.begin(), scratch_.end(), 0.0L) };
-            std::tie(mad_lower, mad_upper) = FindMiddleValues(
-                std::span{ scratch_.begin(), positive_end });
-        }
-        const auto mad{ std::midpoint(mad_lower, mad_upper) };
-        if (mad < std::numeric_limits<long double>::min())
-            throw error_at(std::nullopt, "MAD scale underflows in scaled coordinates");
-        const auto denominator{ kMadNormalConsistencyFactor * mad };
 
         constexpr auto max_double{ std::numeric_limits<double>::max() };
         const double min_gap{ std::sqrt(std::numeric_limits<double>::min()) };
@@ -219,13 +164,9 @@ public:
         bool check_small_gaps{};
         for (std::size_t row = 0; row < rows_.size(); ++row)
         {
-            const auto deviation{ centered(scale(input_at(row))) };
-            const auto ratio{ deviation / denominator };
-            if (!std::isfinite(ratio) || std::abs(ratio) > max_double)
-                throw error_at(row, "standardized value exceeds the finite double range");
-            const auto value{ static_cast<double>(ratio) };
-            if (value == 0 && deviation != 0)
-                throw error_at(row, "nonzero standardized value underflows to zero");
+            double value;
+            try { value = TransformMadValue(input_at(row), fitted); }
+            catch (const MadScalingError & error) { throw error_at(row, error.what()); }
             output_at(row) = value;
             smallest = std::min(smallest, value);
             largest = std::max(largest, value);
@@ -265,7 +206,7 @@ public:
             }
         }
 
-        if (use_positive_deviations)
+        if (fitted.zero_mad_fallback)
         {
             matrix.zero_mad_fallback_features.push_back(name);
             Logger::Log(LogLevel::Warning, std::string(stage_) + " feature '" + std::string(name)

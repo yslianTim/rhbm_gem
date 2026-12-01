@@ -216,7 +216,10 @@ set(INTEGRATION_COMMAND_TEST_SOURCES
     integration/CommandApiPipeline_test.cpp
 )
 
-set(CLASSIFICATION_TEST_SOURCES core/classifier/ClassificationDataset_test.cpp)
+set(CLASSIFICATION_TEST_SOURCES
+    core/classifier/ClassificationDataset_test.cpp
+    core/classifier/GroupedValidation_test.cpp
+)
 
 set(RHBM_GEM_ALL_GTEST_SOURCES
     ${CORE_COMMAND_TEST_SOURCES}

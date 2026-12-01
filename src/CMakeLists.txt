@@ -49,6 +49,9 @@ target_sources(rhbm_gem PRIVATE
     core/estimator/joint_component/PostJointQScore.cpp
     core/classifier/LocalFittingFeatures.cpp
     core/classifier/ClassificationDataset.cpp
+    core/classifier/FeatureScaler.cpp
+    core/classifier/GroupedValidation.cpp
+    core/classifier/ClassificationMetrics.cpp
     core/QScoreHelper.cpp
     core/TestDataFactory.cpp
     core/command/CommandSystem.cpp

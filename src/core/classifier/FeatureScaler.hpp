@@ -1,0 +1,43 @@
+#pragma once
+
+#include "core/classifier/LocalFittingFeatureNames.hpp"
+
+#include <array>
+#include <optional>
+#include <span>
+#include <stdexcept>
+
+namespace rhbm_gem::core::classifier {
+
+inline constexpr double kMadNormalConsistencyFactor{1.482602218505602};
+using FeatureVector = std::array<double, kLocalFittingFeatureCount>;
+
+class MadScalingError : public std::runtime_error
+{
+public:
+    MadScalingError(const char * reason, std::optional<std::size_t> row_index = std::nullopt)
+        : std::runtime_error(reason), row{row_index} {}
+    const std::optional<std::size_t> row;
+};
+
+struct MadColumn
+{
+    bool active{}, zero_mad_fallback{};
+    int exponent{};
+    long double lower{}, upper{}, half_gap{}, denominator{}, multiplier{};
+};
+
+MadColumn FitMadColumn(std::span<long double> scratch);
+double TransformMadValue(double value, const MadColumn & column);
+
+struct FeatureScaler
+{
+    std::array<MadColumn, kLocalFittingFeatureCount> columns;
+    std::size_t dimensions{};
+};
+
+// The transformed vector packs active dimensions in canonical order. Its unused suffix is zero.
+FeatureScaler FitFeatureScaler(std::span<const FeatureVector> training);
+FeatureVector TransformFeatures(const FeatureVector & raw, const FeatureScaler & scaler);
+
+} // namespace rhbm_gem::core::classifier
