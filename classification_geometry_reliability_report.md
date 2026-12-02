@@ -51,3 +51,17 @@ GS-D1 用其他實驗群的 clean realizations 擬合，GS-D2 用其他群的相
 以同一 clean-training transformation／scaler 比較 Y5，CNOS 目標的 median scaled shift 在三個 σ 依序為 Geometry 0.119／0.228／0.458、fitted signal 0.186／0.359／0.680。perturbed-training scaler 的對應數字為 Geometry 0.138／0.286／0.514、fitted signal 0.185／0.342／0.589。兩種量尺各自保存在 per-query CSV。分開保存原始 A／τ／C、run-local Y2／Y5 分量差、實測 atom displacement、nearest distances、geometry sums、original-grid tail support 與 peeling 變化。各 run 的 median population、Width-bound 及 zero-amplitude counts 保存在 clean／shifted audit。 [Feature shifts and fold states](local/classification-geometry-reliability/geometry-degraded)
 
 0.025 Å 首個 seed 的 predictions、preprocessing、配對特徵和 shifted medians 在 1／2／4 workers 逐位元相同。移除 7VD8 的 Joint snapshot 後，模型樣本測試保留 9,075 筆跨 task／representation 的該群查詢，GS-D1 Geometry 預測逐筆相同，合成缺失的訊號明確留空。首個 seed 的四群矩陣包含 12 筆來源條件，0.025／0.05 Å 的額外 real seeds 尚未驗收。 [Thread parity 與分母測試](local/classification-geometry-reliability/geometry-degraded)
+
+## F. 訓練域化學多樣性
+
+TD0 的 1,987 個 N observations 對應 247 個 homologous polymer sites。48 個 S observations 包含八個已對齊位點，分別為三個 Cys 與五個 Met，以及五個未指派同源位點的 ligand／other observations。O 中 1,105／3,297 為水。候選的位點數在各自已鎖定的來源內去重，保留與 TD0 同源去重的估計量差異。化學環境標籤由 residue／atom identity 與 polymer metadata 定義。
+
+| 家族 | PDB | FSC 0.143 Å | Symmetry | Independent parents | N sites | S sites | JCE | 角色 |
+| --- | --- | ---: | --- | ---: | ---: | ---: | --- | --- |
+| β-galactosidase | 6CVM | 1.90 | D2 | 1 | 1,450 | 39 | Passed | V-Known／TD1 候選 |
+| Archaeal 20S proteasome | 8F7K | 1.94 | D7 | 1 | 303 | 4 | Passed | V-Known／TD1 候選 |
+| Glutamate dehydrogenase | 5K12 | 1.80 | D3 | 1 | 409 | 12 | Unavailable | V-Known／來源稽核 |
+
+6CVM 提供 16 個 Cys、23 個 Met、107 個芳香族 N、105 個側鏈醯胺 N 及 217 個鹼性側鏈 N 位點。8F7K 提供不同序列環境的 224 個 backbone amide N、54 個鹼性側鏈 N 及四個 S 位點。5K12 的化學統計來自已核對的 Model-only inventory，其 Joint 仍沿用既有 unavailable 紀錄。來源指紋、原始角色、處理 provenance、coverage、Width-bound 與水／ligand 分層保存於稽核輸出。 [6CVM deposition](https://www.rcsb.org/experimental/6CVM) [8F7K acquisition](https://www.nature.com/articles/s42003-023-05123-3) [5K12 deposition](https://www.rcsb.org/experimental/5K12) [Candidate manifest](docs/developer/classification-geometry-reliability/candidate_training_domain_manifest.json)
+
+**Expanded training experiment deferred — user authorization required.** 已凍結的候選設計比較 TD0-full、TD1-matched、TD1-full，先配對各類別 support，再比較總訓練量。抽樣只在 training fold 內執行。日後 TD1 內部以 biological-family holdout 診斷，TD0／TD1 的正式比較在共同保留的外部家族進行。
