@@ -1,5 +1,6 @@
 #include "BoundedJointResponseStudy.hpp"
 #include "DerivedSignalStudy.hpp"
+#include "ElementNeighborhoodStudy.hpp"
 #include "FrozenSignalStudy.hpp"
 #include "GeometrySignalStudy.hpp"
 #include "GeometryStudy.hpp"
@@ -1435,6 +1436,29 @@ void CompareSignalAtSameK(const fs::path & manifest, const fs::path & ledger, co
         {"reconstruction_seconds",train.data.reconstruction_seconds}}) << '\n';
 }
 
+void AuditApoferritinNeighbors(const fs::path & manifest, const fs::path & ledger, const fs::path & output,
+    const fs::path & frozen_path, int jobs)
+{
+    const auto train = LoadTransferCohort(manifest, ledger, output / "training-audit", true);
+    CheckFrozenTraining(ReadFrozenPolicy(frozen_path), train);
+    const auto groups = BuildIndependentGroups(train.data);
+    const auto folds = BuildGroupedFolds(groups);
+    auto diagnostics = Output(output / "element_neighbor_availability.csv");
+    diagnostics << "task,representation,group,source,serial,element,k,prediction,n_C,n_N,n_O,n_S,"
+        "first_true_rank_in_top51,d_C,d_N,d_O,d_S,d_other,d_relative,entropy,margin,failure\n";
+    for (std::string_view rep : {"F1", "Y2", "Y5"})
+    {
+        const auto layout = TransferLayout(train, rep, false);
+        for (const auto count : {3u,4u})
+        {
+            const auto classes = std::span(kStudyElements).first(count);
+            const auto tag = std::string(count == 3 ? "CNO," : "CNOS,") + std::string(rep);
+            for (const auto & fold : folds)
+                AuditNeighborhood(diagnostics, layout, layout, fold.outer.training, fold.outer.test, classes, tag, jobs);
+        }
+    }
+}
+
 struct ChosenKnn
 {
     bool robust{};
@@ -1940,6 +1964,7 @@ int main(int argc, char ** argv)
                 "--apoferritin-scaling-simulation EXTRA_SIMULATIONS PERTURBATIONS | "
                 "--apoferritin-freeze AUDITED_COHORT | --apoferritin-close-policy AUDITED_COHORT PREVIOUS_POLICY | "
                 "--apoferritin-same-k AUDITED_COHORT PREVIOUS_POLICY | "
+                "--apoferritin-neighbor-audit AUDITED_COHORT PREVIOUS_POLICY | "
                 "--apoferritin-external AUDITED_COHORT FROZEN_POLICY "
                 "EXTERNAL_MANIFEST EXTERNAL_AUDIT]");
         int jobs{};
@@ -1956,6 +1981,8 @@ int main(int argc, char ** argv)
             CloseApoferritinPolicy(argv[1], argv[6], argv[2], argv[7], argv[4]);
         else if (mode == "--apoferritin-same-k" && argc == 8)
             CompareSignalAtSameK(argv[1], argv[6], argv[2], argv[7], argv[4], jobs);
+        else if (mode == "--apoferritin-neighbor-audit" && argc == 8)
+            AuditApoferritinNeighbors(argv[1], argv[6], argv[2], argv[7], jobs);
         else if (mode == "--apoferritin-external" && argc == 10)
             PredictApoferritinTransfer(argv[1], argv[6], argv[2], jobs, argv[7], argv[8], argv[9]);
         else if (mode == "--simulation" && argc <= 7)
