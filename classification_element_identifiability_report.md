@@ -144,3 +144,40 @@ Matched-model oracle 使用保存的生成參數和真實中心，在 estimated 
 CNO 的 Y6 為 53.76%，Y5 為 53.57%，Y6 在兩群方向為正。CNOS 的 Y6、Y7 均高於 YC 的平均 BA，但低於 Y5。比較 Y6 對 YC 與 Y5 的配對結果後，現有四群尚未提供一致的額外訊息增益。 [D-APF 觀測特徵評估](local/classification-element-identifiability/observed-signal/apoferritin)
 
 D-APF 的逐原子 fractions、support、分群 metrics 及配對差異在 1／2／4 workers 逐位元相同。
+
+## J. Integrated Signal Classification
+
+在每個 inner fold 搜尋既有 weighted grid 與 conditional candidate grid。各距離設定共用同一鄰居排序。CNO 比較 α=0 與 1，CNOS 比較 α=0 與 0.5。這兩個 nonzero α 來自 D-APF 的 balanced 研究。配對 geometry 使用同樣的 k、α 和 targets。結果保存自然與共同支撐域、candidate 及 reranked true-class availability、互斥的預測狀態、三個 block 的實際加權距離平方和。
+
+| Task | Method | Representation | Group-average BA | Worst-group BA | Same-k geometry gain | Signal weight | Net corrections |
+|---|---|---|---:|---:|---:|---|---:|
+| CNO | Geometry uniform | F1 | 98.02% | 96.91% | 0.00 pp | 0 | 0 |
+| CNO | Geometry prior-adjusted | F1 | 98.77% | 96.91% | 0.00 pp | 0 | 0 |
+| CNO | Weighted | F5 | 98.49% | 96.91% | −0.20 pp | 0 | −20 |
+| CNO | Conditional | F5 | 98.64% | 96.91% | −0.01 pp | 0 或 0.1 | −4 |
+| CNO | Conditional, signal required | Y6 | 98.53% | 96.94% | −0.18 pp | 0.1 | −22 |
+| CNOS | Geometry uniform | F1 | 97.34% | 92.68% | 0.00 pp | 0 | 0 |
+| CNOS | Geometry prior-adjusted | F1 | 97.83% | 92.68% | 0.00 pp | 0 | 0 |
+| CNOS | Weighted | Y6 | 97.83% | 92.68% | 0.00 pp | 0 | 0 |
+| CNOS | Conditional, signal required | Y5 | 97.82% | 92.85% | +0.02 pp | 0.1 | −7 |
+| CNOS | Conditional, signal required | Y6 | 97.79% | 92.71% | +0.02 pp | 0.1 | +6 |
+
+336 筆群級結果均通過互斥狀態加總與距離配對數核對。權重為零的 block 只有零距離貢獻，兩個非幾何 block 皆為零時預測等於同 k／α geometry。完整四群選參只有 CNO conditional 採非零訊號，選中 Y2，k=3、kg=15、peeling 與 signal 權重皆為 0.5，α=1。完整四群選參分數用於凍結。上表使用 nested outer 評估。 [整合分類群級結果](local/classification-element-identifiability/integrated-classification/integrated_signal_group_results.csv)
+
+## K. Geometry-degraded Signal Contribution
+
+配對以群、固定 Map fingerprint、serial 與 element 為基礎。使用同一固定評估政策比較 Y5、YC、Y6、Y7。Geometry 與 signal votes 均使用 k=15、α=0.5，conditional reranking 使用 kg=51、Own Signal 權重 0.1 與零 Peeling 權重。D1 用 clean 訓練，D2 用各自 perturbed run 的 estimates、格點及 run-local medians 重新擬合。兩者都隔離 held-out parent。
+
+| Population / design | Sigma Å | Geometry BA | Y5 BA | Y6 BA | Y6 actual gain | Y6 compensation gain | Coverage |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| D-APF clean | 0 | 97.71% | 97.52% | 97.47% | −0.25 pp | 0.00 pp | 100% |
+| D-APF D1 | 0.025 | 84.75% | 87.81% | 87.79% | +3.04 pp | +3.28 pp | 100% |
+| D-APF D2 | 0.025 | 91.32% | 92.38% | 92.30% | +0.99 pp | +1.23 pp | 100% |
+| Synthetic M1 D1 | 0.025 | 25.00% | 21.61% | 21.61% | −3.39 pp | −63.02 pp | 100% |
+| Synthetic M1 D2 | 0.025 | 25.00% | 82.55% | 85.68% | +60.68 pp | +1.04 pp | 100% |
+| Synthetic M1 D1 | 0.05 | 25.00% | 19.27% | 19.27% | −5.73 pp | −65.36 pp | 100% |
+| Synthetic M1 D2 | 0.05 | 25.00% | 83.85% | 88.80% | +63.80 pp | +4.17 pp | 100% |
+| Synthetic M1 D1 | 0.10 | 25.00% | 17.71% | 17.71% | −7.29 pp | −66.93 pp | 100% |
+| Synthetic M1 D2 | 0.10 | 25.00% | 88.80% | 86.72% | +61.72 pp | +2.08 pp | 100% |
+
+表內為 CNOS、end-to-end、seed 20261201。D-APF 使用四群各一組已保存的配對，共 6,074 個 targets。Synthetic 0.025／0.05 Å 另有 20261202 和 20261203。分群輸出也保存 common-qualified 結果，以及 clean／shifted support 和三項 tail 量。D-APF 的 0.025 Å 實驗顯示正的訊號貢獻，Y5 與 Y6 增益接近。Synthetic D1 與 D2 的方向相反，顯示跨條件 preprocessing 和 fitted signal shift 需要納入解讀。更大的真實 apoferritin perturbation 尚未取得四群完整對照。 [D1／D2 結果](local/classification-element-identifiability/integrated-classification)

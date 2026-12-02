@@ -1,5 +1,6 @@
 #pragma once
 
+#include "BalancedSignalStudy.hpp"
 #include "ConditionalKnnStudy.hpp"
 #include "DerivedSignalStudy.hpp"
 
@@ -35,6 +36,7 @@ struct GeometrySignalCandidate
 {
     BlockWeights weights;
     std::size_t k, kg;
+    double alpha{};
 };
 
 struct GeometrySignalSelection
@@ -104,11 +106,26 @@ inline std::vector<KnnNeighbors> GeometrySignalRank(const GeometrySignalFold & f
     return {};
 }
 
+inline std::vector<ClassificationPrediction> GeometrySignalVotes(const std::optional<KnnClassifier> & model,
+    std::span<const KnnNeighbors> neighbors, std::size_t count, GeometrySignalCandidate candidate,
+    const VoteMeasure & measure)
+{
+    if (!model || candidate.alpha == 0.) return SignalVotes(model, neighbors, count, candidate.k);
+    std::vector<ClassificationPrediction> result(count);
+    for (std::size_t i = 0; i < count; ++i)
+        result[i] = AdjustedDecision(BalanceVotes(*model, neighbors[i], candidate.k, measure, false, candidate.alpha));
+    return result;
+}
+
 inline void EvaluateGeometrySignalBlocks(std::ostream & output, const GeometrySignalCohort & train,
     const GeometrySignalCohort & test, std::span<const Element> classes, std::string_view condition,
     std::string_view policy, std::string_view representation, int jobs,
-    std::array<std::optional<GeometrySignalSelection>, 2> * final_parameters = nullptr)
+    std::array<std::optional<GeometrySignalSelection>, 2> * final_parameters = nullptr,
+    std::span<const double> alphas = {})
 {
+    constexpr std::array unadjusted{0.};
+    const bool integrated = !alphas.empty();
+    if (!integrated) alphas = unadjusted;
     const auto groups = BuildIndependentGroups(train.data);
     const auto tests = BuildIndependentGroups(test.data);
     auto trials = BuildGroupedFolds(groups);
@@ -122,17 +139,23 @@ inline void EvaluateGeometrySignalBlocks(std::ostream & output, const GeometrySi
     const auto weights_grid = BlockGrid();
     std::vector<GeometrySignalCandidate> candidates;
     for (const auto w : weights_grid)
-        for (const auto k : kKnnCandidates) candidates.push_back({w,k,0});
+        for (const auto k : kKnnCandidates)
+            for (const auto alpha : alphas) candidates.push_back({w,k,0,alpha});
     const auto weighted_count = candidates.size();
     for (const auto w : kConditionalWeights)
         for (const auto k : kKnnCandidates)
             for (const auto kg : kGeometryCandidates)
-                if (k <= kg) candidates.push_back({w,k,kg});
+                if (k <= kg)
+                    for (const auto alpha : alphas) candidates.push_back({w,k,kg,alpha});
     for (const auto & nested : trials)
     {
         std::vector<std::vector<std::optional<double>>> scores(candidates.size());
         const auto accumulate = [&](const auto & fold, const auto & test_data, auto queries)
         {
+            std::array<VoteMeasure, 4> votes;
+            if (integrated)
+                for (std::size_t i = 0; i < votes.size(); ++i)
+                    votes[i] = FitVoteMeasure(train.data, fold.blocks[i].training, false);
             std::size_t offset{};
             for (const auto weights : weights_grid)
             {
@@ -144,9 +167,13 @@ inline void EvaluateGeometrySignalBlocks(std::ostream & output, const GeometrySi
                     std::vector<KnnNeighbors>{};
                 for (const auto k : kKnnCandidates)
                 {
-                    const auto values = SignalVotes(model, neighbors, queries.size(), k);
-                    const auto m = ComputeClassificationMetrics(EvaluationObservations(test_data, classes, queries, values), classes.size());
-                    scores[offset++].push_back(m.predicted ? m.end_to_end_balanced_accuracy : std::nullopt);
+                    for (const auto alpha : alphas)
+                    {
+                        const auto values = GeometrySignalVotes(model, neighbors, queries.size(), {weights,k,0,alpha},
+                            votes[BlockMask(weights)]);
+                        const auto m = ComputeClassificationMetrics(EvaluationObservations(test_data, classes, queries, values), classes.size());
+                        scores[offset++].push_back(m.predicted ? m.end_to_end_balanced_accuracy : std::nullopt);
+                    }
                 }
             }
             std::array<std::vector<KnnNeighbors>,kGeometryCandidates.size()> ranked;
@@ -165,7 +192,7 @@ inline void EvaluateGeometrySignalBlocks(std::ostream & output, const GeometrySi
                 if (rank.empty())
                     rank = GeometrySignalRank(fold, {c.weights,std::min(c.kg,kKnnCandidates.front()),c.kg},
                         train.data.samples.size(), jobs);
-                const auto values = SignalVotes(fold.geometry_model, rank, queries.size(), c.k);
+                const auto values = GeometrySignalVotes(fold.geometry_model, rank, queries.size(), c, votes[BlockMask(c.weights)]);
                 const auto m = ComputeClassificationMetrics(EvaluationObservations(test_data, classes, queries, values), classes.size());
                 scores[i].push_back(m.predicted ? m.end_to_end_balanced_accuracy : std::nullopt);
             }
@@ -192,45 +219,94 @@ inline void EvaluateGeometrySignalBlocks(std::ostream & output, const GeometrySi
         if (held_out == tests.end()) throw std::invalid_argument("Missing paired geometry-degraded group.");
         const auto targets = std::span(held_out->samples);
         const auto outer = PrepareGeometrySignalFold(train, test, nested.outer.training, targets, classes, jobs);
-        const auto predict = [&](GeometrySignalCandidate c) {
-            if (c.kg || c.weights == BlockWeights{})
-                return SignalVotes(outer.geometry_model, GeometrySignalRank(outer,c,train.data.samples.size(),jobs),
-                    targets.size(),c.k);
+        const auto predict = [&](GeometrySignalCandidate c, std::array<double,3> * sums = nullptr,
+            std::size_t * pairs = nullptr) {
             const auto & block = outer.blocks[BlockMask(c.weights)];
+            const auto votes = c.alpha == 0. ? VoteMeasure{} : FitVoteMeasure(train.data, block.training, false);
             const auto metric = PackedMetric(block.training.scaler,c.weights);
-            const auto model = FitBlockKnn(block.training,metric);
-            const auto nearest = model ? SearchBlockKnn(*model,metric,block.queries,c.k,jobs) : std::vector<KnnNeighbors>{};
-            return SignalVotes(model,nearest,targets.size(),c.k);
+            const auto candidate_search = c.kg || c.weights == BlockWeights{};
+            const auto model = candidate_search ? outer.geometry_model : FitBlockKnn(block.training,metric);
+            const auto nearest = candidate_search ? GeometrySignalRank(outer,c,train.data.samples.size(),jobs) :
+                model ? SearchBlockKnn(*model,metric,block.queries,c.k,jobs) : std::vector<KnnNeighbors>{};
+            auto predictions = GeometrySignalVotes(model,nearest,targets.size(),c,votes);
+            if (sums && pairs)
+            {
+                const auto training_rows = TrainingRowIndex(block.training, train.data.samples.size());
+                std::array<std::size_t, kLocalFittingFeatureCount> contribution_block{};
+                std::size_t packed{};
+                for (const auto column : ScalerFeatureIndices(block.training.scaler))
+                    if (block.training.scaler.columns[column].active)
+                        contribution_block[packed++] = column < 2 ? 0 : column < 4 ? 1 : 2;
+                for (std::size_t i = 0; i < predictions.size(); ++i)
+                {
+                    if (!predictions[i].predicted_class || !ClassIndex(classes, test.data.samples[targets[i]].element)) continue;
+                    for (const auto & neighbor : std::span(nearest[i].rows).first(c.k))
+                    {
+                        const auto & point = block.training.features[training_rows[neighbor.sample_index]];
+                        for (std::size_t axis = 0; axis < metric.dimensions; ++axis)
+                        {
+                            const auto coordinate = metric.retained[axis];
+                            const auto gap = ((*block.queries[i].features)[coordinate] - point[coordinate]) * metric.scales[axis];
+                            (*sums)[contribution_block[coordinate]] += gap * gap;
+                        }
+                        ++*pairs;
+                    }
+                }
+            }
+            return predictions;
         };
-        const auto b = pick([](auto c) { return !c.kg && c.weights == BlockWeights{}; });
+        const auto b = pick([](auto c) { return !c.kg && c.weights == BlockWeights{} && c.alpha == 0.; });
         const auto fallback = GeometrySignalCandidate{{},kKnnFallback,0};
         const auto baseline = predict(b ? candidates[*b] : fallback);
         const auto base_scores = ComputeClassificationMetrics(
             EvaluationObservations(test.geometry, classes, targets, baseline), classes.size());
-        for (const auto method : {"geometry","peeling","weighted","conditional","weighted-signal","conditional-signal"})
+        for (const auto method : {"geometry","geometry-balanced","peeling","weighted","conditional","weighted-signal","conditional-signal"})
         {
             const std::string_view name(method);
+            if (name == "geometry-balanced" && !integrated) continue;
             const auto selected = pick([&](auto c) {
-                if (name == "geometry") return !c.kg && c.weights == BlockWeights{};
+                if (name.starts_with("geometry"))
+                    return !c.kg && c.weights == BlockWeights{} && (name == "geometry-balanced" ? c.alpha > 0. : c.alpha == 0.);
                 if (name == "peeling") return !c.kg && c.weights.peeling > 0. && c.weights.own_signal == 0.;
                 return bool(c.kg) == name.starts_with("conditional") &&
                     (!name.ends_with("-signal") || c.weights.own_signal > 0.);
             });
             const auto candidate = selected ? candidates[*selected] : fallback;
-            const auto values = name == "geometry" ? baseline : predict(candidate);
+            std::array<double,3> distances{};
+            std::size_t distance_pairs{};
+            const auto values = !integrated && name == "geometry" ? baseline : predict(candidate,
+                integrated ? &distances : nullptr, integrated ? &distance_pairs : nullptr);
+            const auto matched = integrated ? predict({{},candidate.k,0,candidate.alpha}) : std::vector<ClassificationPrediction>{};
+            const auto & comparison = integrated ? matched : baseline;
             const auto observations = EvaluationObservations(test.ForMask(BlockMask(candidate.weights)), classes, targets, values);
             const auto m = ComputeClassificationMetrics(observations, classes.size());
+            const auto reference_score = integrated ? ComputeClassificationMetrics(
+                EvaluationObservations(test.geometry, classes, targets, comparison), classes.size()) : base_scores;
             std::vector<MetricObservation> common, common_geometry;
             CorrectionCounts correction;
             std::size_t candidate_truth_present{}, candidate_total{};
+            std::size_t reranked_truth_present{}, geometry_correct_unavailable{}, geometry_incorrect_unavailable{};
+            std::size_t geometry_unavailable_signal_correct{}, geometry_unavailable_signal_incorrect{}, both_unavailable{};
+            CorrectionCounts paired;
             for (std::size_t i = 0; i < targets.size(); ++i)
                 if (const auto truth = ClassIndex(classes, test.data.samples[targets[i]].element))
                 {
-                    correction.Add(*truth,baseline[i].predicted_class,values[i].predicted_class);
+                    const auto before = comparison[i].predicted_class, after = values[i].predicted_class;
+                    correction.Add(*truth,before,after);
+                    if (integrated)
+                    {
+                        geometry_correct_unavailable += before == truth && !after;
+                        geometry_incorrect_unavailable += before.has_value() && before != truth && !after;
+                        geometry_unavailable_signal_correct += !before && after == truth;
+                        geometry_unavailable_signal_incorrect += !before && after.has_value() && after != truth;
+                        both_unavailable += !before && !after;
+                        if (before && after) paired.Add(*truth,before,after);
+                        reranked_truth_present += after && values[i].probabilities[*truth] > 0.;
+                    }
                     if (EligibleFeatures(test.ForMask(3), targets[i]))
                     {
                         common.push_back(observations[i]);
-                        common_geometry.push_back({truth,true,true,&baseline[i]});
+                        common_geometry.push_back({truth,true,true,&comparison[i]});
                     }
                     if (candidate.kg && !outer.geometry_neighbors.empty())
                     {
@@ -245,8 +321,8 @@ inline void EvaluateGeometrySignalBlocks(std::ostream & output, const GeometrySi
                 << ',' << m.target << ',' << m.complete << ',' << m.predicted << ',';
             if (m.end_to_end_balanced_accuracy) output << *m.end_to_end_balanced_accuracy;
             output << ',';
-            if (m.end_to_end_balanced_accuracy && base_scores.end_to_end_balanced_accuracy)
-                output << *m.end_to_end_balanced_accuracy - *base_scores.end_to_end_balanced_accuracy;
+            if (m.end_to_end_balanced_accuracy && reference_score.end_to_end_balanced_accuracy)
+                output << *m.end_to_end_balanced_accuracy - *reference_score.end_to_end_balanced_accuracy;
             output << ',' << correction.corrected << ',' << correction.introduced << ',';
             if (m.elements[1].end_to_end_recall) output << *m.elements[1].end_to_end_recall;
             output << ',';
@@ -257,7 +333,23 @@ inline void EvaluateGeometrySignalBlocks(std::ostream & output, const GeometrySi
             if (common_m.end_to_end_balanced_accuracy) output << *common_m.end_to_end_balanced_accuracy;
             output << ',';
             if (common_g.end_to_end_balanced_accuracy) output << *common_g.end_to_end_balanced_accuracy;
-            output << ',' << candidate_truth_present << ',' << candidate_total << '\n';
+            output << ',' << candidate_truth_present << ',' << candidate_total;
+            if (integrated)
+            {
+                output << ',' << candidate.alpha << ',';
+                if (reference_score.end_to_end_balanced_accuracy) output << *reference_score.end_to_end_balanced_accuracy;
+                output << ',' << reranked_truth_present << ',' << paired.both_correct << ',' << paired.both_incorrect
+                    << ',' << paired.corrected << ',' << paired.introduced
+                    << ',' << geometry_correct_unavailable << ',' << geometry_incorrect_unavailable
+                    << ',' << geometry_unavailable_signal_correct << ',' << geometry_unavailable_signal_incorrect
+                    << ',' << both_unavailable << ',' << distance_pairs;
+                for (const auto distance : distances) output << ',' << distance;
+                output << ',';
+                if (m.elements[1].precision) output << *m.elements[1].precision;
+                output << ',';
+                if (classes.size() == 4 && m.elements[3].precision) output << *m.elements[3].precision;
+            }
+            output << '\n';
         }
     }
 }
