@@ -7,6 +7,7 @@
 #include <cmath>
 #include <limits>
 #include <numbers>
+#include <numeric>
 
 namespace rhbm_gem::core::classifier {
 namespace {
@@ -114,6 +115,53 @@ TEST(GroupedValidationTest, HeldOutLabelsAndFeaturesCannotFitAScaler)
     data.samples[inner.training.front()].element = Element::NITROGEN;
     data.samples[inner.training.back() - 1].element = Element::NITROGEN;
     EXPECT_EQ(PrepareFoldTraining(data, inner.training, classes).failure, "missing-training-class");
+}
+
+TEST(GroupedValidationTest, PerturbationFloorUsesTrainingRowsAndFittedUnits)
+{
+    auto data = Fixture();
+    auto & research = data.research.emplace();
+    research.names = {"near-constant", "constant"};
+    for (std::size_t i = 0; i < data.samples.size(); ++i)
+        research.rows.emplace_back(FeatureVector{1. + static_cast<double>(i) * 1e-9, 3.});
+    const auto folds = BuildGroupedFolds(BuildIndependentGroups(data));
+    const auto & fold = folds.front().outer;
+    const auto s0 = PrepareFoldTraining(data, fold.training, classes);
+    ASSERT_TRUE(s0.failure.empty()) << s0.failure;
+    ASSERT_EQ(s0.scaler.dimensions, 1u);
+
+    research.perturbations.resize(data.samples.size());
+    for (std::size_t i : fold.test)
+        research.perturbations[i] = FeatureVector{1e10, 1e10};
+    const auto missing = PrepareFoldTraining(data, fold.training, classes);
+    EXPECT_EQ(missing.features, s0.features);
+    EXPECT_FALSE(missing.scaler.columns[0].perturbation_scale);
+
+    for (std::size_t i : fold.training)
+        research.perturbations[i] = FeatureVector{research.rows[i]->at(0) + 0.125, 1e10};
+    const auto s1 = PrepareFoldTraining(data, fold.training, classes);
+    ASSERT_TRUE(s1.failure.empty()) << s1.failure;
+    EXPECT_DOUBLE_EQ(static_cast<double>(s1.scaler.columns[0].denominator), 1.4826 * 0.125);
+    EXPECT_EQ(s1.scaler.columns[0].denominator_before_floor, s0.scaler.columns[0].denominator);
+    EXPECT_FALSE(s1.scaler.columns[1].active);
+    EXPECT_FALSE(s1.scaler.columns[1].perturbation_scale);
+    EXPECT_LT(std::abs(s1.features.front()[0]), std::abs(s0.features.front()[0]));
+
+    research.asinh_columns.set(0);
+    const auto robust = PrepareFoldTraining(data, fold.training, classes);
+    ASSERT_TRUE(robust.failure.empty()) << robust.failure;
+    ASSERT_TRUE(robust.scaler.columns[0].perturbation_scale);
+    const auto floor = std::scalbn(*robust.scaler.columns[0].perturbation_scale, robust.scaler.columns[0].exponent);
+    std::vector<double> deviations;
+    for (const auto i : fold.training)
+    {
+        const auto before = TransformRawFeatures(*research.rows[i], robust.transformation)[0];
+        const auto after = TransformRawFeatures(*research.perturbations[i], robust.transformation)[0];
+        deviations.push_back(std::abs(after - before));
+    }
+    std::ranges::sort(deviations);
+    const auto middle = deviations.size() / 2;
+    EXPECT_DOUBLE_EQ(static_cast<double>(floor), 1.4826 * std::midpoint(deviations[middle - 1], deviations[middle]));
 }
 
 TEST(GroupedValidationTest, ScalerHandlesZeroMadHalfUlpAndExtremeHeldOutValues)

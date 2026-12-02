@@ -1,5 +1,7 @@
 #include "core/classifier/GroupedValidation.hpp"
 
+#include <boost/multiprecision/cpp_bin_float.hpp>
+
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -132,6 +134,42 @@ static const FeatureVector & RawFeatures(const ClassificationDataset & dataset, 
         dataset.samples.at(index).local_features.features;
 }
 
+static void ApplyPerturbationFloor(const ClassificationDataset::ResearchFeatures & research,
+    std::span<const std::size_t> indices, std::span<const FeatureVector> clean,
+    const FittedFeatureTransformation & transformation, FeatureScaler & scaler)
+{
+    using Wide = boost::multiprecision::cpp_bin_float_quad;
+    std::array<std::vector<Wide>, kLocalFittingFeatureCount> differences;
+    for (std::size_t i = 0; i < indices.size(); ++i)
+    {
+        const auto & paired = research.perturbations.at(indices[i]);
+        if (!paired) continue;
+        FeatureVector moved{};
+        try { moved = TransformRawFeatures(*paired, transformation); }
+        catch (const FeatureTransformationError &) { continue; }
+        for (const auto j : ScalerFeatureIndices(scaler))
+            differences[j].emplace_back(abs(Wide{moved[j]} - clean[i][j]));
+    }
+    for (const auto j : ScalerFeatureIndices(scaler))
+    {
+        auto & values = differences[j];
+        auto & column = scaler.columns[j];
+        if (!column.active || values.empty()) continue;
+        const auto middle = values.begin() + static_cast<std::ptrdiff_t>(values.size() / 2);
+        std::nth_element(values.begin(), middle, values.end());
+        const Wide lower = values.size() % 2 ? *middle : *std::max_element(values.begin(), middle);
+        const Wide scale = ldexp((lower + *middle) * Wide{1.4826} / 2, -column.exponent);
+        if (scale <= 0.) continue;
+        if (scale > std::numeric_limits<long double>::max())
+            throw MadScalingError("paired perturbation scale exceeds the finite range in scaled coordinates");
+        const auto denominator = static_cast<long double>(scale);
+        if (denominator == 0.) continue;
+        column.perturbation_scale = denominator;
+        column.denominator_before_floor = column.denominator;
+        column.denominator = std::max(column.denominator, denominator);
+    }
+}
+
 FoldTraining PrepareFoldTraining(const ClassificationDataset & dataset,
     std::span<const std::size_t> training, std::span<const Element> classes, FeatureRepresentation representation,
     TransformationPolicy policy)
@@ -184,6 +222,8 @@ FoldTraining PrepareFoldTraining(const ClassificationDataset & dataset,
     try
     {
         result.scaler = FitFeatureScaler(raw, representation, dataset.research ? dataset.research->names.size() : 0);
+        if (dataset.research && !dataset.research->perturbations.empty())
+            ApplyPerturbationFloor(*dataset.research, result.sample_indices, raw, result.transformation, result.scaler);
         result.features.reserve(raw.size());
         for (const auto & features : raw)
             result.features.push_back(TransformFeatures(features, result.scaler));

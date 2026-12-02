@@ -25,6 +25,8 @@ struct MadColumn
     bool active{}, zero_mad_fallback{};
     int exponent{};
     long double lower{}, upper{}, half_gap{}, denominator{}, multiplier{};
+    std::optional<long double> perturbation_scale;
+    std::optional<long double> denominator_before_floor;
 };
 
 MadColumn FitMadColumn(std::span<long double> scratch);

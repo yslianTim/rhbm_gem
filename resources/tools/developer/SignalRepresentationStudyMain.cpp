@@ -165,7 +165,8 @@ void Evaluate(std::ostream & results, std::ostream & predictions, std::ostream &
     bool robust, std::vector<Element> classes, FeatureRepresentation baseline, int jobs,
     const ClassificationDesign * design = nullptr)
 {
-    const auto policy = robust && !data.research ? TransformationPolicy::T2 : TransformationPolicy::T0;
+    const auto policy = robust && (!data.research || name.starts_with("F")) ?
+        TransformationPolicy::T2 : TransformationPolicy::T0;
     const auto evaluation = EvaluateClassification(data, std::move(classes), jobs, true, baseline, design, policy);
     const auto transform = name.starts_with("X") ? (robust ? "R1" : "R0") :
         name.starts_with("Y") || name.starts_with("N") ? (robust ? "R1-compatible" : "R0") : TransformationName(policy);
@@ -226,11 +227,21 @@ void Evaluate(std::ostream & results, std::ostream & predictions, std::ostream &
             const auto & col = state.scaler.columns[i];
             const auto & transform_col = state.transformation.columns[i];
             const auto denominator = std::scalbn(static_cast<double>(col.denominator), col.exponent);
-            columns.push_back(json::object{{"feature",data.research ? data.research->names[i] : kLocalFittingFeatureNames[i]},
+            json::object column{{"feature",data.research ? data.research->names[i] : kLocalFittingFeatureNames[i]},
                 {"active",col.active},{"exponent",col.exponent},{"median_lower_scaled",static_cast<double>(col.lower)},
                 {"median_upper_scaled",static_cast<double>(col.upper)},{"denominator",denominator},
                 {"zero_mad_fallback",col.zero_mad_fallback},{"operation",NonlinearFunctionName(transform_col.function)},
-                {"transform_scale",json::value_from(transform_col.scale)}});
+                {"transform_scale",json::value_from(transform_col.scale)}};
+            if (data.research && !data.research->perturbations.empty())
+            {
+                const auto units = [&](std::optional<long double> scaled) {
+                    return scaled ? json::value(static_cast<double>(std::scalbn(*scaled, col.exponent))) : json::value{};
+                };
+                column["perturbation_scale"] = units(col.perturbation_scale);
+                column["s0_denominator"] = units(col.denominator_before_floor.value_or(col.denominator));
+                column["floor_activated"] = col.denominator_before_floor && col.denominator > *col.denominator_before_floor;
+            }
+            columns.push_back(std::move(column));
         }
         diagnostics << json::serialize(json::object{{"cohort",cohort},{"representation",name},{"transformation",transform},
             {"outer",evaluation.groups[state.outer].id},{"inner",state.inner ? json::value(evaluation.groups[*state.inner].id) : json::value{}},
@@ -423,8 +434,105 @@ ClassificationDataset::ResearchFeatures ParameterRows(std::span<const RelativePa
 
 constexpr std::array<std::size_t, 3> kY2{0, 1, 2}, kY3{0, 1, 3}, kY4{0, 1, 4}, kY5{5, 1, 4};
 
+ClassificationDataset::ResearchFeatures StudyRows(const ClassificationDataset & data,
+    std::span<const DerivedSignalRecord> records, std::span<const RelativeParameters> relative,
+    std::span<const std::array<Ratio, 3>> response, std::string_view name, bool robust)
+{
+    if (name == "Y2") return ParameterRows(relative, kY2, robust, response);
+    if (name == "Y5") return ParameterRows(relative, kY5, robust, response);
+    if (name == "Y1" || name == "X3")
+        return SignalFeatureRows(records, kSignalLayouts[name == "Y1" ? 4 : 3], robust);
+    const auto rep = name == "Y0" ? FeatureRepresentation::F3 :
+        kFeatureRepresentations.at(static_cast<std::size_t>(name.at(1) - '1'));
+    const auto columns = FeatureIndices(rep);
+    ClassificationDataset::ResearchFeatures result;
+    for (const auto i : columns)
+    {
+        if (robust && i >= 4) result.asinh_columns.set(result.names.size());
+        result.names.push_back(kLocalFittingFeatureNames[i]);
+    }
+    for (const auto & sample : data.samples)
+    {
+        auto & entry = result.rows.emplace_back();
+        if (!sample.HasCompleteFeatures()) continue;
+        FeatureVector row{};
+        for (std::size_t j = 0; j < columns.size(); ++j) row[j] = sample.local_features.features[columns[j]];
+        entry = row;
+    }
+    return result;
+}
+
+void EvaluatePerturbationScaling(const fs::path & manifest, const fs::path & output,
+    ClassificationDataset & data, std::span<const RunScope> scopes, std::span<const DerivedSignalRecord> records,
+    const ClassificationDesign & design, std::ostream & results, std::ostream & predictions, std::ostream & diagnostics,
+    const std::vector<Element> & classes, int jobs)
+{
+    std::ifstream input(manifest);
+    const auto provenance = json::parse(input).as_object().at("perturbations").as_array();
+    std::vector<RunScope> shifted_scopes;
+    auto shifted = LoadClassificationDataset(manifest.parent_path() / "classification_dataset_manifest.json",
+        [&](const ModelObject & model, std::size_t) {
+        shifted_scopes.push_back(CaptureRun(model));
+    });
+    std::map<std::pair<std::string, int>, std::size_t> shifted_sites;
+    for (std::size_t i = 0; i < shifted.sources.size(); ++i)
+    {
+        const auto & source = shifted.sources[i];
+        const auto record = std::ranges::find_if(provenance, [&](const auto & row) {
+            return row.as_object().at("key").as_string() == source.model_key;
+        });
+        if (record == provenance.end() || !source.metadata)
+            throw std::invalid_argument("Missing training perturbation provenance");
+        const auto & replay = record->as_object();
+        const auto clean = std::ranges::find_if(data.sources, [&](const auto & entry) {
+            return entry.metadata && entry.metadata->map_sha256 == source.metadata->map_sha256 &&
+                entry.metadata->model_sha256 == json::value_to<std::string>(replay.at("original_model_sha256")) &&
+                entry.validation_group == source.validation_group;
+        });
+        if (clean == data.sources.end() || replay.at("sigma").to_number<double>() != .025 ||
+            replay.at("seed").to_number<int>() != 20261201 ||
+            scopes[static_cast<std::size_t>(clean - data.sources.begin())].chains != shifted_scopes[i].chains)
+            throw std::invalid_argument("Perturbation source does not match a training Model/Map and selected chains");
+    }
+    for (std::size_t i = 0; i < shifted.samples.size(); ++i)
+    {
+        const auto & sample = shifted.samples[i];
+        const auto & hash = *shifted.sources[sample.source_index].metadata->map_sha256;
+        if (!shifted_sites.emplace(std::pair{hash, sample.local_features.serial_id}, i).second)
+            throw std::invalid_argument("Repeated paired perturbation target");
+    }
+    const auto folder = output / "reference-audit";
+    fs::create_directories(folder);
+    const auto shifted_records = WriteAudit(folder, shifted, shifted_scopes);
+    const auto shifted_parameters = WriteParameterAudit(folder, shifted, shifted_scopes, shifted_records);
+    const auto shifted_responses = WriteResponseAudit(folder, shifted, shifted_scopes);
+    const auto relative = WriteParameterAudit(output, data, scopes, records);
+    const auto response = WriteResponseAudit(output, data, scopes);
+    for (const auto rep : {"Y0", "Y1", "Y2", "Y5", "F5", "X3"})
+        for (const auto robust : {false, true})
+        {
+            data.research = StudyRows(data, records, relative, response, rep, robust);
+            shifted.research = StudyRows(shifted, shifted_records, shifted_parameters, shifted_responses, rep, robust);
+            auto & paired = data.research->perturbations;
+            paired.resize(data.samples.size());
+            for (std::size_t i = 0; i < data.samples.size(); ++i)
+            {
+                const auto & sample = data.samples[i];
+                const auto & source = data.sources[sample.source_index];
+                const auto found = shifted_sites.find({*source.metadata->map_sha256, sample.local_features.serial_id});
+                if (found != shifted_sites.end() && EligibleFeatures(shifted, found->second))
+                    paired[i] = shifted.research->rows[found->second];
+            }
+            Evaluate(results, predictions, diagnostics, data, "CNO", rep, robust,
+                {classes.begin(), classes.end() - 1}, FeatureRepresentation::F3, jobs, &design);
+            Evaluate(results, predictions, diagnostics, data, "CNOS", rep, robust,
+                classes, FeatureRepresentation::F3, jobs, &design);
+        }
+}
+
 void RealStudy(const fs::path & manifest, const fs::path & output, int jobs, std::string_view revision, bool audit_only,
-    const fs::path & apoferritin_audit = {}, std::string_view study_mode = {})
+    const fs::path & apoferritin_audit = {}, std::string_view study_mode = {},
+    const fs::path & perturbations = {})
 {
     const bool apoferritin = !apoferritin_audit.empty();
     json::array ledger;
@@ -482,6 +590,12 @@ void RealStudy(const fs::path & manifest, const fs::path & output, int jobs, std
         "complete,failure,p_C,p_N,p_O,p_S\n";
     const auto * grouping = apoferritin ? &design : nullptr;
     std::vector classes{Element::CARBON, Element::NITROGEN, Element::OXYGEN, Element::SULFUR};
+    if (!perturbations.empty())
+    {
+        EvaluatePerturbationScaling(perturbations, output, data, scopes, records, design,
+            results, predictions, diagnostics, classes, jobs);
+        return;
+    }
     for (bool robust : {false, true})
     {
         if (study_mode == "--apoferritin-relative" || study_mode == "--apoferritin-bounded") break;
@@ -675,7 +789,8 @@ std::vector<ClassificationPrediction> PredictKnn(const ClassificationDataset & t
     return predictions;
 }
 
-void ApoferritinSimulationStudy(const fs::path & saved, const fs::path & output, int jobs, const fs::path & extra)
+void ApoferritinSimulationStudy(const fs::path & saved, const fs::path & output, int jobs, const fs::path & extra,
+    const fs::path & reference_path = {})
 {
     std::map<std::string, SimulationCohort> cohorts;
     LoadSimulation(saved, cohorts);
@@ -697,6 +812,8 @@ void ApoferritinSimulationStudy(const fs::path & saved, const fs::path & output,
     const std::array<std::pair<std::string_view, std::span<const std::size_t>>, 4> layouts{{
         {"Y1", {}}, {"Y2", kY2}, {"Y3", kY3}, {"Y5", kY5}
     }};
+    std::map<std::string, SimulationCohort> references;
+    if (!reference_path.empty()) LoadSimulation(reference_path, references);
     std::map<std::string, std::vector<RelativeParameters>> parameters;
     std::map<std::string, ResponseRows> responses;
     for (const auto & [name, cohort] : cohorts)
@@ -707,12 +824,42 @@ void ApoferritinSimulationStudy(const fs::path & saved, const fs::path & output,
         parameters.emplace(name, WriteParameterAudit(folder, cohort.data, cohort.scopes, cohort.estimated));
         responses.emplace(name, WriteResponseAudit(folder, cohort.data, cohort.scopes));
     }
+    const auto reference_dir = output / "paired-reference";
+    std::vector<RelativeParameters> ref_parameters;
+    ResponseRows ref_responses;
+    if (!references.empty())
+    {
+        fs::create_directories(reference_dir);
+        const auto & moved = references.at("P-M1");
+        ref_parameters = WriteParameterAudit(reference_dir, moved.data, moved.scopes, moved.estimated);
+        ref_responses = WriteResponseAudit(reference_dir, moved.data, moved.scopes);
+    }
     for (const auto & [rep, layout] : layouts)
     {
         for (auto & [name, cohort] : cohorts)
         {
             cohort.data.research = layout.empty() ? SignalFeatureRows(cohort.estimated, kSignalLayouts[4], true) :
                 ParameterRows(parameters.at(name), layout, true, responses.at(name));
+            if (!references.empty() && name == "M1")
+            {
+                auto & moved = references.at("P-M1");
+                moved.data.research = layout.empty() ? SignalFeatureRows(moved.estimated, kSignalLayouts[4], true) :
+                    ParameterRows(ref_parameters, layout, true, ref_responses);
+                if (cohort.data.samples.size() != moved.data.samples.size())
+                    throw std::invalid_argument("Synthetic reference changed the M1 target population");
+                auto & aligned = cohort.data.research->perturbations;
+                for (std::size_t i = 0; i < cohort.data.samples.size(); ++i)
+                {
+                    const auto & clean = cohort.data.samples[i];
+                    const auto & shifted = moved.data.samples[i];
+                    const auto & a = cohort.data.sources[clean.source_index];
+                    const auto & b = moved.data.sources[shifted.source_index];
+                    if (clean.local_features.serial_id != shifted.local_features.serial_id ||
+                        a.metadata->map_sha256 != b.metadata->map_sha256 || a.validation_group != b.validation_group)
+                        throw std::invalid_argument("Synthetic reference changed the M1 target identity");
+                    aligned.push_back(EligibleFeatures(moved.data, i) ? moved.data.research->rows[i] : std::nullopt);
+                }
+            }
             Evaluate(within, predictions, states, cohort.data, name, rep, true, classes, FeatureRepresentation::F3, jobs);
         }
         for (const auto & [name, test] : cohorts)
@@ -985,11 +1132,13 @@ int main(int argc, char ** argv)
 {
     try
     {
-        if (argc < 5 || argc > 7)
+        if (argc < 5 || argc > 8)
             throw std::invalid_argument("Usage: classification_signal_representation INPUT OUTPUT JOBS REVISION "
                 "[--audit-only | --simulation [EXTRA_SIMULATIONS] | --geometry-pair PERTURBED_MANIFEST | "
                 "--apoferritin-baseline AUDITED_COHORT | --apoferritin-relative AUDITED_COHORT | "
-                "--apoferritin-bounded AUDITED_COHORT | --apoferritin-simulation [EXTRA_SIMULATIONS]]");
+                "--apoferritin-bounded AUDITED_COHORT | --apoferritin-simulation [EXTRA_SIMULATIONS] | "
+                "--apoferritin-scaling AUDITED_COHORT PERTURBATIONS | "
+                "--apoferritin-scaling-simulation EXTRA_SIMULATIONS PERTURBATIONS]");
         int jobs{};
         const std::string_view count(argv[3]);
         const auto [end, error] = std::from_chars(count.begin(), count.end(), jobs);
@@ -1000,9 +1149,13 @@ int main(int argc, char ** argv)
         const std::string_view mode = argc >= 6 ? argv[5] : "";
         if (mode == "--simulation")
             SimulationStudy(argv[1], argv[2], jobs, argc == 7 ? fs::path(argv[6]) : fs::path{});
-        else if (mode == "--apoferritin-simulation")
+        else if (mode == "--apoferritin-scaling-simulation" && argc == 8)
+            ApoferritinSimulationStudy(argv[1], argv[2], jobs, argv[6], argv[7]);
+        else if (mode == "--apoferritin-simulation" && argc <= 7)
             ApoferritinSimulationStudy(argv[1], argv[2], jobs, argc == 7 ? fs::path(argv[6]) : fs::path{});
         else if (mode == "--geometry-pair" && argc == 7) GeometryPairStudy(argv[1],argv[6],argv[2],jobs);
+        else if (mode == "--apoferritin-scaling" && argc == 8)
+            RealStudy(argv[1], argv[2], jobs, argv[4], false, argv[6], mode, argv[7]);
         else if ((mode == "--apoferritin-baseline" || mode == "--apoferritin-relative" ||
             mode == "--apoferritin-bounded") && argc == 7)
             RealStudy(argv[1], argv[2], jobs, argv[4], false, argv[6], mode);

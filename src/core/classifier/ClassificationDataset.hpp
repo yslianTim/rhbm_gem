@@ -75,6 +75,8 @@ struct ClassificationDataset
         std::vector<std::optional<std::array<double, kLocalFittingFeatureCount>>> rows;
         std::vector<std::string_view> names;
         std::bitset<kLocalFittingFeatureCount> asinh_columns;
+        // Optional paired, same-identity perturbation values for training-only studies.
+        std::vector<std::optional<std::array<double, kLocalFittingFeatureCount>>> perturbations;
     };
     std::optional<ResearchFeatures> research;
 };
