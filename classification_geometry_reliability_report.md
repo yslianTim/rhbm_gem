@@ -119,3 +119,34 @@ MF0 在所有表徵為 25%。MF1 的 reference-floor 將 Y5 由 36.46% 降至 31
 **Not Run。** MF1 未通過每個 parent 的預先啟動門檻。MF2 雖符合物理條件，Y7 已恢復大部分可辨識訊號。目前尚無證據將剩餘分類誤差歸因於 tail fraction 本身的壓縮。未用這些結果調整門檻或生成函式。
 
 Fixture 產生和完整 JCE 的四 worker wall time 為 26.18 秒，峰值 RSS 約 129 MB。1／2／4 workers 的真值、solver recovery、physical pairs、分類預測、metrics 與前處理六項輸出逐位元相同。Numerical fixture 與既有 derived／observed tests 共 13 項通過。生成 manifest 記錄執行時的 base HEAD，生成程式由 P5J.3-A commit 固定。 [Numerical and thread evidence](local/classification-geometry-reliability/matched-fit)
+
+
+## K. Geometry reliability 分層
+
+raw margin 使用 k=15 的前兩位票數差除以 k。以整數票差確定區間 [0,0.2]、(0.2,0.4]、(0.4,0.6]、(0.6,0.8]、(0.8,1]，另保留 Geometry unavailable 層。prior-adjusted score margin 獨立保存。兩者均屬近鄰投票診斷。每個群的分層 BA attribution 使用該群完整母群的 class support，包含 correct-to-missing 與 missing-to-correct，並在所有資料組驗證分層總和重建 end-to-end 配對 BA。空分層的比率留空。
+
+以下為 CNOS 的 Y5，列出最低與最高 raw margin 層。分層 BA 在各群以其實際 supported classes 計算，再等權平均。Attribution 的分母仍是每個群完整的類別 support。
+
+| Condition | σ Å | Stratum | Targets | Geometry BA | Signal BA | Corrected | Introduced | BA attribution |
+| --- | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| clean | 0 | B0 | 190 | 59.85% | 58.54% | 36 | 15 | -1.633 pp |
+| clean | 0 | B4 | 11807 | 98.25% | 98.18% | 79 | 67 | -0.076 pp |
+| GS-D1 | 0.025 | B0 | 196 | 52.91% | 63.69% | 46 | 15 | +0.024 pp |
+| GS-D1 | 0.025 | B4 | 5472 | 85.47% | 88.65% | 48 | 13 | +2.528 pp |
+| GS-D2 | 0.025 | B0 | 373 | 43.43% | 67.33% | 108 | 29 | +0.370 pp |
+| GS-D2 | 0.025 | B4 | 4663 | 96.12% | 96.05% | 2 | 4 | -0.032 pp |
+| GS-D1 | 0.05 | B0 | 329 | 55.00% | 70.22% | 113 | 17 | +0.604 pp |
+| GS-D1 | 0.05 | B4 | 5196 | 76.41% | 79.07% | 31 | 9 | +2.172 pp |
+| GS-D2 | 0.05 | B0 | 729 | 50.03% | 70.38% | 156 | 59 | +0.030 pp |
+| GS-D2 | 0.05 | B4 | 3905 | 78.17% | 78.24% | 1 | 6 | -0.027 pp |
+| GS-D1 | 0.1 | B0 | 459 | 40.90% | 46.60% | 174 | 10 | -0.030 pp |
+| GS-D1 | 0.1 | B4 | 4857 | 66.26% | 51.56% | 17 | 12 | -11.900 pp |
+| GS-D2 | 0.1 | B0 | 1229 | 60.92% | 0.00% | 0 | 0 | -19.346 pp |
+| GS-D2 | 0.1 | B4 | 2972 | 53.95% | 0.00% | 0 | 0 | -27.467 pp |
+
+
+GS-D1 在 0.025／0.05 Å 的 B4 分別修正 48／31 個錯誤，並貢獻 +2.53／+2.17 pp 的整體 BA。0.025 Å 的 B4 在四個實驗群方向均為正。GS-D2 的增益分布不同，0.05 Å 最大單層貢獻來自 B3。Clean 全八來源與強擾動的結果也受各分層的少數類支援與訊號可用性影響。明確保存 raw／adjusted distributions、high-margin errors、true-class availability、Synthetic M1、MF 條件及全部元素分層。全八來源 clean queries 在 1／2／4 workers 逐位元一致。 [Reliability evidence](local/classification-geometry-reliability/reliability)
+
+## L. Adaptive integration
+
+**Not Run。** D-APF 的正向訊號貢獻未一致集中在低 margin，高 margin 在 GS-D1 可提供主要效益。本次保留分層結果，沒有選擇 threshold 或 fallback。

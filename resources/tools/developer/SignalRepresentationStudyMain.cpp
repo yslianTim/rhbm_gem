@@ -2321,6 +2321,7 @@ void ApoferritinGeometryStress(const fs::path & original, const fs::path & ledge
 
 #include "GeometryStressStudy.inl"
 #include "MatchedFitClassification.inl"
+#include "ReliabilitySignalStudy.inl"
 
 void SyntheticGeometryStress(const fs::path & original, const fs::path & shifted, const fs::path & output, int jobs)
 {
@@ -2867,6 +2868,7 @@ int main(int argc, char ** argv)
                 "--apoferritin-geometry-stress AUDITED_COHORT PREVIOUS_POLICY PERTURBATION_EVIDENCE | "
                 "--apoferritin-multiscale-stress AUDITED_COHORT PREVIOUS_POLICY REPLAY_COHORT | "
                 "--observed-geometry-stress SHIFTED_SIMULATION | --matched-fit-classification | "
+                "--geometry-reliability-simulation | --geometry-reliability-apoferritin AUDIT FROZEN_V3 | "
                 "--apoferritin-research-freeze AUDITED_COHORT V2_POLICY INTEGRATED_SELECTION BALANCED_RESULTS | "
                 "--apoferritin-external AUDITED_COHORT FROZEN_POLICY "
                 "EXTERNAL_MANIFEST EXTERNAL_AUDIT]");
@@ -2903,6 +2905,10 @@ int main(int argc, char ** argv)
             MultiScaleGeometryStress(argv[1], argv[6], argv[7], argv[8], argv[2], jobs);
         else if (mode == "--matched-fit-classification" && argc == 6)
             EvaluateMatchedFit(argv[1],argv[2],jobs);
+        else if (mode == "--geometry-reliability-simulation" && argc == 6)
+            StudyReliabilityQueries(argv[1],argv[2],jobs);
+        else if (mode == "--geometry-reliability-apoferritin" && argc == 8)
+            StudyReliabilityQueries(argv[1],argv[2],jobs,argv[6],argv[7]);
         else if (mode == "--observed-geometry-stress" && argc == 7)
             SyntheticGeometryStress(argv[1], argv[6], argv[2], jobs);
         else if (mode == "--apoferritin-research-freeze" && argc == 10)
