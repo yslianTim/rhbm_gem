@@ -3,9 +3,12 @@
 #include "FrozenSignalStudy.hpp"
 #include "GeometrySignalStudy.hpp"
 #include "GeometryStudy.hpp"
+#include "utils/domain/FileFingerprint.hpp"
 
 #include <rhbm_gem/data/io/DataRepository.hpp>
+#include <rhbm_gem/data/io/ModelMapFileIO.hpp>
 #include <rhbm_gem/data/object/AtomObject.hpp>
+#include <rhbm_gem/data/object/ChemicalComponentEntry.hpp>
 #include <rhbm_gem/data/object/ModelAnalysisView.hpp>
 #include <rhbm_gem/data/object/ModelObject.hpp>
 #include <rhbm_gem/utils/domain/ChemicalDataHelper.hpp>
@@ -1143,21 +1146,22 @@ TransferCohort LoadTransferCohort(const fs::path & manifest, const fs::path & le
 {
     TransferCohort result;
     std::ifstream ledger_input(ledger_path);
-    const auto ledger = json::parse(ledger_input).as_object().at("sources").as_array();
+    const auto ledger = json::parse(ledger_input).as_object();
     std::set<std::string> seen;
     std::vector<GeometryRows> geometry;
     std::vector<std::string> parents;
     result.data = LoadClassificationDataset(manifest, [&](const ModelObject & model, std::size_t) {
         const auto pdb = model.GetPdbID();
-        const auto entry = std::ranges::find_if(ledger, [&](const auto & row) {
+        const auto & entries = ledger.at("sources").as_array();
+        const auto entry = std::ranges::find_if(entries, [&](const auto & row) {
             return row.as_object().at("pdb").as_string() == pdb;
         });
-        if (entry == ledger.end()) throw std::invalid_argument("Missing source audit: " + pdb);
+        if (entry == entries.end()) throw std::invalid_argument("Missing source audit: " + pdb);
         const auto & row = entry->as_object();
         auto scope = CaptureRun(model);
         if (training)
         {
-            CheckApoferritinSource(model, ledger, seen);
+            CheckApoferritinSource(model, entries, seen);
             parents.push_back(json::value_to<std::string>(row.at("parent")));
         }
         else
@@ -1178,6 +1182,63 @@ TransferCohort LoadTransferCohort(const fs::path & manifest, const fs::path & le
     for (std::size_t i = 0; i < result.data.sources.size(); ++i)
         if (result.data.sources[i].validation_group != parents[i])
             throw std::invalid_argument("Source group disagrees with the audited cohort");
+    fs::create_directories(output);
+    if (!training)
+    {
+        auto inventory = Output(output / "external_model_only_targets.csv");
+        inventory << "source,serial,element,chain,category\n";
+        for (const auto & entry : ledger.at("sources").as_array())
+        {
+            const auto & row = entry.as_object();
+            const auto pdb = json::value_to<std::string>(row.at("pdb"));
+            const auto * missing = row.if_contains("run_unavailable_reason");
+            if (seen.contains(pdb) || !missing || !json::value_to<std::string>(*missing).starts_with("Missing persisted Model or Joint result") ||
+                row.at("admission").as_string() != "in-scope") continue;
+            const auto root = fs::path(json::value_to<std::string>(ledger.at("data_directory")));
+            const auto path = root / json::value_to<std::string>(row.at("model"));
+            const auto model_hash = json::value_to<std::string>(row.at("model_sha256"));
+            if (FileSha256(path) != model_hash)
+                throw std::invalid_argument("Model-only external inventory changed fingerprint: " + pdb);
+            auto model = ReadModel(path);
+            const auto chains = json::value_to<std::set<std::string>>(row.at("chains"));
+            model->SelectAtoms([&](const AtomObject & atom) {
+                return atom.GetElement() != Element::HYDROGEN && chains.contains(atom.GetChainID());
+            });
+            const auto family = json::value_to<std::string>(row.at("family"));
+            auto scope = CaptureRun(*model);
+            if (model->GetPdbID() != pdb || model->GetEmdID() != row.at("emdb").as_string() ||
+                model->GetResolution() != row.at("resolution_angstrom").to_number<double>() ||
+                !(model->GetResolution() > 0. && model->GetResolution() < 2.) ||
+                family == "apoferritin" || scope.chains != chains || chains.empty())
+                throw std::invalid_argument("Could not verify the Model-only external scope: " + pdb);
+            ClassificationSource source;
+            source.database = fs::canonical(path);
+            source.model_key = path.stem().string();
+            source.validation_group = family;
+            source.map_family = json::value_to<std::string>(row.at("emdb"));
+            // Input fingerprints supply cohort isolation even when fitting saved no Joint snapshot.
+            source.metadata.emplace();
+            source.metadata->model_path = path.string();
+            source.metadata->model_sha256 = model_hash;
+            source.metadata->map_sha256 = json::value_to<std::string>(row.at("map_sha256"));
+            for (const auto * atom : model->GetSelectedAtoms())
+            {
+                const auto * component = model->FindChemicalComponentEntry(atom->GetComponentKey());
+                auto type = component ? component->GetComponentType() : "";
+                std::ranges::transform(type, type.begin(), [](unsigned char c) { return std::tolower(c); });
+                const auto category = atom->GetComponentID() == "HOH" ? "water" :
+                    type.find("peptide linking") != std::string::npos ? "protein-polymer" : "ligand-or-other";
+                inventory << source.model_key << ',' << atom->GetSerialID() << ',' << Label(atom->GetElement())
+                    << ',' << atom->GetChainID() << ',' << category << '\n';
+            }
+            auto targets = BuildClassificationSamples(*model, source, result.data.sources.size());
+            std::ranges::move(targets, std::back_inserter(result.data.samples));
+            result.data.sources.push_back(std::move(source));
+            result.scopes.push_back(std::move(scope));
+            result.tiers.push_back(json::value_to<std::string>(row.at("tier")));
+            geometry.push_back(ComputeGeometry(CaptureGeometry(*model)));
+        }
+    }
     result.geometry.names = {kLocalFittingFeatureNames[0], kLocalFittingFeatureNames[1]};
     for (const auto & sample : result.data.samples)
     {
@@ -1190,7 +1251,6 @@ TransferCohort LoadTransferCohort(const fs::path & manifest, const fs::path & le
             if (std::isfinite(g.sum) && std::isfinite(g.distance)) features = FeatureVector{g.sum, g.distance};
         }
     }
-    fs::create_directories(output);
     result.records = WriteAudit(output, result.data, result.scopes);
     result.parameters = WriteParameterAudit(output, result.data, result.scopes, result.records);
     result.responses = WriteResponseAudit(output, result.data, result.scopes);
@@ -1423,7 +1483,7 @@ void PredictApoferritinTransfer(const fs::path & manifest, const fs::path & ledg
     const fs::path & frozen_path, const fs::path & external_manifest, const fs::path & external_ledger)
 {
     std::ifstream lock(frozen_path);
-    const auto frozen = json::parse(lock).as_object();
+    const auto frozen = json::parse(lock, {}, {.numbers = json::number_precision::precise}).as_object();
     if (frozen.at("policy_version").to_number<int>() != 1 || frozen.at("biological_family").as_string() != "apoferritin")
         throw std::invalid_argument("Invalid frozen apoferritin policy");
     const auto train = LoadTransferCohort(manifest, ledger, output / "training-audit", true);
@@ -1491,7 +1551,7 @@ void PredictApoferritinTransfer(const fs::path & manifest, const fs::path & ledg
         {
             const auto fitted = PrepareFoldTraining(train_layout, training, classes);
             if (row.at("preprocessing") != FrozenPreprocessing(fitted))
-                throw std::invalid_argument("Training preprocessing disagrees with frozen state");
+                throw std::invalid_argument("Training preprocessing disagrees with frozen state: " + task + "/" + name);
             voted = PredictKnn(test_layout, targets, fitted, k, jobs);
         }
         timings << task << ',' << name << ',' << std::chrono::duration<double>(Clock::now() - clock).count() << '\n';
