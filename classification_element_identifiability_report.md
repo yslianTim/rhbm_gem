@@ -91,3 +91,56 @@ CNO Y5 的 K1 將 BA 由 53.80% 提至 58.74%，N recall 由 9.86% 提至 44.49%
 | Y5 | 51.31% | 50.13% | −1.19 pp | 100% |
 
 Y5 的部分內部分類效果與同源近鄰相依。此設計只測量同源近鄰的影響，strict unseen-site 效果仍未測量。 [位點排除結果](local/classification-element-identifiability/balanced-classification/homologous_site_exclusion_results.csv)
+
+## G. Observed Signal Definitions
+
+從 SQLite v28 的 production `original-grid-v3` peeling evidence 取用帶符號的 response \(u=y-\sum_{j\ne i}\widehat f_j\)。每列保留 Original row、grid index 及座標。驗證 accepted target point、source run、grid identity、region 與 contributor reconstruction contract。重建 provenance 包含 donor policy、合格 donors 數及 replacement 數。各 source 的輸出另保存 grid、spacing、origin、normalization divisor 與 Model／Map fingerprints。
+
+令 \(S\) 為 \([0,1]\) Å 的格點，\(L\) 為 \((1,2]\) Å 的格點。均勻格點的共同 voxel volume 在比值中抵消。
+
+\[
+T_{\mathrm{obs}}=\frac{\sum_L|u|}{\sum_S|u|+\sum_L|u|},
+\qquad
+T_{\mathrm{fit}}=\frac{\sum_L|A G+C K|}{\sum_S|A G+C K|+\sum_L|A G+C K|},
+\qquad \Delta T=T_{\mathrm{obs}}-T_{\mathrm{fit}}.
+\]
+
+兩個 fractions 使用相同可取得的格點和區界。各區的存檔候選數是同一 Original grid 的離散分母。缺失 voxel 保持 unavailable。逐原子證據包含候選與 available counts、有效體積、區域 coverage、缺少 contributors 數、grid boundary 標記與兩個模型的 magnitude。空白支撐域或零分母標示 unavailable，合法零尾訊號及零中心訊號分別保留 0 與 1。使用寬精度計算 magnitude sums 與差值，記錄無法表示的非零比值。
+
+## H. Controlled Physical Experiments
+
+固定 k=15、T0／S0 和 K0，等權平均四個 synthetic parents。表內 coverage 相對於全部 384 個 targets，其餘分數在共同明確支撐域計算。
+
+| Condition | Y5 BA | YC BA | Y6 BA | Y7 BA | Coverage |
+|---|---:|---:|---:|---:|---:|
+| M0 identical signal | 25.00% | 25.00% | 25.00% | 25.00% | 100% |
+| M1 | 95.83% | 95.57% | 95.57% | 94.79% | 100% |
+| M2 | 29.43% | 29.17% | 29.17% | 32.29% | 100% |
+| U-neutral | 100% | 100% | 100% | 100% | 100% |
+| U-core-tail | 100% | 100% | 100% | 100% | 100% |
+| 0.25 Å grid, clean | 94.62% | 94.62% | 94.62% | 95.40% | 93.75% |
+| 1.00 Å grid, clean | 97.40% | 94.27% | 94.27% | 96.88% | 100% |
+| 1% noise | 100% | 99.22% | 99.22% | 97.40% | 100% |
+| 5% noise | 100% | 99.22% | 99.22% | 95.83% | 100% |
+| 10% noise | 100% | 99.22% | 99.22% | 92.97% | 100% |
+| Close mixing | 96.61% | 96.61% | 96.61% | 96.61% | 100% |
+| Wide mixing | 99.74% | 97.92% | 97.92% | 97.40% | 100% |
+
+Analytic exact-response 與共同比例測試得到 \(\Delta T=0\)。M0 提供陰性對照。U-neutral 與 U-core-tail 有非零平均 \(\Delta T\)，Y5 已達 100% BA，限制了額外辨識效果的測量。M2 的 Y7 有 2.87 pp 增益，絕對分數仍低。M1 從 0 至 10% noise 時，平均 \(\Delta T\) 從接近 0 增至 0.001347，標準差增至 0.002509，顯示 noise 可改變絕對值聚合量。額外 radial profile 標示 Not Run。 [受控物理比較](local/classification-element-identifiability/observed-signal/simulations)
+
+Matched-model oracle 使用保存的生成參數和真實中心，在 estimated peeling 相同可用格點上減去非目標原子的真實貢獻。逐原子的 oracle 與 estimated fractions、差值及真值檔案 SHA-256 皆保存。座標回放比較四個既有 \(\sigma\) 設定（0、0.025、0.05、0.10 Å），各自重新使用該回放的 Joint estimates 與格點。新增 numerical tests 涵蓋解析對照、比例不變性、區界、missing support、合法端點、零分母及極端 magnitude。 [Oracle 對照](local/classification-element-identifiability/observed-signal/simulations/observed_oracle_peeling.csv)
+
+## I. Apoferritin Internal Observed Signal Evaluation
+
+與 H 節相同的固定 k／preprocessing。D-APF 的 12,426 個 targets 均有合法 matched tail fractions，故 natural 和 common-qualified 人口相同。下表為 CNOS，元素指標為 pooled counts。
+
+| Representation | Group-average BA | Worst-group BA | N Recall | N Precision | S Recall | S Precision | Coverage |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Y5 | 52.39% | 38.63% | 12.28% | 39.35% | 60.42% | 74.36% | 100% |
+| YC | 50.85% | 38.19% | 7.80% | 33.41% | 52.08% | 83.33% | 100% |
+| Y6 | 52.09% | 39.49% | 11.42% | 42.75% | 56.25% | 79.41% | 100% |
+| Y7 | 52.23% | 38.49% | 11.58% | 39.05% | 60.42% | 80.56% | 100% |
+
+CNO 的 Y6 為 53.76%，Y5 為 53.57%，Y6 在兩群方向為正。CNOS 的 Y6、Y7 均高於 YC 的平均 BA，但低於 Y5。比較 Y6 對 YC 與 Y5 的配對結果後，現有四群尚未提供一致的額外訊息增益。 [D-APF 觀測特徵評估](local/classification-element-identifiability/observed-signal/apoferritin)
+
+D-APF 的逐原子 fractions、support、分群 metrics 及配對差異在 1／2／4 workers 逐位元相同。

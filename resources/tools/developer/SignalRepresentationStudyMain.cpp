@@ -5,6 +5,8 @@
 #include "FrozenSignalStudy.hpp"
 #include "GeometrySignalStudy.hpp"
 #include "GeometryStudy.hpp"
+#include "ObservedSignalStudy.hpp"
+#include "core/command/detail/SimulationGeometry.hpp"
 #include "utils/domain/FileFingerprint.hpp"
 
 #include <rhbm_gem/data/io/DataRepository.hpp>
@@ -57,10 +59,12 @@ struct RunScope
     JointSignalRun signal;
     std::set<std::string> chains;
     std::optional<double> normalization_divisor;
+    std::map<int, ObservedTail> observed_tails;
+    json::object observation_provenance;
     double extraction_seconds{};
 };
 
-RunScope CaptureRun(const ModelObject & model)
+RunScope CaptureRun(const ModelObject & model, bool observations = false)
 {
     const auto start = Clock::now();
     RunScope scope;
@@ -70,6 +74,27 @@ RunScope CaptureRun(const ModelObject & model)
     {
         scope.signal = ExtractJointSignal(*joint);
         if (joint->metadata.map_normalization) scope.normalization_divisor = joint->metadata.map_normalization->divisor;
+        if (observations)
+        {
+            const auto & metadata = joint->metadata;
+            scope.observation_provenance = {{"definition",kObservedSignalDefinition},{"run",scope.signal.run_id},
+                {"model_sha256",json::value_from(metadata.model_sha256)},
+                {"map_sha256",json::value_from(metadata.map_sha256)},{"grid",json::value_from(metadata.grid_size)},
+                {"origin",json::value_from(metadata.origin)},{"spacing",json::value_from(metadata.grid_spacing)},
+                {"normalization_divisor",json::value_from(scope.normalization_divisor)},
+                {"peeling_contract",PostFitPeelingContract},{"joint_qualified",scope.signal.complete}};
+            if (joint->contributor_reconstruction)
+            {
+                const auto & reconstruction = *joint->contributor_reconstruction;
+                scope.observation_provenance["reconstruction_contract"] = reconstruction.contract;
+                scope.observation_provenance["donor_policy"] = reconstruction.donor_policy;
+                scope.observation_provenance["replacements"] = reconstruction.replacements.size();
+                scope.observation_provenance["qualified_donors"] = reconstruction.qualified_donor_count;
+            }
+            for (const auto * atom : model.GetSelectedAtoms())
+                if (atom->GetElement() != Element::HYDROGEN)
+                    scope.observed_tails.emplace(atom->GetSerialID(), ExtractObservedTail(*joint, scope.signal, *atom));
+        }
     }
     scope.extraction_seconds = std::chrono::duration<double>(Clock::now() - start).count();
     return scope;
@@ -676,9 +701,34 @@ struct SimulationCohort
     std::vector<RunScope> scopes;
     std::vector<DerivedSignalRecord> estimated, truth, common_truth;
     ClassificationDataset::ResearchFeatures geometry;
+    std::vector<std::optional<double>> oracle_tail;
 };
 
-void LoadSimulation(const fs::path & directory, std::map<std::string, SimulationCohort> & cohorts)
+std::optional<double> OracleTailFraction(const AtomObject & atom, const std::map<int, AcceptedSignalPoint> & truth,
+    const std::map<int, std::array<double, 3>> & positions)
+{
+    const auto local = AtomLocalPotentialView::For(atom);
+    if (!local.IsAvailable() || !local.GetPostFitPeeling() || !local.GetJointStageEstimate().point) return {};
+    auto samples = local.GetPostFitPeeling()->samples;
+    using rhbm_gem::core::simulation::SupportSquare;
+    for (auto & sample : samples)
+    {
+        // Use the same available original-grid support as the estimated peeling.
+        if (!sample.response) continue;
+        long double response = sample.observation.map_value;
+        for (const auto & [serial, p] : truth)
+        {
+            if (serial == atom.GetSerialID()) continue;
+            const auto distance = SupportSquare(sample.observation.position, positions.at(serial));
+            const auto basis = core::joint_component::EvaluateKernel(distance, p.width, 2.5);
+            response -= p.amplitude * basis.gaussian + p.charge * basis.charge;
+        }
+        sample.response = static_cast<double>(response);
+    }
+    return PairedTailFractions(samples, *local.GetJointStageEstimate().point).observed.value;
+}
+
+void LoadSimulation(const fs::path & directory, std::map<std::string, SimulationCohort> & cohorts, bool observations = false)
 {
     const auto database = directory / "signal.sqlite";
     const DataRepository repository(database, DataRepository::Access::ReadOnly);
@@ -688,6 +738,7 @@ void LoadSimulation(const fs::path & directory, std::map<std::string, Simulation
     if (!truth_csv || !fingerprints || !recovery) throw std::runtime_error("Missing saved simulation evidence.");
     std::map<std::pair<std::string, int>, Element> labels;
     std::map<std::string, std::map<int, AcceptedSignalPoint>> truth;
+    std::map<std::string, std::map<int, std::array<double, 3>>> positions;
     const auto csv = [](const std::string & line) {
         std::vector<std::string> columns;
         std::istringstream values(line);
@@ -699,9 +750,12 @@ void LoadSimulation(const fs::path & directory, std::map<std::string, Simulation
     while (std::getline(truth_csv, line))
     {
         const auto row = csv(line);
-        if (!labels.emplace(std::pair{row.at(3), std::stoi(row.at(4))},
+        const auto serial = std::stoi(row.at(4));
+        if (!labels.emplace(std::pair{row.at(3), serial},
             ChemicalDataHelper::GetElementFromString(row.at(5))).second)
             throw std::runtime_error("Duplicate simulation truth atom identity.");
+        if (observations)
+            positions[row.at(3)].emplace(serial, std::array{std::stod(row.at(7)), std::stod(row.at(8)), std::stod(row.at(9))});
     }
     std::getline(recovery, line);
     const auto header = csv(line);
@@ -736,7 +790,7 @@ void LoadSimulation(const fs::path & directory, std::map<std::string, Simulation
         if (!source.metadata || json::value_from(source.metadata->model_sha256) != saved.at("model_sha256") ||
             json::value_from(source.metadata->map_sha256) != saved.at("map_sha256"))
             throw std::runtime_error("Simulation input fingerprints disagree: " + key);
-        const auto & scope = cohort.scopes.emplace_back(CaptureRun(*model));
+        const auto & scope = cohort.scopes.emplace_back(CaptureRun(*model, observations));
         const auto geometry = ComputeGeometry(CaptureGeometry(*model));
         cohort.geometry.names = {kLocalFittingFeatureNames[0], kLocalFittingFeatureNames[1]};
         JointSignalRun reference;
@@ -760,6 +814,9 @@ void LoadSimulation(const fs::path & directory, std::map<std::string, Simulation
             sample.element = labels.at({key, id});
             cohort.truth.push_back(ExtractDerivedSignal(reference, id));
             const auto & estimated = cohort.estimated.emplace_back(ExtractDerivedSignal(scope.signal, id));
+            if (observations)
+                cohort.oracle_tail.push_back(scope.signal.complete && !reference.points.empty() ?
+                    OracleTailFraction(*model->FindAtomPtr(id), reference.points, positions.at(key)) : std::nullopt);
             auto & common = cohort.common_truth.emplace_back(estimated.point ? cohort.truth.back() : DerivedSignalRecord{});
             if (common.point && common_median) common.relative_width = SignalRatio(common.point->width, *common_median);
             const auto & g = geometry.at(id).geometry;
@@ -1145,7 +1202,7 @@ struct TransferCohort
 };
 
 TransferCohort LoadTransferCohort(const fs::path & manifest, const fs::path & ledger_path, const fs::path & output,
-    bool training)
+    bool training, bool observations = false)
 {
     TransferCohort result;
     std::ifstream ledger_input(ledger_path);
@@ -1165,7 +1222,7 @@ TransferCohort LoadTransferCohort(const fs::path & manifest, const fs::path & le
         });
         if (entry == entries.end()) throw std::invalid_argument("Missing source audit: " + pdb);
         const auto & row = entry->as_object();
-        auto scope = CaptureRun(model);
+        auto scope = CaptureRun(model, observations);
         if (training)
         {
             CheckApoferritinSource(model, entries, seen);
@@ -1313,6 +1370,236 @@ ClassificationDataset TransferLayout(const TransferCohort & cohort, std::string_
     else
         result.research = StudyRows(result, cohort.records, cohort.parameters, cohort.responses, rep, robust);
     return result;
+}
+
+const ObservedTail & TailFor(std::span<const RunScope> scopes, const ClassificationSample & sample)
+{
+    const auto & tails = scopes[sample.source_index].observed_tails;
+    const auto found = tails.find(sample.local_features.serial_id);
+    static const ObservedTail missing = [] { ObservedTail row; row.failure = "original-grid-unavailable"; return row; }();
+    return found == tails.end() ? missing : found->second;
+}
+
+ClassificationDataset::ResearchFeatures ObservedRows(const ClassificationDataset & data, std::span<const RunScope> scopes,
+    const ClassificationDataset::ResearchFeatures & y5, std::string_view representation)
+{
+    if (representation == "Y5") return y5;
+    ClassificationDataset::ResearchFeatures rows;
+    const auto scalar = representation == "N6" || representation == "N7";
+    if (!scalar)
+    {
+        rows.names = y5.names;
+        rows.asinh_columns = y5.asinh_columns;
+    }
+    rows.names.emplace_back(representation == "YC" ? "matched fitted tail magnitude fraction" :
+        representation == "Y6" || representation == "N6" ? "observed peeled tail magnitude fraction" :
+        "observed-fitted tail magnitude fraction difference");
+    for (std::size_t i = 0; i < data.samples.size(); ++i)
+    {
+        const auto & tail = TailFor(scopes, data.samples[i]);
+        const auto value = representation == "YC" ? tail.fitted.value :
+            representation == "Y6" || representation == "N6" ? tail.observed.value : tail.difference.value;
+        auto & row = rows.rows.emplace_back();
+        if (!value || (!scalar && !y5.rows[i])) continue;
+        row = scalar ? FeatureVector{} : *y5.rows[i];
+        (*row)[rows.names.size() - 1] = *value;
+    }
+    return rows;
+}
+
+void WriteObservedAudit(std::ostream & audit, std::ostream & provenance, std::string_view condition,
+    const ClassificationDataset & data, std::span<const RunScope> scopes)
+{
+    for (std::size_t i = 0; i < scopes.size(); ++i)
+    {
+        auto source = scopes[i].observation_provenance;
+        source["condition"] = condition;
+        source["source"] = data.sources[i].model_key;
+        source["observation_origin"] = "persisted production original-grid-v3 post-fit peeling";
+        source["support"] = "[0,1] and (1,2] angstrom, paired finite available observations, equal voxel volume";
+        source["extraction_seconds"] = scopes[i].extraction_seconds;
+        provenance << json::serialize(source) << '\n';
+    }
+    for (const auto & sample : data.samples)
+    {
+        const auto & source = data.sources[sample.source_index];
+        const auto & scope = scopes[sample.source_index];
+        const auto & tail = TailFor(scopes, sample);
+        audit << condition << ',' << source.validation_group << ',' << source.model_key << ',' << scope.signal.run_id
+            << ',' << sample.local_features.serial_id << ',' << Label(sample.element);
+        for (const auto & v : {tail.observed, tail.fitted, tail.difference})
+        {
+            audit << ',';
+            Value(audit, v.value);
+            audit << ',' << RatioStatusName(v.status);
+        }
+        double volume{};
+        if (source.metadata)
+            volume = std::accumulate(source.metadata->grid_spacing.begin(), source.metadata->grid_spacing.end(), 1.,
+                std::multiplies<>{});
+        for (std::size_t r = 0; r < 2; ++r)
+        {
+            audit << ',' << tail.candidates[r] << ',' << tail.available[r] << ',' << volume * static_cast<double>(tail.available[r])
+                << ',' << tail.observed_magnitude[r] << ',' << tail.fitted_magnitude[r] << ',';
+            if (tail.candidates[r]) audit << static_cast<double>(tail.available[r]) / static_cast<double>(tail.candidates[r]);
+        }
+        audit << ',' << tail.missing_contributors << ',' << tail.bounded_by_grid << ',' << std::quoted(tail.failure) << '\n';
+    }
+}
+
+void EvaluateObservedMatrix(std::ostream & results, std::ostream & paired, std::string_view condition,
+    const ClassificationDataset & base, const ClassificationDataset::ResearchFeatures & y5,
+    std::span<const RunScope> scopes, bool simulation, int jobs)
+{
+    constexpr std::array elements{Element::CARBON, Element::NITROGEN, Element::OXYGEN, Element::SULFUR};
+    for (const auto common : {false, true})
+    {
+        auto groups = BuildIndependentGroups(base);
+        if (common)
+            for (auto & group : groups)
+                std::erase_if(group.samples, [&](auto i) {
+                    return !y5.rows[i] || !TailFor(scopes, base.samples[i]).difference.value;
+                });
+        const auto folds = BuildGroupedFolds(groups);
+        for (const auto count : {3u,4u})
+        {
+            if (simulation && count != 4) continue;
+            const auto classes = std::span(elements).first(count);
+            const auto task = count == 3 ? "CNO" : "CNOS";
+            using Key = std::tuple<std::size_t, double, std::string_view>;
+            std::map<Key, std::vector<ClassificationPrediction>> outcomes;
+            for (std::string_view rep : {"Y5", "YC", "Y6", "Y7", "N6", "N7"})
+            {
+                auto layout = base;
+                layout.research = ObservedRows(base, scopes, y5, rep);
+                for (const auto & nested : folds)
+                {
+                    const auto & fold = nested.outer;
+                    const auto group = fold.held_out_group;
+                    const auto fit = PrepareFoldTraining(layout, fold.training, classes);
+                    const auto metric = PackedMetric(fit.scaler, {1.,1.});
+                    const auto model = FitBlockKnn(fit, metric);
+                    constexpr std::size_t k = 15;
+                    const auto queries = model ? PrepareFoldQueries(layout, fold.test, fit.scaler, fit.transformation) :
+                        std::vector<FoldQuery>{};
+                    const auto neighbors = model ? SearchBlockKnn(*model, metric, queries, k, jobs) : std::vector<KnnNeighbors>{};
+                    const auto prior = FitVoteMeasure(layout, fit, false);
+                    for (const auto alpha : {0., 1.})
+                    {
+                        if (simulation && alpha != 0.) continue;
+                        auto & predictions = outcomes[{group, alpha, rep}];
+                        predictions.resize(fold.test.size());
+                        if (model)
+                            for (std::size_t i = 0; i < predictions.size(); ++i)
+                                predictions[i] = AdjustedDecision(BalanceVotes(*model, neighbors[i], k, prior, false, alpha));
+                        const auto score = ComputeClassificationMetrics(
+                            EvaluationObservations(layout, classes, fold.test, predictions), count);
+                        results << condition << ',' << task << ',' << (common ? "common-qualified" : "end-to-end")
+                            << ',' << rep << ',' << groups[group].id << ',' << alpha << ',' << k << ','
+                            << score.target << ',' << score.predicted << ',';
+                        Value(results, score.end_to_end_balanced_accuracy);
+                        for (const auto & e : score.elements)
+                        {
+                            results << ',' << e.support << ',' << e.true_positive << ',' << e.assigned << ',';
+                            Value(results, e.end_to_end_recall); results << ',';
+                            Value(results, e.precision);
+                        }
+                        if (count == 3) results << ",,,,,";
+                        results << '\n';
+                    }
+                }
+            }
+            for (const auto & [key, values] : outcomes)
+            {
+                const auto [group, alpha, rep] = key;
+                if (rep == "Y5") continue;
+                const auto & targets = folds[group].outer.test;
+                for (const auto reference : {"Y5", "YC"})
+                {
+                    if (rep == reference) continue;
+                    const auto & baseline = outcomes.at({group, alpha, reference});
+                    std::array<CorrectionCounts, 4> changed;
+                    for (std::size_t i = 0; i < targets.size(); ++i)
+                        if (const auto truth = ClassIndex(classes, base.samples[targets[i]].element))
+                            changed[*truth].Add(*truth, baseline[i].predicted_class, values[i].predicted_class);
+                    for (std::size_t i = 0; i < count; ++i)
+                    {
+                        const auto & row = changed[i];
+                        paired << condition << ',' << task << ',' << (common ? "common-qualified" : "end-to-end")
+                            << ',' << groups[group].id << ',' << alpha << ',' << reference << ',' << rep << ','
+                            << Label(classes[i]) << ',' << row.target << ',' << row.corrected << ',' << row.introduced
+                            << ',' << row.both_correct << ',' << row.both_incorrect << ',' << row.failures << '\n';
+                    }
+                }
+            }
+        }
+    }
+}
+
+json::object ReadFrozenPolicy(const fs::path & path);
+void CheckFrozenTraining(const json::object & frozen, const TransferCohort & train);
+
+void StudyObservedSignal(const fs::path & input, const fs::path & output, int jobs,
+    const fs::path & audit_path = {}, const fs::path & frozen_path = {})
+{
+    auto audit = Output(output / "observed_tail_fraction_features.csv");
+    auto provenance = Output(output / "observed_signal_provenance.jsonl");
+    auto results = Output(output / (audit_path.empty() ? "observed_signal_simulation_results.csv" :
+        "observed_signal_representation_results.csv"));
+    auto paired = Output(output / "observed_signal_paired_differences.csv");
+    audit << "condition,group,source,run,serial,element,T_obs,obs_status,T_fit,fit_status,delta,delta_status";
+    for (const auto region : {"signal", "tail"})
+        for (const auto item : {"candidates","available","volume","observed_magnitude","fitted_magnitude","coverage"})
+            audit << ',' << region << '_' << item;
+    audit << ",missing_contributors,grid_boundary,pair_failure\n";
+    results << "condition,task,population,representation,group,alpha,k,targets,predicted,e2e_ba";
+    for (const auto label : {"C", "N", "O", "S"})
+        for (const auto item : {"support","correct","assigned","recall","precision"}) results << ',' << label << '_' << item;
+    results << '\n';
+    paired << "condition,task,population,group,alpha,baseline,representation,element,targets,"
+        "corrected,introduced,both_correct,both_incorrect,unavailable\n";
+    if (!audit_path.empty())
+    {
+        const auto train = LoadTransferCohort(input, audit_path, output / "training-audit", true, true);
+        CheckFrozenTraining(ReadFrozenPolicy(frozen_path), train);
+        WriteObservedAudit(audit, provenance, "D-APF", train.data, train.scopes);
+        EvaluateObservedMatrix(results, paired, "D-APF", train.data,
+            StudyRows(train.data, train.records, train.parameters, train.responses, "Y5", false), train.scopes, false, jobs);
+    }
+    else
+    {
+        std::map<std::string, SimulationCohort> cohorts;
+        LoadSimulation(input, cohorts, true);
+        auto oracle = Output(output / "observed_oracle_peeling.csv");
+        oracle << "condition,source,serial,element,estimated_peeled_tail,oracle_peeled_tail,estimated_minus_oracle\n";
+        Output(output / "simulation_observation_evidence.json") << json::serialize(json::object{
+            {"truth_sha256",FileSha256(input / "signal_simulation_truth.csv")},
+            {"parameters_sha256",FileSha256(input / "signal_parameter_recovery.csv")},
+            {"fingerprints_sha256",FileSha256(input / "signal_run_fingerprints.jsonl")},
+            {"oracle","normalized generator truth, subtract true non-target contributors on the matched available support"}}) << '\n';
+        for (const auto & [name, cohort] : cohorts)
+        {
+            const auto folder = output / name;
+            fs::create_directories(folder);
+            const auto parameters = WriteParameterAudit(folder, cohort.data, cohort.scopes, cohort.estimated);
+            const auto response = WriteResponseAudit(folder, cohort.data, cohort.scopes);
+            WriteObservedAudit(audit, provenance, name, cohort.data, cohort.scopes);
+            for (std::size_t i = 0; i < cohort.data.samples.size(); ++i)
+            {
+                const auto & sample = cohort.data.samples[i];
+                const auto estimated = TailFor(cohort.scopes, sample).observed.value;
+                const auto actual = cohort.oracle_tail[i];
+                oracle << name << ',' << cohort.data.sources[sample.source_index].model_key << ','
+                    << sample.local_features.serial_id << ',' << Label(sample.element) << ',';
+                Value(oracle, estimated); oracle << ',';
+                Value(oracle, actual); oracle << ',';
+                if (estimated && actual) oracle << *estimated - *actual;
+                oracle << '\n';
+            }
+            EvaluateObservedMatrix(results, paired, name, cohort.data,
+                ParameterRows(parameters, kY5, false, response), cohort.scopes, true, jobs);
+        }
+    }
 }
 
 constexpr std::array kStudyElements{Element::CARBON, Element::NITROGEN, Element::OXYGEN, Element::SULFUR};
@@ -2088,6 +2375,7 @@ int main(int argc, char ** argv)
                 "--apoferritin-same-k AUDITED_COHORT PREVIOUS_POLICY | "
                 "--apoferritin-neighbor-audit AUDITED_COHORT PREVIOUS_POLICY | "
                 "--apoferritin-balanced AUDITED_COHORT PREVIOUS_POLICY HOMOLOGOUS_SITES | "
+                "--apoferritin-observed AUDITED_COHORT PREVIOUS_POLICY | --observed-simulation | "
                 "--apoferritin-external AUDITED_COHORT FROZEN_POLICY "
                 "EXTERNAL_MANIFEST EXTERNAL_AUDIT]");
         int jobs{};
@@ -2108,6 +2396,10 @@ int main(int argc, char ** argv)
             AuditApoferritinNeighbors(argv[1], argv[6], argv[2], argv[7], jobs);
         else if (mode == "--apoferritin-balanced" && argc == 9)
             StudyBalancedApoferritin(argv[1], argv[6], argv[2], argv[7], argv[8], argv[4], jobs);
+        else if (mode == "--apoferritin-observed" && argc == 8)
+            StudyObservedSignal(argv[1], argv[2], jobs, argv[6], argv[7]);
+        else if (mode == "--observed-simulation" && argc == 6)
+            StudyObservedSignal(argv[1], argv[2], jobs);
         else if (mode == "--apoferritin-external" && argc == 10)
             PredictApoferritinTransfer(argv[1], argv[6], argv[2], jobs, argv[7], argv[8], argv[9]);
         else if (mode == "--simulation" && argc <= 7)

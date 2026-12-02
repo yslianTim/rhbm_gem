@@ -226,6 +226,7 @@ set(CLASSIFICATION_TEST_SOURCES
     core/classifier/DerivedSignalStudy_test.cpp
     core/classifier/BoundedJointResponseStudy_test.cpp
     core/classifier/BalancedSignalStudy_test.cpp
+    core/classifier/ObservedSignalStudy_test.cpp
     core/classifier/FrozenSignalStudy_test.cpp
 )
 
