@@ -45,9 +45,10 @@ def prepare(args):
             logfile = args.output / (key + ".log")
             if logfile.exists():
                 raise FileExistsError(f"Reuse a verified database mapping or supply a fresh output directory: {logfile}")
+            shifted = (args.output / (key + "-coordinates.cif")).resolve()
             cmd = [str(args.runner.resolve()), str((args.data_directory / model).resolve()),
                    str((args.data_directory / row["map"]).resolve()), ",".join(row["chains"]),
-                   str(database), key, str(args.output / (key + "-unused.cif")), "0", "20261201",
+                   str(database), key, str(shifted), str(args.coordinate_sigma), str(args.coordinate_seed),
                    str(index), str(args.jobs), "0"]
             with logfile.open("x") as log:
                 process = subprocess.run(cmd, stdout=log, stderr=subprocess.STDOUT, env=environment, check=False)
@@ -59,12 +60,12 @@ def prepare(args):
             except (IndexError, json.JSONDecodeError):
                 pass
             if args.coordinate_sigma:
-                shifted = (args.output / (key + "-coordinates.cif")).resolve()
                 replay = source.get("fitting_evidence", {})
                 if not shifted.is_file() or (replay.get("original_model_sha256") != source["model_sha256"]
                         or replay.get("map_sha256") != source["map_sha256"]
                         or replay.get("selected_chains") != source["chains"]
                         or replay.get("model_sha256") != digest(shifted)
+                        or replay.get("key") != key or replay.get("source_index") != index
                         or replay.get("sigma") != args.coordinate_sigma or replay.get("seed") != args.coordinate_seed):
                     source.update(admission="unavailable", run_unavailable_reason="Unverified coordinate replay input")
                     print(source["pdb"],source["admission"],flush=True)

@@ -147,6 +147,55 @@ def summary(folder, frozen, cohort, condition, sigma, seed):
     write(folder/"frozen_reliability_element_attribution.csv",elements)
 
 
+def paired_queries(folder):
+    inventory = folder/"external-audit/external_inventory_reconciliation.jsonl"
+    sources = {row["model_key"]: row["pdb"] for line in inventory.read_text().splitlines()
+               if (row := json.loads(line)).get("model_key")}
+    policies = {"V-GS-G1": "G1", "V-GS-Y2": "Y2", "V-GS-Y5": "Y5"}
+    groups = defaultdict(dict)
+    for row in rows(folder/"external_predictions.csv"):
+        policy = policies.get(row["policy"])
+        if policy is None:
+            continue
+        source = sources[row["source"]]
+        group = groups[row["task"], row["family"], source]
+        sample = group.setdefault((row["serial"], row["element"]), {"element": row["element"]})
+        if policy in sample:
+            raise ValueError(f"Duplicate {source} target/policy in {folder}")
+        sample[policy] = row["prediction"]
+        sample[policy+"_eligible"] = row["eligible"] == "1"
+    return groups
+
+
+def compare_transfers(reference, shifted, output):
+    before, after = paired_queries(reference), paired_queries(shifted)
+    results = []
+    for task, family, pdb in sorted(before.keys() | after.keys()):
+        clean = before.get((task, family, pdb), {})
+        stress = after.get((task, family, pdb), {})
+        paired_keys = clean.keys() & stress.keys()
+        for rep in ("Y2", "Y5"):
+            for population in ("end-to-end", "common-qualified-both"):
+                keys = sorted(paired_keys)
+                if population == "common-qualified-both":
+                    keys = [key for key in keys if all(group[key][policy+"_eligible"]
+                            for group in (clean, stress) for policy in ("G1", rep))]
+                complete = bool(keys) and (population != "end-to-end" or clean.keys() == stress.keys())
+                data = dict(task=task, family=family, pdb=pdb, representation=rep, population=population,
+                            clean_targets=len(clean), stress_targets=len(stress), paired_targets=len(keys),
+                            status="Evaluated" if complete else "Unavailable")
+                for name, group in (("clean", clean), ("stress", stress)):
+                    if complete:
+                        g, s = (scores([group[key] for key in keys], policy) for policy in ("G1", rep))
+                        data.update({name+"_geometry_ba": g["ba"], name+"_signal_ba": s["ba"],
+                                     name+"_gain": s["ba"]-g["ba"], name+"_signal_coverage": s["predicted"]/s["target"]})
+                    else:
+                        data.update({name+key: None for key in ("_geometry_ba", "_signal_ba", "_gain", "_signal_coverage")})
+                data["compensation_gain"] = data["stress_gain"]-data["clean_gain"] if complete else None
+                results.append(data)
+    write(output, results)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     modes = parser.add_subparsers(dest="mode",required=True)
@@ -164,10 +213,16 @@ if __name__ == "__main__":
     study.add_argument("condition")
     study.add_argument("--sigma",type=float,default=0.)
     study.add_argument("--seed",type=int,default=20261201)
+    compare = modes.add_parser("compare")
+    compare.add_argument("reference", type=Path)
+    compare.add_argument("shifted", type=Path)
+    compare.add_argument("output", type=Path)
     args = parser.parse_args()
     if args.mode == "v4-inventory":
         preflight(args.inputs,args.output)
     elif args.mode == "known-stress":
         known_stress(args.historical,args.replays,args.output)
+    elif args.mode == "compare":
+        compare_transfers(args.reference,args.shifted,args.output)
     else:
         summary(args.folder,args.policy,args.cohort,args.condition,args.sigma,args.seed)

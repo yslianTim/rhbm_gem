@@ -203,10 +203,14 @@ void VerifyReliabilityExternalLedger(const json::object & freeze, const fs::path
         {
             const auto & pinned = match->as_object();
             const auto * replay = row.if_contains("replay");
-            if (row.at("chains") != pinned.at("chains") || row.at("map_sha256") != pinned.at("map_sha256") ||
-                (!condition && row.at("model_sha256") != pinned.at("model_sha256")) ||
+            if (row.at("chains") != pinned.at("chains") || row.at("map_sha256") != pinned.at("map_sha256"))
+                throw std::invalid_argument("V4 Map or selection changed after policy freeze: "+pdb);
+            if (condition && !replay && row.at("admission").as_string() == "unavailable" &&
+                row.at("model_sha256") == pinned.at("model_sha256"))
+                continue;
+            if ((!condition && row.at("model_sha256") != pinned.at("model_sha256")) ||
                 (condition && (!replay || replay->as_object().at("original_model_sha256") != pinned.at("model_sha256"))))
-                throw std::invalid_argument("V4 Model/Map or selection changed after policy freeze: "+pdb);
+                throw std::invalid_argument("V4 Model changed after policy freeze: "+pdb);
         }
         else
         {
