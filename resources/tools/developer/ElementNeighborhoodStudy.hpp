@@ -4,13 +4,23 @@
 
 #include <algorithm>
 #include <ostream>
+#include <set>
 
 namespace rhbm_gem::core::classifier::study {
 
 inline void AuditNeighborhood(std::ostream & output, const ClassificationDataset & train,
     const ClassificationDataset & test, std::span<const std::size_t> training, std::span<const std::size_t> targets,
-    std::span<const Element> classes, std::string_view prefix, int jobs)
+    std::span<const Element> classes, std::string_view prefix, int jobs,
+    std::span<const std::string> sites = {})
 {
+    constexpr std::array<std::string_view, 4> parents{"APF-G1","APF-G2","APF-G3","APF-G4"};
+    std::vector<std::size_t> source_parent;
+    for (const auto & source : train.sources)
+    {
+        const auto parent = std::ranges::find(parents, source.validation_group);
+        if (parent == parents.end()) throw std::invalid_argument("Neighborhood audit requires a D-APF training parent");
+        source_parent.push_back(static_cast<std::size_t>(parent - parents.begin()));
+    }
     const auto fit = PrepareFoldTraining(train, training, classes);
     const auto metric = PackedMetric(fit.scaler, {1.,1.});
     const auto model = FitBlockKnn(fit, metric);
@@ -59,10 +69,25 @@ inline void AuditNeighborhood(std::ostream & output, const ClassificationDataset
         {
             const auto vote = model->Vote(nearest, k);
             std::array<std::size_t, 4> count{};
+            std::array<std::size_t, 4> group_count{};
+            std::set<std::size_t> sources;
+            std::set<std::string_view> unique_sites;
+            std::size_t mapped{};
             double entropy{}, margin{};
             if (vote.predicted_class)
             {
-                for (const auto & neighbor : std::span(nearest.rows).first(k)) ++count[neighbor.label];
+                for (const auto & neighbor : std::span(nearest.rows).first(k))
+                {
+                    ++count[neighbor.label];
+                    const auto source_index = train.samples[neighbor.sample_index].source_index;
+                    sources.insert(source_index);
+                    ++group_count[source_parent[source_index]];
+                    if (!sites.empty() && !sites[neighbor.sample_index].empty())
+                    {
+                        ++mapped;
+                        unique_sites.insert(sites[neighbor.sample_index]);
+                    }
+                }
                 auto ordered = vote.probabilities;
                 std::ranges::sort(ordered, std::greater<>{});
                 margin = ordered[0] - ordered[1];
@@ -87,7 +112,13 @@ inline void AuditNeighborhood(std::ostream & output, const ClassificationDataset
             output << ',';
             if (vote.predicted_class) output << entropy << ',' << margin;
             else output << ',';
-            output << ',' << vote.failure << '\n';
+            output << ',' << vote.failure;
+            for (const auto n : group_count) output << ',' << n;
+            output << ',' << sources.size() << ',' << std::ranges::count_if(group_count, [](auto n) { return n > 0; })
+                << ',';
+            if (!sites.empty() && vote.predicted_class) output << mapped << ',' << unique_sites.size();
+            else output << ',';
+            output << '\n';
         }
     }
 }

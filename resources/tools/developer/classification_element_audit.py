@@ -226,12 +226,50 @@ def feature_distributions(previous, output):
               ("cohort", "group", "element", "first", "second", "n", "covariance", "correlation"), rows)
 
 
+def summarize_neighbors(output):
+    groups = ("APF-G1", "APF-G2", "APF-G3", "APF-G4")
+    totals = defaultdict(Counter)
+    for row in read_csv(output / "element_neighbor_availability.csv"):
+        if row["k"] not in {"15", "51"}:
+            continue
+        key = tuple(row[field] for field in ("task", "representation", "group", "element", "k"))
+        truth, prediction, k = row["element"], row["prediction"], int(row["k"])
+        outcome = "correct" if prediction == truth else "wrong" if prediction else "unavailable"
+        margin = ("low" if float(row["margin"]) <= 1 / k else "high") if prediction else "unavailable"
+        cell = totals[(*key, outcome, margin)]
+        cell["targets"] += 1
+        if not prediction:
+            continue
+        votes = [int(row[f"n_{parent}"]) for parent in groups]
+        if sum(votes) != k or sum(int(row[f"n_{label}"]) for label in "CNOS") != k:
+            raise ValueError("Exact neighbor counts do not match k")
+        cell["predicted"] += 1
+        cell["true_class_present"] += int(row[f"n_{truth}"]) > 0
+        cell["true_class_closer"] += bool(row["d_relative"]) and float(row["d_relative"]) < .5
+        cell["neighbors"] += k
+        cell["unique_sources"] += int(row["unique_sources"])
+        cell["unique_parents"] += int(row["unique_parents"])
+        cell["mapped"] += int(row["mapped_neighbors"] or 0)
+        cell["unique_sites"] += int(row["unique_sites"] or 0)
+        for parent, count in zip(groups, votes):
+            cell[parent] += count
+    fields = ("task", "representation", "group", "element", "k", "outcome", "margin", "targets", "predicted",
+              "true_class_present", "true_class_closer", "neighbors", "unique_sources", "unique_parents",
+              "mapped", "unique_sites", *groups)
+    write_csv(output / "element_neighbor_group_summary.csv", fields,
+              ((*key, *(cell[column] for column in fields[7:])) for key, cell in sorted(totals.items())))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("previous", type=Path)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--neighbors-only", action="store_true")
     args = parser.parse_args()
     previous, output = args.previous, args.output
+    if args.neighbors_only:
+        summarize_neighbors(output)
+        return
     output.mkdir(parents=True, exist_ok=True)
     training, chains = load_metadata(previous / "source-audit/classification_dataset_manifest.json", "D-APF")
     external, _ = load_metadata(previous / "external-validation/classification_dataset_manifest.json", "V-Historical")

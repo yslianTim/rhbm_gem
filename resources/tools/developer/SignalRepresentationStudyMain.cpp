@@ -1754,25 +1754,47 @@ void CompareSignalAtSameK(const fs::path & manifest, const fs::path & ledger, co
         {"reconstruction_seconds",train.data.reconstruction_seconds}}) << '\n';
 }
 
+std::vector<std::string> ReadHomologousSites(const fs::path & path, const ClassificationDataset & data);
+
 void AuditApoferritinNeighbors(const fs::path & manifest, const fs::path & ledger, const fs::path & output,
-    const fs::path & frozen_path, int jobs)
+    const fs::path & frozen_path, int jobs, const fs::path & site_mapping = {},
+    const fs::path & external_manifest = {}, const fs::path & external_audit = {})
 {
     const auto train = LoadTransferCohort(manifest, ledger, output / "training-audit", true);
     CheckFrozenTraining(ReadFrozenPolicy(frozen_path), train);
     const auto groups = BuildIndependentGroups(train.data);
     const auto folds = BuildGroupedFolds(groups);
+    const auto sites = site_mapping.empty() ? std::vector<std::string>{} : ReadHomologousSites(site_mapping, train.data);
+    const auto external = external_manifest.empty() ? std::nullopt :
+        std::optional{LoadTransferCohort(external_manifest, external_audit, output / "external-audit", false)};
+    std::vector<std::size_t> all, targets;
+    if (external)
+    {
+        RequireIndependentCohorts(train.data, external->data);
+        if (std::ranges::any_of(external->tiers, [](const auto & tier) { return tier != "V1" && tier != "V2"; }))
+            throw std::invalid_argument("This retrospective neighbor audit requires historical V1/V2 sources");
+        all.resize(train.data.samples.size());
+        targets.resize(external->data.samples.size());
+        std::iota(all.begin(), all.end(), std::size_t{});
+        std::iota(targets.begin(), targets.end(), std::size_t{});
+    }
     auto diagnostics = Output(output / "element_neighbor_availability.csv");
     diagnostics << "task,representation,group,source,serial,element,k,prediction,n_C,n_N,n_O,n_S,"
-        "first_true_rank_in_top51,d_C,d_N,d_O,d_S,d_other,d_relative,entropy,margin,failure\n";
+        "first_true_rank_in_top51,d_C,d_N,d_O,d_S,d_other,d_relative,entropy,margin,failure,"
+        "n_APF-G1,n_APF-G2,n_APF-G3,n_APF-G4,unique_sources,unique_parents,mapped_neighbors,unique_sites\n";
     for (std::string_view rep : {"F1", "Y2", "Y5"})
     {
         const auto layout = TransferLayout(train, rep, false);
+        const auto test = external ? std::optional{TransferLayout(*external, rep, false)} : std::nullopt;
         for (const auto count : {3u,4u})
         {
             const auto classes = std::span(kStudyElements).first(count);
             const auto tag = std::string(count == 3 ? "CNO," : "CNOS,") + std::string(rep);
-            for (const auto & fold : folds)
-                AuditNeighborhood(diagnostics, layout, layout, fold.outer.training, fold.outer.test, classes, tag, jobs);
+            if (test)
+                AuditNeighborhood(diagnostics, layout, *test, all, targets, classes, tag, jobs, sites);
+            else
+                for (const auto & fold : folds)
+                    AuditNeighborhood(diagnostics, layout, layout, fold.outer.training, fold.outer.test, classes, tag, jobs, sites);
         }
     }
 }
@@ -2824,7 +2846,7 @@ int main(int argc, char ** argv)
 {
     try
     {
-        if (argc < 5 || argc > 10)
+        if (argc < 5 || argc > 11)
             throw std::invalid_argument("Usage: classification_signal_representation INPUT OUTPUT JOBS REVISION "
                 "[--audit-only | --simulation [EXTRA_SIMULATIONS] | --geometry-pair PERTURBED_MANIFEST | "
                 "--apoferritin-baseline AUDITED_COHORT | --apoferritin-relative AUDITED_COHORT | "
@@ -2833,7 +2855,8 @@ int main(int argc, char ** argv)
                 "--apoferritin-scaling-simulation EXTRA_SIMULATIONS PERTURBATIONS | "
                 "--apoferritin-freeze AUDITED_COHORT | --apoferritin-close-policy AUDITED_COHORT PREVIOUS_POLICY | "
                 "--apoferritin-same-k AUDITED_COHORT PREVIOUS_POLICY | "
-                "--apoferritin-neighbor-audit AUDITED_COHORT PREVIOUS_POLICY | "
+                "--apoferritin-neighbor-audit AUDITED_COHORT PREVIOUS_POLICY [HOMOLOGOUS_SITES] | "
+                "--apoferritin-neighbor-audit-external AUDITED_COHORT PREVIOUS_POLICY EXTERNAL_MANIFEST EXTERNAL_AUDIT [HOMOLOGOUS_SITES] | "
                 "--apoferritin-balanced AUDITED_COHORT PREVIOUS_POLICY HOMOLOGOUS_SITES | "
                 "--apoferritin-observed AUDITED_COHORT PREVIOUS_POLICY | --observed-simulation | "
                 "--apoferritin-integrated AUDITED_COHORT PREVIOUS_POLICY | "
@@ -2856,8 +2879,11 @@ int main(int argc, char ** argv)
             CloseApoferritinPolicy(argv[1], argv[6], argv[2], argv[7], argv[4]);
         else if (mode == "--apoferritin-same-k" && argc == 8)
             CompareSignalAtSameK(argv[1], argv[6], argv[2], argv[7], argv[4], jobs);
-        else if (mode == "--apoferritin-neighbor-audit" && argc == 8)
-            AuditApoferritinNeighbors(argv[1], argv[6], argv[2], argv[7], jobs);
+        else if (mode == "--apoferritin-neighbor-audit" && (argc == 8 || argc == 9))
+            AuditApoferritinNeighbors(argv[1], argv[6], argv[2], argv[7], jobs, argc == 9 ? fs::path(argv[8]) : fs::path{});
+        else if (mode == "--apoferritin-neighbor-audit-external" && (argc == 10 || argc == 11))
+            AuditApoferritinNeighbors(argv[1], argv[6], argv[2], argv[7], jobs,
+                argc == 11 ? fs::path(argv[10]) : fs::path{}, argv[8], argv[9]);
         else if (mode == "--apoferritin-balanced" && argc == 9)
             StudyBalancedApoferritin(argv[1], argv[6], argv[2], argv[7], argv[8], argv[4], jobs);
         else if (mode == "--apoferritin-observed" && argc == 8)
