@@ -1,4 +1,5 @@
 #include "../../../resources/tools/developer/SignalStudy.hpp"
+#include "../../../resources/tools/developer/MatchedFitSignalStudy.hpp"
 #include "../../../resources/tools/developer/CoordinateReplay.hpp"
 #include "core/classifier/GroupedValidation.hpp"
 #include "support/CommandTestHelpers.hpp"
@@ -23,6 +24,62 @@ TEST(SignalStudyTest, MatchedCenterAndFiniteSupportHaveAnalyticValues)
     EXPECT_NE(SignalValue(Response::Matched, site, 6.25), 0.);
     EXPECT_FALSE(RelativeError(1., 0.));
     EXPECT_DOUBLE_EQ(*RelativeError(-1., -2.), .5);
+}
+
+TEST(SignalStudyTest, MatchedFitShapeUsesCanonicalJacobianAndDetectsRank)
+{
+    constexpr double step = 1e-6;
+    for (const auto r : {0.,1e-6,.5,1.,2.5})
+    {
+        const auto j = MatchedFitJacobian(r*r);
+        auto before = kMatchedFitBaseline, after = kMatchedFitBaseline;
+        before.parameters[1] *= std::exp(-step);
+        after.parameters[1] *= std::exp(step);
+        EXPECT_NEAR(j(1), (SignalValue(Response::Matched,after,r*r) -
+            SignalValue(Response::Matched,before,r*r))/(2*step), 2e-9);
+    }
+    const std::array repeated_centers{0.,0.,0.,0.};
+    EXPECT_THROW(MakeMatchedFitShapes(repeated_centers),std::invalid_argument);
+    const auto support = MatchedFitStencil(.5,{.11,.23,.40});
+    const auto shapes = MakeMatchedFitShapes(support);
+    EXPECT_EQ(shapes.rank,3);
+    for (double residual : shapes.tangent_fraction) EXPECT_LT(residual,1e-10);
+    auto left = kMatchedFitBaseline, right = kMatchedFitBaseline;
+    left.label = 0;
+    right.label = 2;
+    double distance{};
+    for (const auto square : support)
+    {
+        EXPECT_DOUBLE_EQ(MatchedFitResponse(left,square,0.,shapes),
+            MatchedFitResponse(right,square,0.,shapes));
+        const auto delta = MatchedFitResponse(left,square,.075,shapes)-MatchedFitResponse(right,square,.075,shapes);
+        distance += delta*delta;
+    }
+    EXPECT_GT(distance,0.);
+    EXPECT_DOUBLE_EQ(MatchedFitResponse(left,std::numeric_limits<double>::max(),.075,shapes),0.);
+}
+
+TEST(SignalStudyTest, MatchedFitParentsRetainCounterfactualSupport)
+{
+    const auto & condition = kMatchedFitConditions[1];
+    const auto first = MatchedFitSites(condition,0,0);
+    for (unsigned parent = 0; parent < kSignalParents; ++parent)
+    {
+        const auto initial = MatchedFitSites(condition,parent,0);
+        if (parent != 0) EXPECT_NE(initial[0].position,first[0].position);
+        for (std::size_t i = 0; i < initial.size(); ++i)
+        {
+            std::array<unsigned,4> labels{};
+            for (unsigned rotation = 0; rotation < kSignalRotations; ++rotation)
+            {
+                const auto site = MatchedFitSites(condition,parent,rotation)[i];
+                EXPECT_EQ(site.position,initial[i].position);
+                EXPECT_EQ(site.parameters,kMatchedFitBaseline.parameters);
+                ++labels[site.label];
+            }
+            EXPECT_EQ(labels,(std::array<unsigned,4>{1,1,1,1}));
+        }
+    }
 }
 
 TEST(SignalStudyTest, CounterfactualAssignmentsAreBalancedAndReproducible)

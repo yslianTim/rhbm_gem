@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <functional>
 #include <optional>
 #include <random>
 #include <span>
@@ -114,7 +115,8 @@ inline double SignalValue(Response response, const SignalSite & site, double squ
 }
 
 inline MapObject SignalMap(const SignalCondition & condition, std::span<const SignalSite> sites,
-    unsigned parent, unsigned rotation)
+    unsigned parent, unsigned rotation,
+    const std::function<double(const SignalSite &, double)> & response = {})
 {
     const auto spacing = condition.spacing;
     const std::array voxel{spacing, spacing, spacing}, origin{0., 0., 0.};
@@ -138,8 +140,9 @@ inline MapObject SignalMap(const SignalCondition & condition, std::span<const Si
                 {
                     const auto where = simulation::GridPosition({x, y, z}, voxel, origin);
                     const auto i = static_cast<std::size_t>(x + dims[0] * (y + dims[1] * z));
-                    values[i] += SignalValue(condition.response, site, simulation::SupportSquare(where, site.position),
-                        neutral ? &*neutral : nullptr);
+                    const auto square = simulation::SupportSquare(where, site.position);
+                    values[i] += response ? response(site,square) :
+                        SignalValue(condition.response,site,square,neutral ? &*neutral : nullptr);
                 }
     }
     double square_sum{};

@@ -18,3 +18,7 @@ Every workload uses at most four workers. Explicit jobs values should remain fre
 export OMP_THREAD_LIMIT=4 OMP_NUM_THREADS=1 OMP_MAX_ACTIVE_LEVELS=1 OMP_DYNAMIC=FALSE
 export VECLIB_MAXIMUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 BLIS_NUM_THREADS=1 NUMEXPR_NUM_THREADS=1
 ```
+
+## Matched-fit fixture
+
+Run `classification_signal_study OUTPUT JOBS REVISION --matched-fit` in a fresh output directory. The generator writes its protocol before fitting. Then run `classification_signal_representation OUTPUT RESULT_DIRECTORY JOBS REVISION --matched-fit-classification` and `classification_matched_fit_summary.py OUTPUT RESULT_DIRECTORY`. The physical-pair table verifies nonlinear response and parameter differences directly on the paired original solver support. The reference-floor sensitivity uses the frozen protocol's scales and the existing S1 machinery.

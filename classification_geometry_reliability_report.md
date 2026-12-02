@@ -65,3 +65,57 @@ TD0 的 1,987 個 N observations 對應 247 個 homologous polymer sites。48 �
 6CVM 提供 16 個 Cys、23 個 Met、107 個芳香族 N、105 個側鏈醯胺 N 及 217 個鹼性側鏈 N 位點。8F7K 提供不同序列環境的 224 個 backbone amide N、54 個鹼性側鏈 N 及四個 S 位點。5K12 的化學統計來自已核對的 Model-only inventory，其 Joint 仍沿用既有 unavailable 紀錄。來源指紋、原始角色、處理 provenance、coverage、Width-bound 與水／ligand 分層保存於稽核輸出。 [6CVM deposition](https://www.rcsb.org/experimental/6CVM) [8F7K acquisition](https://www.nature.com/articles/s42003-023-05123-3) [5K12 deposition](https://www.rcsb.org/experimental/5K12) [Candidate manifest](docs/developer/classification-geometry-reliability/candidate_training_domain_manifest.json)
 
 **Expanded training experiment deferred — user authorization required.** 已凍結的候選設計比較 TD0-full、TD1-matched、TD1-full，先配對各類別 support，再比較總訓練量。抽樣只在 training fold 內執行。日後 TD1 內部以 biological-family holdout 診斷，TD0／TD1 的正式比較在共同保留的外部家族進行。
+
+
+## G. Matched-fit fixture
+
+四個合成 classes 共用 A=7.2、τ=0.70 Å、C=0.05。九個徑向 basis 以偶對稱 Gaussian bumps 乘上在 2.5 Å 截止的三次 taper，中心距離由 0 至 2.4 Å，每格 0.3 Å。使用 canonical kernel 的 A、log τ、C Jacobian。Joint objective 在 active support 上採等權 residual，parent observation norm 是共同尺度，因此在零空間投影中消去。用 Eigen SVD 在 JᵀΦ 上取 rank 3 的零空間，再產生兩條 W-norm 正交的方向及其反向。四個方向的相對 tangent 投影為 2.26×10⁻¹⁵ 至 2.80×10⁻¹⁵。
+
+四個 parents 使用各自旋轉及 subvoxel offsets。每個 parent 的四次 label permutation 讓每個固定 site 各出現一次四個 classes，使用同一 observation support。JCE 擬合時只見 blinded C labels。Map 以原有 writer 儲存為 float32，完整經過 production 求解、qualification、重建與 peeling。數值驗收在讀取分類結果前固定，要求正 amplitude 與 interior width、非零 true contrast ≥0.03×baseline norm、各參數差在共同 A／τ／C reference scales 的 3% 以內、fitted distance ≤0.30×true distance、residual distance ≥0.70×true distance。 [Pre-registered generator](docs/developer/classification-geometry-reliability/matched_fit_simulation_manifest.json)
+
+## H. Nonlinear 物理驗收
+
+各 condition 均有 576 個同 site 的成對 comparisons。表列中位數。三個距離分別除以表中所示基準。「參數差」為每一對三個無因次差值的最大值，再取中位數。所有條件的 576 對都具合格、正 amplitude、interior width 的估計。
+
+| Condition | True／baseline | 參數差 | Fitted／true | Residual／true | 通過物理條件 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| MF0 | 0.0000 | 0.0000 | — | — | 0/576 |
+| MF1 | 0.1079 | 0.0059 | 0.0326 | 0.9995 | 551/576 |
+| MF2 | 0.0539 | 0.0029 | 0.0325 | 0.9995 | 576/576 |
+| MF3-coarse | 0.1113 | 0.0211 | 0.1112 | 0.9938 | 356/576 |
+| MF3-fine | 0.1068 | 0.0069 | 0.0252 | 0.9997 | 576/576 |
+| MF3-noise5 | 0.1079 | 0.0060 | 0.0325 | 0.9995 | 550/576 |
+| MF4-close | 0.1077 | 0.0122 | 0.0482 | 0.9999 | 496/576 |
+
+
+MF0 的 underlying response 完全相同，保留為零差負對照。MF1 在全部 pairs 有可觀測形狀差異，551／576 通過物理條件，但 parent-3 只有 124／144（86.11%），低於每個 parent 90% 的預先門檻。MF2 的較弱擾動 576／576 通過，提供受控的 nonlinear 壓縮證據。MF3 coarse 降至 356／576，鄰近混合的 MF4 為 496／576。這些結果顯示 grid 與 neighbor contributions 仍會影響參數等效性。 [Physical pairs](local/classification-geometry-reliability/matched-fit/fit-j4/matched_fit_physical_pairs.csv)
+
+## I. Matched-fit 分類
+
+固定 K0、k=15、T0，以 synthetic parent holdout 分析。表中的數字為四群等權 BA 百分比。兩種 scaler 的 coverage 均為 100%。
+
+| Condition | Scaler | Y0 | Y2 | Y5 | YC | Y6 | Y7 |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| MF0 | S0 | 25.00 | 25.00 | 25.00 | 25.00 | 25.00 | 25.00 |
+| MF0 | reference-floor | 25.00 | 25.00 | 25.00 | 25.00 | 25.00 | 25.00 |
+| MF1 | S0 | 33.33 | 29.95 | 36.46 | 62.50 | 66.93 | 86.98 |
+| MF1 | reference-floor | 30.47 | 28.91 | 31.77 | 50.00 | 59.38 | 93.23 |
+| MF2 | S0 | 33.85 | 29.43 | 33.85 | 61.46 | 68.23 | 88.02 |
+| MF2 | reference-floor | 30.99 | 25.78 | 33.07 | 51.56 | 61.46 | 92.71 |
+| MF3-coarse | S0 | 70.57 | 68.23 | 72.92 | 71.35 | 71.61 | 91.41 |
+| MF3-coarse | reference-floor | 70.05 | 65.10 | 75.78 | 66.93 | 74.74 | 94.79 |
+| MF3-fine | S0 | 99.48 | 99.22 | 100.00 | 100.00 | 97.40 | 100.00 |
+| MF3-fine | reference-floor | 98.44 | 98.18 | 100.00 | 61.98 | 83.07 | 100.00 |
+| MF3-noise5 | S0 | 26.04 | 26.82 | 25.26 | 53.65 | 60.16 | 86.98 |
+| MF3-noise5 | reference-floor | 23.70 | 23.96 | 25.52 | 48.96 | 56.77 | 91.93 |
+| MF4-close | S0 | 44.27 | 43.23 | 47.66 | 48.70 | 58.33 | 88.02 |
+| MF4-close | reference-floor | 45.05 | 42.71 | 46.61 | 39.84 | 49.74 | 94.01 |
+
+
+MF0 在所有表徵為 25%。MF1 的 reference-floor 將 Y5 由 36.46% 降至 31.77%，Y7 則為 93.23%，較 matched fitted-tail YC 高 43.23 pp。較弱且全數物理合格的 MF2 亦有明顯 Y7 優勢。這支持受控條件下 actual peeled observations 含有三參數擬合僅部分保留的形狀資訊。Fine grid 的 Y5 即使使用 reference floor 仍為 100%，顯示在固定 margin 內，小而可重現的擬合殘差仍可能高度可分類。這些人工形狀不對應沉積蛋白質的元素勢。 [Matched-fit scores](local/classification-geometry-reliability/matched-fit/results-j4/matched_fit_summary.csv)
+
+## J. Signed Radial Profiles
+
+**Not Run。** MF1 未通過每個 parent 的預先啟動門檻。MF2 雖符合物理條件，Y7 已恢復大部分可辨識訊號。目前尚無證據將剩餘分類誤差歸因於 tail fraction 本身的壓縮。未用這些結果調整門檻或生成函式。
+
+Fixture 產生和完整 JCE 的四 worker wall time 為 26.18 秒，峰值 RSS 約 129 MB。1／2／4 workers 的真值、solver recovery、physical pairs、分類預測、metrics 與前處理六項輸出逐位元相同。Numerical fixture 與既有 derived／observed tests 共 13 項通過。生成 manifest 記錄執行時的 base HEAD，生成程式由 P5J.3-A commit 固定。 [Numerical and thread evidence](local/classification-geometry-reliability/matched-fit)

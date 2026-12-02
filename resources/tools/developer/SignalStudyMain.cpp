@@ -1,4 +1,6 @@
 #include "SignalStudy.hpp"
+#include "MatchedFitSignalStudy.hpp"
+#include "DerivedSignalStudy.hpp"
 #include "GeometryStudy.hpp"
 #include "CoordinateReplay.hpp"
 #include "core/classifier/ClassificationEvaluation.hpp"
@@ -219,9 +221,17 @@ double SpatialResponseRmse(const SignalCondition & condition, const SignalSite &
     return std::sqrt(squared / static_cast<double>(count));
 }
 
+#include "MatchedFitSignalStudy.inl"
+
 void Run(const fs::path & output, int jobs, std::string_view revision, std::span<const SignalCondition> experiment,
-    std::optional<std::pair<double,unsigned>> perturbation = std::nullopt)
+    std::optional<std::pair<double,unsigned>> perturbation = std::nullopt, const MatchedFitShapes * fixture = nullptr)
 {
+    std::optional<std::ofstream> physical;
+    if (fixture)
+        physical.emplace(Open(output / "matched_fit_physical_pairs.csv")) <<
+            "condition,parent,serial,shape_a,shape_b,support,true_distance,baseline_norm,both_accepted,interior,"
+            "A_scaled_difference,tau_scaled_difference,C_scaled_difference,fitted_distance,residual_distance,"
+            "true_contrast,parameter_equivalent,physical_qualified\n";
     auto truth = Open(output / "signal_simulation_truth.csv");
     truth << "condition,parent,rotation,key,serial,signal_class,analysis_element,x,y,z,A,tau,C,grid,noise,scale,normalized\n";
     auto recovery = Open(output / "signal_parameter_recovery.csv");
@@ -255,14 +265,14 @@ void Run(const fs::path & output, int jobs, std::string_view revision, std::span
     double generation_seconds{}, fitting_seconds{}, loading_seconds{};
     for (const auto & condition : experiment)
     {
-        const bool matched = condition.response == Response::Matched;
+        const bool matched = !fixture && condition.response == Response::Matched;
         const auto neutral = condition.response == Response::NeutralFiveGaussian ?
             std::optional{NeutralPotential(condition.neutral_blur)} : std::nullopt;
         auto directory = output / condition.name;
         fs::create_directories(directory);
         ClassificationDataset estimated, ideal, geometry;
         ideal.population = geometry.population = ClassificationDataset::Population::ReferenceFeatures;
-        const std::string_view response_name = matched ? "matched" :
+        const std::string_view response_name = fixture ? "jacobian-null-radial-shape" : matched ? "matched" :
             condition.response == Response::CoreTail ? "phenomenological-core-tail" : "neutral-Peng-five-Gaussian";
         conditions.push_back(json::object{{"name",condition.name},{"response",response_name},{"neighbor_distance",condition.distance},
             {"spacing",condition.spacing},{"noise_rms_fraction",condition.noise},{"scale",condition.scale},{"offset",0.},
@@ -273,7 +283,8 @@ void Run(const fs::path & output, int jobs, std::string_view revision, std::span
             const auto group = "parent-" + std::to_string(parent);
             const auto clean_model = directory / (group + ".cif");
             auto model_path = clean_model;
-            WriteBlindModel(clean_model, SignalSites(condition, parent, 0));
+            std::array<MatchedFitCounterfactual,kSignalSites> counterfactuals;
+            WriteBlindModel(clean_model, fixture ? MatchedFitSites(condition,parent,0) : SignalSites(condition,parent,0));
             if (perturbation && perturbation->first > 0.)
             {
                 model_path = directory / (group + "-analysis.cif");
@@ -282,10 +293,14 @@ void Run(const fs::path & output, int jobs, std::string_view revision, std::span
             for (unsigned rotation = 0; rotation < kSignalRotations; ++rotation)
             {
                 const auto started = Clock::now();
-                const auto sites = SignalSites(condition, parent, rotation);
+                const auto sites = fixture ? MatchedFitSites(condition,parent,rotation) : SignalSites(condition,parent,rotation);
                 const auto key = std::string(condition.name) + "-" + group + "-r" + std::to_string(rotation);
                 const auto map_path = directory / (key + ".map");
-                const auto map = SignalMap(condition, sites, parent, rotation);
+                auto map_condition = condition;
+                if (fixture) map_condition.scale = 1.;
+                const auto map = fixture ? SignalMap(map_condition,sites,parent,rotation,[&](const auto & site,double square) {
+                    return MatchedFitResponse(site,square,condition.scale,*fixture);
+                }) : SignalMap(condition, sites, parent, rotation);
                 WriteMap(map_path, map);
                 generation_seconds += Seconds(started);
                 PotentialAnalysisRequest request;
@@ -319,7 +334,7 @@ void Run(const fs::path & output, int jobs, std::string_view revision, std::span
                 loading_seconds += Seconds(load_start);
                 const auto & metadata = joint.metadata;
                 const auto divisor = metadata.map_normalization->divisor;
-                const auto fit_scale = condition.scale / divisor;
+                const auto fit_scale = (fixture ? 1. : condition.scale) / divisor;
                 const bool width_available = std::ranges::any_of(joint.evidence, [](const auto & check) {
                     return check.name == "global-width-calibration" && check.status == JointCheckStatus::Passed;
                 });
@@ -328,6 +343,31 @@ void Run(const fs::path & output, int jobs, std::string_view revision, std::span
                 if (condition.normalized) sampled_map->MapValueArrayNormalization();
                 const auto support = BuildJointProblem(*sampled_map, *model);
                 const auto & original = support.OriginalInput();
+                if (fixture)
+                {
+                    const auto accepted = ExtractJointSignal(joint);
+                    for (std::size_t i = 0; i < original.atom_ids.size(); ++i)
+                    {
+                        const int serial = std::stoi(original.atom_ids[i]);
+                        auto & row = counterfactuals.at(static_cast<std::size_t>(serial-1));
+                        std::vector<double> squares;
+                        std::vector<std::string> identities;
+                        for (const auto & incidence : original.support[i])
+                        {
+                            squares.push_back(incidence.squared_distance);
+                            identities.push_back(original.row_ids.at(incidence.row));
+                        }
+                        if (rotation == 0)
+                        {
+                            row.support = std::move(squares);
+                            row.rows = std::move(identities);
+                        }
+                        else if (squares != row.support || identities != row.rows)
+                            throw std::runtime_error("Matched-fit source changed original observation support");
+                        if (const auto found = accepted.points.find(serial); found != accepted.points.end())
+                            row.fits[sites.at(static_cast<std::size_t>(serial-1)).label] = found->second;
+                    }
+                }
                 std::vector<unsigned> multiplicity(original.row_ids.size());
                 std::size_t incidences{};
                 for (const auto & contributor : original.support)
@@ -404,7 +444,8 @@ void Run(const fs::path & output, int jobs, std::string_view revision, std::span
                     response << condition.name << ',' << key << ',' << group << ',' << serial << ',';
                     if (std::isfinite(f[5]) && f[5] > 0.)
                         response << ResponseRmse(condition, site, SignalSite{site.position, site.label, estimate}, fit_scale);
-                    response << ',' << fit_scale * SignalValue(condition.response, site, 0., neutral ? &*neutral : nullptr) << ',';
+                    response << ',' << fit_scale * (fixture ? MatchedFitResponse(site,0.,condition.scale,*fixture) :
+                        SignalValue(condition.response, site, 0., neutral ? &*neutral : nullptr)) << ',';
                     Optional(response, std::optional{f[7]});
                     response << ',' << local.count << ',' << local.distance << ',' << original.row_ids.size() << ','
                         << incidences << ',' << shared << ',' << joint.components.size() << ',' << joint.fitting_row_ids.size() << ',';
@@ -430,6 +471,14 @@ void Run(const fs::path & output, int jobs, std::string_view revision, std::span
                 ideal.sources.push_back(source);
                 geometry.sources.push_back(std::move(source));
             }
+            if (fixture)
+                for (std::size_t i = 0; i < counterfactuals.size(); ++i)
+                    WritePhysicalPairs(*physical,condition,group,static_cast<int>(i+1),counterfactuals[i],*fixture);
+        }
+        if (fixture)
+        {
+            std::cout << condition.name << " fitted and qualified\n" << std::flush;
+            continue;
         }
         const auto evaluate = [&](const auto & data, std::string_view name, auto rep, auto policy) {
             WriteEvaluation(scores, tuning, preprocessing, data, condition.name, name, rep, policy, jobs);
@@ -464,7 +513,7 @@ void Run(const fs::path & output, int jobs, std::string_view revision, std::span
         std::cout << condition.name << " finished\n" << std::flush;
     }
     auto manifest = Open(output / "signal_simulation_manifest.json");
-    manifest << json::serialize(json::object{{"revision",revision},{"contract","fixed-geometry-signal-v1"},
+    manifest << json::serialize(json::object{{"revision",revision},{"contract",fixture ? "matched-fit-signal-v1" : "fixed-geometry-signal-v1"},
         {"study_status","exploratory"},{"jobs",jobs},{"parents",kSignalParents},{"rotations_per_parent",kSignalRotations},
         {"targets_per_map",kSignalSites},{"assignment_seed_base",kAssignmentSeed},{"noise_seed_base",kNoiseSeed},
         {"blinded_analysis_element","C"},{"matched_labels","C/N/O/S aliases for four synthetic classes"},
@@ -484,9 +533,9 @@ int main(int argc, char ** argv)
     try
     {
         const std::string_view mode = argc >= 5 ? argv[4] : "";
-        if (argc != 4 && !(argc == 5 && mode == "--ratio-conditions") && !(argc == 7 && mode == "--geometry-perturbation"))
+        if (argc != 4 && !(argc == 5 && (mode == "--ratio-conditions" || mode == "--matched-fit")) && !(argc == 7 && mode == "--geometry-perturbation"))
             throw std::invalid_argument("Usage: classification_signal_study OUTPUT JOBS REVISION "
-                "[--ratio-conditions | --geometry-perturbation SIGMA SEED]");
+                "[--ratio-conditions | --matched-fit | --geometry-perturbation SIGMA SEED]");
         int jobs{};
         const std::string_view text = argv[2];
         const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), jobs);
@@ -500,6 +549,16 @@ int main(int argc, char ** argv)
             if (!std::isfinite(sigma) || sigma < 0.) throw std::invalid_argument("Invalid coordinate sigma.");
             Run(output, jobs, argv[3], kPerturbedConditions,
                 std::pair{sigma,static_cast<unsigned>(std::stoul(argv[6]))});
+        }
+        else if (mode == "--matched-fit")
+        {
+            if (fs::exists(output / "signal.sqlite"))
+                throw std::invalid_argument("Matched-fit requires a fresh output directory");
+            const auto start = Clock::now();
+            const auto shapes = MakeMatchedFitShapes(MatchedFitStencil(.5,{.11,.23,.40}));
+            Open(output / "matched_fit_simulation_manifest.json") <<
+                json::serialize(PreregisterMatchedFit(argv[3],shapes,Seconds(start))) << '\n';
+            Run(output,jobs,argv[3],kMatchedFitConditions,std::nullopt,&shapes);
         }
         else Run(output, jobs, argv[3], mode == "--ratio-conditions" ? std::span<const SignalCondition>{kRatioConditions} :
             std::span<const SignalCondition>{kSignalConditions});
