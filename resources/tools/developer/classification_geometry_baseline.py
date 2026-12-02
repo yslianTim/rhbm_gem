@@ -44,7 +44,8 @@ def verify_replay(entry, evidence, original, input_cif, map_path, clean_entry):
     if selected(Path(clean_entry["database"]), clean_entry["model_key"]) != selected(database, key):
         raise ValueError(f"Selected atom identities or metadata changed for {key}")
     return dict(entry, joint_run=joint["joint_run"], qualification=joint["joint_runtime_status"],
-                targets=joint["selected_elements"], replay=evidence, model=str(input_cif))
+                targets=joint["selected_elements"], replay=evidence, model=str(input_cif),
+                existing_failed_checks=joint["failed_checks"])
 
 
 def main():

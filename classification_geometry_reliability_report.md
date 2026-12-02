@@ -13,3 +13,41 @@ D-APF 八組來源重新從原始檔案計算 Model／Map SHA-256，並與固定
 主要研究保留 F1、F2、Y0、Y1、Y2、Y5、YC、Y6、Y7，以及 K0、有限既有 prior-adjusted 政策和固定 Geometry／Conditional KNN。S0 用於真實資料，S1 作近常數特徵對照。Y2／Y5 依各 run 自己的合格 accepted optimized contributor 統計，包含共同估計的 Buffer 與合格 Width-bound points。既有估計、擷取、轉換與近鄰程式維持原有責任。新增工作以獨立的研究稽核和評估程式承接，沿用既有 runner。
 
 歷史 0.025 Å 的配對 tail features 與固定政策分數已重跑，兩份 CSV 逐位元相同。V3 的 predictions、source metrics、element metrics 和 paired corrections 共四份 CSV 也逐位元相同。V3 重播為 16.66 秒、峰值 RSS 2.63 GB。 [Baseline replay evidence](local/classification-geometry-reliability/research-baseline)
+
+## C. 真實座標擾動設計
+
+四個實驗群分別使用 6Z6U、8RQB、7KOD、7VD8，共 6,074 個 CNOS 配對 targets。各 Cartesian 軸加上獨立高斯誤差。表內 σ 為單軸標準差，三維位移 RMS 為 √3σ。seed 依全域 seed、固定來源 index 與角色 0 衍生。Replay 固定原 Map 與完整 deposited Model 的 contributor scope，在保留選鏈、原子身分、元素及非座標 metadata 的前提下移動合法非氫 contributors。每個擾動 Joint run 重新執行 production 流程並擷取自己的 accepted medians。這是受控數值壓力測試。
+
+GS-D1 用其他實驗群的 clean realizations 擬合，GS-D2 用其他群的相同 σ／seed realizations 擬合。比較保留原有 CNOS 固定規則 k=15、kg=51、α=0.5、peeling 權重 0、signal 權重 0.1，另將同一規則用於 CNO 固定對照。G0 用 k=3 uniform F1，G1 用同 k 與 α 的 Geometry，G2 對 GS 的相同合格訓練原子重擬合 Geometry。訓練查詢保持 experimental-parent 隔離，transformation、scaler 與 priors 只由當前 fold 的訓練資料估計。每個比較保留全 targets、共同合格與單一表徵自然合格母群。
+
+## D. 真實座標擾動結果
+
+表中 BA 為四群等權平均，增益為相對 G1 的百分點差，補償為該增益扣除同 seed 的 clean 增益。全部數字使用 end-to-end 母群。分元素 recall、precision、corrected／introduced、不可用轉移、每群 accuracy 與 coverage 保存於本機 CSV。 [固定比較及成對計數](local/classification-geometry-reliability/geometry-degraded)
+
+| Task | Design | σ Å | Geometry BA | +Y2 BA | +Y5 BA | Y5 增益 | Y5 補償 | Y5 coverage |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| CNO | clean | 0 | 98.77% | 98.55% | 98.54% | -0.23 pp | +0.00 pp | 100.00% |
+| CNO | GS-D1 | 0.025 | 83.85% | 85.36% | 85.64% | +1.79 pp | +2.02 pp | 100.00% |
+| CNO | GS-D2 | 0.025 | 90.26% | 91.69% | 91.65% | +1.39 pp | +1.62 pp | 100.00% |
+| CNO | GS-D1 | 0.05 | 75.63% | 77.46% | 77.31% | +1.68 pp | +1.91 pp | 100.00% |
+| CNO | GS-D2 | 0.05 | 85.58% | 86.43% | 86.52% | +0.94 pp | +1.16 pp | 100.00% |
+| CNO | GS-D1 | 0.1 | 66.33% | 52.04% | 51.85% | -14.48 pp | -14.25 pp | 75.00% |
+| CNO | GS-D2 | 0.1 | 77.35% | 0.00% | 0.00% | -77.35 pp | -77.12 pp | 0.00% |
+| CNOS | clean | 0 | 97.71% | 97.53% | 97.52% | -0.19 pp | +0.00 pp | 100.00% |
+| CNOS | GS-D1 | 0.025 | 84.75% | 87.68% | 87.81% | +3.06 pp | +3.25 pp | 100.00% |
+| CNOS | GS-D2 | 0.025 | 91.32% | 92.39% | 92.38% | +1.07 pp | +1.26 pp | 100.00% |
+| CNOS | GS-D1 | 0.05 | 77.33% | 80.44% | 80.33% | +3.00 pp | +3.19 pp | 100.00% |
+| CNOS | GS-D2 | 0.05 | 86.85% | 88.39% | 88.52% | +1.67 pp | +1.86 pp | 100.00% |
+| CNOS | GS-D1 | 0.1 | 66.91% | 52.81% | 52.73% | -14.18 pp | -13.99 pp | 75.00% |
+| CNOS | GS-D2 | 0.1 | 72.92% | 0.00% | 0.00% | -72.92 pp | -72.73 pp | 0.00% |
+
+
+0.025 Å 的 CNOS Y5／Y6 歷史結果重現。0.05 Å 的 Y2／Y5 在兩種設計皆有正向增益，效應未隨 σ 一律增加。例如 CNOS GS-D1 的 Y5 增益由 3.06 降至 3.00 pp。GS-D2 在這兩個尺度的絕對 BA 較高，且同政策 Geometry 本身已有 6.56 和 9.52 pp 改善。Y5 standalone 在 0.05 Å 的 GS-D1／GS-D2 分別為 49.70%、47.71%。目前無法以單一 fitted-signal shift 解釋訓練條件的整體效應。
+
+0.10 Å 時 7VD8 的 1,516 個 CNOS targets 仍有 Geometry 結果，Joint 訊號不可用。三個合格群保留 4,558／6,074 個訊號 queries。原固定 GS-D2 規則要求整個 51 候選池都有訊號，造成合格 queries 也全部失去預測。限制在相同合格訓練原子後，CNOS GS-D2 的 G2 為 73.52%、Y5 為 55.86%、pooled coverage 為 75.04%。這保留了可比較的訓練母群，同時顯示整體效益依賴訊號可用性。GS-D3 暫不啟動，因為較低尺度的 GS-D2 恢復同時出現在 Geometry，且強擾動缺少必需的 Joint 支援。 [Qualification 與 failure accounting](local/classification-geometry-reliability/geometry-degraded/geometry_stress_qualification.csv)
+
+## E. Geometry 與 fitted signal shift
+
+以同一 clean-training transformation／scaler 比較 Y5，CNOS 目標的 median scaled shift 在三個 σ 依序為 Geometry 0.119／0.228／0.458、fitted signal 0.186／0.359／0.680。perturbed-training scaler 的對應數字為 Geometry 0.138／0.286／0.514、fitted signal 0.185／0.342／0.589。兩種量尺各自保存在 per-query CSV。分開保存原始 A／τ／C、run-local Y2／Y5 分量差、實測 atom displacement、nearest distances、geometry sums、original-grid tail support 與 peeling 變化。各 run 的 median population、Width-bound 及 zero-amplitude counts 保存在 clean／shifted audit。 [Feature shifts and fold states](local/classification-geometry-reliability/geometry-degraded)
+
+0.025 Å 首個 seed 的 predictions、preprocessing、配對特徵和 shifted medians 在 1／2／4 workers 逐位元相同。移除 7VD8 的 Joint snapshot 後，模型樣本測試保留 9,075 筆跨 task／representation 的該群查詢，GS-D1 Geometry 預測逐筆相同，合成缺失的訊號明確留空。首個 seed 的四群矩陣包含 12 筆來源條件，0.025／0.05 Å 的額外 real seeds 尚未驗收。 [Thread parity 與分母測試](local/classification-geometry-reliability/geometry-degraded)

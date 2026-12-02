@@ -1,0 +1,20 @@
+# Geometry and signal reliability research
+
+The tools write research artifacts under `local/classification-geometry-reliability`. The surrounding historical directories are inputs. Use the existing `develop` checkout and write artifacts to a fresh study directory for unrelated runs.
+
+## Pinned and paired real-data runs
+
+1. Recreate the eight-source clean audit with `classification_apoferritin_cohort.py`. Use the existing database mapping and original deposited Models and volumes.
+2. Run `classification_geometry_baseline.py DATA_DIRECTORY RESEARCH_BASELINE` with that audit in `RESEARCH_BASELINE/apoferritin`. It also reads the starting Git inventory and pinned historical artifacts.
+3. Run `classification_geometry_stress.py GEOMETRY_REPLAY DATA_DIRECTORY RESEARCH_BASELINE GEOMETRY_OUTPUT REVISION --jobs 4`. Its ordered plan starts at 0.025 Å, seed 20261201, followed by 0.05 and 0.10 Å. `--conditions 3` limits the sweep to this first seed. A replay can be reused only when its fixed-Map, perturbed Model, selected targets and known Joint identity reconcile.
+4. Evaluate each completed cohort with the existing `classification_signal_representation TRAINING_DATASET RESULT_DIRECTORY JOBS REVISION --apoferritin-multiscale-stress TRAINING_AUDIT FROZEN_V3 REPLAY_COHORT`.
+5. Run `classification_geometry_stress_summary.py GEOMETRY_OUTPUT RESEARCH_BASELINE`. It computes supported-class end-to-end BA and paired accuracy, including target rows with unavailable predictions.
+
+The historical integration policy reranks its fixed Geometry candidate set after checking that the entire set has the needed signal fields. A missing training source can therefore affect the prediction coverage of other groups. The parallel matched-training contrast rebuilds both the Geometry model and the candidate set on the exact signal-eligible training identities. Both comparisons use the original feature definitions and the original deterministic KNN tie rules. The same fixed-Map and target accounting applies when a perturbed Model is verified but has no usable Joint snapshot.
+
+Every workload uses at most four workers. Explicit jobs values should remain free to exercise the requested number of workers. Use one active OpenMP nesting level and cap BLAS and Accelerate to one thread.
+
+```sh
+export OMP_THREAD_LIMIT=4 OMP_NUM_THREADS=1 OMP_MAX_ACTIVE_LEVELS=1 OMP_DYNAMIC=FALSE
+export VECLIB_MAXIMUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 BLIS_NUM_THREADS=1 NUMEXPR_NUM_THREADS=1
+```

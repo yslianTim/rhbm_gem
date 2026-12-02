@@ -5,6 +5,7 @@
 #include "FrozenSignalStudy.hpp"
 #include "GeometrySignalStudy.hpp"
 #include "GeometryStudy.hpp"
+#include "GeometryStressStudy.hpp"
 #include "ObservedSignalStudy.hpp"
 #include "core/command/detail/SimulationGeometry.hpp"
 #include "utils/domain/FileFingerprint.hpp"
@@ -2318,6 +2319,8 @@ void ApoferritinGeometryStress(const fs::path & original, const fs::path & ledge
     WriteGeometryStress(original_data, shifted, output, .025, false, jobs);
 }
 
+#include "GeometryStressStudy.inl"
+
 void SyntheticGeometryStress(const fs::path & original, const fs::path & shifted, const fs::path & output, int jobs)
 {
     std::map<std::string, SimulationCohort> clean, perturbed;
@@ -2861,6 +2864,7 @@ int main(int argc, char ** argv)
                 "--apoferritin-observed AUDITED_COHORT PREVIOUS_POLICY | --observed-simulation | "
                 "--apoferritin-integrated AUDITED_COHORT PREVIOUS_POLICY | "
                 "--apoferritin-geometry-stress AUDITED_COHORT PREVIOUS_POLICY PERTURBATION_EVIDENCE | "
+                "--apoferritin-multiscale-stress AUDITED_COHORT PREVIOUS_POLICY REPLAY_COHORT | "
                 "--observed-geometry-stress SHIFTED_SIMULATION | "
                 "--apoferritin-research-freeze AUDITED_COHORT V2_POLICY INTEGRATED_SELECTION BALANCED_RESULTS | "
                 "--apoferritin-external AUDITED_COHORT FROZEN_POLICY "
@@ -2894,6 +2898,8 @@ int main(int argc, char ** argv)
             StudyIntegratedApoferritin(argv[1], argv[6], argv[2], argv[7], argv[4], jobs);
         else if (mode == "--apoferritin-geometry-stress" && argc == 9)
             ApoferritinGeometryStress(argv[1], argv[6], argv[7], argv[8], argv[2], jobs);
+        else if (mode == "--apoferritin-multiscale-stress" && argc == 9)
+            MultiScaleGeometryStress(argv[1], argv[6], argv[7], argv[8], argv[2], jobs);
         else if (mode == "--observed-geometry-stress" && argc == 7)
             SyntheticGeometryStress(argv[1], argv[6], argv[2], jobs);
         else if (mode == "--apoferritin-research-freeze" && argc == 10)
