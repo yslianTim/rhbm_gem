@@ -1,7 +1,7 @@
 {
   "cohort_version": 1,
   "admission": "Verified real-map FSC global resolution must be strictly below 2.0 angstrom. In-scope qualification failures remain in the inventory.",
-  "scope": "Preserve the previously used scopes. Use author chain A for newly inventoried Model/Map pairs with a protein chain A. For the ribonucleoprotein 8GLP, use author chain LB, the deposited 60S L3 protein, with the full structure available to the production contributor policy.",
+  "scope": "Preserve the previously used scopes. Use the production label chain A for newly inventoried Model/Map pairs with a protein chain A. For the ribonucleoprotein 8GLP, use label chain MA (author chain LB), the deposited 60S L3 protein, with the full structure available to the production contributor policy.",
   "map_priority": "The pinned volume for a previously studied pair. For a new pair, the available full-volume unsharpened candidate or the available primary volume, as listed. Local preprocessing history is unverified unless independently documented.",
   "status": "Pre-prediction metadata inventory. Attribution of new V2 families is provisional pending historical-use audit.",
   "sources": [
@@ -15,7 +15,7 @@
     {"pdb":"7A5V","emdb":"EMD-11657","resolution_angstrom":1.7,"family":"GABAA-receptor-beta3","tier":"V1","chains":["A"],"map":"emd_11657.map","previous_qualification":"Joint certification failed"},
     {"pdb":"8TO5","emdb":"EMD-41435","resolution_angstrom":1.87,"family":"phycobilisome-rod","tier":"V1","chains":["A"],"map":"emd_41435_unsharpened.map"},
     {"pdb":"8TRO","emdb":"EMD-41585","resolution_angstrom":1.9,"family":"phycobilisome-rod","tier":"V1","chains":["A"],"map":"emd_41585_unsharpened.map"},
-    {"pdb":"8GLP","emdb":"EMD-40205","resolution_angstrom":1.67,"family":"human-60S-ribosomal-protein","tier":"V1","chains":["LB"],"map":"emd_40205.map","history":"Named in the previous planning inventory, with no previous classifier outcomes found."},
+    {"pdb":"8GLP","emdb":"EMD-40205","resolution_angstrom":1.67,"family":"human-60S-ribosomal-protein","tier":"V1","chains":["MA"],"map":"emd_40205.map","history":"Named in the previous planning inventory, with no previous classifier outcomes found."},
     {"pdb":"9EFK","emdb":"EMD-47975","resolution_angstrom":1.9,"family":"lme-1-phage-portal-tail","tier":"V2","chains":["A"],"map":"emd_47975_unsharpened.map"},
     {"pdb":"9IUF","emdb":"EMD-60902","resolution_angstrom":1.78,"family":"type-ivb-pilus","tier":"V2","chains":["A"],"map":"emd_60902_unsharpened.map"}
   ],

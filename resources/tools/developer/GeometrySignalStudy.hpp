@@ -37,6 +37,12 @@ struct GeometrySignalCandidate
     std::size_t k, kg;
 };
 
+struct GeometrySignalSelection
+{
+    GeometrySignalCandidate candidate;
+    double score;
+};
+
 struct GeometrySignalFold
 {
     std::array<BlockFold,4> blocks;
@@ -92,11 +98,19 @@ inline std::vector<KnnNeighbors> GeometrySignalRank(const GeometrySignalFold & f
 
 inline void EvaluateGeometrySignalBlocks(std::ostream & output, const GeometrySignalCohort & train,
     const GeometrySignalCohort & test, std::span<const Element> classes, std::string_view condition,
-    std::string_view policy, std::string_view representation, int jobs)
+    std::string_view policy, std::string_view representation, int jobs,
+    std::array<std::optional<GeometrySignalSelection>, 2> * final_parameters = nullptr)
 {
     const auto groups = BuildIndependentGroups(train.data);
     const auto tests = BuildIndependentGroups(test.data);
-    const auto trials = BuildGroupedFolds(groups);
+    auto trials = BuildGroupedFolds(groups);
+    if (final_parameters)
+    {
+        NestedGroupedFold final;
+        final.outer.held_out_group = groups.size();
+        for (const auto & fold : trials) final.inner.push_back(fold.outer);
+        trials.push_back(std::move(final));
+    }
     const auto weights_grid = BlockGrid();
     std::vector<GeometrySignalCandidate> candidates;
     for (const auto w : weights_grid)
@@ -108,10 +122,6 @@ inline void EvaluateGeometrySignalBlocks(std::ostream & output, const GeometrySi
                 if (k <= kg) candidates.push_back({w,k,kg});
     for (const auto & nested : trials)
     {
-        const auto group = groups[nested.outer.held_out_group].id;
-        const auto held_out = std::ranges::find(tests, group, &IndependentGroup::id);
-        if (held_out == tests.end()) throw std::invalid_argument("Missing paired geometry-degraded group.");
-        const auto targets = std::span(held_out->samples);
         std::vector<std::vector<std::optional<double>>> scores(candidates.size());
         const auto accumulate = [&](const auto & fold, const auto & test_data, auto queries)
         {
@@ -155,13 +165,25 @@ inline void EvaluateGeometrySignalBlocks(std::ostream & output, const GeometrySi
         for (const auto & inner : nested.inner)
             accumulate(PrepareGeometrySignalFold(train, train, inner.training, inner.test, classes, jobs),
                 train.data, std::span(inner.test));
-        const auto outer = PrepareGeometrySignalFold(train, test, nested.outer.training, targets, classes, jobs);
         const auto pick = [&](auto predicate) -> std::optional<std::size_t> {
             auto eligible = scores;
             for (std::size_t i = 0; i < eligible.size(); ++i)
                 if (!predicate(candidates[i])) eligible[i].clear();
             return SelectGroupedCandidate(eligible, nested.inner.size());
         };
+        if (nested.outer.held_out_group == groups.size())
+        {
+            for (const bool conditional : {false, true})
+                if (const auto selected = pick([&](auto c) { return bool(c.kg) == conditional; }))
+                    (*final_parameters)[conditional] = GeometrySignalSelection{
+                        candidates[*selected], SummarizeGroups(scores[*selected]).mean.value()};
+            continue;
+        }
+        const auto & group = groups[nested.outer.held_out_group].id;
+        const auto held_out = std::ranges::find(tests, group, &IndependentGroup::id);
+        if (held_out == tests.end()) throw std::invalid_argument("Missing paired geometry-degraded group.");
+        const auto targets = std::span(held_out->samples);
+        const auto outer = PrepareGeometrySignalFold(train, test, nested.outer.training, targets, classes, jobs);
         const auto predict = [&](GeometrySignalCandidate c) {
             if (c.kg || c.weights == BlockWeights{})
                 return SignalVotes(outer.geometry_model, GeometrySignalRank(outer,c,train.data.samples.size(),jobs),
