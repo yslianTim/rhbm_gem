@@ -28,3 +28,13 @@ Run `classification_signal_study OUTPUT JOBS REVISION --matched-fit` in a fresh 
 Use `--geometry-reliability-apoferritin AUDIT FROZEN_V3` for the eight-source clean queries or `--geometry-reliability-simulation` for M1 and matched-fit queries. Run `classification_geometry_reliability.py OUTPUT PREDICTIONS...` to verify full-population BA attribution across the five fixed bins and the geometry-unavailable bin.
 
 The external source lock pins the public Model and primary Map fingerprints before predictions. The freeze runner saves both the all-eight clean matrix and the matched four-parent GS-D1 and GS-D2 matrices at 0.025 and 0.05 Å. `--apoferritin-external` evaluates the clean matrix. `--geometry-reliability-gs-d1` and `--geometry-reliability-gs-d2` require the frozen replay cohort as the final argument. `--geometry-reliability-clean-reference` applies the matched clean training population for the compensation reference. Retain the previous v1/v2/v3 manifests for exact historical replay.
+
+For V4, stage the files from the committed source lock and use a separate qualification directory for clean, 0.025 Å, and 0.05 Å. Run the same qualification command for each condition using the committed source lock as the inventory and an empty JSON object as the existing-runs index. Use the default seed 20261201.
+
+```sh
+python3 resources/tools/developer/classification_apoferritin_external.py \
+  GEOMETRY_REPLAY DEPOSITION_DIRECTORY V4_SOURCE_LOCK EMPTY_RUN_INDEX OUTPUT \
+  --jobs 4 --coordinate-sigma SIGMA
+```
+
+Pass the resulting dataset manifest and external validation ledger to the frozen runner. Use the matching development replay cohort in each GS-D1 and GS-D2 invocation. Run `classification_geometry_external.py summary RESULT_DIRECTORY FROZEN_POLICY v4 DESIGN --sigma SIGMA` for source, family, element, and reliability results. Then run `classification_geometry_external.py compare CLEAN_REFERENCE_DIRECTORY STRESS_DIRECTORY STRESS_DIRECTORY/frozen_signal_compensation.csv` for matched-query actual gains and compensation, including unavailable signals in the end-to-end denominator. `classification_geometry_external.py known-stress` prepares the separate previously evaluated fixed-map transfers.
