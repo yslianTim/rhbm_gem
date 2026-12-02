@@ -294,14 +294,13 @@ def scaling_simulation(folder):
                 raw_test = extract(r for r in features[test] if r["group"] == (inner or outer))
                 normalized_test = scale(raw_test)
                 distances = [[] for _ in active]
-                if not inner:
-                    for point in normalized_test:
-                        # Existing canonical fitted row order provides the second component of the tie-break.
-                        candidates = [tuple((a - b) * (a - b) for a, b in zip(point, fitted))
-                                      for fitted in normalized_training]
-                        best = min(enumerate(candidates), key=lambda item: (sum(item[1]), item[0]))[1]
-                        for d, square in zip(distances, best):
-                            d.append(square)
+                for point in normalized_test:
+                    # Existing canonical fitted row order provides the second component of the tie-break.
+                    candidates = [tuple((a - b) * (a - b) for a, b in zip(point, fitted))
+                                  for fitted in normalized_training]
+                    best = min(enumerate(candidates), key=lambda item: (sum(item[1]), item[0]))[1]
+                    for d, square in zip(distances, best):
+                        d.append(square)
                 for i, (col, field) in enumerate(zip(columns, fields)):
                     values_ = [row[i] for row in raw_training]
                     middle = st.median(values_)

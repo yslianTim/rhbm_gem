@@ -4,6 +4,8 @@
 
 起始 branch 為 `develop`，起始 HEAD 為 `a105f83e2670118a1e1b37164388e2acf745f425`，工作樹乾淨。GitHub 的 develop 與起始 revision 相同。使用目前的 worktree，並保留既有 detached worktree `d178` 的 `2833e712`。使用本機 macOS arm64、AppleClang、CMake／Ninja Release。建構最多四個 jobs，同一時間只執行一組建構、回歸或研究運算。CTest 逐組執行，允許既有顯式 1／2／4 threads 案例。OpenMP 限四個、單層、關閉動態調整。Eigen 和 BLAS／Accelerate 等內部 pools 的一般執行數設為一。新增依賴為零。各產物保存在 `local/classification-cross-domain-validation/`，大型 Maps、SQLite 和逐筆預測使用本機忽略路徑。
 
+[Initial／final HEAD、commits、worktree 與執行組態](local/classification-cross-domain-validation/classification_experiment_metadata.json)
+
 ## B. Baseline and Regression
 
 既有 pinned manifest SHA-256 為 `306b7a162bfe4f1193afeee57fb9b798e282affee719f0ce2258abc5d6780ed7`。五組來源維持原 Model／Map fingerprints、四個生物結構群、CNO 39,694 與 CNOS 39,861 顆。X0／R0 重現 F3／T0 的 CNO 37.28% 與 CNOS 31.65%。F4／T0 與 F5／T0 的重播分別為 CNO 38.45%／38.61%、CNOS 34.19%／33.58%。Conditional C0 重現 F1 的 98.34%／94.80%。
@@ -11,6 +13,8 @@
 E5-fine F3／T0 Direct KNN 的四組端到端 BA 平均是 90.625%。Pooled 也是 90.625%，因每組各元素均有相同 support。24 顆未通過校準的目標留在分母。前次報告中的 90.82% 已修正，CSV 保留原值。
 
 Release UMAP ON／ROOT ON 通過 24 項 CTest，OFF／OFF 通過 23 項。6Z6U 的 seed-42 UMAP embedding、兩階段分箱及 metadata 與保存版逐位元相同。Python certification 的 8 項測試皆通過。代表性合成重播依序使用 1／2／4 jobs，group metrics、selected k、成功或失敗的預測、raw probabilities、truth ratios、cross-condition results、fold scaler state 逐位元相同。6Z6U 成對非氫 label permutation 的 accepted median 和逐筆 derived quantities 也完全相同。
+
+在最終實作重新執行 CNO／CNOS 的全部 F1–F6 與既往適用的 T0–T3 矩陣、原始 weighted、原始 conditional。舊組態的 116 個對照檔案逐位元相同，涵蓋群組 metrics、predictions、fold manifests、鄰域候選分數和 selected parameters。兩種 Release 組態建構全部 developer runners。 [基準逐檔回歸](local/classification-cross-domain-validation/baseline-regression/baseline_parity.csv) [ON CTest](local/classification-cross-domain-validation/p5g-ctest-on.log) [OFF CTest](local/classification-cross-domain-validation/p5g-ctest-off.log) [Python 測試](local/classification-cross-domain-validation/python-certification.log)
 
 ## C. Derived Feature Definitions
 
@@ -42,14 +46,14 @@ Matched M1 在原始 0.5×／2× Map 尺度的跨條件 R0 KNN，X0 端到端 BA
 
 Matched simulation 的真值屬於生成時的原子中心和已定義的 kernel coefficients。U-neutral／U-core-tail 有模型失配，保留 estimated 指標與 response diagnostics。M0 的 estimated X0–X7 維持 25%，M2 的 X3／R0 是 25.26%。M1 的 X1／R0 端到端 100%，X3／R0 98.44%，表示 ratio 可以保留這組控制中的元素訊號。前次噪音 10% 的受控 A–C、A–τ 估計誤差相關為 −0.830、0.769。這些是經驗誤差與補償證據，local conditioning 指標只用來診斷 numerical feasibility。
 
-| Condition／表示 | Truth BA | Estimated BA | Estimated coverage |
-|---|---:|---:|---:|
-| M1／X1 | 100.00% | 100.00% | 384／384 |
-| M1／X3 | 100.00% | 98.44% | 384／384 |
-| M2／X0 | 30.73% | 30.21% | 384／384 |
-| M2／X3 | 25.00% | 25.26% | 384／384 |
-| E3-width／X3 | 100.00% | 100.00% | 384／384 |
-| U-neutral／X3 | Unavailable | 100.00% | 384／384 |
+| Condition／表示 | Truth BA | Estimated BA | Difference | Estimated coverage |
+|---|---:|---:|---:|---:|
+| M1／X1 | 100.00% | 100.00% | 0.00 pp | 384／384 |
+| M1／X3 | 100.00% | 98.44% | −1.56 pp | 384／384 |
+| M2／X0 | 30.73% | 30.21% | −0.52 pp | 384／384 |
+| M2／X3 | 25.00% | 25.26% | +0.26 pp | 384／384 |
+| E3-width／X3 | 100.00% | 100.00% | 0.00 pp | 384／384 |
+| U-neutral／X3 | Unavailable | 100.00% | Unavailable | 384／384 |
 
 M0 真值的 C/A 全零、relative width 全一，X1／X2／X3 的 Direct KNN 全欄 inactive，預測覆蓋為零。M0 的 fitted ratios 受數值微差影響，estimated 分類仍維持 25%。這個差別保留在 truth 與 estimated 狀態欄。
 
@@ -88,6 +92,21 @@ M0 真值的 C/A 全零、relative width 全一，X1／X2／X3 的 Direct KNN �
 
 X2 與 X3 的 CNO 端到端差小於 0.02 pp。X4 在 R1 相對 X0 的同政策增益約為 +9.06／+8.05 pp。X6 相對 X3 上升，說明此 development cohort 有保留振幅的價值。X7 的結果低於 X4。X7 的 derived 欄位可由 Joint parameters 和 run 統計推得，沒有新增獨立的 Map 觀測。
 
+主 CNO R1 的 KNN 指標如下。前三個 BA 指標在有預測的母群計算。端到端指標見前表。LDA／QDA 使用各自 nested tuning 與 uniform prior，指標包含缺失的端到端分母。
+
+| Representation | KNN group-average BA | KNN worst-group BA | KNN pooled BA | KNN group-average Macro F1 | KNN coverage | LDA end-to-end BA | QDA end-to-end BA |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| X0 | 37.27% | 31.90% | 38.80% | 33.19% | 100% | 47.18% | 46.69% |
+| X1 | 38.62% | 37.00% | 38.77% | 35.34% | 99.44% | 44.80% | 40.36% |
+| X2 | 43.75% | 41.67% | 43.63% | 40.58% | 100% | 44.93% | 35.61% |
+| X3 | 43.96% | 41.77% | 43.86% | 41.50% | 99.44% | 48.92% | 40.86% |
+| X4 | 46.33% | 43.95% | 46.10% | 42.80% | 100% | 46.73% | 47.72% |
+| X5 | 37.61% | 34.30% | 37.03% | 32.97% | 99.44% | 42.16% | 41.75% |
+| X6 | 46.11% | 43.74% | 46.04% | 42.59% | 99.44% | 47.67% | 45.53% |
+| X7 | 41.31% | 35.90% | 42.17% | 37.38% | 99.44% | 45.09% | 45.71% |
+
+[完整 CNO／CNOS、R0／R1、KNN／LDA／QDA 矩陣](local/classification-cross-domain-validation/real-domain/signal_representation_results.csv) [逐群組與選參](local/classification-cross-domain-validation/real-domain/signal_representation_group_results.csv) [完整及共同母群的配對差](local/classification-cross-domain-validation/real-domain/signal_representation_paired_differences.csv)
+
 ## I. Weighted／Conditional Classification
 
 三個 relative conditional 完整測試（X3、X6、X7）中的 C8，在 CNO／CNOS 各四組的 24 次 outer selections 都將 signal 權重定在零。三者的 C8 BA 為 98.47%／96.07%，涵蓋全部目標。強制使用 X3 的 C6，CNO BA 為 90.11%、CNOS 為 88.41%，成功預測 37,164／37,325 顆。除了 query 的 ratio 缺失外，候選池內缺失的 ratio 也讓現有 exact reranking 依契約回報不可用。候選可用性、修正與新增錯誤以逐群組和逐類計數保存。
@@ -95,6 +114,15 @@ X2 與 X3 的 CNO 端到端差小於 0.02 pp。X4 在 R1 相對 X0 的同政策�
 全域 R1 加權的自適應 A5 在 X0、X3、X6、X7 合計 32 次 outer 權重選擇中，只有 X3 的一個 CNOS fold 選了正 signal weight。X3／CNOS 的 group-average／worst-group 端到端 BA 為 96.28%／91.65%，成功 39,811／39,861。X0、X6、X7 在 CNOS 都是 96.86%／93.97%，全部目標可預測。CNO 的四個 A5 都是 98.34%，且全部選 zero signal weight。固定正權重的 X3／A3 在 CNOS 為 90.81%，X0／A3 為 83.29%；這組比較顯示替換後的訊號 block 尺度影響分類，但沒有在訓練受限的完整比較中帶來穩定的正權重或改善。
 
 唯一的正權重為 CNOS／beta-galactosidase 的 X3 A5，`k=1, w_p=0.01, w_s=0.01`。以實際第一近鄰的 saved scaler 重算，9,190 筆的 signal squared-distance contribution 中位數為 0.000597，在非零總距離中的比重中位數為 31.22%。數值權重與實際距離比重需各自報告。 [逐筆距離貢獻](local/classification-cross-domain-validation/relative-weighted/X3/relative_signal_weighted_distance.csv)
+
+| Clean CNOS | Group-average end-to-end BA | Worst-group end-to-end BA | Pooled N recall | Pooled S recall | $N_+-N_-$ 相對 F1 |
+|---|---:|---:|---:|---:|---:|
+| F1 | 94.80% | 91.59% | 96.67% | 86.23% | 0 |
+| Original weighted | 96.86% | 93.97% | 96.92% | 94.01% | −47 |
+| X3 weighted | 96.28% | 91.65% | 96.69% | 92.22% | −66 |
+| X3 conditional | 96.07% | 92.62% | 97.03% | 92.22% | +10 |
+
+固定同一 voting k、採 0.5 pseudocount 後，X3 C8 相對 geometry voting 的平均 smoothed Log Loss gain 為 CNO +0.00040、CNOS −0.00161 nats，兩者皆完整覆蓋。CNOS C6 強制使用 signal，在 37,325 筆共同成功預測中為 +0.00246 nats。這些是 paired predictive diagnostics，可用率另有分母，解讀範圍限於此模型與 voting 設計。 [同 k 的群組對照](local/classification-cross-domain-validation/relative-conditional-final/relative_signal_conditional_same_k_summary.csv)
 
 | Synthetic condition，vs matched baseline | median absolute Δ C/A（Å⁻²） | median absolute Δ relative width | Qualification |
 |---|---:|---:|---:|
@@ -157,11 +185,13 @@ Clean geometry 的 CNO／CNOS 分別為 98.09%／94.05%。CNO D2 的 F5 conditio
 
 真實四組只執行 σ=0／0.050 Å、seed 20261201。0.025／0.100 Å 的真實研究限於 pilot。8RQB 的 paired JCE、其餘完整鏈範圍矩陣與兩個額外真實 seeds 為 Not Run。逐群組 common-qualified BA、N／S recall、candidate class availability 和 corrected／introduced 計數保存在 real-grouped 下。
 
+四組 audit 的 0.050 Å Joint median shift 分別為 6CVM +0.00097 Å、6Z6U +0.00231 Å、8DQV +0.00244 Å、9EVX R −0.00539 Å。每個 run 都有一顆 optimized Buffer，合法 accepted width count 未下降。 [四組 Joint 品質及 median](local/classification-cross-domain-validation/geometry-degraded/real-grouped/geometry_degraded_jce_quality.csv) [配對特徵位移](local/classification-cross-domain-validation/geometry-degraded/real-grouped/geometry_degraded_feature_shift.csv) [四組 signal compensation](local/classification-cross-domain-validation/geometry-degraded/real-grouped/geometry_degraded_signal_compensation.csv)
+
 [合成 recovery](local/classification-cross-domain-validation/geometry-degraded/geometry_degraded_simulation_recovery.csv) [逐群組、尺度及 D1／D2 分類](local/classification-cross-domain-validation/geometry-degraded/geometry_degraded_signal_compensation.csv) [6Z6U Joint 品質](local/classification-cross-domain-validation/geometry-degraded/real-pilot/geometry_degraded_jce_quality.csv)
 
 ## K. Independent Cohort Confirmation
 
-A priori scope 固定使用 clean coordinates 和 deposited label chain A。共同以四個原 development groups 訓練。F1／T0 為主要 endpoint，X4／R1 為主要 standalone signal 比較，並保留 F2、F3、F5、X3、原始和相對訊號的 weighted／conditional 政策。投票數和 block weights 從四次 development outer 選擇的眾數固定。固定候選池、tie-break、資格與可用率均寫入版本控制下的 frozen manifest。該 manifest 在任何外部結果前產生。對 external set 的每個 Joint run，唯一使用 test 分布的步驟是該 run 的無標籤 accepted Width median。 [Frozen policy](classification_frozen_policy_manifest.json)
+A priori scope 固定使用 clean coordinates 和 deposited label chain A。共同以四個原 development groups 訓練。F1／T0 為主要 endpoint，X4／R1 為主要 standalone signal 比較，並保留 F2、F3、F5、X3、原始和相對訊號的 weighted／conditional 政策。投票數和 block weights 從四次 development outer 選擇的眾數固定。固定候選池、tie-break、資格與可用率均寫入版本控制下的 frozen manifest。該 manifest 在任何外部結果前產生。分類階段的 source-local 統計量為待分類 Joint run 的無標籤 accepted Width median，其餘尺度擬合全用 development。Map normalization 與 Joint estimating workflow 使用 production 設定。 [Frozen policy](classification_frozen_policy_manifest.json)
 
 | 獨立家族 | Model／Map | Deposited resolution Å | 本機 voxel spacing Å | 格式與 refinement 證據 |
 |---|---|---:|---:|---|
@@ -170,3 +200,77 @@ A priori scope 固定使用 clean coordinates 和 deposited label chain A。共�
 | Phycobilisome rod | 8TO5／EMD-41435 | 1.87 | 0.7270 | 本機檔名標示 unsharpened。Deposited reconstruction 為 C1 local refinement。 [EMDB](https://www.ebi.ac.uk/emdb/EMD-41435) [PDB](https://www.rcsb.org/structure/8TO5) |
 
 家族判定基於 deposition 的分子組成、experimental parent 和 Model／Map fingerprints。8TO5 來自 phycobilisome 天線複合體。相同生物來源或光合功能仍須檢查 experimental parent。6DRV、7KOD、7N8O、7UTD 分別與已有 beta-galactosidase、apoferritin、PSII、Huc 家族相連；8TO2 與 8TO5 共享實驗來源；8GLP 為 RNP domain-extension 候選。三個選定來源在可取得的前次 manifests、驗收紀錄和報告都沒有出現。執行器重新驗證 development 與 holdout 的 map family、structure family、model SHA-256 和 map SHA-256 無交集。 [Source audit](independent_source_manifest.json)
+
+三個來源都執行了凍結的完整流程。6XJX 有 1,106／1,281 顆可用的 InitialStage targets，未達既有 95% Width Calibration 資格。7A5V 有通過的 calibration q50，但缺 trusted Joint state，assembled endpoint verification 和 independent replay 等檢查失敗。兩個來源維持原始 scope 和完整分類分母。P5G 的 F1／F2 沿用凍結的原有 qualification eligibility。8TO5 的 1,240 個 Output 與一個 optimized Buffer 皆提供 accepted Width，median 為 0.81477 Å，q50 為 0.87152 Å，兩項 derived features 在 1,240 個 Output 均可用。
+
+| 來源 | CNO 預測／目標 | CNOS 預測／目標 | CNO F1／X3／X4 端到端 BA | CNOS F1／X3／X4 端到端 BA |
+|---|---:|---:|---:|---:|
+| 6XJX | 0／1,274 | 0／1,281 | 0%／0%／0% | 0%／0%／0% |
+| 7A5V | 0／2,725 | 0／2,741 | 0%／0%／0% | 0%／0%／0% |
+| 8TO5 | 1,237／1,237 | 1,240／1,240 | 99.53%／45.11%／42.28% | 99.65%／33.84%／46.91% |
+
+下表用三個獨立來源的完整類別分母。所有政策的 worst-group 端到端 BA 都是 0%。CNO coverage 為 1,237／5,236（23.62%），CNOS 為 1,240／5,262（23.57%）。只在成功預測母群計算的 BA 來自 8TO5，與上表同一範圍。
+
+| Frozen policy | CNO group-average end-to-end BA | CNO pooled end-to-end BA | CNOS group-average end-to-end BA | CNOS pooled end-to-end BA | CNOS pooled N／S recall |
+|---|---:|---:|---:|---:|---:|
+| F1 | 33.18% | 24.22% | 33.22% | 21.05% | 24.04%／11.54% |
+| F2 | 32.75% | 23.91% | 32.89% | 20.82% | 23.47%／11.54% |
+| F3 | 13.52% | 9.57% | 15.56% | 8.94% | 2.72%／7.69% |
+| F5 | 12.11% | 8.39% | 15.15% | 8.61% | 0.79%／7.69% |
+| X3 | 15.04% | 10.68% | 11.28% | 8.01% | 0.34%／0.00% |
+| X4 | 14.09% | 9.94% | 15.64% | 9.02% | 0.34%／7.69% |
+| Original weighted | 33.18% | 24.22% | 33.17% | 21.01% | 23.92%／11.54% |
+| Original conditional | 33.18% | 24.22% | 33.09% | 20.96% | 23.70%／11.54% |
+| Relative weighted | 33.18% | 24.22% | 33.09% | 20.96% | 23.70%／11.54% |
+| Relative conditional | 33.18% | 24.22% | 33.09% | 20.96% | 23.70%／11.54% |
+
+在 8TO5，X3 相對 F3 的 CNO BA 提高 4.56 pp，修正 204 筆、引入 84 筆錯誤。CNOS BA 下降 12.85 pp。X4 相對 F3 的 CNO／CNOS 改變為 +1.73／+0.23 pp，低於 development 中的同政策增幅。Frozen relative blocks 的 signal weights 已在 development 階段全數定為零，外部結果反映該政策。兩個外部來源的 eligibility 失敗和僅一個可分類家族，使跨家族科學確認維持 **Partial**。外部擾動確認為 Not Run。
+
+[每個外部家族](local/classification-cross-domain-validation/independent-cohort/independent_cohort_group_results.csv) [逐元素 metrics](local/classification-cross-domain-validation/independent-cohort/independent_cohort_element_results.csv) [配對錯誤](local/classification-cross-domain-validation/independent-cohort/independent_cohort_corrections.csv) [每個 Joint run 的母群與資格結果](local/classification-cross-domain-validation/independent-cohort/independent_joint_run_audit.jsonl)
+
+## L. Scientific Conclusions
+
+**C/A。** 共同乘性 Map scaling 的兩個控制確實維持 C/A。Matched M1 能保留強元素分離，U-neutral blur 卻破壞其跨條件穩定性。真實資料保留 signed values，221 個零振幅成為不可用，極小 A 形成四到十個數量級外的尾部。固定元素後的 source 方差分率下降，該比例受到極端值放大總變異的影響。C/A 適合保留為對尺度和估計補償的研究診斷。跨域高穩定性及穩定啟用 signal block 的證據仍不足。
+
+**Relative width。** SQLite v28 的 certified component states 足夠完整回溯所有合法共同估計 Widths。此研究中 optimized Buffer 與 donor／boundary 診斷的中位數差很小，scope 的定義仍屬每一個 fitting run。共同 width scaling 的估計結果與理論不變性一致。Additive blur、真實座標偏移和不同來源組成仍影響 τ 和 median。CNO／CNOS 的 X4 結果支持在研究中保留相對 width 和原始 A、C，固定保留原始 τ 作物理追蹤。
+
+**Combined signal。** X3 的 CNO KNN 高於 F3／F5，增益主要可由 relative width 提供。CNOS 的 X3 沒有穩定的提升。X6 保留振幅的結果較強；X7 未超過較簡潔的 X4。四組實際座標重估後，原始 F5 的 D2 conditional 在兩組有正貢獻；X3 的 positive-weight weighted 結果不穩定。固定座標及已知強訊號的合成物能在同條件重訓恢復分離，並呈現 clean-to-perturbed 的大幅退化。
+
+**Independent confirmation。** 三個新來源存在且均按 frozen policy 嘗試。有效物理 estimates 僅覆蓋一個獨立家族。8TO5 局部結果重現部分 CNO 方向，對 CNOS 和全域 signal contribution 的證據較弱。端到端失敗屬於此 inference contract 的科學結果。
+
+## M. 效能及架構
+
+| 路徑 | 責任 |
+|---|---|
+| `resources/tools/developer/DerivedSignalStudy.hpp` | Accepted component mapping、ratio 數值狀態、run-local median 與研究 layout |
+| `src/core/classifier/{ClassificationDataset,FeatureScaler,FeatureTransformation,GroupedValidation,ClassificationEvaluation}.*` | 將獨立命名研究欄接入既有十欄容量的 packed scaler／classifier 和 grouped validation |
+| `SignalRepresentationStudyMain.cpp`、`classification_signal_representation_summary.py` | 固定資料審計、X0–X7、truth／estimated、跨條件及 scaler 診斷 |
+| `SignalStudy.hpp`、`SignalStudyMain.cpp` | 既有信號 generator 的 width、blur 和 fixed-Map coordinate 實驗 |
+| `ClassificationEvaluationMain.cpp`、`ConditionalKnnStudyMain.cpp`、`KnnNeighborhoodStudy.hpp` | 共用 weighted／conditional 流程與既有精確距離、tie-break、零權重和同 k 對照 |
+| `CoordinateReplay.hpp`、`GeometryReplayMain.cpp`、`GeometrySignalStudy.hpp`、`classification_geometry_replay*.py` | mmCIF 副本擾動、完整重估、D1／D2、資格及 signal compensation |
+| `FrozenSignalStudy.*`、`FrozenSignalStudyMain.cpp`、`classification_frozen_policy.py` | 家族和來源隔離、development-only fitting、凍結政策與 external metrics |
+| `DerivedSignalStudy_test.cpp`、`SignalStudy_test.cpp`、`FrozenSignalStudy_test.cpp` | Ratio 數值域、run mapping、尺度、座標重播、獨立來源及測試標籤隔離的數值回歸 |
+
+固定來源載入 SQLite 約 25.31 秒，classification reconstruction 約 0.34 秒，五個 runs 的 median audit 合計約 0.010 秒。40 個主要 real-domain 表示／cohort 重播約 213.49 秒。四個全域 weighted 表示的 neighbor search 分別約為 151.5、137.3、146.3、148.8 秒。X3 conditional 的 preprocessing、geometry search、reranking 約為 1.21、13.95、1.92 秒。九個新增 scale／width／blur 條件的 simulation generation、fitting、loading 約為 0.74、21.02、2.10 秒。JCE perturbation runtime 與 peak RSS 見 J 節，獨立 fitting 分別約 2.31、70.85、38.03 秒。完整 real-domain 評估的 peak RSS 在執行環境未取得。每次 loader callback 以 source identity 和 persisted run ID 提取一次 accepted-width population，並復用至所有表示和 class sets。大型逐原子資料與 SQLite 只保存在本機。
+
+## N. Roadmap 驗收總表
+
+| Phase | Implementation | Numerical tests | Integration tests | Real／Simulation validation | Commit |
+|---|---|---|---|---|---|
+| P5E.1 | Passed | Passed | Passed | Passed · 固定四組、控制、加權與條件式主比較 | `2e7b2cd8`, `bd60de01` |
+| P5E.2 | Passed | Passed | Passed | Partial · 四組配對 0／0.050 Å、單來源全尺度、合成額外兩 seeds | `097d857a` |
+| P5G | Passed | Passed | Passed | Partial · 三來源已執行，一個有合格的 Joint output | `6c6b3a45` 事前凍結和本報告的確認提交 |
+
+## O. 下一階段建議
+
+1. 將 C/A 保留為研究候選與共同幅度縮放診斷，正式採用仍需小 A 與 coverage 的跨家族證據。
+2. 將 Relative Width 保留為研究候選，持續以完整可證明的 Joint run 母群作分母。
+3. 精簡 X3 適合作控制與 benchmark，通用分類表示需要跨源和跨 class-set 一致增益。
+4. 保留原始 A／τ／C。優先比較 X4 與原始表示，追蹤絕對訊號和 width 正規化各自的貢獻。
+5. 新一輪證據不足以提高 Conditional Signal Likelihood 的優先順序。
+6. P4 Logistic Regression 的優先順序低於 representation 和估計穩健性。
+7. 優先研究固定 training 條件的 near-constant MAD 敏感度。
+8. 同時優先量測 JCE center misalignment 的空間重建誤差與資格損失。
+9. 獨立確認仍需要更多可取得合格 estimates 的結構家族，並保留所有來源的端到端證據。
+10. P6 的首要問題是區分數值／資料不可用與可校準的不確定性，保留按結構家族隔離的盲測。
+11. 目前證據支持 developer research。正式 production integration 需要跨家族 coverage 與規則凍結後的穩定增益。
