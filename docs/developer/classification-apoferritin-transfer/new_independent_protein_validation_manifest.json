@@ -1,0 +1,134 @@
+{
+  "cohort_version": 1,
+  "status": "locked before classifier inference",
+  "admission": "Deposited FSC 0.143 global resolution strictly between 0 and 2.0 angstrom",
+  "scope": "One polymer label-asym A per accession, with the complete deposited Model available to the production contributor policy",
+  "map_priority": "Deposited primary EMDB volume from the wwPDB mirror",
+  "independence": "Distinct protein families, specimens and depositions across these three candidates and the D-APF and V-Historical registries. No outcomes were used for selection.",
+  "sources": [
+    {
+      "pdb": "5K12",
+      "emdb": "EMD-8194",
+      "family": "mitochondrial-glutamate-dehydrogenase",
+      "experimental_parent": "Merk et al. 2016 bovine glutamate dehydrogenase single-particle acquisition",
+      "tier": "V3",
+      "resolution_angstrom": 1.8,
+      "chains": [
+        "A"
+      ],
+      "map": "emd_8194.map",
+      "deposition": "https://www.rcsb.org/experimental/5K12",
+      "volume": "https://www.ebi.ac.uk/emdb/EMD-8194",
+      "model_sha256": "8809dcc1a1a18b73c342adddcf7f1943f31e000324f360822764543fd239b9e8",
+      "map_sha256": "d3083eb46b0798768bedd85f558d01930939212d8fb7b4149ccac13c94a43c44",
+      "grid_dimensions": [
+        234,
+        234,
+        234
+      ],
+      "voxel_spacing_angstrom": [
+        0.636999994261652,
+        0.636999994261652,
+        0.636999994261652
+      ],
+      "axis_order": [
+        1,
+        2,
+        3
+      ],
+      "resolution_method": "FSC 0.143 CUT-OFF",
+      "doi": "10.1016/j.cell.2016.05.040",
+      "joint_run": null,
+      "joint_qualification": "unavailable",
+      "joint_failed_checks": [],
+      "target_count_from_joint": null,
+      "failure_reason": [
+        "[Error] PotentialAnalysisCommand : reference Gaussian/Q-score calculation failed: CalculateQScoreForAtom sampling position is outside the map boundary.",
+        "[Error] Command execution failed. Aborting command execution."
+      ],
+      "resource_budget_status": "not-reached-or-unavailable",
+      "model_only_geometry_allowed": true
+    },
+    {
+      "pdb": "8F7K",
+      "emdb": "EMD-28906",
+      "family": "archaeal-20s-proteasome",
+      "experimental_parent": "Chuah et al. 2023 Thermoplasma acidophilum 20S proteasome bound to ZYA single-particle acquisition",
+      "tier": "V3",
+      "resolution_angstrom": 1.94,
+      "chains": [
+        "A"
+      ],
+      "map": "emd_28906.map",
+      "deposition": "https://www.rcsb.org/experimental/8F7K",
+      "volume": "https://www.ebi.ac.uk/emdb/EMD-28906",
+      "model_sha256": "35a806dd803cb67ec6b145c8a3b39eba0d206198a5063ae49042c67aeff470f4",
+      "map_sha256": "02bb46d5ca05eebb919dbebb569e0fd972ec77609c692f4c2d7414682949d216",
+      "grid_dimensions": [
+        440,
+        440,
+        440
+      ],
+      "voxel_spacing_angstrom": [
+        0.7363600990988991,
+        0.7363600990988991,
+        0.7363600990988991
+      ],
+      "axis_order": [
+        1,
+        2,
+        3
+      ],
+      "resolution_method": "FSC 0.143 CUT-OFF",
+      "doi": "10.1038/s42003-023-05123-3",
+      "joint_run": "b6250923-4726-46c1-9966-d16c8d3379c3",
+      "joint_qualification": "passed",
+      "joint_failed_checks": [],
+      "target_count_from_joint": 1790,
+      "failure_reason": [],
+      "resource_budget_status": "within-budget",
+      "model_only_geometry_allowed": false
+    },
+    {
+      "pdb": "8ORM",
+      "emdb": "EMD-17129",
+      "family": "cdk-activating-kinase",
+      "experimental_parent": "Cushing et al. 2024 human CDK-activating kinase bound to THZ1 single-particle acquisition",
+      "tier": "V3",
+      "resolution_angstrom": 1.9,
+      "chains": [
+        "A"
+      ],
+      "map": "emd_17129.map",
+      "deposition": "https://www.rcsb.org/experimental/8ORM",
+      "volume": "https://www.ebi.ac.uk/emdb/EMD-17129",
+      "model_sha256": "385429b013b2c3b2e0f9236fe7eda701ed1405898e271065affa2df6a14d054f",
+      "map_sha256": "7fcafbeef72da392383e52238815a8b71e3366e2ea8dd0840a20002fbcef850b",
+      "grid_dimensions": [
+        384,
+        384,
+        384
+      ],
+      "voxel_spacing_angstrom": [
+        0.7124999364217123,
+        0.7124999364217123,
+        0.7124999364217123
+      ],
+      "axis_order": [
+        1,
+        2,
+        3
+      ],
+      "resolution_method": "FSC 0.143 CUT-OFF",
+      "doi": "10.1038/s41467-024-46375-9",
+      "joint_run": "94d111cf-133f-4771-b5aa-55607c6613ac",
+      "joint_qualification": "passed",
+      "joint_failed_checks": [],
+      "target_count_from_joint": 512,
+      "failure_reason": [],
+      "resource_budget_status": "within-budget",
+      "model_only_geometry_allowed": false
+    }
+  ],
+  "audited_inventory_sha256": "31ef7a0ae040371245e84d75e650e1ff8addcf1fcc127145afc3da791647b121"
+}

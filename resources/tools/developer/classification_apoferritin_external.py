@@ -25,7 +25,12 @@ def prepare(args):
         model = row["pdb"].lower() + ".cif"
         source = inspect_inputs(args.data_directory, dict(row, model=model))
         ledger.append(source)
+        for field in ("model_sha256", "map_sha256"):
+            if field in row and source.get(field) != row[field]:
+                source["admission"] = "provenance-conflict"
+                source["input_identity_failure"] = f"Locked {field} differs from the verified input"
         if source["admission"] != "in-scope":
+            print(source["pdb"], source["admission"], flush=True)
             continue
         if row["pdb"] in mapping:
             persisted = mapping[row["pdb"]]
@@ -53,6 +58,10 @@ def prepare(args):
             source["joint"] = inspect_run(database, key, source)
         except (ValueError, OSError, sqlite3.Error, KeyError) as error:
             source["run_unavailable_reason"] = str(error)
+            source["model_only_geometry_allowed"] = (
+                not database.is_file()
+                or str(error).startswith(("Missing persisted Model or Joint result", "no such table"))
+            )
         else:
             pairs.append(dict(database=str(database), model_key=key, validation_group=row["family"],
                               map_family=row["emdb"].lower(), model_sha256=source["model_sha256"],

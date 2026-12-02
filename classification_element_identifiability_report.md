@@ -181,3 +181,18 @@ D-APF 的逐原子 fractions、support、分群 metrics 及配對差異在 1／2
 | Synthetic M1 D2 | 0.10 | 25.00% | 88.80% | 86.72% | +61.72 pp | +2.08 pp | 100% |
 
 表內為 CNOS、end-to-end、seed 20261201。D-APF 使用四群各一組已保存的配對，共 6,074 個 targets。Synthetic 0.025／0.05 Å 另有 20261202 和 20261203。分群輸出也保存 common-qualified 結果，以及 clean／shifted support 和三項 tail 量。D-APF 的 0.025 Å 實驗顯示正的訊號貢獻，Y5 與 Y6 增益接近。Synthetic D1 與 D2 的方向相反，顯示跨條件 preprocessing 和 fitted signal shift 需要納入解讀。更大的真實 apoferritin perturbation 尚未取得四群完整對照。 [D1／D2 結果](local/classification-element-identifiability/integrated-classification)
+
+## L. Frozen Policy
+
+Version 3 manifest 先以只含 D-APF 的固定訓練資料重擬合，再於外部預測前提交。其 SHA-256 為 `e778909bf19125dfa70dc40c97dcad0603b7036509d044d80683303224fa7e67`。V3 獨立 inventory 的 SHA-256 為 `383f9218da31e4ebb6383b0798f7ebbe11ebdd8a634c56d05be627ff37d3e134`。Manifest 保存每個來源的 Model／Map fingerprints、Joint identity、完整 preprocessing、可用 priors 與 group counts、各候選 k、α、kg 及 block weights。推論重新擬合並驗證必要狀態。外部 run 只使用各自的 label-free Joint medians。
+
+| Policy | CNO representation / k / α | CNOS representation / k / α |
+|---|---|---|
+| V-F1-B | F1 / 5 / 0.5, group-weighted | F1 / 9 / 0.5, group-weighted |
+| V-Y2-B | Y2 / 51 / 1 | Y2 / 51 / 0.5 |
+| V-Y5-B | Y5 / 51 / 1 | Y5 / 51 / 0.5 |
+| V-SBEST | Y5 / 51 / 1 | Y5 / 15 / 0 |
+| V-WKNN | F5 / 3 / 1, zero signal and peeling | F5 / 5 / 0.5, zero signal and peeling |
+| V-CKNN | Y2 / 3 / 1, kg=15, weights 0.5 and 0.5 | F5 / 5 / 0.5, kg=15, zero signal and peeling |
+
+V-YC／V-Y6／V-Y7 和 matched Y5 同用 k=15、T0／S0、α=0。另凍結相同 k 及 preprocessing 的 prior controls，並保留既有 v1 endpoints。CNOS 的 V-SBEST 採 unadjusted Y5，以保留 D-APF 中的 S precision。凍結的外部政策使用全部合格訓練列。 [V3 政策 manifest](apoferritin_identifiability_frozen_policy_manifest.json) [V3 來源清單](docs/developer/classification-apoferritin-transfer/new_independent_protein_validation_manifest.json)

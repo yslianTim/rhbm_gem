@@ -1217,7 +1217,7 @@ TransferCohort LoadTransferCohort(const fs::path & manifest, const fs::path & le
     std::set<std::string> seen;
     std::vector<GeometryRows> geometry;
     std::vector<std::string> parents, source_ids;
-    result.data = LoadClassificationDataset(manifest, [&](const ModelObject & model, std::size_t) {
+    const auto capture = [&](const ModelObject & model, std::size_t) {
         const auto pdb = model.GetPdbID();
         const auto entry = std::ranges::find_if(entries, [&](const auto & row) {
             return row.as_object().at("pdb").as_string() == pdb;
@@ -1248,7 +1248,22 @@ TransferCohort LoadTransferCohort(const fs::path & manifest, const fs::path & le
         source_ids.push_back(pdb);
         result.scopes.push_back(std::move(scope));
         geometry.push_back(ComputeGeometry(CaptureGeometry(model)));
-    });
+    };
+    bool model_only{};
+    if (!training)
+    {
+        const auto digest = FileSha256(manifest);
+        std::ifstream input(manifest);
+        const auto dataset = json::parse(input).as_object();
+        model_only = dataset.size() == 2 && dataset.at("dataset_version").to_number<int>() == 1 &&
+            dataset.at("sources").as_array().empty();
+        if (model_only)
+        {
+            if (digest != FileSha256(manifest)) throw std::invalid_argument("External manifest changed while being read");
+            result.data.manifest_sha256 = digest;
+        }
+    }
+    if (!model_only) result.data = LoadClassificationDataset(manifest, capture);
     for (std::size_t i = 0; i < result.data.sources.size(); ++i)
         if (result.data.sources[i].validation_group != parents[i])
             throw std::invalid_argument("Source group disagrees with the audited cohort");
@@ -1262,7 +1277,9 @@ TransferCohort LoadTransferCohort(const fs::path & manifest, const fs::path & le
             const auto & row = entry.as_object();
             const auto pdb = json::value_to<std::string>(row.at("pdb"));
             const auto * missing = row.if_contains("run_unavailable_reason");
-            if (seen.contains(pdb) || !missing || !json::value_to<std::string>(*missing).starts_with("Missing persisted Model or Joint result") ||
+            const bool allowed = row.contains("model_only_geometry_allowed") && row.at("model_only_geometry_allowed").as_bool();
+            if (seen.contains(pdb) || !missing || (!allowed &&
+                !missing->as_string().starts_with("Missing persisted Model or Joint result")) ||
                 row.at("admission").as_string() != "in-scope") continue;
             const auto root = fs::path(json::value_to<std::string>(ledger.at("data_directory")));
             const auto path = root / json::value_to<std::string>(row.at("model"));
@@ -2450,17 +2467,203 @@ void FreezeApoferritinPolicy(const fs::path & manifest, const fs::path & ledger,
         {"training_sources",std::move(sources)},{"policies",std::move(policies)}}) << '\n';
 }
 
+json::object SelectBalancedFinal(const fs::path & path, const TransferCohort & train,
+    std::string_view task, std::string_view representation)
+{
+    const auto metadata = ReadFrozenPolicy(path.parent_path() / "balanced_knn_metadata.json");
+    if (metadata.at("manifest_sha256").as_string() != train.data.manifest_sha256)
+        throw std::invalid_argument("Balanced selection was computed on a different training manifest");
+    std::ifstream input(path);
+    std::string line;
+    if (!std::getline(input, line) || !line.starts_with("task,representation,outer,policy,seed,alpha,k,selected,targets,predicted,e2e_ba"))
+        throw std::invalid_argument("Invalid balanced selection table");
+    using Candidate = std::tuple<bool, double, std::size_t>;
+    std::map<Candidate, std::map<std::string, double>> grid;
+    while (std::getline(input, line))
+    {
+        std::array<std::string, 11> row;
+        std::istringstream fields(line);
+        for (auto & field : row) std::getline(fields, field, ',');
+        if (row[0] != task || row[1] != representation || row[10].empty() ||
+            (row[3] != "K1" && (representation != "F1" || row[3] != "K3-A"))) continue;
+        const auto alpha = std::stod(row[5]);
+        const auto score = std::stod(row[10]);
+        const auto k = static_cast<std::size_t>(std::stoul(row[6]));
+        if ((alpha != .5 && alpha != 1.) || std::ranges::find(kKnnCandidates, k) == kKnnCandidates.end() ||
+            !std::isfinite(score) || score < 0. || score > 1. ||
+            !grid[{row[3] == "K3-A",alpha,k}].emplace(row[2],score).second)
+            throw std::invalid_argument("Invalid or duplicated balanced candidate");
+    }
+    json::object chosen;
+    double highest = -1.;
+    const auto groups = BuildIndependentGroups(train.data);
+    for (const auto & [candidate, scores] : grid)
+    {
+        const auto [grouped,alpha,k] = candidate;
+        if (scores.size() != groups.size() || !std::ranges::all_of(groups, [&](const auto & g) { return scores.contains(g.id); }))
+            continue;
+        double score{};
+        for (const auto & [group, value] : scores) { (void)group; score += value; }
+        score /= static_cast<double>(groups.size());
+        if (score > highest)
+        {
+            highest = score;
+            chosen = {{"k",k},{"alpha",alpha},{"group_weighted",grouped},{"selection_group_avg_e2e_ba",score}};
+        }
+    }
+    if (chosen.empty()) throw std::invalid_argument("Incomplete D-APF balanced candidate coverage");
+    return chosen;
+}
+
+void FreezeIdentifiabilityPolicy(const fs::path & manifest, const fs::path & ledger, const fs::path & output,
+    const fs::path & previous_path, const fs::path & block_selection, const fs::path & balanced_results, std::string_view revision)
+{
+    const auto train = LoadTransferCohort(manifest, ledger, output / "training-audit", true, true);
+    auto frozen = ReadFrozenPolicy(previous_path);
+    if (frozen.at("policy_version").to_number<int>() != 2)
+        throw std::invalid_argument("Expected the v2 block preprocessing closure");
+    CheckFrozenTraining(frozen, train);
+    const auto integrated = ReadFrozenPolicy(block_selection);
+    if (integrated.at("training_manifest_sha256").as_string() != train.data.manifest_sha256)
+        throw std::invalid_argument("Integrated selection was computed on a different training manifest");
+    auto previous = std::move(frozen.at("policies").as_array());
+    json::array policies, historical_controls;
+    for (const auto & entry : previous)
+    {
+        auto row = entry.as_object();
+        const auto name = json::value_to<std::string>(row.at("name"));
+        if (name == "V-WKNN" || name == "V-CKNN") row["name"] = name + "-v1";
+        else if (name != "V-F1" && name != "V-Y1" && name != "V-Y2" && name != "V-Y5") continue;
+        policies.push_back(std::move(row));
+    }
+    std::vector<std::size_t> all(train.data.samples.size());
+    std::iota(all.begin(), all.end(), std::size_t{});
+    for (const auto task : {"CNO", "CNOS"})
+    {
+        const auto classes = std::span(kStudyElements).first(std::string_view(task) == "CNO" ? 3 : 4);
+        json::object best;
+        const auto standalone = [&](std::string name, std::string_view rep, json::object parameters, bool robust = false) {
+            const auto layout = TransferLayout(train, rep, robust);
+            const auto fit = PrepareFoldTraining(layout, all, classes);
+            if (!fit.failure.empty()) throw std::invalid_argument("Frozen standalone fit unavailable: " + name);
+            parameters["task"] = task;
+            parameters["name"] = std::move(name);
+            parameters["representation"] = rep;
+            parameters["classifier"] = "exact-knn";
+            parameters["robust"] = robust;
+            parameters["scaler"] = "S0";
+            parameters["preprocessing"] = FrozenPreprocessing(fit);
+            parameters["vote_measure"] = BalanceState(FitVoteMeasure(layout, fit, false), FitVoteMeasure(layout, fit, true));
+            return parameters;
+        };
+        for (const auto rep : {"F1", "Y2", "Y5"})
+        {
+            const auto label = std::string("V-") + rep;
+            auto policy = SelectBalancedFinal(balanced_results, train, task, rep);
+            auto row = standalone(label + "-B", rep, policy);
+            if (std::string_view(task) == "CNO" && std::string_view(rep) != "F1" &&
+                (best.empty() || row.at("selection_group_avg_e2e_ba").as_double() > best.at("selection_group_avg_e2e_ba").as_double()))
+                best = row;
+            policies.push_back(std::move(row));
+            const auto matched = std::ranges::find_if(previous, [&](const auto & entry) {
+                return entry.as_object().at("task").as_string() == task && entry.as_object().at("name").as_string() == label;
+            });
+            if (matched == previous.end()) throw std::invalid_argument("Missing historical baseline for matched prior control");
+            const auto & reference = matched->as_object();
+            policy["k"] = reference.at("k");
+            policy.erase("selection_group_avg_e2e_ba");
+            policies.push_back(standalone(label + "-B-Matched", rep, std::move(policy), reference.at("robust").as_bool()));
+        }
+        for (const auto rep : {"Y5", "YC", "Y6", "Y7"})
+            policies.push_back(standalone(std::string(rep) == "Y5" ? "V-Y5-Matched" : std::string("V-") + rep,
+                rep, {{"k",15},{"alpha",0.},{"group_weighted",false}}));
+        for (const auto rep : {"Y0", "Y1", "Y2", "Y5"})
+            for (const auto k : kSameK)
+                historical_controls.push_back(standalone(std::string("Fixed-") + rep + "-k" + std::to_string(k),
+                    rep, {{"k",k},{"alpha",0.},{"group_weighted",false}}));
+        if (best.empty())
+            best = standalone("V-SBEST", "Y5", {{"k",15},{"alpha",0.},{"group_weighted",false}});
+        best["name"] = "V-SBEST";
+        policies.push_back(std::move(best));
+        for (const bool conditional : {false, true})
+        {
+            json::object selected;
+            const auto preference = [](const json::object & row) {
+                const auto candidate = TransferBlockCandidate(row);
+                return std::tuple{row.at("selection_group_avg_e2e_ba").to_number<double>(),
+                    -candidate.weights.own_signal, -candidate.weights.peeling, -candidate.alpha};
+            };
+            for (const auto & entry : integrated.at("policies").as_array())
+            {
+                const auto & row = entry.as_object();
+                if (row.at("task").as_string() == task && row.at("conditional").as_bool() == conditional &&
+                    (selected.empty() || preference(row) > preference(selected))) selected = row;
+            }
+            if (selected.empty()) throw std::invalid_argument("Missing integrated D-APF selection");
+            const auto rep = json::value_to<std::string>(selected.at("representation"));
+            selected["name"] = conditional ? "V-CKNN" : "V-WKNN";
+            selected["classifier"] = conditional ? "conditional-knn" : "weighted-knn";
+            selected["robust"] = true;
+            selected["scaler"] = "S0";
+            selected["block_preprocessing"] = FitFrozenBlockPreprocessing(
+                TransferBlocks(train, rep), all, classes, TransferBlockCandidate(selected));
+            policies.push_back(std::move(selected));
+        }
+    }
+    frozen["policy_version"] = 3;
+    frozen["revision"] = revision;
+    frozen["parent_policy_sha256"] = FileSha256(previous_path);
+    frozen["integrated_selection_sha256"] = FileSha256(block_selection);
+    frozen["balanced_selection_sha256"] = FileSha256(balanced_results);
+    frozen["observed_signal"] = kObservedSignalDefinition;
+    frozen["observed_grid"] = "canonical persisted original-grid-v3, same finite available voxels in [0,1] and (1,2] angstrom";
+    frozen["selection"] = "D-APF-only leave one experimental parent out; mean supported-class end-to-end BA; matched observed controls use k=15/T0; CNOS SBEST keeps unadjusted Y5 after the S precision loss in D-APF";
+    frozen["group_weights"] = "group-weighted decision policies give each eligible training group 1/G mass; within-group rows share mass equally";
+    frozen["subsampling"] = "none in the frozen transfer matrix";
+    frozen["failure"] = "No fallback; feature, qualification and prediction failures retain target denominator";
+    frozen["independent_confirmation"] = "V3 chains from new non-apoferritin families with no earlier outcome use or shared experimental parent, with paired deposited FSC 0.143 below 2.0 angstrom";
+    frozen["confirmatory_contrasts"] = json::array{"V-F1-B/V-F1","V-Y2-B/V-Y2","V-Y5-B/V-Y5",
+        "V-F1-B-Matched/V-F1","V-Y2-B-Matched/V-Y2","V-Y5-B-Matched/V-Y5",
+        "V-Y6/V-Y5-Matched","V-Y7/V-Y5-Matched","V-Y6/V-YC","V-Y7/V-YC","V-SBEST/V-Y5",
+        "V-WKNN/same-k-geometry","V-CKNN/same-k-geometry"};
+    frozen["policies"] = std::move(policies);
+    frozen["historical_fixed_k_diagnostics"] = std::move(historical_controls);
+    Output(output / "apoferritin_identifiability_frozen_policy_manifest.json") << json::serialize(frozen) << '\n';
+}
+
+std::vector<ClassificationPrediction> PredictTransferVotes(const ClassificationDataset & test,
+    std::span<const std::size_t> targets, const FoldTraining & fit, const VoteMeasure & measure,
+    std::size_t k, bool group_weighted, double alpha, int jobs)
+{
+    if (!group_weighted && alpha == 0.) return PredictKnn(test, targets, fit, k, jobs);
+    const auto metric = PackedMetric(fit.scaler, {1.,1.});
+    const auto model = FitBlockKnn(fit, metric);
+    if (!model) throw std::invalid_argument("Frozen voting model unavailable");
+    const auto queries = PrepareFoldQueries(test, targets, fit.scaler, fit.transformation);
+    const auto nearest = SearchBlockKnn(*model, metric, queries, k, jobs);
+    std::vector<ClassificationPrediction> voted;
+    voted.reserve(nearest.size());
+    for (const auto & neighbors : nearest)
+        voted.push_back(AdjustedDecision(BalanceVotes(*model, neighbors, k, measure, group_weighted, alpha)));
+    return voted;
+}
+
 void PredictApoferritinTransfer(const fs::path & manifest, const fs::path & ledger, const fs::path & output, int jobs,
-    const fs::path & frozen_path, const fs::path & external_manifest, const fs::path & external_ledger)
+    const fs::path & frozen_path, const fs::path & external_manifest, const fs::path & external_ledger,
+    bool fixed_k_diagnostic = false)
 {
     const auto frozen = ReadFrozenPolicy(frozen_path);
     const auto version = frozen.at("policy_version").to_number<int>();
-    if ((version != 1 && version != 2) || frozen.at("biological_family").as_string() != "apoferritin")
+    if ((version < 1 || version > 3) || frozen.at("biological_family").as_string() != "apoferritin")
         throw std::invalid_argument("Invalid frozen apoferritin policy");
-    const auto train = LoadTransferCohort(manifest, ledger, output / "training-audit", true);
+    if (fixed_k_diagnostic && version != 3) throw std::invalid_argument("Fixed-k diagnostics require the v3 policy");
+    const auto train = LoadTransferCohort(manifest, ledger, output / "training-audit", true, version == 3 && !fixed_k_diagnostic);
     CheckFrozenTraining(frozen, train);
-    const auto test = LoadTransferCohort(external_manifest, external_ledger, output / "external-audit", false);
+    const auto test = LoadTransferCohort(external_manifest, external_ledger, output / "external-audit", false,
+        version == 3 && !fixed_k_diagnostic);
     RequireIndependentCohorts(train.data, test.data);
+    if (fixed_k_diagnostic && std::ranges::any_of(test.tiers, [](const auto & tier) { return tier != "V1" && tier != "V2"; }))
+        throw std::invalid_argument("Fixed-k retrospective diagnostics are limited to V-Historical");
     std::vector<std::size_t> training(train.data.samples.size()), targets(test.data.samples.size());
     std::iota(training.begin(), training.end(), std::size_t{});
     std::iota(targets.begin(), targets.end(), std::size_t{});
@@ -2476,12 +2679,12 @@ void PredictApoferritinTransfer(const fs::path & manifest, const fs::path & ledg
     const auto y1 = TransferLayout(test, "Y1", false);
     const auto y2 = TransferLayout(test, "Y2", false);
     const auto y5 = TransferLayout(test, "Y5", false);
-    std::map<std::pair<std::string, std::size_t>, std::vector<ClassificationPrediction>> geometry_votes;
+    std::map<std::tuple<std::string, std::size_t, double>, std::vector<ClassificationPrediction>> geometry_votes;
     auto timings = Output(output / "external_prediction_timings.csv");
     timings << "task,policy,fit_and_prediction_seconds\n";
     std::vector<std::vector<std::size_t>> by_source(test.data.sources.size());
     for (const auto index : targets) by_source[test.data.samples[index].source_index].push_back(index);
-    for (const auto & policy : frozen.at("policies").as_array())
+    for (const auto & policy : frozen.at(fixed_k_diagnostic ? "historical_fixed_k_diagnostics" : "policies").as_array())
     {
         const auto & row = policy.as_object();
         const auto name = json::value_to<std::string>(row.at("name"));
@@ -2499,31 +2702,44 @@ void PredictApoferritinTransfer(const fs::path & manifest, const fs::path & ledg
         auto test_layout = TransferLayout(test, rep, robust);
         std::vector<ClassificationPrediction> voted;
         std::vector<bool> candidate_truth;
+        double geometry_alpha{};
         if (row.if_contains("kg"))
         {
             const auto train_blocks = TransferBlocks(train, rep);
             const auto test_blocks = TransferBlocks(test, rep);
             const auto chosen = TransferBlockCandidate(row);
+            geometry_alpha = chosen.alpha;
             test_layout = test_blocks.ForMask(BlockMask(chosen.weights));
             voted = ApplyTransferBlock(train_blocks, test_blocks, training, targets, classes, chosen, jobs,
-                candidate_truth, version == 2 ? &row.at("block_preprocessing") : nullptr);
+                candidate_truth, version >= 2 ? &row.at("block_preprocessing") : nullptr);
         }
         else
         {
             const auto fitted = PrepareFoldTraining(train_layout, training, classes);
             if (row.at("preprocessing") != FrozenPreprocessing(fitted))
                 throw std::invalid_argument("Training preprocessing disagrees with frozen state: " + task + "/" + name);
-            voted = PredictKnn(test_layout, targets, fitted, k, jobs);
+            if (row.contains("alpha") || row.contains("vote_measure"))
+            {
+                const auto plain = FitVoteMeasure(train_layout, fitted, false);
+                const auto grouped = FitVoteMeasure(train_layout, fitted, true);
+                if (row.at("vote_measure") != BalanceState(plain, grouped))
+                    throw std::invalid_argument("Training vote measure disagrees with frozen state: " + task + "/" + name);
+                const auto weight = row.at("group_weighted").as_bool();
+                const auto alpha = row.at("alpha").to_number<double>();
+                voted = PredictTransferVotes(test_layout, targets, fitted, weight ? grouped : plain, k, weight, alpha, jobs);
+            }
+            else voted = PredictKnn(test_layout, targets, fitted, k, jobs);
         }
         timings << task << ',' << name << ',' << std::chrono::duration<double>(Clock::now() - clock).count() << '\n';
-        const auto geometry_key = std::pair{task, k};
+        const auto geometry_key = std::tuple{task, k, geometry_alpha};
         if (name == "V-F1") geometry_votes.emplace(geometry_key, voted);
         if (!geometry_votes.contains(geometry_key))
         {
             const auto f1 = TransferLayout(train, "F1", false);
             const auto query = TransferLayout(test, "F1", false);
             const auto fit = PrepareFoldTraining(f1, training, classes);
-            geometry_votes.emplace(geometry_key, PredictKnn(query, targets, fit, k, jobs));
+            const auto measure = geometry_alpha == 0. ? VoteMeasure{} : FitVoteMeasure(f1, fit, false);
+            geometry_votes.emplace(geometry_key, PredictTransferVotes(query, targets, fit, measure, k, false, geometry_alpha, jobs));
         }
         const auto & geometry = geometry_votes.at(geometry_key);
         std::vector<ClassificationPrediction> source_predictions;
@@ -2558,7 +2774,8 @@ void PredictApoferritinTransfer(const fs::path & manifest, const fs::path & ledg
                 for (const auto i : by_source[j])
                 {
                     if (population == "common-qualified" &&
-                        (!EligibleFeatures(y1, i) || !EligibleFeatures(y2, i) || !EligibleFeatures(y5, i))) continue;
+                        (!EligibleFeatures(y1, i) || !EligibleFeatures(y2, i) || !EligibleFeatures(y5, i) ||
+                         (version == 3 && !fixed_k_diagnostic && !TailFor(test.scopes, test.data.samples[i]).difference.value))) continue;
                     indices.push_back(i);
                     source_predictions.push_back(voted[i]);
                 }
@@ -2622,6 +2839,7 @@ int main(int argc, char ** argv)
                 "--apoferritin-integrated AUDITED_COHORT PREVIOUS_POLICY | "
                 "--apoferritin-geometry-stress AUDITED_COHORT PREVIOUS_POLICY PERTURBATION_EVIDENCE | "
                 "--observed-geometry-stress SHIFTED_SIMULATION | "
+                "--apoferritin-research-freeze AUDITED_COHORT V2_POLICY INTEGRATED_SELECTION BALANCED_RESULTS | "
                 "--apoferritin-external AUDITED_COHORT FROZEN_POLICY "
                 "EXTERNAL_MANIFEST EXTERNAL_AUDIT]");
         int jobs{};
@@ -2652,8 +2870,12 @@ int main(int argc, char ** argv)
             ApoferritinGeometryStress(argv[1], argv[6], argv[7], argv[8], argv[2], jobs);
         else if (mode == "--observed-geometry-stress" && argc == 7)
             SyntheticGeometryStress(argv[1], argv[6], argv[2], jobs);
+        else if (mode == "--apoferritin-research-freeze" && argc == 10)
+            FreezeIdentifiabilityPolicy(argv[1], argv[6], argv[2], argv[7], argv[8], argv[9], argv[4]);
         else if (mode == "--apoferritin-external" && argc == 10)
             PredictApoferritinTransfer(argv[1], argv[6], argv[2], jobs, argv[7], argv[8], argv[9]);
+        else if (mode == "--apoferritin-external-same-k" && argc == 10)
+            PredictApoferritinTransfer(argv[1], argv[6], argv[2], jobs, argv[7], argv[8], argv[9], true);
         else if (mode == "--simulation" && argc <= 7)
             SimulationStudy(argv[1], argv[2], jobs, argc == 7 ? fs::path(argv[6]) : fs::path{});
         else if (mode == "--apoferritin-scaling-simulation" && argc == 8)

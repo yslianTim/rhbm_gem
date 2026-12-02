@@ -39,13 +39,15 @@ Version two also checks every fitted block used for candidate generation or weig
 
 Use `--apoferritin-same-k AUDITED_COHORT PREVIOUS_POLICY` to compare Y0, Y1, Y2, and Y5 at k=3, 15, and 51 with identity transformation and S0. The runner writes fold preprocessing, raw votes, half-count-smoothed truth scores, per-column squared distances, and neighbor source and group counts. Place the results in `evidence-closure/same-k`, then run `classification_element_evidence.py` with the evidence directory, training audit, locked historical source inventory, and historical audit. The evidence directory also needs the version-one policy as `previous-policy.json`, its version-two counterpart, and the version-one replay in `replay-previous-policy`.
 
-Run `classification_element_audit.py PREVIOUS_OUTPUT NEW_OUTPUT` to summarize the saved predictions and create `homologous_site_mapping.csv`. The runner accepts these development modes with the same training dataset input and its own results directory:
+Run `classification_element_audit.py PREVIOUS_OUTPUT NEW_OUTPUT` to summarize the saved predictions and create `homologous_site_mapping.csv`. Use the same training dataset input and a separate output directory for each development mode.
 
 - `--apoferritin-neighbor-audit AUDITED_COHORT PREVIOUS_POLICY` saves true-class availability and per-class distances on group-held-out queries.
 - `--apoferritin-balanced AUDITED_COHORT PREVIOUS_POLICY HOMOLOGOUS_SITES` evaluates prior correction, group-weighted voting, and three equal-size subsamples. The site exclusion preserves the original fitted preprocessing.
 - `--apoferritin-observed AUDITED_COHORT PREVIOUS_POLICY` records paired original-grid observed and fitted fractions. Use `--observed-simulation` with a saved simulation directory in place of the training dataset manifest to compute the synthetic controls and oracle comparison.
 - `--apoferritin-integrated AUDITED_COHORT PREVIOUS_POLICY` evaluates weighted and geometry-conditioned KNN against same-k geometry with the same voting prior.
 - `--apoferritin-geometry-stress AUDITED_COHORT PREVIOUS_POLICY PERTURBATION_EVIDENCE` reads the pinned 0.025 Å real stress replays. Use `--observed-geometry-stress SHIFTED_SIMULATION` with the clean synthetic replay directory as its input to study the same fixed conditional policy under synthetic perturbations.
+
+Freeze the version-three research policy with `--apoferritin-research-freeze AUDITED_COHORT V2_POLICY INTEGRATED_SELECTION BALANCED_RESULTS`. Pass the version-two block state, the D-APF `integrated_signal_selected_parameters.json`, and the D-APF `balanced_knn_group_results.csv`. Commit the manifest and the independent source inventory before the first version-three external prediction. Pass the committed manifest through `--apoferritin-external`. The separately frozen `--apoferritin-external-same-k` diagnostics are for the historical V1/V2 inventory.
 
 Use `classification_apoferritin_external.py` to prepare the audited validation input through the existing production workflow. The case-sensitive chain IDs in the [external source inventory](non_apoferritin_validation_manifest.json) use the production label-asym convention. V1 and V2 are aggregated by `classification_apoferritin_external_summary.py`, with equal weight per available protein family and supported-class denominators.
 
