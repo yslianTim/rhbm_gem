@@ -1,4 +1,4 @@
-#include "ApoferritinSignalStudy.hpp"
+#include "BoundedJointResponseStudy.hpp"
 #include "DerivedSignalStudy.hpp"
 #include "GeometrySignalStudy.hpp"
 #include "GeometryStudy.hpp"
@@ -350,30 +350,81 @@ auto WriteParameterAudit(const fs::path & output, const ClassificationDataset & 
     return values;
 }
 
-ClassificationDataset::ResearchFeatures ParameterRows(std::span<const RelativeParameters> values,
-    std::span<const std::size_t> indices, bool robust)
+using ResponseRows = std::vector<std::array<Ratio, 3>>;
+
+ResponseRows WriteResponseAudit(const fs::path & output, const ClassificationDataset & data,
+    std::span<const RunScope> scopes)
 {
-    constexpr std::array<std::string_view, 3> names{"relative amplitude", "relative width", "global-scale normalized charge"};
-    ClassificationDataset::ResearchFeatures result;
-    for (const auto i : indices)
+    auto medians = Output(output / "global_joint_response_medians.csv");
+    medians << "source,run,population,zero_M,unavailable,median_M\n";
+    std::vector<JointResponseScale> scales;
+    for (std::size_t i = 0; i < scopes.size(); ++i)
     {
-        if (robust && i != 1) result.asinh_columns.set(result.names.size());
-        result.names.push_back(names[i]);
+        const auto & run = scopes[i].signal;
+        const auto & scale = scales.emplace_back(ExtractJointResponseScale(run));
+        medians << data.sources[i].model_key << ',' << run.run_id << ',' << scale.responses.size() << ','
+            << scale.zero_magnitude << ',' << scale.unavailable_magnitude << ',';
+        Value(medians, scale.integrated_magnitude);
+        medians << '\n';
     }
-    for (const auto & row : values)
+    auto audit = Output(output / "bounded_joint_response_features.csv");
+    audit << "source,parent,run,serial,element,B_center,B_integral,R_M,M,center_status,integral_status,M_ratio_status\n";
+    ResponseRows values;
+    for (const auto & sample : data.samples)
     {
-        const std::array feature{row.amplitude.value, row.width.value, row.charge.value};
+        const auto & source = data.sources[sample.source_index];
+        const auto & run = scopes[sample.source_index].signal;
+        const auto & scale = scales[sample.source_index];
+        const auto serial = sample.local_features.serial_id;
+        const auto found = scale.responses.find(serial);
+        const auto response = found == scale.responses.end() ? BoundedJointResponse{} : found->second;
+        const auto & row = values.emplace_back(std::array{response.center_fraction, response.integral_fraction,
+            RelativeIntegratedMagnitude(response, scale)});
+        audit << source.model_key << ',' << source.validation_group << ',' << run.run_id << ',' << serial
+            << ',' << Label(sample.element);
+        for (const auto & part : row)
+        {
+            audit << ',';
+            Value(audit, part.value);
+        }
+        audit << ',';
+        Value(audit, response.integrated_magnitude.value);
+        for (const auto & part : row) audit << ',' << RatioStatusName(part.status);
+        audit << '\n';
+    }
+    return values;
+}
+
+ClassificationDataset::ResearchFeatures ParameterRows(std::span<const RelativeParameters> values,
+    std::span<const std::size_t> indices, bool robust, std::span<const std::array<Ratio, 3>> response = {})
+{
+    constexpr std::array<std::string_view, 6> names{"relative amplitude", "relative width", "global-scale normalized charge",
+        "bounded center charge fraction", "bounded integral charge fraction", "relative integrated strength"};
+    ClassificationDataset::ResearchFeatures result;
+    for (const auto j : indices)
+    {
+        if (robust && (j == 0 || j == 2 || j == 5)) result.asinh_columns.set(result.names.size());
+        result.names.push_back(names[j]);
+    }
+    for (std::size_t i = 0; i < values.size(); ++i)
+    {
+        const auto & row = values[i];
+        const auto bounded = response.empty() ? std::array<Ratio, 3>{} : response[i];
+        const std::array features{row.amplitude.value, row.width.value, row.charge.value,
+            bounded[0].value, bounded[1].value, bounded[2].value};
         auto & stored = result.rows.emplace_back();
-        if (!std::ranges::all_of(indices, [&](auto i) { return feature[i].has_value(); })) continue;
+        if (!std::ranges::all_of(indices, [&](auto j) { return features[j].has_value(); })) continue;
         FeatureVector raw{};
-        for (std::size_t j = 0; j < indices.size(); ++j) raw[j] = *feature[indices[j]];
+        for (std::size_t j = 0; j < indices.size(); ++j) raw[j] = *features[indices[j]];
         stored = raw;
     }
     return result;
 }
 
+constexpr std::array<std::size_t, 3> kY2{0, 1, 2}, kY3{0, 1, 3}, kY4{0, 1, 4}, kY5{5, 1, 4};
+
 void RealStudy(const fs::path & manifest, const fs::path & output, int jobs, std::string_view revision, bool audit_only,
-    const fs::path & apoferritin_audit = {}, bool relative_parameters = false)
+    const fs::path & apoferritin_audit = {}, std::string_view study_mode = {})
 {
     const bool apoferritin = !apoferritin_audit.empty();
     json::array ledger;
@@ -433,7 +484,7 @@ void RealStudy(const fs::path & manifest, const fs::path & output, int jobs, std
     std::vector classes{Element::CARBON, Element::NITROGEN, Element::OXYGEN, Element::SULFUR};
     for (bool robust : {false, true})
     {
-        if (relative_parameters) break;
+        if (study_mode == "--apoferritin-relative" || study_mode == "--apoferritin-bounded") break;
         for (std::size_t i = 0; i < kSignalLayouts.size(); ++i)
         {
             if (i == 0) data.research.reset();
@@ -456,23 +507,45 @@ void RealStudy(const fs::path & manifest, const fs::path & output, int jobs, std
                 baseline, jobs, grouping);
         }
     }
-    if (relative_parameters)
+    if (study_mode == "--apoferritin-relative" || study_mode == "--apoferritin-bounded")
     {
         const auto relative = WriteParameterAudit(output, data, scopes, records);
-        constexpr std::array<std::size_t, 3> y2{0, 1, 2};
-        constexpr std::array<std::size_t, 1> n1{0}, n2{2};
-        const std::array<std::pair<std::string_view, std::span<const std::size_t>>, 3> layouts{{
-            {"Y2", y2}, {"N1", n1}, {"N2", n2}
-        }};
-        for (const auto & [name, layout] : layouts)
+        const auto evaluate = [&](std::string_view name, bool robust) {
+            Evaluate(results, predictions, diagnostics, data, "CNO", name, robust,
+                {classes.begin(), classes.end() - 1}, FeatureRepresentation::F3, jobs, grouping);
+            Evaluate(results, predictions, diagnostics, data, "CNOS", name, robust,
+                classes, FeatureRepresentation::F3, jobs, grouping);
+        };
+        constexpr std::array<std::size_t, 1> n1{0}, n2{2}, n3{3}, n4{4}, n5{5};
+        using Layout = std::pair<std::string_view, std::span<const std::size_t>>;
+        if (study_mode == "--apoferritin-relative")
+        {
+            const std::array<Layout, 3> layouts{{{"Y2", kY2}, {"N1", n1}, {"N2", n2}}};
+            for (const auto & [name, layout] : layouts)
+                for (const auto robust : {false, true})
+                {
+                    data.research = ParameterRows(relative, layout, robust);
+                    evaluate(name, robust);
+                }
+        }
+        else
+        {
+            const auto response = WriteResponseAudit(output, data, scopes);
+            const std::array<Layout, 6> layouts{{{"Y3", kY3}, {"Y4", kY4}, {"Y5", kY5},
+                {"N3", n3}, {"N4", n4}, {"N5", n5}}};
             for (const auto robust : {false, true})
             {
-                data.research = ParameterRows(relative, layout, robust);
-                Evaluate(results, predictions, diagnostics, data, "CNO", name, robust,
-                    {classes.begin(), classes.end() - 1}, FeatureRepresentation::F3, jobs, grouping);
-                Evaluate(results, predictions, diagnostics, data, "CNOS", name, robust,
-                    classes, FeatureRepresentation::F3, jobs, grouping);
+                data.research.reset();
+                evaluate("Y0", robust);
+                data.research = SignalFeatureRows(records, kSignalLayouts[4], robust);
+                evaluate("Y1", robust);
+                for (const auto & [name, layout] : layouts)
+                {
+                    data.research = ParameterRows(relative, layout, robust, response);
+                    evaluate(name, robust);
+                }
             }
+        }
     }
 }
 
@@ -600,6 +673,75 @@ std::vector<ClassificationPrediction> PredictKnn(const ClassificationDataset & t
         else predictions[i].failure = queries[i].failure;
     }
     return predictions;
+}
+
+void ApoferritinSimulationStudy(const fs::path & saved, const fs::path & output, int jobs, const fs::path & extra)
+{
+    std::map<std::string, SimulationCohort> cohorts;
+    LoadSimulation(saved, cohorts);
+    if (!extra.empty()) LoadSimulation(extra, cohorts);
+    auto within = Output(output / "signal_representation_group_results.csv");
+    auto predictions = Output(output / "signal_representation_predictions.csv");
+    auto states = Output(output / "derived_signal_scaling_diagnostics.jsonl");
+    auto cross = Output(output / "signal_ratio_cross_condition_results.csv");
+    within << "cohort,representation,transformation,group,method,prior,k,alpha,lambda,targets,complete,eligible,"
+        "predicted,ba,end_to_end_ba,macro_f1,accuracy,brier,log_loss,tuning,failure";
+    for (const auto label : {"C","N","O","S"})
+        for (const auto suffix : {"support","predicted","correct","assigned","recall","precision","f1"})
+            within << ',' << label << '_' << suffix;
+    within << '\n';
+    predictions << "cohort,representation,transformation,group,method,prior,source,serial,element,prediction,"
+        "complete,failure,p_C,p_N,p_O,p_S\n";
+    cross << "training_condition,test_condition,representation,transformation,held_out,k,targets,predicted,end_to_end_ba\n";
+    const std::vector classes{Element::CARBON, Element::NITROGEN, Element::OXYGEN, Element::SULFUR};
+    const std::array<std::pair<std::string_view, std::span<const std::size_t>>, 4> layouts{{
+        {"Y1", {}}, {"Y2", kY2}, {"Y3", kY3}, {"Y5", kY5}
+    }};
+    std::map<std::string, std::vector<RelativeParameters>> parameters;
+    std::map<std::string, ResponseRows> responses;
+    for (const auto & [name, cohort] : cohorts)
+    {
+        const auto folder = output / name;
+        fs::create_directories(folder);
+        WriteAudit(folder, cohort.data, cohort.scopes);
+        parameters.emplace(name, WriteParameterAudit(folder, cohort.data, cohort.scopes, cohort.estimated));
+        responses.emplace(name, WriteResponseAudit(folder, cohort.data, cohort.scopes));
+    }
+    for (const auto & [rep, layout] : layouts)
+    {
+        for (auto & [name, cohort] : cohorts)
+        {
+            cohort.data.research = layout.empty() ? SignalFeatureRows(cohort.estimated, kSignalLayouts[4], true) :
+                ParameterRows(parameters.at(name), layout, true, responses.at(name));
+            Evaluate(within, predictions, states, cohort.data, name, rep, true, classes, FeatureRepresentation::F3, jobs);
+        }
+        for (const auto & [name, test] : cohorts)
+        {
+            const std::string baseline = name.starts_with("P-") ? name.substr(2) : name.starts_with("neutral-normalized") ?
+                "neutral-normalized" : name.starts_with("neutral-") ? "U-neutral" : name.starts_with("width-") ? "E3-width" :
+                name.starts_with("E6-normalized") ? "E6-normalized" : "M1";
+            if (name == baseline || name == "M0" || name == "M2" || name == "U-core-tail" ||
+                !cohorts.contains(baseline)) continue;
+            const auto & train = cohorts.at(baseline).data;
+            const auto selection = EvaluateClassification(train, classes, jobs);
+            const auto groups = BuildIndependentGroups(test.data);
+            for (const auto & fold : selection.results)
+            {
+                if (fold.method != Classifier::Knn) continue;
+                const auto & group = selection.groups[fold.group].id;
+                const auto held_out = std::ranges::find(groups, group, &IndependentGroup::id);
+                if (held_out == groups.end()) throw std::runtime_error("Missing paired synthetic parent: " + group);
+                const auto fit = PrepareFoldTraining(train, selection.folds[fold.group].outer.training, classes);
+                const auto predicted = PredictKnn(test.data, held_out->samples, fit, fold.k, jobs);
+                const auto observations = EvaluationObservations(test.data, classes, held_out->samples, predicted);
+                const auto score = ComputeClassificationMetrics(observations, classes.size());
+                cross << baseline << ',' << name << ',' << rep << ",R1-compatible," << group << ',' << fold.k
+                    << ',' << score.target << ',' << score.predicted << ',';
+                Value(cross, score.end_to_end_balanced_accuracy);
+                cross << '\n';
+            }
+        }
+    }
 }
 
 void UseSignalLayout(SimulationCohort & cohort, unsigned layout, bool robust)
@@ -846,7 +988,8 @@ int main(int argc, char ** argv)
         if (argc < 5 || argc > 7)
             throw std::invalid_argument("Usage: classification_signal_representation INPUT OUTPUT JOBS REVISION "
                 "[--audit-only | --simulation [EXTRA_SIMULATIONS] | --geometry-pair PERTURBED_MANIFEST | "
-                "--apoferritin-baseline AUDITED_COHORT | --apoferritin-relative AUDITED_COHORT]");
+                "--apoferritin-baseline AUDITED_COHORT | --apoferritin-relative AUDITED_COHORT | "
+                "--apoferritin-bounded AUDITED_COHORT | --apoferritin-simulation [EXTRA_SIMULATIONS]]");
         int jobs{};
         const std::string_view count(argv[3]);
         const auto [end, error] = std::from_chars(count.begin(), count.end(), jobs);
@@ -857,9 +1000,12 @@ int main(int argc, char ** argv)
         const std::string_view mode = argc >= 6 ? argv[5] : "";
         if (mode == "--simulation")
             SimulationStudy(argv[1], argv[2], jobs, argc == 7 ? fs::path(argv[6]) : fs::path{});
+        else if (mode == "--apoferritin-simulation")
+            ApoferritinSimulationStudy(argv[1], argv[2], jobs, argc == 7 ? fs::path(argv[6]) : fs::path{});
         else if (mode == "--geometry-pair" && argc == 7) GeometryPairStudy(argv[1],argv[6],argv[2],jobs);
-        else if ((mode == "--apoferritin-baseline" || mode == "--apoferritin-relative") && argc == 7)
-            RealStudy(argv[1], argv[2], jobs, argv[4], false, argv[6], mode == "--apoferritin-relative");
+        else if ((mode == "--apoferritin-baseline" || mode == "--apoferritin-relative" ||
+            mode == "--apoferritin-bounded") && argc == 7)
+            RealStudy(argv[1], argv[2], jobs, argv[4], false, argv[6], mode);
         else if (argc == 5 || (argc == 6 && mode == "--audit-only"))
             RealStudy(argv[1], argv[2], jobs, argv[4], argc == 6);
         else throw std::invalid_argument("Invalid study mode.");
