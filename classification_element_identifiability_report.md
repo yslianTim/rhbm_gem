@@ -54,3 +54,40 @@ Y5 把 D-APF 的 1,987 個 N 錯分為 C 1,194 次、O 390 次、S 6 次。V-His
 APF-G1 有 7,909 個 targets，占總數 63.65%。在 Y5、CNOS、k=15，APF-G1 可供搜尋時，三個 held-out groups 的 APF-G1 neighbor share 分別為 76.74%（G2）、70.81%（G3）及 70.30%（G4）。相對的 fold training share 約為 72% 至 73%。高比例與其可用母群比例相近，該統計本身無法判定分類退化的原因。
 
 以 8RQB chain A 為對齊參考，只有在所有最佳序列對齊中均有唯一、殘基相同的對應時才指派 polymer site。D-APF 有 247 個具可對齊位置的 N sites，S 有三個 cysteine sites、五個 methionine sites，另有五個未指派同源位點的 ligand／other S observations。D-APF 的 O 有 1,105 個水氧，約占 33.52%。APF-G1 的五組重複重建和跨群相同的 polymer sites 都應納入相依性解讀。 [化學環境與位點輸出](local/classification-element-identifiability/identifiability)
+
+## E. Balanced Signal Classification
+
+四個 outer folds 各使用三個 inner folds 選 k 與 α。T0／S0 只在各 fold 的實際訓練列擬合。K2-A 對每個訓練群賦予相等總投票權重，近鄰搜尋維持 pooled 候選。K2-B 依最小可用 group 設定每群預算，按當群類別分布配置名額，各現有類別至少保留一列。K3-A 使用同一 weighted empirical measure 計算先驗。K3-B 使用 subsample 的先驗。輸出保留 raw votes、group-weighted local mass 和 adjusted decision scores。
+
+下表為 CNOS nested outer 結果。BA 等權平均四個 groups，recall 與 precision 由 pooled counts 計算。K2-B 與 K3-B 展示事前第一個 seed 20261201，各 fold 的 k／α 保存在結果表。
+
+| Representation | Policy | Group-average BA | Worst-group BA | N Recall | N Precision | S Recall | S Precision |
+|---|---|---:|---:|---:|---:|---:|---:|
+| Y2 | K0 | 41.88% | 33.57% | 8.81% | 33.40% | 8.33% | 44.44% |
+| Y2 | K1 | 55.23% | 44.14% | 35.13% | 32.54% | 64.58% | 3.12% |
+| Y2 | K2-A | 40.96% | 34.31% | 9.76% | 32.17% | 6.25% | 17.65% |
+| Y2 | K2-B | 39.68% | 33.85% | 8.76% | 33.59% | 2.08% | 4.35% |
+| Y2 | K3-A | 55.58% | 42.25% | 39.76% | 30.26% | 68.75% | 2.77% |
+| Y2 | K3-B | 55.97% | 45.09% | 39.10% | 30.30% | 68.75% | 2.77% |
+| Y5 | K0 | 51.31% | 38.63% | 19.98% | 26.29% | 60.42% | 54.72% |
+| Y5 | K1 | 56.40% | 40.17% | 35.73% | 31.47% | 68.75% | 2.80% |
+| Y5 | K2-A | 49.78% | 36.39% | 21.19% | 24.66% | 60.42% | 47.54% |
+| Y5 | K2-B | 50.82% | 39.11% | 20.18% | 26.68% | 60.42% | 55.77% |
+| Y5 | K3-A | 56.46% | 41.10% | 35.28% | 31.16% | 68.75% | 2.78% |
+| Y5 | K3-B | 56.66% | 40.77% | 35.78% | 30.29% | 70.83% | 2.68% |
+
+CNO Y5 的 K1 將 BA 由 53.80% 提至 58.74%，N recall 由 9.86% 提至 44.49%，N precision 由 47.23% 降至 30.55%。CNOS 的 S false positives 大幅增加。CNOS Y5 K2-B 三個 seeds 的 BA 為 50.44%–50.94%，均低於 K0。Y5 K3-B 為 55.84%–56.66%。K4 標示 Not Run。N 在 k=51 時多數已有同類候選，而 S 的少量同源位點與現有 prior correction 的低 precision 限制了密度方法的研究優先性。
+
+三種 worker 數的逐 fold 指標、輸出預測、priors、抽樣身份及位點排除結果逐位元相同。針對 α=0、缺少 prior、零票、等 group 權重、權重極端值、canonical ties 及 deterministic subsampling 的兩個 focused tests 通過。 [平衡投票輸出](local/classification-element-identifiability/balanced-classification)
+
+## F. Homologous-site Dependence
+
+逐 query 從候選中排除同源位點後繼續取足 k 個鄰居，沿用相同 fitted preprocessing。表中為 CNOS、nested K0，coverage 為位點排除後成功預測占全部 targets 的比例。這項診斷仍允許訓練 scaler 看過被排除位點。
+
+| Representation | Standard group holdout BA | Site-excluded BA | Difference | Coverage |
+|---|---:|---:|---:|---:|
+| F1 | 97.34% | 97.19% | −0.15 pp | 100% |
+| Y2 | 41.88% | 41.65% | −0.23 pp | 100% |
+| Y5 | 51.31% | 50.13% | −1.19 pp | 100% |
+
+Y5 的部分內部分類效果與同源近鄰相依。此設計只測量同源近鄰的影響，strict unseen-site 效果仍未測量。 [位點排除結果](local/classification-element-identifiability/balanced-classification/homologous_site_exclusion_results.csv)

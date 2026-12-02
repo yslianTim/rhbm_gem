@@ -1,3 +1,4 @@
+#include "BalancedSignalStudy.hpp"
 #include "BoundedJointResponseStudy.hpp"
 #include "DerivedSignalStudy.hpp"
 #include "ElementNeighborhoodStudy.hpp"
@@ -1459,6 +1460,127 @@ void AuditApoferritinNeighbors(const fs::path & manifest, const fs::path & ledge
     }
 }
 
+std::vector<std::string> ReadHomologousSites(const fs::path & path, const ClassificationDataset & data)
+{
+    std::map<std::pair<std::string, std::string>, std::string> site;
+    std::ifstream stream(path);
+    std::string text;
+    if (!std::getline(stream, text)) throw std::invalid_argument("Missing homologous site mapping");
+    while (std::getline(stream, text))
+    {
+        std::istringstream line(text);
+        std::string source, serial, element, identity;
+        if (!(std::getline(line, source, ',') && std::getline(line, serial, ',') && std::getline(line, element, ',')))
+            throw std::invalid_argument("Invalid homologous site mapping");
+        std::getline(line, identity);
+        if (!identity.empty() && identity.back() == '\r') identity.pop_back();
+        if (!site.emplace(std::pair{source, serial}, identity).second)
+            throw std::invalid_argument("Duplicate homologous site entry");
+    }
+    std::vector<std::string> result;
+    for (const auto & sample : data.samples)
+    {
+        const auto key = std::pair{data.sources[sample.source_index].model_key, std::to_string(sample.local_features.serial_id)};
+        result.push_back(site.at(key));
+    }
+    return result;
+}
+
+void StudyBalancedApoferritin(const fs::path & manifest, const fs::path & ledger, const fs::path & output,
+    const fs::path & frozen_path, const fs::path & site_mapping, std::string_view revision, int jobs)
+{
+    const auto train = LoadTransferCohort(manifest, ledger, output / "training-audit", true);
+    CheckFrozenTraining(ReadFrozenPolicy(frozen_path), train);
+    const auto sites = ReadHomologousSites(site_mapping, train.data);
+    const auto groups = BuildIndependentGroups(train.data);
+    const auto folds = BuildGroupedFolds(groups);
+    auto report = Output(output / "balanced_knn_group_results.csv");
+    auto elements = Output(output / "balanced_knn_elements.csv");
+    auto states = Output(output / "balanced_knn_sampling_manifest.jsonl");
+    auto dependence = Output(output / "homologous_site_exclusion_results.csv");
+    auto decisions = Output(output / "balanced_knn_selected_predictions.csv");
+    auto timings = Output(output / "balanced_knn_timings.csv");
+    const auto selected_header = "task,representation,outer,policy,seed,alpha,k,selected";
+    report << selected_header << ",targets,predicted,e2e_ba,accuracy,macro_f1,corrected_vs_K0,introduced_vs_K0\n";
+    elements << selected_header << ",element,support,correct,assigned,recall,precision\n";
+    dependence << selected_header << ",group_holdout_ba,site_exclusion_ba,targets,site_exclusion_predicted\n";
+    timings << "task,representation,outer,seconds\n";
+    decisions << "fold,policy,seed,alpha,k,source,serial,element,prediction,raw_C,raw_N,raw_O,raw_S,"
+        "local_C,local_N,local_O,local_S,score_C,score_N,score_O,score_S\n";
+    const auto policies = BalancePolicies();
+    const auto columns = kKnnCandidates.size();
+    for (const auto rep : {"Y2", "Y5", "F1"})
+    {
+        const auto layout = TransferLayout(train, rep, false);
+        for (const auto count : {3u,4u})
+        {
+            const auto classes = std::span(kStudyElements).first(count);
+            const auto task = count == 3 ? "CNO" : "CNOS";
+            for (const auto & fold : folds)
+            {
+                const auto started = Clock::now();
+                const auto & outer = groups[fold.outer.held_out_group].id;
+                const auto tag = std::string(task) + "/" + rep + "/" + outer;
+                std::vector<std::vector<std::optional<double>>> tuning(policies.size() * columns);
+                for (const auto & inner : fold.inner)
+                {
+                    const auto metrics = EvaluateBalancedFold(layout, inner, classes, policies, {}, jobs, states,
+                        tag + "/" + groups[inner.held_out_group].id);
+                    for (std::size_t i = 0; i < tuning.size(); ++i)
+                        tuning[i].push_back(metrics[i].metrics.predicted ? metrics[i].metrics.end_to_end_balanced_accuracy : std::nullopt);
+                }
+                std::map<std::pair<std::string_view, std::uint64_t>, std::vector<std::size_t>> candidates;
+                for (std::size_t p = 0; p < policies.size(); ++p)
+                    for (std::size_t k = 0; k < columns; ++k)
+                        candidates[{policies[p].name, policies[p].seed}].push_back(p * columns + k);
+                std::set<std::size_t> chosen;
+                for (const auto & [name, choices] : candidates)
+                {
+                    (void)name;
+                    std::vector<std::vector<std::optional<double>>> scores;
+                    for (const auto i : choices) scores.push_back(tuning[i]);
+                    if (const auto winner = SelectGroupedCandidate(scores, fold.inner.size()))
+                        chosen.insert(choices[*winner]);
+                }
+                const auto measured = EvaluateBalancedFold(layout, fold.outer, classes, policies, sites, jobs, states,
+                    tag, &chosen, &decisions);
+                for (std::size_t i = 0; i < measured.size(); ++i)
+                {
+                    const auto & p = policies[i / columns];
+                    const auto & row = measured[i];
+                    const auto prefix = [&](std::ostream & stream) -> std::ostream & {
+                        return stream << task << ',' << rep << ',' << outer << ',' << p.name << ',' << p.seed << ','
+                            << p.alpha << ',' << kKnnCandidates[i % columns] << ',' << chosen.contains(i);
+                    };
+                    prefix(report) << ',' << row.metrics.target << ',' << row.metrics.predicted << ',';
+                    Value(report, row.metrics.end_to_end_balanced_accuracy); report << ',';
+                    Value(report, row.metrics.end_to_end_accuracy); report << ',';
+                    Value(report, row.metrics.macro_f1);
+                    report << ',' << row.effects.corrected << ',' << row.effects.introduced << '\n';
+                    prefix(dependence) << ',';
+                    Value(dependence, row.metrics.end_to_end_balanced_accuracy); dependence << ',';
+                    Value(dependence, row.site_excluded_ba); dependence << ',' << row.metrics.target
+                        << ',' << row.site_excluded_predicted << '\n';
+                    for (std::size_t c = 0; c < row.metrics.elements.size(); ++c)
+                    {
+                        const auto & e = row.metrics.elements[c];
+                        prefix(elements) << ',' << Label(classes[c]) << ',' << e.support << ',' << e.true_positive
+                            << ',' << e.assigned << ',';
+                        Value(elements, e.end_to_end_recall); elements << ',';
+                        Value(elements, e.precision); elements << '\n';
+                    }
+                }
+                timings << task << ',' << rep << ',' << outer << ','
+                    << std::chrono::duration<double>(Clock::now() - started).count() << '\n' << std::flush;
+            }
+        }
+    }
+    Output(output / "balanced_knn_metadata.json") << json::serialize(json::object{{"revision",revision},{"jobs",jobs},
+        {"scaler","S0"},{"transformation","T0"},{"manifest_sha256",train.data.manifest_sha256},
+        {"site_map_sha256",FileSha256(site_mapping)},
+        {"site_exclusion","query-specific diagnostic; identical fitted preprocessing"}}) << '\n';
+}
+
 struct ChosenKnn
 {
     bool robust{};
@@ -1965,6 +2087,7 @@ int main(int argc, char ** argv)
                 "--apoferritin-freeze AUDITED_COHORT | --apoferritin-close-policy AUDITED_COHORT PREVIOUS_POLICY | "
                 "--apoferritin-same-k AUDITED_COHORT PREVIOUS_POLICY | "
                 "--apoferritin-neighbor-audit AUDITED_COHORT PREVIOUS_POLICY | "
+                "--apoferritin-balanced AUDITED_COHORT PREVIOUS_POLICY HOMOLOGOUS_SITES | "
                 "--apoferritin-external AUDITED_COHORT FROZEN_POLICY "
                 "EXTERNAL_MANIFEST EXTERNAL_AUDIT]");
         int jobs{};
@@ -1983,6 +2106,8 @@ int main(int argc, char ** argv)
             CompareSignalAtSameK(argv[1], argv[6], argv[2], argv[7], argv[4], jobs);
         else if (mode == "--apoferritin-neighbor-audit" && argc == 8)
             AuditApoferritinNeighbors(argv[1], argv[6], argv[2], argv[7], jobs);
+        else if (mode == "--apoferritin-balanced" && argc == 9)
+            StudyBalancedApoferritin(argv[1], argv[6], argv[2], argv[7], argv[8], argv[4], jobs);
         else if (mode == "--apoferritin-external" && argc == 10)
             PredictApoferritinTransfer(argv[1], argv[6], argv[2], jobs, argv[7], argv[8], argv[9]);
         else if (mode == "--simulation" && argc <= 7)
