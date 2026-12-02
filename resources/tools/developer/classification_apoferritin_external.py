@@ -8,13 +8,17 @@ from pathlib import Path
 import sqlite3
 import subprocess
 
-from classification_apoferritin_cohort import inspect_inputs, inspect_run, write_json
+from classification_apoferritin_cohort import digest, inspect_inputs, inspect_run, write_json
 
 
 def prepare(args):
     plan = json.loads(args.inventory.read_text())
     plan["data_directory"] = str(args.data_directory.resolve())
     mapping = json.loads(args.database_mapping.read_text())
+    if args.coordinate_sigma and mapping:
+        raise ValueError("Coordinate replays must use their own input and Joint provenance")
+    if args.coordinate_sigma not in (0.,.025,.05):
+        raise ValueError("Frozen external replay supports 0.025 and 0.05 angstrom")
     environment = dict(os.environ, OMP_THREAD_LIMIT=str(args.jobs), OMP_NUM_THREADS="1",
                        OMP_MAX_ACTIVE_LEVELS="1", OMP_DYNAMIC="FALSE", VECLIB_MAXIMUM_THREADS="1",
                        OPENBLAS_NUM_THREADS="1", MKL_NUM_THREADS="1", BLIS_NUM_THREADS="1", NUMEXPR_NUM_THREADS="1")
@@ -54,6 +58,18 @@ def prepare(args):
                 source["fitting_evidence"] = json.loads(lines[-1])
             except (IndexError, json.JSONDecodeError):
                 pass
+            if args.coordinate_sigma:
+                shifted = (args.output / (key + "-coordinates.cif")).resolve()
+                replay = source.get("fitting_evidence", {})
+                if not shifted.is_file() or (replay.get("original_model_sha256") != source["model_sha256"]
+                        or replay.get("map_sha256") != source["map_sha256"]
+                        or replay.get("selected_chains") != source["chains"]
+                        or replay.get("model_sha256") != digest(shifted)
+                        or replay.get("sigma") != args.coordinate_sigma or replay.get("seed") != args.coordinate_seed):
+                    source.update(admission="unavailable", run_unavailable_reason="Unverified coordinate replay input")
+                    print(source["pdb"],source["admission"],flush=True)
+                    continue
+                source.update(model=str(shifted), model_sha256=replay["model_sha256"], replay=replay)
         try:
             source["joint"] = inspect_run(database, key, source)
         except (ValueError, OSError, sqlite3.Error, KeyError) as error:
@@ -68,7 +84,7 @@ def prepare(args):
                               map_sha256=source["map_sha256"]))
         write_json(args.output / "non_apoferritin_validation_manifest.json", dict(plan, sources=ledger))
         write_json(args.output / "classification_dataset_manifest.json", dict(dataset_version=1, sources=pairs))
-        print(source["pdb"], source["admission"], source.get("joint", {}).get("joint_runtime_status", "unavailable"), flush=True)
+        print(source["pdb"], source["admission"], (source.get("joint") or {}).get("joint_runtime_status", "unavailable"), flush=True)
     write_json(args.output / "non_apoferritin_validation_manifest.json", dict(plan, sources=ledger))
     write_json(args.output / "classification_dataset_manifest.json", dict(dataset_version=1, sources=pairs))
 
@@ -81,6 +97,8 @@ def main():
     parser.add_argument("database_mapping", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--jobs", type=int, choices=range(1, 5), default=4)
+    parser.add_argument("--coordinate-sigma",type=float,default=0.)
+    parser.add_argument("--coordinate-seed",type=int,choices=(20261201,),default=20261201)
     prepare(parser.parse_args())
 
 

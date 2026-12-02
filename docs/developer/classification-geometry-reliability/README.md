@@ -22,3 +22,9 @@ export VECLIB_MAXIMUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 BLIS_NU
 ## Matched-fit fixture
 
 Run `classification_signal_study OUTPUT JOBS REVISION --matched-fit` in a fresh output directory. The generator writes its protocol before fitting. Then run `classification_signal_representation OUTPUT RESULT_DIRECTORY JOBS REVISION --matched-fit-classification` and `classification_matched_fit_summary.py OUTPUT RESULT_DIRECTORY`. The physical-pair table verifies nonlinear response and parameter differences directly on the paired original solver support. The reference-floor sensitivity uses the frozen protocol's scales and the existing S1 machinery.
+
+## Reliability and frozen transfer
+
+Use `--geometry-reliability-apoferritin AUDIT FROZEN_V3` for the eight-source clean queries or `--geometry-reliability-simulation` for M1 and matched-fit queries. Run `classification_geometry_reliability.py OUTPUT PREDICTIONS...` to verify full-population BA attribution across the five fixed bins and the geometry-unavailable bin.
+
+The external source lock pins the public Model and primary Map fingerprints before predictions. The freeze runner saves both the all-eight clean matrix and the matched four-parent GS-D1 and GS-D2 matrices at 0.025 and 0.05 Å. `--apoferritin-external` evaluates the clean matrix. `--geometry-reliability-gs-d1` and `--geometry-reliability-gs-d2` require the frozen replay cohort as the final argument. `--geometry-reliability-clean-reference` applies the matched clean training population for the compensation reference. Retain the previous v1/v2/v3 manifests for exact historical replay.

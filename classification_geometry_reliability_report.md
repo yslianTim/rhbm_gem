@@ -150,3 +150,8 @@ GS-D1 在 0.025／0.05 Å 的 B4 分別修正 48／31 個錯誤，並貢獻 +2.5
 ## L. Adaptive integration
 
 **Not Run。** D-APF 的正向訊號貢獻未一致集中在低 margin，高 margin 在 GS-D1 可提供主要效益。本次保留分層結果，沒有選擇 threshold 或 fallback。
+
+
+## M. 外部政策凍結
+
+凍結 SHA-256 為 `e6e805c62c1cfc21fd90df02b116da82993ae03fc99fb81bdb7273b19bf880bb`。Clean validation 保留原 V-F1、V-F1-B、V-Y2、V-Y5 與 CNO V-Y5-B，並增加同政策 Geometry、Geometry+Y2／Y5。Clean 以八組 D-APF 為開發域。0.025／0.05 Å 的 GS-D1／GS-D2 比較使用同四群代表原子的 clean 或已核對的相應 replay，seed 20261201。所有 preprocessing、active columns、priors、權重及 source/Joint identities 由開發域固定並於 inference 檢查。V4 鎖定的來源、選鏈、resolution、指紋及主要 contrasts 隨政策保存。 [Frozen policy](geometry_reliability_frozen_policy_manifest.json) [V4 source lock](docs/developer/classification-geometry-reliability/v4_independent_protein_validation_manifest.json)

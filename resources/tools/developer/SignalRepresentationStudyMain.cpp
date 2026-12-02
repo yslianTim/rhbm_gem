@@ -2675,17 +2675,47 @@ std::vector<ClassificationPrediction> PredictTransferVotes(const ClassificationD
     return voted;
 }
 
+#include "GeometryReliabilityFreeze.inl"
+
 void PredictApoferritinTransfer(const fs::path & manifest, const fs::path & ledger, const fs::path & output, int jobs,
     const fs::path & frozen_path, const fs::path & external_manifest, const fs::path & external_ledger,
-    bool fixed_k_diagnostic = false)
+    bool fixed_k_diagnostic = false, std::string_view training_design = {}, const fs::path & replay_config = {},
+    bool clean_reference = false)
 {
     const auto frozen = ReadFrozenPolicy(frozen_path);
     const auto version = frozen.at("policy_version").to_number<int>();
     if ((version < 1 || version > 3) || frozen.at("biological_family").as_string() != "apoferritin")
         throw std::invalid_argument("Invalid frozen apoferritin policy");
     if (fixed_k_diagnostic && version != 3) throw std::invalid_argument("Fixed-k diagnostics require the v3 policy");
-    const auto train = LoadTransferCohort(manifest, ledger, output / "training-audit", true, version == 3 && !fixed_k_diagnostic);
-    CheckFrozenTraining(frozen, train);
+    const auto original = LoadTransferCohort(manifest, ledger, output / "training-audit", true, version == 3 && !fixed_k_diagnostic);
+    CheckFrozenTraining(frozen, original);
+    const auto * policies = &frozen.at(fixed_k_diagnostic ? "historical_fixed_k_diagnostics" : "policies").as_array();
+    std::optional<TransferCohort> replay;
+    std::optional<std::pair<double,unsigned>> stress_condition;
+    const auto * reliability = frozen.if_contains("geometry_reliability");
+    if (!training_design.empty())
+    {
+        if (!reliability || (training_design != "GS-D1" && training_design != "GS-D2"))
+            throw std::invalid_argument("A frozen geometry reliability training variant is required");
+        const auto & variants = reliability->as_object().at("stress_training").as_array();
+        const auto digest = FileSha256(replay_config);
+        const auto chosen = std::ranges::find_if(variants,[&](const auto & row) {
+            return row.as_object().at("cohort_sha256").as_string() == digest;
+        });
+        if (chosen == variants.end()) throw std::invalid_argument("Stress-training cohort changed after policy freeze");
+        const auto & state = chosen->as_object();
+        stress_condition.emplace(state.at("sigma").to_number<double>(),state.at("seed").to_number<unsigned>());
+        policies = &state.at(training_design).as_array();
+        if (training_design == "GS-D2")
+        {
+            replay.emplace(ReadStressTraining(replay_config,output/"perturbed-training-audit"));
+            if (StressTrainingSources(*replay) != state.at("sources"))
+                throw std::invalid_argument("Stress-training Joint identities changed after policy freeze");
+        }
+    }
+    if (reliability)
+        VerifyReliabilityExternalLedger(reliability->as_object(),external_ledger,clean_reference ? std::nullopt : stress_condition);
+    const auto & train = replay ? *replay : original;
     const auto test = LoadTransferCohort(external_manifest, external_ledger, output / "external-audit", false,
         version == 3 && !fixed_k_diagnostic);
     RequireIndependentCohorts(train.data, test.data);
@@ -2693,11 +2723,16 @@ void PredictApoferritinTransfer(const fs::path & manifest, const fs::path & ledg
         throw std::invalid_argument("Fixed-k retrospective diagnostics are limited to V-Historical");
     std::vector<std::size_t> training(train.data.samples.size()), targets(test.data.samples.size());
     std::iota(training.begin(), training.end(), std::size_t{});
+    if (training_design == "GS-D1") training = StressRepresentativeTargets(original.data);
     std::iota(targets.begin(), targets.end(), std::size_t{});
     auto predictions = Output(output / "external_predictions.csv");
     auto report = Output(output / "external_source_results.csv");
     auto elements = Output(output / "external_element_results.csv");
     auto correction = Output(output / "external_correction_accounting.csv");
+    std::optional<std::ofstream> candidate_report;
+    if (reliability)
+        candidate_report.emplace(Output(output/"geometry_reliability_external_candidates.csv"))
+            << "task,policy,family,source,serial,true_class_candidate\n";
     predictions << "task,policy,tier,family,source,serial,element,eligible,prediction,p_C,p_N,p_O,p_S\n";
     report << "task,policy,tier,family,source,population,targets,eligible,predicted,e2e_ba,macro_f1,N_recall,S_recall,e2e_accuracy,raw_log_loss,brier,conditional_truth_candidate_available\n";
     elements << "task,policy,tier,family,source,population,element,support,eligible,predicted,correct,assigned,e2e_recall,precision,f1\n";
@@ -2711,7 +2746,7 @@ void PredictApoferritinTransfer(const fs::path & manifest, const fs::path & ledg
     timings << "task,policy,fit_and_prediction_seconds\n";
     std::vector<std::vector<std::size_t>> by_source(test.data.sources.size());
     for (const auto index : targets) by_source[test.data.samples[index].source_index].push_back(index);
-    for (const auto & policy : frozen.at(fixed_k_diagnostic ? "historical_fixed_k_diagnostics" : "policies").as_array())
+    for (const auto & policy : *policies)
     {
         const auto & row = policy.as_object();
         const auto name = json::value_to<std::string>(row.at("name"));
@@ -2780,6 +2815,9 @@ void PredictApoferritinTransfer(const fs::path & manifest, const fs::path & ledg
                 const auto label = ClassIndex(classes, sample.element);
                 if (!label) continue;
                 corrected.Add(*label, geometry[i].predicted_class, voted[i].predicted_class);
+                if (candidate_report && !candidate_truth.empty())
+                    *candidate_report << task << ',' << name << ',' << source.validation_group << ',' << source.model_key
+                        << ',' << sample.local_features.serial_id << ',' << candidate_truth[i] << '\n';
                 predictions << task << ',' << name << ',' << test.tiers[j] << ',' << source.validation_group << ','
                     << source.model_key << ',' << sample.local_features.serial_id << ',' << Label(sample.element) << ','
                     << EligibleFeatures(test_layout, i) << ',';
@@ -2870,6 +2908,8 @@ int main(int argc, char ** argv)
                 "--observed-geometry-stress SHIFTED_SIMULATION | --matched-fit-classification | "
                 "--geometry-reliability-simulation | --geometry-reliability-apoferritin AUDIT FROZEN_V3 | "
                 "--apoferritin-research-freeze AUDITED_COHORT V2_POLICY INTEGRATED_SELECTION BALANCED_RESULTS | "
+                "--geometry-reliability-freeze AUDITED_COHORT PREVIOUS_POLICY V4_REGISTRY STRESS_DESIGN | "
+                "--geometry-reliability-gs-d1|--geometry-reliability-gs-d2|--geometry-reliability-clean-reference AUDITED_COHORT FROZEN EXTERNAL_DATA EXTERNAL_AUDIT REPLAY_COHORT | "
                 "--apoferritin-external AUDITED_COHORT FROZEN_POLICY "
                 "EXTERNAL_MANIFEST EXTERNAL_AUDIT]");
         int jobs{};
@@ -2913,6 +2953,12 @@ int main(int argc, char ** argv)
             SyntheticGeometryStress(argv[1], argv[6], argv[2], jobs);
         else if (mode == "--apoferritin-research-freeze" && argc == 10)
             FreezeIdentifiabilityPolicy(argv[1], argv[6], argv[2], argv[7], argv[8], argv[9], argv[4]);
+        else if (mode == "--geometry-reliability-freeze" && argc == 10)
+            FreezeGeometryReliability(argv[1],argv[6],argv[7],argv[8],argv[9],argv[2],argv[4]);
+        else if ((mode == "--geometry-reliability-gs-d1" || mode == "--geometry-reliability-gs-d2" ||
+            mode == "--geometry-reliability-clean-reference") && argc == 11)
+            PredictApoferritinTransfer(argv[1],argv[6],argv[2],jobs,argv[7],argv[8],argv[9],
+                false,mode.ends_with("d2") ? "GS-D2" : "GS-D1",argv[10],mode.ends_with("reference"));
         else if (mode == "--apoferritin-external" && argc == 10)
             PredictApoferritinTransfer(argv[1], argv[6], argv[2], jobs, argv[7], argv[8], argv[9]);
         else if (mode == "--apoferritin-external-same-k" && argc == 10)
