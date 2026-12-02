@@ -1,3 +1,4 @@
+#include "../../../resources/tools/developer/ApoferritinSignalStudy.hpp"
 #include "../../../resources/tools/developer/DerivedSignalStudy.hpp"
 #include "../../../resources/tools/developer/KnnNeighborhoodStudy.hpp"
 
@@ -77,6 +78,72 @@ JointAnalysisResult TestRun(double scale)
     joint.contributor_reconstruction.emplace();
     joint.contributor_reconstruction->joint_run_id = scale == 1. ? "run-1" : "run-2";
     return joint;
+}
+
+TEST(ApoferritinSignalStudy, RelativeParametersUseOneCertifiedPopulation)
+{
+    using enum RatioStatus;
+    auto joint = TestRun(1.);
+    const auto run = ExtractJointSignal(joint);
+    const auto scale = ExtractJointParameterScale(run);
+    ASSERT_EQ(scale.amplitude, 2.);
+    EXPECT_EQ(scale.zero_amplitude, 1u);
+    EXPECT_EQ(scale.invalid, 0u);
+    const auto zero = RelativeJointParameters(run, scale, ExtractDerivedSignal(run, 12));
+    EXPECT_EQ(zero.amplitude.value, 0.);
+    EXPECT_EQ(zero.width.value, 0.5);
+    EXPECT_EQ(zero.charge.value, 2.);
+    EXPECT_EQ(ExtractDerivedSignal(run, 12).charge_to_amplitude.status, ZeroDenominator);
+    EXPECT_EQ(RelativeJointParameters(run, scale, ExtractDerivedSignal(run, 15)).charge.status, MissingPoint);
+    const auto negative = RelativeJointParameters(run, scale, ExtractDerivedSignal(run, 13));
+    EXPECT_EQ(negative.charge.value, -2.);
+
+    for (auto & value : joint.components[0].state->ac) value *= 8.;
+    const auto scaled = ExtractJointSignal(joint);
+    const auto scaled_point = RelativeJointParameters(scaled, ExtractJointParameterScale(scaled),
+        ExtractDerivedSignal(scaled, 13));
+    EXPECT_EQ(scaled_point.amplitude.value, negative.amplitude.value);
+    EXPECT_EQ(scaled_point.width.value, negative.width.value);
+    EXPECT_EQ(scaled_point.charge.value, negative.charge.value);
+
+    const auto other_run = ExtractJointSignal(TestRun(2.));
+    const auto other = RelativeJointParameters(other_run, ExtractJointParameterScale(other_run),
+        ExtractDerivedSignal(other_run, 13));
+    EXPECT_EQ(other.width.value, negative.width.value);
+    EXPECT_EQ(*other.charge.value, 4. * *negative.charge.value);
+}
+
+TEST(ApoferritinSignalStudy, ZeroMedianAndExtremeProducts)
+{
+    using enum RatioStatus;
+    constexpr auto max = std::numeric_limits<double>::max();
+    constexpr auto min = std::numeric_limits<double>::denorm_min();
+    EXPECT_EQ(NonnegativeSignalMedian({0., 0., 6.}), 0.);
+    EXPECT_EQ(NonnegativeSignalMedian({0., 0., 2., 6.}), 1.);
+    EXPECT_EQ(NonnegativeSignalMedian({max, max}), max);
+    EXPECT_EQ(NonnegativeSignalMedian({}), std::nullopt);
+    EXPECT_EQ(GlobalChargeRatio(-max, 2., max).value, -4.);
+    EXPECT_EQ(GlobalChargeRatio(min, max, max).value, min * max);
+    EXPECT_EQ(GlobalChargeRatio(min, .25, min).value, .0625);
+    EXPECT_EQ(GlobalChargeRatio(0., max, min).value, 0.);
+    EXPECT_EQ(GlobalChargeRatio(0., 1., 0.).status, ZeroDenominator);
+    EXPECT_EQ(GlobalChargeRatio(1., NAN, 1.).status, InvalidDenominator);
+    EXPECT_EQ(GlobalChargeRatio(INFINITY, 1., 1.).status, InvalidNumerator);
+    EXPECT_EQ(GlobalChargeRatio(1., max, min).status, Overflow);
+    EXPECT_EQ(GlobalChargeRatio(1., min, max).status, Underflow);
+
+    auto run = ExtractJointSignal(TestRun(1.));
+    run.points.at(13).amplitude = 0.;
+    const auto scale = ExtractJointParameterScale(run);
+    ASSERT_EQ(scale.amplitude, 0.);
+    const auto record = RelativeJointParameters(run, scale, ExtractDerivedSignal(run, 12));
+    EXPECT_EQ(record.amplitude.status, ZeroDenominator);
+    EXPECT_EQ(record.charge.status, ZeroDenominator);
+    EXPECT_EQ(record.width.value, .5);
+    run.points.at(13).amplitude = NAN;
+    EXPECT_EQ(ExtractJointParameterScale(run).amplitude, std::nullopt);
+    run.complete = false;
+    EXPECT_EQ(ExtractJointParameterScale(run).amplitude, std::nullopt);
 }
 
 TEST(DerivedSignalStudy, AcceptedPopulationIsRunLocalAndKeepsBoundaries)
