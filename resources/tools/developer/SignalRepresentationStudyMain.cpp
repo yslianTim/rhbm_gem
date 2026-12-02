@@ -22,6 +22,7 @@
 #include <iomanip>
 #include <iostream>
 #include <set>
+#include <sstream>
 
 namespace {
 
@@ -1147,12 +1148,16 @@ TransferCohort LoadTransferCohort(const fs::path & manifest, const fs::path & le
     TransferCohort result;
     std::ifstream ledger_input(ledger_path);
     const auto ledger = json::parse(ledger_input).as_object();
+    const auto & entries = ledger.at("sources").as_array();
+    std::set<std::string> locked;
+    for (const auto & entry : entries)
+        if (!locked.insert(json::value_to<std::string>(entry.as_object().at("pdb"))).second)
+            throw std::invalid_argument("Duplicate source in cohort audit");
     std::set<std::string> seen;
     std::vector<GeometryRows> geometry;
-    std::vector<std::string> parents;
+    std::vector<std::string> parents, source_ids;
     result.data = LoadClassificationDataset(manifest, [&](const ModelObject & model, std::size_t) {
         const auto pdb = model.GetPdbID();
-        const auto & entries = ledger.at("sources").as_array();
         const auto entry = std::ranges::find_if(entries, [&](const auto & row) {
             return row.as_object().at("pdb").as_string() == pdb;
         });
@@ -1167,15 +1172,19 @@ TransferCohort LoadTransferCohort(const fs::path & manifest, const fs::path & le
         else
         {
             const auto family = json::value_to<std::string>(row.at("family"));
+            const auto & joint = model.GetAnalysisView().GetJointResult();
             if (family == "apoferritin" || !seen.insert(pdb).second ||
                 row.at("admission").as_string() != "in-scope" ||
                 row.at("emdb").as_string() != model.GetEmdID() || !(model.GetResolution() > 0. && model.GetResolution() < 2.) ||
                 row.at("resolution_angstrom").to_number<double>() != model.GetResolution() ||
-                scope.chains != json::value_to<std::set<std::string>>(row.at("chains")))
+                scope.chains != json::value_to<std::set<std::string>>(row.at("chains")) ||
+                !joint || joint->metadata.model_sha256 != json::value_to<std::string>(row.at("model_sha256")) ||
+                joint->metadata.map_sha256 != json::value_to<std::string>(row.at("map_sha256")))
                 throw std::invalid_argument("External Model/Map and scope disagree with the admission inventory: " + pdb);
             parents.push_back(family);
             result.tiers.push_back(json::value_to<std::string>(row.at("tier")));
         }
+        source_ids.push_back(pdb);
         result.scopes.push_back(std::move(scope));
         geometry.push_back(ComputeGeometry(CaptureGeometry(model)));
     });
@@ -1187,7 +1196,7 @@ TransferCohort LoadTransferCohort(const fs::path & manifest, const fs::path & le
     {
         auto inventory = Output(output / "external_model_only_targets.csv");
         inventory << "source,serial,element,chain,category\n";
-        for (const auto & entry : ledger.at("sources").as_array())
+        for (const auto & entry : entries)
         {
             const auto & row = entry.as_object();
             const auto pdb = json::value_to<std::string>(row.at("pdb"));
@@ -1196,6 +1205,7 @@ TransferCohort LoadTransferCohort(const fs::path & manifest, const fs::path & le
                 row.at("admission").as_string() != "in-scope") continue;
             const auto root = fs::path(json::value_to<std::string>(ledger.at("data_directory")));
             const auto path = root / json::value_to<std::string>(row.at("model"));
+            if (!fs::is_regular_file(path)) continue;
             const auto model_hash = json::value_to<std::string>(row.at("model_sha256"));
             if (FileSha256(path) != model_hash)
                 throw std::invalid_argument("Model-only external inventory changed fingerprint: " + pdb);
@@ -1232,11 +1242,44 @@ TransferCohort LoadTransferCohort(const fs::path & manifest, const fs::path & le
                     << ',' << atom->GetChainID() << ',' << category << '\n';
             }
             auto targets = BuildClassificationSamples(*model, source, result.data.sources.size());
+            if (targets.empty()) continue;
             std::ranges::move(targets, std::back_inserter(result.data.samples));
             result.data.sources.push_back(std::move(source));
             result.scopes.push_back(std::move(scope));
             result.tiers.push_back(json::value_to<std::string>(row.at("tier")));
+            source_ids.push_back(pdb);
             geometry.push_back(ComputeGeometry(CaptureGeometry(*model)));
+        }
+    }
+    if (!training)
+    {
+        std::vector<std::size_t> targets(source_ids.size());
+        for (const auto & sample : result.data.samples) ++targets.at(sample.source_index);
+        auto reconciliation = Output(output / "external_inventory_reconciliation.jsonl");
+        for (const auto & entry : entries)
+        {
+            const auto & row = entry.as_object();
+            const auto pdb = json::value_to<std::string>(row.at("pdb"));
+            const auto found = std::ranges::find(source_ids, pdb);
+            const auto index = static_cast<std::size_t>(found - source_ids.begin());
+            const bool evaluated = index < targets.size() && targets[index] != 0;
+            const auto admission = row.at("admission").as_string();
+            json::object outcome{{"pdb",pdb},{"tier",row.at("tier")},{"family",row.at("family")},
+                {"admission",admission},{"status",evaluated ? "Evaluated" :
+                    admission == "out-of-scope" ? "Out-of-scope" : "Unavailable"},
+                {"audit_sha256",FileSha256(ledger_path)}};
+            if (evaluated)
+            {
+                outcome["model_key"] = result.data.sources[index].model_key;
+                outcome["targets"] = targets[index];
+                outcome["signal_qualified"] = result.scopes[index].signal.complete;
+                outcome["model_only"] = !seen.contains(pdb);
+            }
+            else if (admission != "out-of-scope")
+                outcome["target_inventory_reason"] = "No verified selected Output inventory";
+            for (const auto field : {"joint", "run_unavailable_reason", "fitting_diagnostics", "fitting_evidence"})
+                if (const auto * value = row.if_contains(field)) outcome[field] = *value;
+            reconciliation << json::serialize(outcome) << '\n';
         }
     }
     result.geometry.names = {kLocalFittingFeatureNames[0], kLocalFittingFeatureNames[1]};
@@ -1268,6 +1311,128 @@ ClassificationDataset TransferLayout(const TransferCohort & cohort, std::string_
     else
         result.research = StudyRows(result, cohort.records, cohort.parameters, cohort.responses, rep, robust);
     return result;
+}
+
+constexpr std::array kStudyElements{Element::CARBON, Element::NITROGEN, Element::OXYGEN, Element::SULFUR};
+constexpr std::array<std::size_t, 3> kSameK{3,15,51};
+
+json::object FrozenPreprocessing(const FoldTraining & fit);
+json::object ReadFrozenPolicy(const fs::path & path);
+void CheckFrozenTraining(const json::object & frozen, const TransferCohort & train);
+
+void CompareSignalAtSameK(const fs::path & manifest, const fs::path & ledger, const fs::path & output,
+    const fs::path & frozen_path, std::string_view revision, int jobs)
+{
+    const auto train = LoadTransferCohort(manifest, ledger, output, true);
+    CheckFrozenTraining(ReadFrozenPolicy(frozen_path), train);
+    ClassificationDesign design;
+    design.groups = BuildIndependentGroups(train.data);
+    design.folds = BuildGroupedFolds(design.groups);
+    WriteApoferritinFolds(output, train.data, design);
+    auto predictions = Output(output / "same_k_predictions.csv");
+    predictions << "task,representation,group,source,serial,element,k,eligible,prediction,p_C,p_N,p_O,p_S,"
+        "truth_in_candidates,raw_truth_probability,smoothed_truth_probability\n";
+    auto neighbors = Output(output / "neighbor_source_distribution.csv");
+    neighbors << "task,representation,group,element,k,neighbor_group,neighbor_source,neighbor_element,count\n";
+    auto contributions = Output(output / "feature_distance_contributions.csv");
+    contributions << "task,representation,group,element,k,column,pairs,squared_distance_sum\n";
+    auto preprocessing = Output(output / "same_k_preprocessing.jsonl");
+    auto timings = Output(output / "same_k_timings.csv");
+    timings << "task,representation,group,fit_query_seconds,search_seconds,voting_diagnostics_seconds\n";
+    for (const auto rep : {"Y0", "Y1", "Y2", "Y5"})
+    {
+        const auto layout = TransferLayout(train, rep, false);
+        for (const auto count : {3u,4u})
+        {
+            const auto classes = std::span(kStudyElements).first(count);
+            const auto task = count == 3 ? "CNO" : "CNOS";
+            for (const auto & design_fold : design.folds)
+            {
+                const auto & fold = design_fold.outer;
+                const auto & group = design.groups[fold.held_out_group].id;
+                const auto start = Clock::now();
+                const auto fitted = PrepareFoldTraining(layout, fold.training, classes);
+                const auto queries = PrepareFoldQueries(layout, fold.test, fitted.scaler, fitted.transformation);
+                const auto metric = PackedMetric(fitted.scaler, {1., 1.});
+                const auto model = FitBlockKnn(fitted, metric);
+                const auto search_start = Clock::now();
+                const auto nearest = model ? SearchBlockKnn(*model, metric, queries, kSameK.back(), jobs) :
+                    std::vector<KnnNeighbors>(queries.size());
+                const auto vote_start = Clock::now();
+                const auto rows = TrainingRowIndex(fitted, train.data.samples.size());
+                preprocessing << json::serialize(json::object{{"task",task},{"representation",rep},{"group",group},
+                    {"preprocessing",FrozenPreprocessing(fitted)}}) << '\n';
+                for (const auto k : kSameK)
+                {
+                    std::map<std::tuple<std::size_t, std::size_t, std::size_t>, std::size_t> counts;
+                    std::array<FeatureVector, 4> distances{};
+                    std::array<std::size_t, 4> pairs{};
+                    for (std::size_t q = 0; q < queries.size(); ++q)
+                    {
+                        const auto & query = queries[q];
+                        const auto & sample = train.data.samples[query.sample_index];
+                        const auto truth = ClassIndex(classes, sample.element);
+                        if (!truth) continue;
+                        const auto vote = model ? model->Vote(nearest[q], k) : ClassificationPrediction{};
+                        predictions << task << ',' << rep << ',' << group << ','
+                            << train.data.sources[sample.source_index].model_key << ',' << sample.local_features.serial_id
+                            << ',' << Label(sample.element) << ',' << k << ',' << EligibleFeatures(layout, query.sample_index) << ',';
+                        if (vote.predicted_class) predictions << Label(classes[*vote.predicted_class]);
+                        for (std::size_t c = 0; c < kStudyElements.size(); ++c)
+                        {
+                            predictions << ',';
+                            if (c < vote.probabilities.size()) predictions << vote.probabilities[c];
+                        }
+                        if (vote.predicted_class)
+                        {
+                            const auto probability = vote.probabilities[*truth];
+                            const auto size = static_cast<double>(k);
+                            const auto truth_votes = std::round(probability * size);
+                            predictions << ',' << (truth_votes > 0.) << ',' << probability << ','
+                                << (truth_votes + .5) / (size + .5 * count) << '\n';
+                            for (const auto & neighbor : std::span(nearest[q].rows).first(k))
+                            {
+                                const auto source = train.data.samples[neighbor.sample_index].source_index;
+                                ++counts[{*truth,source,neighbor.label}];
+                                const auto & point = fitted.features[rows[neighbor.sample_index]];
+                                for (std::size_t d = 0; d < fitted.scaler.dimensions; ++d)
+                                {
+                                    const double gap = (*query.features)[d] - point[d];
+                                    distances[*truth][d] += gap * gap;
+                                }
+                                ++pairs[*truth];
+                            }
+                        }
+                        else predictions << ",,,\n";
+                    }
+                    for (const auto & [key, n] : counts)
+                    {
+                        const auto [truth, source, label] = key;
+                        const auto & entry = train.data.sources[source];
+                        neighbors << task << ',' << rep << ',' << group << ',' << Label(classes[truth]) << ',' << k
+                            << ',' << entry.validation_group << ',' << entry.model_key << ',' << Label(classes[label])
+                            << ',' << n << '\n';
+                    }
+                    for (std::size_t c = 0; c < classes.size(); ++c)
+                    {
+                        std::size_t d{};
+                        for (const auto column : ScalerFeatureIndices(fitted.scaler))
+                            if (fitted.scaler.columns[column].active)
+                                contributions << task << ',' << rep << ',' << group << ',' << Label(classes[c]) << ','
+                                    << k << ',' << column << ',' << pairs[c] << ',' << distances[c][d++] << '\n';
+                    }
+                }
+                timings << task << ',' << rep << ',' << group << ','
+                    << std::chrono::duration<double>(search_start - start).count() << ','
+                    << std::chrono::duration<double>(vote_start - search_start).count() << ','
+                    << std::chrono::duration<double>(Clock::now() - vote_start).count() << '\n';
+            }
+        }
+    }
+    Output(output / "same_k_metadata.json") << json::serialize(json::object{{"revision",revision},{"jobs",jobs},
+        {"transformation","T0"},{"scaler","S0"},{"training_manifest_sha256",train.data.manifest_sha256},
+        {"previous_policy_sha256",FileSha256(frozen_path)},{"sqlite_loading_seconds",train.data.loading_seconds},
+        {"reconstruction_seconds",train.data.reconstruction_seconds}}) << '\n';
 }
 
 struct ChosenKnn
@@ -1350,12 +1515,83 @@ GeometrySignalCohort TransferBlocks(const TransferCohort & cohort, std::string_v
     return result;
 }
 
+json::object FrozenBlockFit(const FoldTraining & fit, BlockWeights weights)
+{
+    // Use hexadecimal long-double text so refitting cannot hide changed MAD state
+    // behind a conversion to the narrower JSON number type.
+    const auto exact = [](long double value) {
+        std::ostringstream out;
+        out.imbue(std::locale::classic());
+        out << std::hexfloat << value;
+        return out.str();
+    };
+    json::array columns;
+    std::size_t packed{};
+    for (const auto index : ScalerFeatureIndices(fit.scaler))
+    {
+        const auto & col = fit.scaler.columns[index];
+        const auto & transform = fit.transformation.columns[index];
+        const auto weight = index < 2 ? 1. : index < 4 ? weights.peeling : weights.own_signal;
+        const auto coordinate = col.active ? json::value(packed++) : json::value{};
+        if (weight == 0.) continue;
+        columns.push_back(json::object{{"index",index},{"packed",coordinate},{"active",col.active},
+            {"weight",weight},{"exponent",col.exponent},{"lower",exact(col.lower)},{"upper",exact(col.upper)},
+            {"half_gap",exact(col.half_gap)},{"denominator",exact(col.denominator)},
+            {"multiplier",exact(col.multiplier)},{"zero_mad_fallback",col.zero_mad_fallback},
+            {"function",NonlinearFunctionName(transform.function)},{"anchor",json::value_from(transform.scale)}});
+    }
+    const auto metric = PackedMetric(fit.scaler, weights);
+    return {{"training_rows",fit.sample_indices.size()},{"classes",json::value_from(fit.class_counts)},
+        {"failure",fit.failure},{"columns",std::move(columns)},
+        {"metric_coordinates",json::value_from(std::span(metric.retained).first(metric.dimensions))},
+        {"metric_scales",json::value_from(std::span(metric.scales).first(metric.dimensions))}};
+}
+
+bool HasGeometrySearch(GeometrySignalCandidate candidate)
+{
+    return candidate.kg || candidate.weights == BlockWeights{};
+}
+
+json::object FrozenBlockPreprocessing(GeometrySignalCandidate chosen, const FoldTraining * geometry,
+    const FoldTraining * active)
+{
+    json::object result{{"voting","empirical-majority/canonical-class-ties"},
+        {"peeling_weight",chosen.weights.peeling},{"signal_weight",chosen.weights.own_signal},
+        {"k",chosen.k},{"kg",chosen.kg}};
+    if (geometry) result["geometry_search"] = FrozenBlockFit(*geometry, {});
+    if (active) result["weighted_distance"] = FrozenBlockFit(*active, chosen.weights);
+    return result;
+}
+
+GeometrySignalCandidate TransferBlockCandidate(const json::object & row)
+{
+    return {{row.at("peeling").to_number<double>(),row.at("signal").to_number<double>()},
+        row.at("k").to_number<std::size_t>(),row.at("kg").to_number<std::size_t>()};
+}
+
+json::object FitFrozenBlockPreprocessing(const GeometrySignalCohort & train, std::span<const std::size_t> training,
+    std::span<const Element> classes, GeometrySignalCandidate chosen)
+{
+    const auto mask = BlockMask(chosen.weights);
+    const auto geometry = HasGeometrySearch(chosen) ?
+        std::optional{FitGeometrySignalBlock(train, training, classes, 0)} : std::nullopt;
+    const auto active = mask ?
+        std::optional{FitGeometrySignalBlock(train, training, classes, mask)} : std::nullopt;
+    return FrozenBlockPreprocessing(chosen, geometry ? &*geometry : nullptr, active ? &*active : nullptr);
+}
+
 std::vector<ClassificationPrediction> ApplyTransferBlock(const GeometrySignalCohort & train,
     const GeometrySignalCohort & test, std::span<const std::size_t> training, std::span<const std::size_t> targets,
     std::span<const Element> classes, GeometrySignalCandidate chosen, int jobs,
-    std::vector<bool> & candidate_truth)
+    std::vector<bool> & candidate_truth, const json::value * frozen_preprocessing)
 {
-    const auto fold = PrepareGeometrySignalFold(train, test, training, targets, classes, jobs);
+    const auto mask = BlockMask(chosen.weights);
+    const bool geometry = HasGeometrySearch(chosen);
+    const auto fold = PrepareGeometrySignalFold(train, test, training, targets, classes, jobs,
+        (1u << mask) | static_cast<unsigned>(geometry));
+    if (frozen_preprocessing && *frozen_preprocessing != FrozenBlockPreprocessing(chosen,
+        geometry ? &fold.blocks[0].training : nullptr, mask ? &fold.blocks[mask].training : nullptr))
+        throw std::invalid_argument("Block preprocessing disagrees with frozen state");
     if (chosen.kg)
     {
         candidate_truth.resize(targets.size());
@@ -1368,10 +1604,10 @@ std::vector<ClassificationPrediction> ApplyTransferBlock(const GeometrySignalCoh
             candidate_truth[i] = std::ranges::any_of(candidates, [&](const auto & n) { return n.label == *truth; });
         }
     }
-    if (chosen.kg || chosen.weights == BlockWeights{})
+    if (geometry)
         return SignalVotes(fold.geometry_model, GeometrySignalRank(fold, chosen, train.data.samples.size(), jobs),
             targets.size(), chosen.k);
-    const auto & block = fold.blocks[BlockMask(chosen.weights)];
+    const auto & block = fold.blocks[mask];
     const auto metric = PackedMetric(block.training.scaler, chosen.weights);
     const auto model = FitBlockKnn(block.training, metric);
     const auto nearest = model ? SearchBlockKnn(*model, metric, block.queries, chosen.k, jobs) : std::vector<KnnNeighbors>{};
@@ -1392,6 +1628,64 @@ json::object FrozenPreprocessing(const FoldTraining & fit)
     }
     return {{"training_rows",fit.sample_indices.size()},{"classes",json::value_from(fit.class_counts)},
         {"failure",fit.failure},{"columns",std::move(columns)}};
+}
+
+json::object ReadFrozenPolicy(const fs::path & path)
+{
+    std::ifstream input(path);
+    return json::parse(input, {}, {.numbers = json::number_precision::precise}).as_object();
+}
+
+void CheckFrozenTraining(const json::object & frozen, const TransferCohort & train)
+{
+    if (frozen.at("training_manifest_sha256").as_string() != train.data.manifest_sha256)
+        throw std::invalid_argument("Training manifest changed since policy freeze");
+    const auto & entries = frozen.at("training_sources").as_array();
+    if (entries.size() != train.data.sources.size())
+        throw std::invalid_argument("Frozen training sources changed in size");
+    for (std::size_t i = 0; i < entries.size(); ++i)
+    {
+        const auto & expected = entries[i].as_object();
+        const auto & source = train.data.sources[i];
+        if (!source.metadata || expected.at("joint_run").as_string() != train.scopes[i].signal.run_id ||
+            expected.at("map_family").as_string() != source.map_family ||
+            expected.at("experimental_parent").as_string() != source.validation_group ||
+            expected.at("model_sha256") != json::value_from(source.metadata->model_sha256) ||
+            expected.at("map_sha256") != json::value_from(source.metadata->map_sha256))
+            throw std::invalid_argument("Frozen training source identity changed: " + source.model_key);
+    }
+}
+
+void CloseApoferritinPolicy(const fs::path & manifest, const fs::path & ledger, const fs::path & output,
+    const fs::path & frozen_path, std::string_view revision)
+{
+    const auto digest = FileSha256(frozen_path);
+    auto frozen = ReadFrozenPolicy(frozen_path);
+    if (frozen.at("policy_version").to_number<int>() != 1 || frozen.at("biological_family").as_string() != "apoferritin")
+        throw std::invalid_argument("Block state closure requires a version-one apoferritin policy");
+    const auto train = LoadTransferCohort(manifest, ledger, output / "training-audit", true);
+    CheckFrozenTraining(frozen, train);
+    std::vector<std::size_t> training(train.data.samples.size());
+    std::iota(training.begin(), training.end(), std::size_t{});
+    constexpr std::array elements{Element::CARBON, Element::NITROGEN, Element::OXYGEN, Element::SULFUR};
+    for (auto & policy : frozen.at("policies").as_array())
+    {
+        auto & row = policy.as_object();
+        const auto task = row.at("task").as_string();
+        if (task != "CNO" && task != "CNOS") throw std::invalid_argument("Unsupported frozen task");
+        const auto classes = std::span(elements).first(task == "CNO" ? 3 : 4);
+        const auto rep = json::value_to<std::string>(row.at("representation"));
+        if (row.contains("kg"))
+            row["block_preprocessing"] = FitFrozenBlockPreprocessing(
+                TransferBlocks(train, rep), training, classes, TransferBlockCandidate(row));
+        else if (row.at("preprocessing") != FrozenPreprocessing(
+            PrepareFoldTraining(TransferLayout(train, rep, row.at("robust").as_bool()), training, classes)))
+            throw std::invalid_argument("Standalone preprocessing changed since policy freeze");
+    }
+    frozen["policy_version"] = 2;
+    frozen["parent_policy_sha256"] = digest;
+    frozen["block_preprocessing_revision"] = revision;
+    Output(output / "apoferritin_block_preprocessing_policy.json") << json::serialize(frozen) << '\n';
 }
 
 void FreezeApoferritinPolicy(const fs::path & manifest, const fs::path & ledger, const fs::path & output,
@@ -1459,11 +1753,12 @@ void FreezeApoferritinPolicy(const fs::path & manifest, const fs::path & ledger,
                 {"representation",layouts[conditional]},{"classifier",conditional ? "conditional-knn" : "weighted-knn"},
                 {"robust",true},{"scaler","S0"},{"k",chosen.candidate.k},{"kg",chosen.candidate.kg},
                 {"peeling",chosen.candidate.weights.peeling},{"signal",chosen.candidate.weights.own_signal},
-                {"selection_group_avg_e2e_ba",chosen.score}});
+                {"selection_group_avg_e2e_ba",chosen.score},{"block_preprocessing",FitFrozenBlockPreprocessing(
+                    TransferBlocks(train, layouts[conditional]), all, classes, chosen.candidate)}});
         }
     }
     Output(output / "apoferritin_frozen_policy_manifest.json") << json::serialize(json::object{
-        {"policy_version",1},{"revision",revision},{"training_manifest_sha256",train.data.manifest_sha256},
+        {"policy_version",2},{"revision",revision},{"training_manifest_sha256",train.data.manifest_sha256},
         {"biological_family","apoferritin"},{"resolution_angstrom","0 < reported FSC global resolution < 2.0"},
         {"training_population","selected non-H production Output Targets"},
         {"median_population","full certified accepted optimized Joint contributors, Output and Buffer, excluding Fixed Halo"},
@@ -1482,22 +1777,12 @@ void FreezeApoferritinPolicy(const fs::path & manifest, const fs::path & ledger,
 void PredictApoferritinTransfer(const fs::path & manifest, const fs::path & ledger, const fs::path & output, int jobs,
     const fs::path & frozen_path, const fs::path & external_manifest, const fs::path & external_ledger)
 {
-    std::ifstream lock(frozen_path);
-    const auto frozen = json::parse(lock, {}, {.numbers = json::number_precision::precise}).as_object();
-    if (frozen.at("policy_version").to_number<int>() != 1 || frozen.at("biological_family").as_string() != "apoferritin")
+    const auto frozen = ReadFrozenPolicy(frozen_path);
+    const auto version = frozen.at("policy_version").to_number<int>();
+    if ((version != 1 && version != 2) || frozen.at("biological_family").as_string() != "apoferritin")
         throw std::invalid_argument("Invalid frozen apoferritin policy");
     const auto train = LoadTransferCohort(manifest, ledger, output / "training-audit", true);
-    if (frozen.at("training_manifest_sha256").as_string() != train.data.manifest_sha256)
-        throw std::invalid_argument("Training manifest changed since policy freeze");
-    const auto & frozen_sources = frozen.at("training_sources").as_array();
-    if (frozen_sources.size() != train.data.sources.size())
-        throw std::invalid_argument("Frozen training sources changed in size");
-    for (std::size_t i = 0; i < frozen_sources.size(); ++i)
-    {
-        const auto & expected = frozen_sources[i].as_object();
-        if (expected.at("joint_run").as_string() != train.scopes[i].signal.run_id)
-            throw std::invalid_argument("Frozen Joint identity does not match the current training run");
-    }
+    CheckFrozenTraining(frozen, train);
     const auto test = LoadTransferCohort(external_manifest, external_ledger, output / "external-audit", false);
     RequireIndependentCohorts(train.data, test.data);
     std::vector<std::size_t> training(train.data.samples.size()), targets(test.data.samples.size());
@@ -1542,10 +1827,10 @@ void PredictApoferritinTransfer(const fs::path & manifest, const fs::path & ledg
         {
             const auto train_blocks = TransferBlocks(train, rep);
             const auto test_blocks = TransferBlocks(test, rep);
-            const GeometrySignalCandidate chosen{{row.at("peeling").to_number<double>(),
-                row.at("signal").to_number<double>()},k,row.at("kg").to_number<std::size_t>()};
+            const auto chosen = TransferBlockCandidate(row);
             test_layout = test_blocks.ForMask(BlockMask(chosen.weights));
-            voted = ApplyTransferBlock(train_blocks, test_blocks, training, targets, classes, chosen, jobs, candidate_truth);
+            voted = ApplyTransferBlock(train_blocks, test_blocks, training, targets, classes, chosen, jobs,
+                candidate_truth, version == 2 ? &row.at("block_preprocessing") : nullptr);
         }
         else
         {
@@ -1653,7 +1938,9 @@ int main(int argc, char ** argv)
                 "--apoferritin-bounded AUDITED_COHORT | --apoferritin-simulation [EXTRA_SIMULATIONS] | "
                 "--apoferritin-scaling AUDITED_COHORT PERTURBATIONS | "
                 "--apoferritin-scaling-simulation EXTRA_SIMULATIONS PERTURBATIONS | "
-                "--apoferritin-freeze AUDITED_COHORT | --apoferritin-external AUDITED_COHORT FROZEN_POLICY "
+                "--apoferritin-freeze AUDITED_COHORT | --apoferritin-close-policy AUDITED_COHORT PREVIOUS_POLICY | "
+                "--apoferritin-same-k AUDITED_COHORT PREVIOUS_POLICY | "
+                "--apoferritin-external AUDITED_COHORT FROZEN_POLICY "
                 "EXTERNAL_MANIFEST EXTERNAL_AUDIT]");
         int jobs{};
         const std::string_view count(argv[3]);
@@ -1665,6 +1952,10 @@ int main(int argc, char ** argv)
         const std::string_view mode = argc >= 6 ? argv[5] : "";
         if (mode == "--apoferritin-freeze" && argc == 7)
             FreezeApoferritinPolicy(argv[1], argv[6], argv[2], jobs, argv[4]);
+        else if (mode == "--apoferritin-close-policy" && argc == 8)
+            CloseApoferritinPolicy(argv[1], argv[6], argv[2], argv[7], argv[4]);
+        else if (mode == "--apoferritin-same-k" && argc == 8)
+            CompareSignalAtSameK(argv[1], argv[6], argv[2], argv[7], argv[4], jobs);
         else if (mode == "--apoferritin-external" && argc == 10)
             PredictApoferritinTransfer(argv[1], argv[6], argv[2], jobs, argv[7], argv[8], argv[9]);
         else if (mode == "--simulation" && argc <= 7)

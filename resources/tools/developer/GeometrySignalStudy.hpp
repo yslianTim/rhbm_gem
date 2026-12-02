@@ -50,21 +50,29 @@ struct GeometrySignalFold
     std::vector<KnnNeighbors> geometry_neighbors;
 };
 
-inline GeometrySignalFold PrepareGeometrySignalFold(const GeometrySignalCohort & train,
-    const GeometrySignalCohort & test, std::span<const std::size_t> training, std::span<const std::size_t> queries,
-    std::span<const Element> classes, int jobs)
+inline FoldTraining FitGeometrySignalBlock(const GeometrySignalCohort & train,
+    std::span<const std::size_t> training, std::span<const Element> classes, std::size_t mask)
 {
     using Rep = FeatureRepresentation;
     constexpr std::array reps{Rep::F1, Rep::F2, Rep::F6, Rep::F6};
+    return PrepareFoldTraining(train.ForMask(mask), training, classes, reps.at(mask),
+        mask >= 2 ? TransformationPolicy::T2 : TransformationPolicy::T0);
+}
+
+inline GeometrySignalFold PrepareGeometrySignalFold(const GeometrySignalCohort & train,
+    const GeometrySignalCohort & test, std::span<const std::size_t> training, std::span<const std::size_t> queries,
+    std::span<const Element> classes, int jobs, unsigned needed = 0b1111)
+{
     GeometrySignalFold result;
-    for (std::size_t mask = 0; mask < reps.size(); ++mask)
+    for (std::size_t mask = 0; mask < result.blocks.size(); ++mask)
     {
+        if (!(needed & (1u << mask))) continue;
         auto & block = result.blocks[mask];
-        block.training = PrepareFoldTraining(train.ForMask(mask), training, classes, reps[mask],
-            mask >= 2 ? TransformationPolicy::T2 : TransformationPolicy::T0);
+        block.training = FitGeometrySignalBlock(train, training, classes, mask);
         if (block.training.failure.empty())
             block.queries = PrepareFoldQueries(test.ForMask(mask), queries, block.training.scaler, block.training.transformation);
     }
+    if (!(needed & 1u)) return result;
     const auto & block = result.blocks[0];
     const auto metric = PackedMetric(block.training.scaler, {});
     result.geometry_model = FitBlockKnn(block.training, metric);
