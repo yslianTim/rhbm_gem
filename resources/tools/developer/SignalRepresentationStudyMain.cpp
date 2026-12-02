@@ -161,10 +161,11 @@ std::vector<DerivedSignalRecord> WriteAudit(const fs::path & output, const Class
 
 void Evaluate(std::ostream & results, std::ostream & predictions, std::ostream & diagnostics,
     const ClassificationDataset & data, std::string_view cohort, std::string_view name,
-    bool robust, std::vector<Element> classes, FeatureRepresentation baseline, int jobs)
+    bool robust, std::vector<Element> classes, FeatureRepresentation baseline, int jobs,
+    const ClassificationDesign * design = nullptr)
 {
     const auto policy = robust && !data.research ? TransformationPolicy::T2 : TransformationPolicy::T0;
-    const auto evaluation = EvaluateClassification(data, std::move(classes), jobs, true, baseline, nullptr, policy);
+    const auto evaluation = EvaluateClassification(data, std::move(classes), jobs, true, baseline, design, policy);
     const auto transform = name.starts_with("X") ? (robust ? "R1" : "R0") : TransformationName(policy);
     const auto tag = [&](std::ostream & out) -> std::ostream & { return out << cohort << ',' << name << ',' << transform; };
     for (const auto & fold : evaluation.results)
@@ -236,12 +237,115 @@ void Evaluate(std::ostream & results, std::ostream & predictions, std::ostream &
     std::cout << cohort << ' ' << name << ' ' << transform << ' ' << evaluation.timings.total_seconds << " s\n" << std::flush;
 }
 
-void RealStudy(const fs::path & manifest, const fs::path & output, int jobs, std::string_view revision, bool audit_only)
+void CheckApoferritinSource(const ModelObject & model, const json::array & ledger, std::set<std::string> & seen)
 {
+    const auto pdb = model.GetPdbID();
+    constexpr std::array allowed{"8RQB", "7A6A", "6Z6U", "7A6B", "6Z9E", "6Z9F", "7KOD", "7VD8"};
+    if (std::ranges::find(allowed, pdb) == allowed.end() || !seen.insert(pdb).second)
+        throw std::invalid_argument("Training Model is outside the fixed apoferritin allowlist or repeated: " + pdb);
+    const auto entry = std::ranges::find_if(ledger, [&](const auto & row) {
+        return row.as_object().at("pdb").as_string() == pdb;
+    });
+    if (entry == ledger.end()) throw std::invalid_argument("Missing apoferritin audit entry: " + pdb);
+    const auto & row = entry->as_object();
+    const auto & joint = model.GetAnalysisView().GetJointResult();
+    const double resolution = model.GetResolution();
+    std::set<std::string> chains;
+    for (const auto * atom : model.GetSelectedAtoms()) chains.insert(atom->GetChainID());
+    if (row.at("admission").as_string() != "in-scope" || !joint || joint->metadata.simulation ||
+        !(resolution > 0. && resolution < 2.) || resolution != row.at("resolution_angstrom").to_number<double>() ||
+        row.at("emdb").as_string() != model.GetEmdID() ||
+        chains != json::value_to<std::set<std::string>>(row.at("chains")) ||
+        joint->metadata.model_sha256 != json::value_to<std::string>(row.at("model_sha256")) ||
+        joint->metadata.map_sha256 != json::value_to<std::string>(row.at("map_sha256")))
+        throw std::invalid_argument("Model, Map, resolution or selection disagrees with audited apoferritin source: " + pdb);
+}
+
+void WriteApoferritinFolds(const fs::path & output, const ClassificationDataset & data,
+    const ClassificationDesign & design)
+{
+    auto groups = json::array{};
+    auto outer = json::array{};
+    auto support = Output(output / "apoferritin_class_support.csv");
+    support << "outer,inner,training_rows,available_C,available_N,available_O,available_S\n";
+    const auto write_support = [&](const GroupedFold & fold, std::string_view outer_id, std::string_view inner_id)
+    {
+        std::array<std::size_t, 4> counts{};
+        constexpr std::array classes{Element::CARBON, Element::NITROGEN, Element::OXYGEN, Element::SULFUR};
+        for (const auto index : fold.training)
+            if (const auto label = ClassIndex(classes, data.samples[index].element);
+                label && EligibleFeatures(data, index)) ++counts[*label];
+        support << outer_id << ',' << inner_id << ',' << fold.training.size();
+        for (const auto count : counts) support << ',' << count;
+        support << '\n';
+    };
+    for (const auto & group : design.groups)
+    {
+        json::array sources;
+        for (const auto i : group.sources) sources.emplace_back(data.sources[i].model_key);
+        groups.push_back(json::object{{"experimental_group",group.id},{"sources",std::move(sources)},
+            {"targets",group.samples.size()}});
+    }
+    for (const auto & fold : design.folds)
+    {
+        const auto & id = design.groups[fold.outer.held_out_group].id;
+        write_support(fold.outer, id, "");
+        json::array inner;
+        for (const auto & selection : fold.inner)
+        {
+            const auto & inner_id = design.groups[selection.held_out_group].id;
+            inner.emplace_back(inner_id);
+            write_support(selection, id, inner_id);
+        }
+        outer.push_back(json::object{{"held_out",id},{"inner_held_out",std::move(inner)}});
+    }
+    Output(output / "apoferritin_fold_manifest.json") << json::serialize(json::object{
+        {"biological_family","apoferritin"},{"manifest_sha256",data.manifest_sha256},
+        {"selection_metric","experimental-group-average-end-to-end-BA"},
+        {"groups",std::move(groups)},{"outer_folds",std::move(outer)}}) << '\n';
+}
+
+void RealStudy(const fs::path & manifest, const fs::path & output, int jobs, std::string_view revision, bool audit_only,
+    const fs::path & apoferritin_audit = {})
+{
+    const bool apoferritin = !apoferritin_audit.empty();
+    json::array ledger;
+    std::set<std::string> seen;
+    std::vector<std::string> parents;
+    if (apoferritin)
+    {
+        std::ifstream input(apoferritin_audit);
+        ledger = json::parse(input).as_object().at("sources").as_array();
+    }
     std::vector<RunScope> scopes;
     auto data = LoadClassificationDataset(manifest, [&](const ModelObject & model, std::size_t) {
+        if (apoferritin)
+        {
+            CheckApoferritinSource(model, ledger, seen);
+            for (const auto & entry : ledger)
+                if (entry.as_object().at("pdb").as_string() == model.GetPdbID())
+                    parents.emplace_back(entry.as_object().at("parent").as_string());
+        }
         scopes.push_back(CaptureRun(model));
     });
+    ClassificationDesign design;
+    if (apoferritin)
+    {
+        for (std::size_t i = 0; i < data.sources.size(); ++i)
+        {
+            if (data.sources[i].validation_group != parents.at(i))
+                throw std::invalid_argument("Experimental group disagrees with the audited parent");
+        }
+        design.groups = BuildIndependentGroups(data);
+        design.folds = BuildGroupedFolds(design.groups);
+        const auto qualified_groups = std::ranges::count_if(design.groups, [&](const auto & group) {
+            return std::ranges::any_of(group.sources, [&](auto i) { return scopes[i].signal.complete; });
+        });
+        if (qualified_groups < 3)
+            for (auto & fold : design.folds) fold.inner.clear();
+        design.end_to_end_selection = true;
+        WriteApoferritinFolds(output, data, design);
+    }
     const auto records = WriteAudit(output, data, scopes);
     auto metadata = Output(output / "classification_experiment_metadata.json");
     metadata << json::serialize(json::object{{"revision",revision},{"jobs",jobs},{"study_status","exploratory"},
@@ -258,6 +362,7 @@ void RealStudy(const fs::path & manifest, const fs::path & output, int jobs, std
     results << '\n';
     predictions << "cohort,representation,transformation,group,method,prior,source,serial,element,prediction,"
         "complete,failure,p_C,p_N,p_O,p_S\n";
+    const auto * grouping = apoferritin ? &design : nullptr;
     std::vector classes{Element::CARBON, Element::NITROGEN, Element::OXYGEN, Element::SULFUR};
     for (bool robust : {false, true})
     {
@@ -267,15 +372,20 @@ void RealStudy(const fs::path & manifest, const fs::path & output, int jobs, std
             else data.research = SignalFeatureRows(records, kSignalLayouts[i], robust);
             const auto name = "X" + std::to_string(i);
             Evaluate(results, predictions, diagnostics, data, "CNO", name, robust,
-                {classes.begin(), classes.end() - 1}, FeatureRepresentation::F3, jobs);
-            Evaluate(results, predictions, diagnostics, data, "CNOS", name, robust, classes, FeatureRepresentation::F3, jobs);
+                {classes.begin(), classes.end() - 1}, FeatureRepresentation::F3, jobs, grouping);
+            Evaluate(results, predictions, diagnostics, data, "CNOS", name, robust, classes,
+                FeatureRepresentation::F3, jobs, grouping);
         }
         data.research.reset();
-        for (const auto baseline : {FeatureRepresentation::F4, FeatureRepresentation::F5})
+        for (const auto baseline : kFeatureRepresentations)
         {
+            if ((!apoferritin && baseline != FeatureRepresentation::F4 && baseline != FeatureRepresentation::F5) ||
+                (apoferritin && robust && (baseline == FeatureRepresentation::F1 || baseline == FeatureRepresentation::F2)))
+                continue;
             Evaluate(results, predictions, diagnostics, data, "CNO", RepresentationName(baseline), robust,
-                {classes.begin(), classes.end() - 1}, baseline, jobs);
-            Evaluate(results, predictions, diagnostics, data, "CNOS", RepresentationName(baseline), robust, classes, baseline, jobs);
+                {classes.begin(), classes.end() - 1}, baseline, jobs, grouping);
+            Evaluate(results, predictions, diagnostics, data, "CNOS", RepresentationName(baseline), robust, classes,
+                baseline, jobs, grouping);
         }
     }
 }
@@ -649,7 +759,8 @@ int main(int argc, char ** argv)
     {
         if (argc < 5 || argc > 7)
             throw std::invalid_argument("Usage: classification_signal_representation INPUT OUTPUT JOBS REVISION "
-                "[--audit-only | --simulation [EXTRA_SIMULATIONS] | --geometry-pair PERTURBED_MANIFEST]");
+                "[--audit-only | --simulation [EXTRA_SIMULATIONS] | --geometry-pair PERTURBED_MANIFEST | "
+                "--apoferritin-baseline AUDITED_COHORT]");
         int jobs{};
         const std::string_view count(argv[3]);
         const auto [end, error] = std::from_chars(count.begin(), count.end(), jobs);
@@ -661,6 +772,8 @@ int main(int argc, char ** argv)
         if (mode == "--simulation")
             SimulationStudy(argv[1], argv[2], jobs, argc == 7 ? fs::path(argv[6]) : fs::path{});
         else if (mode == "--geometry-pair" && argc == 7) GeometryPairStudy(argv[1],argv[6],argv[2],jobs);
+        else if (mode == "--apoferritin-baseline" && argc == 7)
+            RealStudy(argv[1], argv[2], jobs, argv[4], false, argv[6]);
         else if (argc == 5 || (argc == 6 && mode == "--audit-only"))
             RealStudy(argv[1], argv[2], jobs, argv[4], argc == 6);
         else throw std::invalid_argument("Invalid study mode.");

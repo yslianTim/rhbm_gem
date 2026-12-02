@@ -1,0 +1,16 @@
+{
+  "cohort_version": 1,
+  "biological_family": "apoferritin",
+  "real_map_resolution_upper_bound_angstrom_exclusive": 2.0,
+  "local_map_processing": "The supplied local filenames indicate unsharpened volumes. Their processing history and byte equivalence to archived volumes have not been independently verified.",
+  "sources": [
+    {"pdb": "8RQB", "emdb": "EMD-19436", "model": "8rqb.cif", "map": "emd_19436_unsharpened.map", "chains": ["A", "CB"], "parent": "APF-G2", "resolution_angstrom": 1.09},
+    {"pdb": "7A6A", "emdb": "EMD-11668", "model": "7a6a.cif", "map": "emd_11668_unsharpened.map", "chains": ["A", "EB"], "parent": "APF-G1", "resolution_angstrom": 1.15},
+    {"pdb": "6Z6U", "emdb": "EMD-11103", "model": "6z6u.cif", "map": "emd_11103_unsharpened.map", "chains": ["A", "YA"], "parent": "APF-G1", "resolution_angstrom": 1.25},
+    {"pdb": "7A6B", "emdb": "EMD-11669", "model": "7a6b.cif", "map": "emd_11669_unsharpened.map", "chains": ["A", "EB"], "parent": "APF-G1", "resolution_angstrom": 1.33},
+    {"pdb": "6Z9E", "emdb": "EMD-11121", "model": "6z9e.cif", "map": "emd_11121_unsharpened.map", "chains": ["A", "FB"], "parent": "APF-G1", "resolution_angstrom": 1.55},
+    {"pdb": "6Z9F", "emdb": "EMD-11122", "model": "6z9f.cif", "map": "emd_11122_unsharpened.map", "chains": ["A", "EB"], "parent": "APF-G1", "resolution_angstrom": 1.56},
+    {"pdb": "7KOD", "emdb": "EMD-22972", "model": "7kod.cif", "map": "emd_22972_unsharpened.map", "chains": ["A", "Y"], "parent": "APF-G3", "resolution_angstrom": 1.655},
+    {"pdb": "7VD8", "emdb": "EMD-31910", "model": "7vd8.cif", "map": "emd_31910_unsharpened.map", "chains": ["A", "PM"], "parent": "APF-G4", "resolution_angstrom": 1.96}
+  ]
+}

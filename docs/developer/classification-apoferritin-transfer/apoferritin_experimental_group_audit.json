@@ -1,0 +1,34 @@
+{
+  "biological_family": "apoferritin",
+  "interpretation": "Conservative experimental-parent isolation. Separate records indicate different documented acquisitions, subject to revision if shared particles or input fingerprints are discovered.",
+  "groups": {
+    "APF-G1": {
+      "pdb": ["6Z6U", "6Z9E", "6Z9F", "7A6A", "7A6B"],
+      "doi": "10.1038/s41586-020-2833-4",
+      "empiar": "EMPIAR-10591",
+      "evidence": "EMPIAR links all five depositions to the same Titan Mono/BCorr acquisition. 6Z9E and 6Z9F are explicitly described as subset reconstructions.",
+      "references": ["https://www.ebi.ac.uk/empiar/EMPIAR-10591/", "https://www.rcsb.org/structure/6Z9E", "https://www.rcsb.org/structure/6Z9F"]
+    },
+    "APF-G2": {
+      "pdb": ["8RQB"],
+      "doi": "10.1038/s41467-024-52403-5",
+      "empiar": "EMPIAR-11866",
+      "evidence": "The paper links 8RQB to the mouse apoferritin conventional real-space cryo-TEM acquisition. Its ptychography acquisitions have separate accessions.",
+      "references": ["https://www.ebi.ac.uk/empiar/EMPIAR-11866/", "https://infoscience.epfl.ch/server/api/core/bitstreams/4d5298ec-506b-4cce-825f-d96d03e01517/content#page=8"]
+    },
+    "APF-G3": {
+      "pdb": ["7KOD"],
+      "doi": "10.1016/j.jsb.2021.107745",
+      "empiar": "EMPIAR-10588",
+      "evidence": "Mouse heavy-chain dose-rate and correlated-double-sampling study. PDBj links the multi-condition EMPIAR collection to EMD-22972.",
+      "references": ["https://pdbj.org/emnavi/quick.php?id=EMD-22972", "https://www.ebi.ac.uk/empiar/EMPIAR-10588/"]
+    },
+    "APF-G4": {
+      "pdb": ["7VD8"],
+      "doi": "10.1038/s41467-021-27596-8",
+      "empiar": null,
+      "evidence": "Human apoferritin acquisition on a hydrophobin HFBI support film. The raw-particle accession for this pair was not verified.",
+      "references": ["https://www.ebi.ac.uk/emdb/EMD-31910"]
+    }
+  }
+}

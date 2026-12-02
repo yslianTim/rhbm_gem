@@ -67,8 +67,14 @@ std::vector<KnnNeighbors> SearchKnn(const KnnClassifier & model, std::span<const
     return result;
 }
 
-void ScoreCandidate(CandidateResult & candidate, const ClassificationMetrics & metrics)
+void ScoreCandidate(CandidateResult & candidate, const ClassificationMetrics & metrics, bool end_to_end)
 {
+    if (end_to_end)
+    {
+        candidate.balanced_accuracy = metrics.end_to_end_balanced_accuracy;
+        if (!candidate.balanced_accuracy) candidate.failure = "no-target-validation-rows";
+        return;
+    }
     if (!metrics.eligible) candidate.failure = "no-eligible-validation-rows";
     else if (metrics.eligible != metrics.predicted) candidate.failure = "incomplete-validation-predictions";
     else candidate.balanced_accuracy = metrics.balanced_accuracy;
@@ -186,6 +192,7 @@ ClassificationEvaluation EvaluateClassification(const ClassificationDataset & da
     run.classes = CanonicalClasses(std::move(classes));
     run.groups = design ? design->groups : BuildIndependentGroups(dataset);
     run.folds = design ? design->folds : BuildGroupedFolds(run.groups);
+    const bool end_to_end_selection = design && design->end_to_end_selection;
     auto & timings = run.timings;
     const auto grid = DiscriminantGrid();
     for (const auto & fold : run.folds)
@@ -227,7 +234,7 @@ ClassificationEvaluation EvaluateClassification(const ClassificationDataset & da
                     const auto predictions = VoteKnn(*model, neighbors, k, timings);
                     const auto rows = EvaluationObservations(dataset, run.classes, inner.test, predictions);
                     const auto metrics = ComputeClassificationMetrics(rows, run.classes.size());
-                    ScoreCandidate(candidate, metrics);
+                    ScoreCandidate(candidate, metrics, end_to_end_selection);
                     if (diagnostics)
                     {
                         candidate.macro_f1 = metrics.macro_f1;
@@ -277,7 +284,7 @@ ClassificationEvaluation EvaluateClassification(const ClassificationDataset & da
                     if (failure.empty())
                     {
                         const auto rows = EvaluationObservations(dataset, run.classes, inner.test, predictions[prior]);
-                        ScoreCandidate(candidate, ComputeClassificationMetrics(rows, run.classes.size()));
+                        ScoreCandidate(candidate, ComputeClassificationMetrics(rows, run.classes.size()), end_to_end_selection);
                     }
                     rda_scores[prior][config].push_back(candidate.balanced_accuracy);
                     run.candidates.push_back(std::move(candidate));

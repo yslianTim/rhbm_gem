@@ -76,6 +76,7 @@ struct ClassificationDesign
 {
     std::vector<IndependentGroup> groups;
     std::vector<NestedGroupedFold> folds;
+    bool end_to_end_selection{};
 };
 
 struct ClassificationEvaluation
