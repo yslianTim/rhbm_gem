@@ -2902,6 +2902,7 @@ void PredictApoferritinTransfer(const fs::path & manifest, const fs::path & ledg
 }
 
 #include "FixedUnsharpenedSources.inl"
+#include "FixedUnsharpenedEvidence.inl"
 
 } // namespace
 
@@ -2911,7 +2912,8 @@ int main(int argc, char ** argv)
     {
         if (argc < 5 || argc > 14)
             throw std::invalid_argument("Usage: classification_signal_representation INPUT OUTPUT JOBS REVISION "
-                "[--audit-only | --fixed-targets | --simulation [EXTRA_SIMULATIONS] | --geometry-pair PERTURBED_MANIFEST | "
+                "[--audit-only | --fixed-targets | --fixed-evidence JOINT_PLAN | "
+                "--simulation [EXTRA_SIMULATIONS] | --geometry-pair PERTURBED_MANIFEST | "
                 "--apoferritin-baseline AUDITED_COHORT | --apoferritin-relative AUDITED_COHORT | "
                 "--apoferritin-bounded AUDITED_COHORT | --apoferritin-simulation [EXTRA_SIMULATIONS] | "
                 "--apoferritin-scaling AUDITED_COHORT PERTURBATIONS | "
@@ -2948,6 +2950,8 @@ int main(int argc, char ** argv)
         const std::string_view mode = argc >= 6 ? argv[5] : "";
         if (mode == "--fixed-targets" && argc == 6)
             WriteFixedTargets(argv[1], argv[2]);
+        else if (mode == "--fixed-evidence" && argc == 7)
+            PrepareFixedEvidence(argv[1], argv[6], argv[2]);
         else if (mode == "--apoferritin-freeze" && argc == 7)
             FreezeApoferritinPolicy(argv[1], argv[6], argv[2], jobs, argv[4]);
         else if (mode == "--apoferritin-close-policy" && argc == 8)
