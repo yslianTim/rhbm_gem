@@ -48,6 +48,7 @@ add_custom_target(lint_install_smoke
         -DPROJECT_SOURCE_DIR:PATH=${PROJECT_SOURCE_DIR}
         -DPROJECT_BINARY_DIR:PATH=${PROJECT_BINARY_DIR}
         -DRHBM_GEM_GUARD_MODE:STRING=install_smoke
+        -DRHBM_GEM_CLASSIFIER_INSTALL_DATADIR:PATH=${CMAKE_INSTALL_DATADIR}
         -P ${PROJECT_SOURCE_DIR}/cmake/RepoGuards.cmake
     USES_TERMINAL
     COMMENT "Running install consumer smoke test"

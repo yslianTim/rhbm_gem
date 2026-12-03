@@ -6,6 +6,10 @@ If you only want to install and run the project, use [`/docs/user/getting-starte
 
 Top-level CMake logic is split into modular files under `/cmake/` (`RHBMGemOptions`, `RHBMGemDependencies`, `RHBMGemInstall`, `RHBMGemDevTools`) to keep maintenance localized while keeping test and lint entrypoints co-located.
 All executable runtime targets from a build tree (CLI and C++ test executables) are emitted under `<build-dir>/bin/`.
+The fitted model for [atom classification](atom-classification.md) is copied to
+`<build-dir>/share/RHBM_GEM/models/` and installed under
+`<prefix>/<CMAKE_INSTALL_DATADIR>/RHBM_GEM/models/`. It is available with UMAP
+and ROOT enabled or disabled.
 
 ## Dependency Strategy
 

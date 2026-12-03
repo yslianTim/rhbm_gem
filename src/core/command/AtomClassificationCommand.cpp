@@ -158,7 +158,8 @@ private:
 void WriteClassificationOutput(const AtomClassificationRequest & request, const ModelObject & model,
     const PreparedClassificationFeatures & features, std::span<const ElementPrediction> predictions,
     const ClassificationPredictionTimings & timing, Clock::time_point start,
-    double snapshot_seconds, double model_seconds, double inference_seconds, const json::array & warnings)
+    double snapshot_seconds, double artifact_seconds, double index_seconds, double inference_seconds,
+    const json::array & warnings)
 {
     const auto write_start = Clock::now();
     const auto stem = OutputStem(request.model_key_tag);
@@ -239,7 +240,8 @@ void WriteClassificationOutput(const AtomClassificationRequest & request, const 
             {"voting_neighbors",kClassificationNeighbors},{"prior_alpha",kClassificationPriorAlpha},
             {"signal_weight",kClassificationSignalWeight},{"geometry_weight",1.},{"peeling_weight",0.}}},
         {"score_semantics","prior-adjusted decision scores; uncalibrated"},
-        {"seconds",json::object{{"snapshot_load",snapshot_seconds},{"model_and_index_load",model_seconds},
+        {"seconds",json::object{{"snapshot_load",snapshot_seconds},{"artifact_load",artifact_seconds},
+            {"reference_index_build",index_seconds},
             {"geometry",features.geometry_seconds},{"joint_statistics",features.joint_statistics_seconds},
             {"features",features.feature_seconds},{"inference_wall",inference_seconds},
             {"candidate_worker_sum",timing.candidate_search},{"rerank_worker_sum",timing.reranking},
@@ -280,7 +282,9 @@ CommandResult ExecuteAtomClassificationCommand(const AtomClassificationRequest &
             if (model->GetKeyTag() != options.model_key_tag)
                 throw std::invalid_argument("Saved Model key does not match the requested identity.");
             const auto model_start = Clock::now();
-            const ElementClassifier classifier(FittedClassificationModel::LoadBundled());
+            auto fitted = FittedClassificationModel::LoadBundled();
+            const auto index_start = Clock::now();
+            const ElementClassifier classifier(std::move(fitted));
             const auto preparation_start = Clock::now();
             const auto features = PrepareClassificationFeatures(*model, serials);
             const auto inference_start = Clock::now();
@@ -302,7 +306,8 @@ CommandResult ExecuteAtomClassificationCommand(const AtomClassificationRequest &
                 warn("The stored resolution is outside the validated range below 2.0 angstrom.");
             WriteClassificationOutput(options, *model, features, predictions, timing, start,
                 std::chrono::duration<double>(model_start - start).count(),
-                std::chrono::duration<double>(preparation_start - model_start).count(), inference_seconds, warnings);
+                std::chrono::duration<double>(index_start - model_start).count(),
+                std::chrono::duration<double>(preparation_start - index_start).count(), inference_seconds, warnings);
             return true;
         }
         catch (const std::exception & error)

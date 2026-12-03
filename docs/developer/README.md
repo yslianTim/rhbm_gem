@@ -37,3 +37,8 @@ with project internals.
   tests and Joint validation.
 - Read [release compliance](release-compliance.md) before preparing a source
   or binary release.
+
+## Atom classification
+
+- [Production atom classification](atom-classification.md) covers feature preparation,
+  the fitted model, exact inference and output.

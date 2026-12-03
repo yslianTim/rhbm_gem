@@ -26,6 +26,7 @@ Some dependencies are provider-dependent or optional:
 - `pybind11` and Python development headers are required only when `BUILD_PYTHON_BINDINGS=ON`.
 - `GTest` is required only when `BUILD_TESTING=ON`.
 - The `umap_embedding` command is enabled by default. The `FETCH` provider supplies its pinned packages. The `SYSTEM` provider prefers installed umappp 3.3.2 packages and fetches only missing UMAP components at fixed versions; system Eigen3 remains required. Set `RHBM_GEM_ENABLE_UMAP=OFF` to omit the command and avoid all UMAP lookup and download activity. See the [`umap_embedding` command guide](/docs/user/command/umap_embedding.md).
+- [`atom_classification`](/docs/user/command/atom_classification.md) is available with or without UMAP and ROOT. The installer places its fitted model under `share/RHBM_GEM/models/` in the install prefix by default. Keep that directory with the installed executable and library when relocating the prefix.
 - Use `RHBM_GEM_DEP_PROVIDER=SYSTEM` to require system packages.
 - Use `RHBM_GEM_DEP_PROVIDER=FETCH` to use pinned `FetchContent` sources (network access required during configure).
 - `ROOT` is optional. If it is not available, the build still succeeds, but ROOT-based plotting paths are compiled out.

@@ -13,6 +13,7 @@ For the full documentation map, start at [`docs/README.md`](/docs/README.md).
 - Set up your environment and install RHBM-GEM.
 - Verify the Python bindings.
 - Run the supported example workflows.
+- Predict atom elements in a saved analysis with [`atom_classification`](/docs/user/command/atom_classification.md).
 - Start with [`docs/user/README.md`](/docs/user/README.md) and [`docs/user/getting-started.md`](/docs/user/getting-started.md).
 
 ### Developer Documentation
@@ -39,6 +40,7 @@ and Adequate Local Conditioning qualify those points to donate to Halo reconstru
 ```sh
 RHBM-GEM potential_analysis -a model.cif -m map.mrc -d joint.sqlite -k example
 RHBM-GEM result_dump --printer joint -d joint.sqlite -k example -o results
+RHBM-GEM atom_classification -d joint.sqlite -k example --assume-cnos -o results
 ```
 
 Joint output contains A/tau/C, component availability and runtime convergence.

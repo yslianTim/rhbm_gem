@@ -234,7 +234,7 @@ FittedClassificationModel FittedClassificationModel::LoadBundled()
     auto directory = ResourceOrigin();
     for (;;)
     {
-        for (const fs::path location : {RHBM_GEM_CLASSIFICATION_MODEL_DIR, "share/rhbm-gem/models"})
+        for (const fs::path location : {RHBM_GEM_CLASSIFICATION_MODEL_DIR, "share/RHBM_GEM/models"})
         {
             const auto candidate = directory / location / kModelFile;
             if (fs::is_regular_file(candidate)) return Load(candidate);

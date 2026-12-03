@@ -1,38 +1,88 @@
-# Atom classification contract
+# Atom classification
 
-The production command `atom_classification` applies the frozen B5 model to
-persisted Joint analysis. The command opens the analysis database read-only and
-publishes predictions in CSV with JSON provenance. Class order is C, N, O, S.
-The caller authorizes the closed-set assumption with `--assume-cnos` and can
-restrict the persisted non-hydrogen Output scope by canonical atom serial.
-Target labels, atom names, and residues have no role in prediction. Hydrogen
-exclusion uses the existing Model scope.
+`atom_classification` predicts the closed classes C, N, O and S from a read-only
+SQLite v28 snapshot. It uses a fixed fitted model with 12,426 references from
+eight Apoferritin reconstructions. The caller explicitly authorizes the class
+scope. The existing non-hydrogen mask and persisted Output identities define
+eligible targets. Atom names and residues are carried into result identifiers.
+Query element labels never participate in preprocessing, neighbor search,
+voting or selection within the non-hydrogen scope.
 
-F1 takes the sum of other-atom distances within 2 Å and the nearest other-atom
-distance from the full finite non-hydrogen coordinate context. The Joint signal
-uses the canonical 1 Å sphere integration for the Gaussian and signed charge
-contributions. With `M = I_G + abs(I_C)`, Y5 consists of `M / median(M)`,
-`τ / median(τ)`, and `I_C / M`. The valid, complete accepted Output and
-Buffer population supplies the medians for the entire run. Width-bound points
-remain eligible. Fixed Halo contributes only to the persisted Joint context.
+## Feature preparation
 
-Each frozen state owns its preprocessing and references. The qualified F1 state
-selects exactly 51 candidates. The integrated F1 and Y5 state ranks these using
-the frozen packed scales at active layout indices 0, 1, 4, 5, 6. Metric weights
-are 1 for geometry and 0.1 for signal. Distance ties use accession and canonical
-serial order. The nearest 15 vote uniformly, with log-domain empirical prior
-adjustment at α = 0.5. Score ties use class order. The scores express the
-decision rule and carry no calibration guarantee.
+`PrepareClassificationFeatures` joins persisted Output targets to the model by
+canonical serial. It builds the geometry tree from all finite non-hydrogen
+coordinates, including unselected chains and elements outside CNOS.
+`FindLocalGeometry` supplies F1 in the order sum of other-atom distances within
+2 Å, then nearest other-atom distance.
 
-The full F1 state supplies the same-k, same-α geometry fallback for
-`query-signal-unavailable`, `missing-geometry-candidate`,
-`insufficient-eligible-geometry-candidates`, or `missing-training-class`.
-Invalid fitted state and inconsistent Joint evidence fail validation. A
-target with unavailable geometry remains in the result with an unavailable
-status.
+The Joint adapter checks selection and contributor roles, normalization and
+solver provenance, qualification evidence and run identity. For accepted
+Output targets it cross-checks the published points against the accepted
+components. `ClassificationSignal` uses the accepted component state and
+the canonical 1 Å sphere integration. The Gaussian and signed charge integrals
+are `I_G` and `I_C`. With `M = I_G + abs(I_C)`, Y5 has the order
+`M / median(M)`, `τ / median(τ)`, `I_C / M`. The complete accepted Output
+and Buffer population supplies the run-local medians. Width-bound points are
+eligible and Fixed Halo is excluded from both medians. The signed charge,
+finite-value, zero-denominator, midpoint and underflow behavior are preserved.
 
-The portable artifact ships all 12,426 rows from the eight frozen TD-U8
-reconstructions. Migration acceptance uses the fixed VD-U3 snapshots and the
-locked 22,637 validation serials. Evaluation joins reference labels after
-inference. The migration gate compares feature values, neighborhoods, votes,
-scores, branches, predictions, and exact confusion counts.
+## Model and inference
+
+`FittedClassificationModel` loads the bundled versioned JSON. The compiled
+SHA-256 identifies the expected artifact before the loader parses it. Model
+metadata, class order, priors, active dimensions, preprocessing and canonical
+reference identities are validated. There are distinct full Geometry, qualified
+Geometry and integrated states. Each has its own scaler, priors and matrix.
+All three matrices map to the same strictly ordered accession and serial
+inventory. The active integrated layout is the compact projection of
+indices 0, 1, 4, 5 and 6.
+
+The file stores IEEE-754 binary64 as 16 hexadecimal digits per value, retaining
+the sign of zero. Reference coordinates are standardized and unweighted.
+Inference preserves the frozen Boost.JSON decimal decoding at the feature
+boundary. It applies the magnitude asinh anchor and binary64 MAD parameters
+from the appropriate fitted state. These parameters come from the model and
+the run-local physical medians come from the query snapshot.
+
+`ElementClassifier` searches the qualified Geometry population exactly for the
+nearest 51, then reranks those candidates by weighted squared distance in the
+integrated state. Each coordinate gap is multiplied by its packed scale before
+squaring. Geometry has weight 1 and Signal weight 0.1. Ranking ties use reference
+accession and serial. Fifteen uniform votes use log-domain empirical prior
+correction with α = 0.5. Equal scores use class order.
+
+The full Geometry state uses the same 15 votes and α = 0.5 for the frozen
+availability reasons `query-signal-unavailable`, `missing-geometry-candidate`,
+`insufficient-eligible-geometry-candidates` and `missing-training-class`.
+The bundled model itself requires all classes and complete reference storage.
+Missing Geometry produces an unavailable row. Invalid fitted state,
+incompatible Joint provenance and numerical integrity failures terminate the
+command before publication.
+
+Parallel prediction partitions query rows while preserving canonical order.
+The immutable reference data is shared and each row has its own candidate
+workspace. Timings for concurrent inference stages sum worker time. CSV and
+JSON are staged together, with the checksum-bearing sidecar published last.
+
+## Resource layout and correctness checks
+
+The model is installed under `share/RHBM_GEM/models/atom_classification_v1.json`
+by default. Build-tree executables use the same relative layout. Resource
+lookup starts at the executable or linked library, so the install prefix can
+move as a unit. Each prediction only requires the fitted model and query
+snapshot. The model records PDB and EMDB accession attribution, selected
+training chains and input fingerprints. Cite the original depositors when
+using results from these data. [wwPDB usage policy](https://www.wwpdb.org/about/usage-policies)
+[EMDB data usage](https://www.ebi.ac.uk/emdb/faq)
+
+The correctness tests cover F1 and signed Joint integration, artifact
+validation, the frozen input encoding, exact distances and tie handling,
+the integrated and full Geometry branches, worker consistency, scope
+authorization, database read-only behavior and result publication. The
+production migration matched 22,637 previously fixed CNOS predictions on
+8DQV, 9EVX and 6CVM with 100% integrated coverage. The minimum balanced accuracy
+was 97.73% and the minimum accuracy was 98.64%. These measures describe the
+benchmark used during policy selection. Sulfur precision was 71.43% on that
+benchmark. The [user guide](/docs/user/command/atom_classification.md) describes
+the supported scope and output.

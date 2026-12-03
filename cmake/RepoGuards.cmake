@@ -504,6 +504,21 @@ function(rhbm_guard_run_install_smoke)
         endif()
     endforeach()
 
+    if(NOT DEFINED RHBM_GEM_CLASSIFIER_INSTALL_DATADIR)
+        set(RHBM_GEM_CLASSIFIER_INSTALL_DATADIR share)
+    endif()
+    if(IS_ABSOLUTE "${RHBM_GEM_CLASSIFIER_INSTALL_DATADIR}")
+        set(CLASSIFIER_DATA_DIR "${RHBM_GEM_CLASSIFIER_INSTALL_DATADIR}")
+    else()
+        set(CLASSIFIER_DATA_DIR "${INSTALL_PREFIX}/${RHBM_GEM_CLASSIFIER_INSTALL_DATADIR}")
+    endif()
+    set(CLASSIFIER_ARTIFACT "${CLASSIFIER_DATA_DIR}/RHBM_GEM/models/atom_classification_v1.json")
+    file(SHA256 "${CLASSIFIER_ARTIFACT}" INSTALLED_CLASSIFIER_SHA)
+    file(SHA256 "${PROJECT_SOURCE_DIR}/resources/models/atom_classification_v1.json" SOURCE_CLASSIFIER_SHA)
+    if(NOT INSTALLED_CLASSIFIER_SHA STREQUAL SOURCE_CLASSIFIER_SHA)
+        message(FATAL_ERROR "Install consumer smoke test found altered classifier model bytes.")
+    endif()
+
     execute_process(
         COMMAND "${CMAKE_COMMAND}"
             -S "${CONSUMER_SOURCE_DIR}"
