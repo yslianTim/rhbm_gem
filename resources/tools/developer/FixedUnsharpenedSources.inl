@@ -20,6 +20,7 @@ auto ReadFixedSourceModel(const json::object & row)
     if (found != chains || chains.empty() || model->GetPdbID() != pdb ||
         model->GetEmdID() != row.at("emdb_accession").as_string() ||
         model->GetResolution() != row.at("resolution_angstrom").to_number<double>() ||
+        model->GetResolutionMethod() != row.at("resolution_method").as_string() ||
         !(model->GetResolution() > 0. && model->GetResolution() < 2.))
         throw std::invalid_argument("Fixed deposited Model, resolution or chain scope disagrees: " + pdb);
     return model;

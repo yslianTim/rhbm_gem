@@ -91,7 +91,11 @@ def summarize(predictions, inventory, output, name):
     expected = defaultdict(dict)
     with inventory.open(newline="") as stream:
         for row in csv.DictReader(stream):
-            expected[row["source"]][int(row["serial"])] = row["element"]
+            atoms = expected[row["source"]]
+            serial = int(row["serial"])
+            if serial in atoms:
+                raise ValueError(f"Duplicate canonical target {row['source']}/{serial}")
+            atoms[serial] = row["element"]
     output.mkdir(parents=True, exist_ok=True)
     results, elements, confusion, attribution = [], [], [], []
     scores = defaultdict(dict)
@@ -109,7 +113,6 @@ def summarize(predictions, inventory, output, name):
                 truth, prediction, branch, _ = rows[serial, policy]
                 matrix[truth, prediction] += 1
                 branches[branch] += 1
-            branch_failures[policy] += branches["integrity-failure"]
             score = metrics(matrix, task)
             keys = dict(task=task, fold=fold, source=source, policy=policy)
             results.append(dict(keys, **{k: v for k, v in score.items() if k != "elements"},
@@ -118,6 +121,7 @@ def summarize(predictions, inventory, output, name):
             by_fold[task, fold, policy].update(matrix)
             if task == "CNOS" and fold == "VD-U3":
                 scores[policy][source] = score
+                branch_failures[policy] += branches["integrity-failure"]
             elements.extend(dict(keys, element=e, **v) for e, v in score["elements"].items())
             confusion.extend(dict(keys, truth=t, prediction=p or "Unavailable", count=matrix[t, p])
                              for t in task for p in (*task, ""))

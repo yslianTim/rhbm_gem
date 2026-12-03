@@ -97,8 +97,10 @@ void RunFixedFolds(const fs::path & manifest, const fs::path & evidence, const f
         {"biological_family","apoferritin"},{"reconstruction",FixedFoldManifest(training.data,reconstruction,loro)},
         {"experimental_parent",FixedFoldManifest(training.data,parent,parent_folds)}}) << '\n';
     auto predictions = Output(output / "apoferritin_reconstruction_predictions.jsonl");
+    auto fitted_states = Output(output / "apoferritin_reconstruction_fitted_states.jsonl");
     auto timings = Output(output / "apoferritin_reconstruction_timings.csv");
-    timings << "task,held_out_group,fitting_seconds,inference_seconds\n";
+    timings << "task,held_out_group,geometry_fitting_seconds,signal_fitting_seconds,neighbor_search_seconds,"
+        "reranking_seconds,voting_seconds,fitting_seconds,inference_seconds\n";
     for (const auto count : {3u,4u})
     {
         const auto classes = std::span(kStudyElements).first(count);
@@ -111,10 +113,21 @@ void RunFixedFolds(const fs::path & manifest, const fs::path & evidence, const f
                 const auto & id = groups[fold.held_out_group].id;
                 const auto queries = FixedClassTargets(training.data,fold.test,classes);
                 const auto fitting = Clock::now();
-                const auto fit = FitFixedPolicies(layouts,fold.training,classes);
+                FixedTimings timing;
+                const auto fit = FitFixedPolicies(layouts,fold.training,classes,timing);
+                json::array signals;
+                for (std::size_t i = 0; i < fit.integrated.size(); ++i)
+                    signals.push_back(json::object{{"representation",i == 0 ? "Y2" : "Y5"},
+                        {"standalone",FixedTrainingState(training.data,fit.standalone[i],{1.,1.})},
+                        {"qualified_geometry",FixedTrainingState(training.data,fit.qualified[i],{})},
+                        {"integrated",FixedTrainingState(training.data,fit.integrated[i],{0.,.1})}});
+                fitted_states << json::serialize(json::object{{"fold",id},{"task",count == 3 ? "CNO" : "CNOS"},
+                    {"geometry",FixedTrainingState(training.data,fit.full,{})},{"signals",std::move(signals)}}) << '\n';
                 const auto inference = Clock::now();
-                const auto result = PredictFixedPolicies(layouts,layouts,fit,queries,classes,policy,jobs);
+                const auto result = PredictFixedPolicies(layouts,layouts,fit,queries,classes,policy,jobs,timing);
                 timings << (count == 3 ? "CNO" : "CNOS") << ',' << id << ','
+                    << timing.geometry_fit << ',' << timing.signal_fit << ',' << timing.neighbor_search << ','
+                    << timing.reranking << ',' << timing.voting << ','
                     << std::chrono::duration<double>(inference - fitting).count() << ','
                     << std::chrono::duration<double>(Clock::now() - inference).count() << '\n' << std::flush;
                 WriteFixedPredictions(predictions,id,training.data,training.data,queries,classes,result);

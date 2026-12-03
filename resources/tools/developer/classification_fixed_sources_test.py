@@ -42,6 +42,16 @@ class FixedSourcesTest(unittest.TestCase):
                 changed["sources"][index][field] = value
                 with self.assertRaises(ValueError):
                     verify_registry(changed, self.data, verify_bytes=False)
+        changed = copy.deepcopy(self.manifest)
+        for key in ("model_sha256", "map_sha256"):
+            changed["sources"][1][key] = changed["sources"][0][key]
+        with self.assertRaisesRegex(ValueError, "Duplicate Model/Map"):
+            verify_registry(changed, self.data, verify_bytes=False)
+
+    @patch.object(Path, "is_file", return_value=False)
+    def test_missing_files_are_rejected(self, _):
+        with self.assertRaisesRegex(ValueError, "unavailable"):
+            verify_registry(self.manifest, self.data, verify_bytes=False)
 
     @patch.object(Path, "is_file", return_value=True)
     def test_fingerprints(self, _):

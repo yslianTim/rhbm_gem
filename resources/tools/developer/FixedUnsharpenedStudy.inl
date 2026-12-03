@@ -153,18 +153,39 @@ struct FixedPolicyFit
     std::array<FoldTraining, 2> standalone, qualified, integrated;
 };
 
+struct FixedTimings
+{
+    double geometry_fit{}, signal_fit{}, neighbor_search{}, reranking{}, voting{};
+};
+
+template<typename Operation>
+auto TimedFixed(double & seconds, Operation operation)
+{
+    const auto start = Clock::now();
+    auto result = operation();
+    seconds += std::chrono::duration<double>(Clock::now() - start).count();
+    return result;
+}
+
 auto FitFixedPolicies(const FixedLayouts & layouts, std::span<const std::size_t> training,
-    std::span<const Element> classes)
+    std::span<const Element> classes, FixedTimings & timing)
 {
     FixedPolicyFit fit;
-    fit.full = PrepareFoldTraining(layouts.geometry, training, classes, FeatureRepresentation::F1);
+    fit.full = TimedFixed(timing.geometry_fit,[&] {
+        return PrepareFoldTraining(layouts.geometry, training, classes, FeatureRepresentation::F1);
+    });
     for (std::size_t j = 0; j < fit.standalone.size(); ++j)
     {
-        fit.standalone[j] = PrepareFoldTraining(layouts.standalone[j], training, classes);
-        fit.integrated[j] = FitGeometrySignalBlock(layouts.integrated[j], training, classes, 2);
+        fit.standalone[j] = TimedFixed(timing.signal_fit,[&] {
+            return PrepareFoldTraining(layouts.standalone[j], training, classes);
+        });
+        fit.integrated[j] = TimedFixed(timing.signal_fit,[&] {
+            return FitGeometrySignalBlock(layouts.integrated[j], training, classes, 2);
+        });
         const auto & qualified = fit.integrated[j].sample_indices;
-        fit.qualified[j] = qualified == fit.full.sample_indices ? fit.full :
-            PrepareFoldTraining(layouts.geometry, qualified, classes, FeatureRepresentation::F1);
+        fit.qualified[j] = qualified == fit.full.sample_indices ? fit.full : TimedFixed(timing.geometry_fit,[&] {
+            return PrepareFoldTraining(layouts.geometry, qualified, classes, FeatureRepresentation::F1);
+        });
     }
     return fit;
 }
@@ -198,7 +219,8 @@ auto FreezeFixedBaseline(const json::object & catalog, const json::object & ledg
     {
         const auto policy = FixedStandalonePolicies(previous,count);
         const auto layouts = PrepareFixedLayouts(training,policy);
-        const auto fit = FitFixedPolicies(layouts, all, std::span(kStudyElements).first(count));
+        FixedTimings timing;
+        const auto fit = FitFixedPolicies(layouts, all, std::span(kStudyElements).first(count),timing);
         json::array standalone, integrated;
         for (std::size_t j = 0; j < 2; ++j)
         {
@@ -296,9 +318,18 @@ using FixedPredictions = std::vector<std::vector<FixedPrediction>>;
 
 FixedPredictions PredictFixedPolicies(const FixedLayouts & train, const FixedLayouts & test, const FixedPolicyFit & fit,
     std::span<const std::size_t> targets, std::span<const Element> classes,
-    std::span<const FixedStandalonePolicy,2> policies, int jobs)
+    std::span<const FixedStandalonePolicy,2> policies, int jobs, FixedTimings & timing)
 {
-    const auto geom = SearchFixedPolicy(train.geometry,test.geometry,fit.full,targets,51,{},jobs);
+    const auto search = [&](const ClassificationDataset & layout, const FoldTraining & state,
+                            std::size_t k, BlockWeights weights) {
+        return TimedFixed(timing.neighbor_search,[&] {
+            return SearchFixedPolicy(train.geometry,layout,state,targets,k,weights,jobs);
+        });
+    };
+    const auto vote = [&](const FixedSearch & state, const KnnNeighbors & nearest, std::size_t k, double alpha) {
+        return TimedFixed(timing.voting,[&] { return VoteFixedPolicy(state,nearest,k,alpha); });
+    };
+    const auto geom = search(test.geometry,fit.full,51,{});
     FixedPredictions result(targets.size());
     for (std::size_t i = 0; i < targets.size(); ++i)
     {
@@ -308,18 +339,17 @@ FixedPredictions PredictFixedPolicies(const FixedLayouts & train, const FixedLay
         {
             const auto k = j == 0 ? 3u : 15u;
             const auto prefix = std::span(neighbors.rows).first(std::min<std::size_t>(neighbors.rows.size(),k));
-            result[i].push_back({names[j],"geometry",VoteFixedPolicy(geom,neighbors,k,j == 0 ? 0. : .5),
+            result[i].push_back({names[j],"geometry",vote(geom,neighbors,k,j == 0 ? 0. : .5),
                 {prefix.begin(),prefix.end()},false,{}});
         }
     }
     for (std::size_t j = 0; j < 2; ++j)
     {
         const auto policy = policies[j];
-        const auto signal = SearchFixedPolicy(train.geometry,test.standalone[j],fit.standalone[j],targets,
-            policy.k,{1.,1.},jobs);
+        const auto signal = search(test.standalone[j],fit.standalone[j],policy.k,{1.,1.});
         std::optional<FixedSearch> restricted;
         if (fit.qualified[j].sample_indices != fit.full.sample_indices)
-            restricted = SearchFixedPolicy(train.geometry,test.geometry,fit.qualified[j],targets,51,{},jobs);
+            restricted = search(test.geometry,fit.qualified[j],51,{});
         const auto & eligible = restricted ? *restricted : geom;
         const auto & block = fit.integrated[j];
         const auto & test_block = test.integrated[j].ForMask(2);
@@ -338,17 +368,23 @@ FixedPredictions PredictFixedPolicies(const FixedLayouts & train, const FixedLay
             else if (!EligibleFeatures(test_block,targets[i])) rank.failure = "query-signal-unavailable";
             else if (!block.failure.empty()) rank.failure = block.failure;
             else if (block.sample_indices.size() < 51) rank.failure = "insufficient-eligible-geometry-candidates";
-            else rank = Rerank(candidates,51,15,&queries[i],block.features,index,metric,{0.,.1});
-            auto predicted = VoteFixedPolicy(eligible,rank,15,.5);
+            else rank = TimedFixed(timing.reranking,[&] {
+                return Rerank(candidates,51,15,&queries[i],block.features,index,metric,{0.,.1});
+            });
+            auto predicted = vote(eligible,rank,15,.5);
             const auto & full = result[i][1].vote;
+            const bool geometry_unavailable = !EligibleFeatures(test.geometry,targets[i]);
+            const bool bad_geometry = !full.prediction.predicted_class && !geometry_unavailable;
+            if (bad_geometry)
+                predicted = FixedVote{ClassificationPrediction{.failure=full.prediction.failure},{}};
             const auto fallback = full.prediction.predicted_class && FixedFallbackAllowed(predicted.prediction.failure);
             const auto integrated = predicted.prediction.predicted_class.has_value();
-            const auto branch = integrated ? "integrated" : fallback ? "geometry-fallback" :
-                !EligibleFeatures(test.geometry,targets[i]) ? "unavailable" : "integrity-failure";
+            const auto branch = bad_geometry ? "integrity-failure" : integrated ? "integrated" :
+                fallback ? "geometry-fallback" : geometry_unavailable ? "unavailable" : "integrity-failure";
             result[i].push_back({j == 0 ? "B2" : "B3","signal-only",
-                VoteFixedPolicy(signal,nearest,policy.k,policy.alpha),nearest.rows,false,{}});
+                vote(signal,nearest,policy.k,policy.alpha),nearest.rows,false,{}});
             result[i].push_back({j == 0 ? "B4-G" : "B5-G","qualified-geometry",
-                VoteFixedPolicy(eligible,candidates,15,.5),{},truth_available,{}});
+                vote(eligible,candidates,15,.5),{},truth_available,{}});
             result[i].push_back({j == 0 ? "B4-I" : "B5-I",integrated ? "integrated" : "unavailable",
                 predicted,rank.rows,truth_available,predicted.prediction.failure});
             result[i].push_back({j == 0 ? "B4" : "B5",branch,fallback ? full : predicted,
@@ -399,6 +435,7 @@ auto FixedTaskTargets(const ClassificationDataset & data, std::span<const Elemen
 void RunFixedBaseline(const fs::path & manifest, const fs::path & evidence, const fs::path & historical,
     const fs::path & output, std::string_view revision, int jobs, const fs::path & frozen_path)
 {
+    const auto start = Clock::now();
     const auto catalog = ReadFixedJson(manifest);
     const auto ledger = ReadFixedJson(evidence / "fixed_unsharpened_joint_inventory.json");
     if (catalog.at("contract").as_string() != "fixed-unsharpened-v1" ||
@@ -408,6 +445,8 @@ void RunFixedBaseline(const fs::path & manifest, const fs::path & evidence, cons
         throw std::invalid_argument("Fixed dataset and prepared evidence disagree");
     const auto previous = ReadFixedJson(historical);
     const auto training = LoadFixedFeatures(catalog,ledger,evidence,"training");
+    auto loaded = std::chrono::duration<double>(Clock::now() - start).count();
+    const auto verification_start = Clock::now();
     const auto state = FreezeFixedBaseline(catalog,ledger,evidence,training,previous,FileSha256(historical),revision);
     if (frozen_path.empty())
     {
@@ -415,9 +454,12 @@ void RunFixedBaseline(const fs::path & manifest, const fs::path & evidence, cons
         return;
     }
     VerifyFixedFreeze(frozen_path,state);
+    const auto validation_start = Clock::now();
     const auto validation = LoadFixedFeatures(catalog,ledger,evidence,"validation");
+    loaded += std::chrono::duration<double>(Clock::now() - validation_start).count();
     RequireIndependentCohorts(training.data,validation.data);
     auto predictions = Output(output / "fixed_baseline_query_predictions.jsonl");
+    FixedTimings timing;
     for (const auto count : {3u,4u})
     {
         const auto classes = std::span(kStudyElements).first(count);
@@ -425,8 +467,14 @@ void RunFixedBaseline(const fs::path & manifest, const fs::path & evidence, cons
         const auto train = PrepareFixedLayouts(training,policy);
         const auto test = PrepareFixedLayouts(validation,policy);
         const auto targets = FixedTaskTargets(validation.data,classes);
-        const auto fit = FitFixedPolicies(train,FixedTaskTargets(training.data,classes),classes);
+        const auto fit = FitFixedPolicies(train,FixedTaskTargets(training.data,classes),classes,timing);
         WriteFixedPredictions(predictions,"VD-U3",training.data,validation.data,targets,classes,
-            PredictFixedPolicies(train,test,fit,targets,classes,policy,jobs));
+            PredictFixedPolicies(train,test,fit,targets,classes,policy,jobs,timing));
     }
+    Output(output / "fixed_baseline_timings.json") << json::serialize(json::object{
+        {"workers",jobs},{"dataset_loading_seconds",loaded},
+        {"freeze_verification_seconds",std::chrono::duration<double>(validation_start - verification_start).count()},
+        {"geometry_fitting_seconds",timing.geometry_fit},{"signal_fitting_seconds",timing.signal_fit},
+        {"neighbor_search_seconds",timing.neighbor_search},{"reranking_seconds",timing.reranking},
+        {"voting_seconds",timing.voting},{"total_seconds",std::chrono::duration<double>(Clock::now() - start).count()}}) << '\n';
 }

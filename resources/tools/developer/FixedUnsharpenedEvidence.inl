@@ -35,6 +35,7 @@ void CheckFixedJoint(const json::object & row, const json::object & plan, const 
     const auto & solver = m.solver;
     if (fitted.GetPdbID() != deposited.GetPdbID() || fitted.GetEmdID() != deposited.GetEmdID() ||
         fitted.GetResolution() != deposited.GetResolution() ||
+        fitted.GetResolutionMethod() != deposited.GetResolutionMethod() ||
         m.model_sha256 != json::value_to<std::string>(row.at("model_sha256")) ||
         m.map_sha256 != json::value_to<std::string>(row.at("map_sha256")) || m.simulation || !normalization ||
         !normalization->requested || !normalization->applied || !std::isfinite(normalization->divisor) ||
@@ -45,6 +46,10 @@ void CheckFixedJoint(const json::object & row, const json::object & plan, const 
         solver->bcd_order != "forward" || solver->bcd_local_search != BcdBoundedLocalSearchName || !m.software ||
         m.software->configuration_sha256.empty() || m.software->source_sha256.empty())
         throw std::invalid_argument("Joint Model/Map identity, production configuration or normalization disagrees");
+    if (m.grid_size != json::value_to<std::array<int,3>>(row.at("grid_dimensions")) ||
+        m.grid_spacing != json::value_to<std::array<double,3>>(row.at("voxel_spacing_angstrom")) ||
+        m.origin != json::value_to<std::array<double,3>>(row.at("origin_header_angstrom")))
+        throw std::invalid_argument("Joint and locked MRC grid provenance disagree");
     const auto full = FixedAtoms(deposited, false);
     const auto selected = FixedAtoms(deposited, true);
     if (FixedAtoms(fitted, false) != full || FixedAtoms(fitted, true) != selected)
@@ -71,6 +76,24 @@ void CheckFixedJoint(const json::object & row, const json::object & plan, const 
     if (const auto * expected = plan.if_contains("joint_run"); expected &&
         !expected->is_null() && reconstruction->joint_run_id != expected->as_string())
         throw std::invalid_argument("Unexpected Joint run identity");
+    for (const std::string_view required : {"global-width-calibration", "endpoint-verification", "independent-replay"})
+        if (std::ranges::none_of(joint.evidence,[&](const auto & check) {
+            return check.name == required && check.status == JointCheckStatus::Passed;
+        })) throw std::invalid_argument("Missing qualified Joint evidence: " + std::string(required));
+    for (const auto * atom : fitted.GetSelectedAtoms())
+    {
+        if (atom->GetElement() == Element::HYDROGEN) continue;
+        const auto view = AtomLocalPotentialView::For(*atom);
+        if (!view.IsAvailable()) throw std::invalid_argument("Missing qualified Output estimate");
+        const auto & stage = view.GetJointStageEstimate();
+        if (stage.source.method != EstimateMethod::JointComponents || stage.source.role != FittingRole::OutputTarget ||
+            stage.source.run_id != reconstruction->joint_run_id || stage.convergence != JointCheckStatus::Passed ||
+            !stage.point)
+            throw std::invalid_argument("Output estimate does not identify the accepted Joint run");
+        if (const auto & peeling = view.GetPostFitPeeling(); peeling &&
+            (peeling->mode != PostFitPeelingContract || peeling->source.run_id != reconstruction->joint_run_id))
+            throw std::invalid_argument("Original-grid peeling provenance disagrees");
+    }
 }
 
 auto FixedFeatureRow(const std::optional<FeatureVector> & row, std::size_t count)
@@ -91,6 +114,9 @@ void PrepareFixedEvidence(const fs::path & manifest, const fs::path & plan_path,
     availability << "source,task,full_targets,geometry_available,Y2_available,Y5_available\n";
     auto statistics = Output(output / "fixed_unsharpened_run_local_statistics.csv");
     statistics << "source,run,accepted_output,accepted_buffer,fixed_halo,lower_bound,upper_bound,median_A,median_tau,median_M\n";
+    auto timings = Output(output / "fixed_unsharpened_evidence_timings.csv");
+    timings << "source,input_loading_seconds,joint_qualification_seconds,run_local_statistics_seconds,"
+        "feature_extraction_and_output_seconds,total_seconds\n";
     for (const auto & source : catalog.at("sources").as_array())
     {
         const auto start = Clock::now();
@@ -108,6 +134,7 @@ void PrepareFixedEvidence(const fs::path & manifest, const fs::path & plan_path,
             {"selected_non_hydrogen",atoms.size()},{"contributor_model_non_hydrogen",FixedAtoms(*deposited, false).size()},
             {"disposition",joint_plan.at("disposition")},{"qualification","Unavailable"}};
         JointSignalRun run;
+        const auto qualification_start = Clock::now();
         if (const auto * database = joint_plan.if_contains("database"); database &&
             fs::is_regular_file(json::value_to<std::string>(*database)))
         {
@@ -135,6 +162,7 @@ void PrepareFixedEvidence(const fs::path & manifest, const fs::path & plan_path,
             evidence["availability_reason"] = "No qualified Joint fit for the locked source";
             run.points.clear();
         }
+        const auto statistics_start = Clock::now();
         const auto param = ExtractJointParameterScale(run);
         const auto response = ExtractJointResponseScale(run);
         using Boundary = rhbm_gem::core::joint_component::WidthBoundaryStatus;
@@ -145,6 +173,7 @@ void PrepareFixedEvidence(const fs::path & manifest, const fs::path & plan_path,
             lower += point.boundary == Boundary::LowerBound;
             upper += point.boundary == Boundary::UpperBound;
         }
+        const auto feature_start = Clock::now();
         statistics << pdb << ',' << run.run_id << ',' << accepted_output << ',' << run.points.size() - accepted_output
             << ',' << run.fixed_halos << ',' << lower << ',' << upper << ',';
         Value(statistics, param.amplitude); statistics << ',';
@@ -204,7 +233,13 @@ void PrepareFixedEvidence(const fs::path & manifest, const fs::path & plan_path,
         evidence["Y2_available"] = counts[0][2];
         evidence["Y5_available"] = counts[0][3];
         evidence["features_sha256"] = FileSha256(feature_path);
-        evidence["total_seconds"] = std::chrono::duration<double>(Clock::now() - start).count();
+        const auto end = Clock::now();
+        evidence["total_seconds"] = std::chrono::duration<double>(end - start).count();
+        timings << pdb << ',' << std::chrono::duration<double>(qualification_start - start).count() << ','
+            << std::chrono::duration<double>(statistics_start - qualification_start).count() << ','
+            << std::chrono::duration<double>(feature_start - statistics_start).count() << ','
+            << std::chrono::duration<double>(end - feature_start).count() << ','
+            << std::chrono::duration<double>(end - start).count() << '\n';
         ledger.push_back(std::move(evidence));
         std::cout << pdb << " fixed evidence prepared\n" << std::flush;
     }
