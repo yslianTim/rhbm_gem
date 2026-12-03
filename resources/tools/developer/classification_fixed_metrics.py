@@ -60,7 +60,7 @@ def write_rows(path, rows):
     if not rows:
         return
     with path.open("w", newline="") as stream:
-        writer = csv.DictWriter(stream, rows[0].keys())
+        writer = csv.DictWriter(stream, rows[0].keys(), lineterminator="\n")
         writer.writeheader()
         writer.writerows({k: number(v) for k, v in row.items()} for row in rows)
 
