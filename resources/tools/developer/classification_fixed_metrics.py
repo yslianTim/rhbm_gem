@@ -161,7 +161,7 @@ def fixed_evidence(predictions, inventory):
         yield task, source, policy, matrix, branches, score
 
 
-def summarize(predictions, inventory, output, name):
+def summarize(predictions, inventory, output, name, *, write_acceptance=True):
     expected = read_inventory(inventory)
     output.mkdir(parents=True, exist_ok=True)
     results, elements, confusion, attribution = [], [], [], []
@@ -244,7 +244,7 @@ def summarize(predictions, inventory, output, name):
                     mean_accuracy=average(s["accuracy"] for s in fold_scores), pooled_ba=pooled["ba"],
                     pooled_coverage=pooled["coverage"]))
     write_rows(output / f"{name}_grouping_comparison.csv", group_summary)
-    if scores:
+    if scores and write_acceptance:
         write_json(output / f"{name}_acceptance_gate.json",
                    {policy: gate(sources, bool(branch_failures[policy])) for policy, sources in sorted(scores.items())})
 

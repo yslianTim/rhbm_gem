@@ -316,9 +316,22 @@ struct FixedPrediction
 
 using FixedPredictions = std::vector<std::vector<FixedPrediction>>;
 
+auto FixedNeighborList(const ClassificationDataset & train, std::span<const KnnNeighbor> rows)
+{
+    json::array neighbors;
+    for (const auto & n : rows)
+    {
+        const auto & atom = train.samples[n.sample_index];
+        neighbors.push_back(json::array{train.sources[atom.source_index].model_key,
+            atom.local_features.serial_id,n.squared_distance});
+    }
+    return neighbors;
+}
+
 FixedPredictions PredictFixedPolicies(const FixedLayouts & train, const FixedLayouts & test, const FixedPolicyFit & fit,
     std::span<const std::size_t> targets, std::span<const Element> classes,
-    std::span<const FixedStandalonePolicy,2> policies, int jobs, FixedTimings & timing)
+    std::span<const FixedStandalonePolicy,2> policies, int jobs, FixedTimings & timing,
+    std::ostream * geometry_candidates = nullptr)
 {
     const auto search = [&](const ClassificationDataset & layout, const FoldTraining & state,
                             std::size_t k, BlockWeights weights) {
@@ -361,6 +374,15 @@ FixedPredictions PredictFixedPolicies(const FixedLayouts & train, const FixedLay
         {
             const auto & nearest = signal.rows[i];
             const auto & candidates = eligible.rows[i];
+            if (geometry_candidates)
+            {
+                const auto & sample = test.geometry.samples[targets[i]];
+                *geometry_candidates << json::serialize(json::object{
+                    {"task",classes.size() == 3 ? "CNO" : "CNOS"},{"policy",j == 0 ? "B4" : "B5"},
+                    {"source",test.geometry.sources[sample.source_index].model_key},
+                    {"serial",sample.local_features.serial_id},{"failure",candidates.failure},
+                    {"neighbors",FixedNeighborList(train.geometry,candidates.rows)}}) << '\n';
+            }
             const auto truth = ClassIndex(classes,test.geometry.samples[targets[i]].element).value();
             const auto truth_available = std::ranges::any_of(candidates.rows,[&](const auto & n) { return n.label == truth; });
             KnnNeighbors rank;
@@ -404,13 +426,6 @@ void WriteFixedPredictions(std::ostream & out, std::string_view fold, const Clas
         for (const auto & row : predictions[i])
         {
             const auto & decision = row.vote.prediction;
-            json::array neighbors;
-            for (const auto & n : row.neighbors)
-            {
-                const auto & atom = train.samples[n.sample_index];
-                neighbors.push_back(json::array{train.sources[atom.source_index].model_key,
-                    atom.local_features.serial_id,n.squared_distance});
-            }
             out << json::serialize(json::object{{"fold",fold},{"task",classes.size() == 3 ? "CNO" : "CNOS"},
                 {"policy",row.policy},{"source",test.sources[sample.source_index].model_key},
                 {"serial",sample.local_features.serial_id},{"truth",Label(sample.element)},
@@ -418,7 +433,7 @@ void WriteFixedPredictions(std::ostream & out, std::string_view fold, const Clas
                 {"branch",decision.predicted_class ? row.branch :
                     row.branch == "integrity-failure" ? row.branch : "unavailable"},
                 {"failure",decision.failure},{"integrated_failure",row.integrated_failure},
-                {"truth_candidate_available",row.truth_in_candidates},{"neighbors",std::move(neighbors)},
+                {"truth_candidate_available",row.truth_in_candidates},{"neighbors",FixedNeighborList(train,row.neighbors)},
                 {"raw_votes",json::value_from(decision.probabilities)},{"adjusted_scores",json::value_from(row.vote.adjusted)}}) << '\n';
         }
     }
@@ -433,7 +448,8 @@ auto FixedTaskTargets(const ClassificationDataset & data, std::span<const Elemen
 }
 
 void RunFixedBaseline(const fs::path & manifest, const fs::path & evidence, const fs::path & historical,
-    const fs::path & output, std::string_view revision, int jobs, const fs::path & frozen_path)
+    const fs::path & output, std::string_view revision, int jobs, const fs::path & frozen_path,
+    bool export_geometry_candidates)
 {
     const auto start = Clock::now();
     const auto catalog = ReadFixedJson(manifest);
@@ -459,6 +475,9 @@ void RunFixedBaseline(const fs::path & manifest, const fs::path & evidence, cons
     loaded += std::chrono::duration<double>(Clock::now() - validation_start).count();
     RequireIndependentCohorts(training.data,validation.data);
     auto predictions = Output(output / "fixed_baseline_query_predictions.jsonl");
+    std::optional<std::ofstream> geometry_candidates;
+    if (export_geometry_candidates)
+        geometry_candidates.emplace(Output(output / "fixed_baseline_geometry_candidates.jsonl"));
     FixedTimings timing;
     for (const auto count : {3u,4u})
     {
@@ -469,7 +488,8 @@ void RunFixedBaseline(const fs::path & manifest, const fs::path & evidence, cons
         const auto targets = FixedTaskTargets(validation.data,classes);
         const auto fit = FitFixedPolicies(train,FixedTaskTargets(training.data,classes),classes,timing);
         WriteFixedPredictions(predictions,"VD-U3",training.data,validation.data,targets,classes,
-            PredictFixedPolicies(train,test,fit,targets,classes,policy,jobs,timing));
+            PredictFixedPolicies(train,test,fit,targets,classes,policy,jobs,timing,
+                geometry_candidates ? &*geometry_candidates : nullptr));
     }
     Output(output / "fixed_baseline_timings.json") << json::serialize(json::object{
         {"workers",jobs},{"dataset_loading_seconds",loaded},

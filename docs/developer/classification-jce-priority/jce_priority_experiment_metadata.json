@@ -1,0 +1,75 @@
+{
+  "contract": "fixed-jce-priority-execution-v1",
+  "study_date_taipei": "2026-12-03",
+  "platform": "macOS-26.6.2-arm64-arm-64bit-Mach-O",
+  "cxx": "Apple clang version 21.0.0 (clang-2100.3.34.2)",
+  "cmake": "cmake version 4.4.5",
+  "python": "3.15.2 (main, Oct 25 2026, 16:57:51) [Clang 21.0.0 (clang-2100.3.34.2)]",
+  "study_initial_revision": "3f2d49fa2b78588a79008fe3f13945c73f68e94f",
+  "selection_baseline_revision": "0c8ad011fa4b40317f97bff90ae26d511fe989c0",
+  "committed_freeze_revision": "5e5aae6065fac5bd3115dac1f1c63502d1d23c6a",
+  "worker_ceiling": 4,
+  "ctest_scheduling_jobs": 1,
+  "worker_replay_order": [
+    1,
+    2,
+    4
+  ],
+  "thread_limits": {
+    "OMP_THREAD_LIMIT": 4,
+    "OMP_NUM_THREADS": 1,
+    "OMP_MAX_ACTIVE_LEVELS": 1,
+    "OMP_DYNAMIC": false,
+    "VECLIB_MAXIMUM_THREADS": 1,
+    "OPENBLAS_NUM_THREADS": 1,
+    "MKL_NUM_THREADS": 1,
+    "BLIS_NUM_THREADS": 1,
+    "NUMEXPR_NUM_THREADS": 1,
+    "research_eigen_threads": 1
+  },
+  "training_domain": "TD-U8",
+  "validation_domain": "VD-U3",
+  "joint_snapshots": "Eleven qualified fixed inputs",
+  "benchmark_exposure": "Previously used fixed target-domain benchmark",
+  "baseline_worker_timings": {
+    "1": {
+      "workers": 1,
+      "dataset_loading_seconds": 0.043098334,
+      "freeze_verification_seconds": 0.063354666,
+      "geometry_fitting_seconds": 0.002608875,
+      "signal_fitting_seconds": 0.022726417000000002,
+      "neighbor_search_seconds": 5.942899375,
+      "reranking_seconds": 0.11683987500000094,
+      "voting_seconds": 0.07398478800005767,
+      "total_seconds": 8.686192625
+    },
+    "2": {
+      "workers": 2,
+      "dataset_loading_seconds": 0.04298475,
+      "freeze_verification_seconds": 0.065310417,
+      "geometry_fitting_seconds": 0.002854167,
+      "signal_fitting_seconds": 0.021556084,
+      "neighbor_search_seconds": 3.300671,
+      "reranking_seconds": 0.1265326329999988,
+      "voting_seconds": 0.08308806600008097,
+      "total_seconds": 5.864294583
+    },
+    "4": {
+      "workers": 4,
+      "dataset_loading_seconds": 0.042991375,
+      "freeze_verification_seconds": 0.064062541,
+      "geometry_fitting_seconds": 0.002749125,
+      "signal_fitting_seconds": 0.023277917999999998,
+      "neighbor_search_seconds": 2.030914707,
+      "reranking_seconds": 0.1361769409999961,
+      "voting_seconds": 0.09451351299986407,
+      "total_seconds": 4.770484333
+    }
+  },
+  "joint_evidence_timing": {
+    "path": "local/classification-jce-priority/baseline-replay/locked-inputs/fixed_unsharpened_evidence_timings.csv",
+    "sha256": "9fc5e5813e8824343834618e283ca5b694d68140668fb2949bde5ceea7d3eb0c"
+  },
+  "timing_scope": "Measured replay metadata. Excluded from scientific byte comparisons",
+  "artifact_scope": "Repository contains developer source, tests, reports and compact evidence. Large replay evidence is local"
+}
