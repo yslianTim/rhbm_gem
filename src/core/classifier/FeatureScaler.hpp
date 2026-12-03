@@ -31,6 +31,7 @@ struct MadColumn
 
 MadColumn FitMadColumn(std::span<long double> scratch);
 double TransformMadValue(double value, const MadColumn & column);
+double TransformFrozenMadValue(double value, const MadColumn & column);
 
 struct FeatureScaler
 {

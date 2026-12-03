@@ -18,21 +18,41 @@ auto FindMiddleValues(std::span<long double> values)
     return std::pair{lower, *middle};
 }
 
-long double ScaleExponent(long double raw, const MadColumn & column)
+template<class Real>
+Real ScaleExponent(Real raw, const MadColumn & column)
 {
-    const auto scaled = column.multiplier == 0 ? std::scalbn(raw, -column.exponent) : raw * column.multiplier;
+    const auto scaled = column.multiplier == 0 ? std::scalbn(raw, -column.exponent) :
+        raw * static_cast<Real>(column.multiplier);
     if (!std::isfinite(scaled))
         throw MadScalingError("standardized value exceeds the finite double range");
-    if (raw != 0 && std::abs(scaled) < std::numeric_limits<long double>::min() &&
+    if (raw != 0 && std::abs(scaled) < std::numeric_limits<Real>::min() &&
         std::scalbn(scaled, column.exponent) != raw)
         throw MadScalingError("column exponent scaling loses a nonzero value or its precision");
     return scaled;
 }
 
-long double Center(long double value, const MadColumn & column)
+template<class Real>
+Real Center(Real value, const MadColumn & column)
 {
-    return value <= column.lower ? (value - column.lower) - column.half_gap :
-        (value - column.upper) + column.half_gap;
+    const auto lower = static_cast<Real>(column.lower);
+    const auto half_gap = static_cast<Real>(column.half_gap);
+    return value <= lower ? (value - lower) - half_gap :
+        (value - static_cast<Real>(column.upper)) + half_gap;
+}
+
+template<class Real>
+double TransformMad(double raw, const MadColumn & column)
+{
+    if (!std::isfinite(raw)) throw MadScalingError("input value is not finite");
+    if (!column.active) return 0;
+    const auto deviation = Center(ScaleExponent(static_cast<Real>(raw), column), column);
+    const auto ratio = deviation / static_cast<Real>(column.denominator);
+    if (!std::isfinite(ratio) || std::abs(ratio) > std::numeric_limits<double>::max())
+        throw MadScalingError("standardized value exceeds the finite double range");
+    const auto value = static_cast<double>(ratio);
+    if (value == 0 && deviation != 0)
+        throw MadScalingError("nonzero standardized value underflows to zero");
+    return value;
 }
 
 } // namespace
@@ -82,16 +102,13 @@ MadColumn FitMadColumn(std::span<long double> scratch)
 
 double TransformMadValue(double raw, const MadColumn & column)
 {
-    if (!std::isfinite(raw)) throw MadScalingError("input value is not finite");
-    if (!column.active) return 0;
-    const auto deviation = Center(ScaleExponent(raw, column), column);
-    const auto ratio = deviation / column.denominator;
-    if (!std::isfinite(ratio) || std::abs(ratio) > std::numeric_limits<double>::max())
-        throw MadScalingError("standardized value exceeds the finite double range");
-    const auto value = static_cast<double>(ratio);
-    if (value == 0 && deviation != 0)
-        throw MadScalingError("nonzero standardized value underflows to zero");
-    return value;
+    return TransformMad<long double>(raw, column);
+}
+
+double TransformFrozenMadValue(double raw, const MadColumn & column)
+{
+    // The released fitted state was frozen with binary64 MAD arithmetic.
+    return TransformMad<double>(raw, column);
 }
 
 FeatureScaler FitFeatureScaler(std::span<const FeatureVector> training, FeatureRepresentation representation,

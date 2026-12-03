@@ -218,6 +218,7 @@ set(INTEGRATION_COMMAND_TEST_SOURCES
 
 set(CLASSIFICATION_TEST_SOURCES
     core/classifier/ClassificationFeatures_test.cpp
+    core/classifier/FittedClassificationModel_test.cpp
     core/classifier/ClassificationDataset_test.cpp
     core/classifier/ConditionalKnnStudy_test.cpp
     core/classifier/GroupedValidation_test.cpp
@@ -274,7 +275,7 @@ foreach(_property IN ITEMS
         set_property(TARGET rhbm_gem_test PROPERTY ${_property} "${_value}")
     endif()
 endforeach()
-target_link_libraries(rhbm_gem_test PUBLIC rhbm_gem_dependencies PRIVATE CompilerFlags)
+target_link_libraries(rhbm_gem_test PUBLIC rhbm_gem_dependencies PRIVATE CompilerFlags ${CMAKE_DL_LIBS})
 if(RHBM_GEM_ENABLE_UMAP)
     target_link_libraries(rhbm_gem_test PRIVATE "$<BUILD_INTERFACE:libscran::umappp>")
 endif()

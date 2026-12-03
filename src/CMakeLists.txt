@@ -50,6 +50,7 @@ target_sources(rhbm_gem PRIVATE
     core/classifier/LocalFittingFeatures.cpp
     core/classifier/ClassificationFeatures.cpp
     core/classifier/ClassificationSignal.cpp
+    core/classifier/FittedClassificationModel.cpp
     core/classifier/ClassificationDataset.cpp
     core/classifier/FeatureScaler.cpp
     core/classifier/FeatureTransformation.cpp
@@ -155,7 +156,14 @@ target_include_directories(rhbm_gem PRIVATE
 
 target_link_libraries(rhbm_gem PUBLIC rhbm_gem_dependencies)
 rhbm_gem_prepare_openmp_for_appleclang()
-target_link_libraries(rhbm_gem PRIVATE "$<BUILD_INTERFACE:CompilerFlags>")
+target_link_libraries(rhbm_gem PRIVATE "$<BUILD_INTERFACE:CompilerFlags>" ${CMAKE_DL_LIBS})
+set(_classification_model "${PROJECT_SOURCE_DIR}/resources/models/atom_classification_v1.json")
+set(_classification_model_dir "${CMAKE_INSTALL_DATADIR}/rhbm-gem/models")
+configure_file("${_classification_model}"
+    "${PROJECT_BINARY_DIR}/share/rhbm-gem/models/atom_classification_v1.json" COPYONLY)
+file(GENERATE OUTPUT "${PROJECT_BINARY_DIR}/generated/$<CONFIG>/ClassificationModelResource.hpp"
+    CONTENT "#define RHBM_GEM_CLASSIFICATION_MODEL_DIR R\"(${_classification_model_dir})\"\n")
+install(FILES "${_classification_model}" DESTINATION "${_classification_model_dir}")
 include(SimulationBuildInfo)
 if(RHBM_GEM_ENABLE_UMAP)
     target_link_libraries(rhbm_gem PRIVATE
