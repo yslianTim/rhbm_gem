@@ -32,32 +32,8 @@ inline KnnNeighbors Rerank(const KnnNeighbors & geometry, std::size_t k_g, std::
     if (!query) return {{}, "conditional-preprocessing-unavailable"};
     if (!query->features) return {{}, query->failure};
     if (!metric.dimensions) return {{}, "no-active-distances"};
-    result.rows.reserve(k_g);
-    for (const auto & neighbor : std::span(geometry.rows).first(k_g))
-    {
-        const auto row = row_index[neighbor.sample_index];
-        if (row >= points.size()) return {{}, "missing-geometry-candidate"};
-        const auto & point = points[row];
-        double squared{};
-        for (std::size_t i = 0; i < metric.dimensions; ++i)
-        {
-            const auto axis = metric.retained[i];
-            const auto gap = (*query->features)[axis] - point[axis];
-            const auto delta = gap * metric.scales[i];
-            const auto contribution = delta * delta;
-            if (gap != 0. && contribution < std::numeric_limits<double>::min())
-                return {{}, "nonzero-coordinate-gap-squares-below-normal-range"};
-            squared += contribution;
-        }
-        if (!std::isfinite(squared)) return {{}, "squared-distance-bound-overflow"};
-        result.rows.push_back({squared, neighbor.sample_index, neighbor.label});
-    }
-    auto last = result.rows.begin() + static_cast<std::ptrdiff_t>(k_v);
-    std::partial_sort(result.rows.begin(), last, result.rows.end(), [](const auto & a, const auto & b) {
-        return std::pair{a.squared_distance,a.sample_index} < std::pair{b.squared_distance,b.sample_index};
-    });
-    result.rows.resize(k_v);
-    return result;
+    return RerankKnnCandidates(std::span(geometry.rows).first(k_g), k_v, *query->features, points,
+        row_index, std::span(metric.retained).first(metric.dimensions), std::span(metric.scales).first(metric.dimensions));
 }
 
 inline std::vector<KnnNeighbors> RankConditional(const BlockFold & state, std::span<const KnnNeighbors> geometry,

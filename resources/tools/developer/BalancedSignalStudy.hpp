@@ -85,18 +85,7 @@ inline AdjustedVote BalanceVotes(const KnnClassifier & model, const KnnNeighbors
         }
     }
     result.scores = result.local_mass;
-    if (alpha > 0.)
-    {
-        const auto apply = [&](std::size_t i) {
-            return result.local_mass[i] > 0. ? std::log(result.local_mass[i]) -
-                alpha * std::log(measure.class_prior[i]) : -std::numeric_limits<double>::infinity();
-        };
-        for (std::size_t i = 0; i < result.scores.size(); ++i) result.scores[i] = apply(i);
-        const double largest = *std::ranges::max_element(result.scores);
-        double sum{};
-        for (auto & score : result.scores) { score = std::exp(score - largest); sum += score; }
-        for (auto & score : result.scores) score /= sum;
-    }
+    if (alpha > 0.) AdjustKnnPriors(result.scores, measure.class_prior, alpha);
     return result;
 }
 

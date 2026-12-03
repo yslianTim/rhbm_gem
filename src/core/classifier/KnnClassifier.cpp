@@ -19,6 +19,48 @@ bool Better(const KnnNeighbor & lhs, const KnnNeighbor & rhs)
 
 } // namespace
 
+KnnNeighbors RerankKnnCandidates(std::span<const KnnNeighbor> candidates, std::size_t k,
+    const FeatureVector & query, std::span<const FeatureVector> references,
+    std::span<const std::size_t> row_index, std::span<const std::size_t> axes, std::span<const double> scales)
+{
+    KnnNeighbors result;
+    result.rows.reserve(candidates.size());
+    for (const auto & neighbor : candidates)
+    {
+        const auto row = row_index.empty() ? neighbor.sample_index : row_index[neighbor.sample_index];
+        if (row >= references.size()) return {{}, "missing-geometry-candidate"};
+        const auto & point = references[row];
+        double squared{};
+        for (std::size_t i = 0; i < axes.size(); ++i)
+        {
+            const auto axis = axes[i];
+            const auto gap = query[axis] - point[axis];
+            const auto delta = gap * scales[i];
+            const auto contribution = delta * delta;
+            if (gap != 0. && contribution < std::numeric_limits<double>::min())
+                return {{}, "nonzero-coordinate-gap-squares-below-normal-range"};
+            squared += contribution;
+        }
+        if (!std::isfinite(squared)) return {{}, "squared-distance-bound-overflow"};
+        result.rows.push_back({squared, neighbor.sample_index, neighbor.label});
+    }
+    auto last = result.rows.begin() + static_cast<std::ptrdiff_t>(k);
+    std::partial_sort(result.rows.begin(), last, result.rows.end(), Better);
+    result.rows.resize(k);
+    return result;
+}
+
+void AdjustKnnPriors(std::span<double> scores, std::span<const double> priors, double alpha)
+{
+    for (std::size_t i = 0; i < scores.size(); ++i)
+        scores[i] = scores[i] > 0. ? std::log(scores[i]) - alpha * std::log(priors[i]) :
+            -std::numeric_limits<double>::infinity();
+    const double largest = *std::ranges::max_element(scores);
+    double sum{};
+    for (auto & score : scores) { score = std::exp(score - largest); sum += score; }
+    for (auto & score : scores) score /= sum;
+}
+
 KnnClassifier KnnClassifier::Fit(std::span<const FeatureVector> features, std::span<const std::size_t> labels,
     std::span<const std::size_t> indices, std::size_t dimensions, std::size_t classes,
     std::span<const double> distance_axis_scales)
