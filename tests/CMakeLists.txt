@@ -219,6 +219,7 @@ set(INTEGRATION_COMMAND_TEST_SOURCES
 
 set(CLASSIFICATION_TEST_SOURCES
     core/classifier/ClassificationFeatures_test.cpp
+    core/classifier/JointModelResponse_test.cpp
     core/classifier/FittedClassificationModel_test.cpp
     core/classifier/ElementClassifier_test.cpp
     core/classifier/KnnClassifier_test.cpp

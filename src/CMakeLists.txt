@@ -48,7 +48,7 @@ target_sources(rhbm_gem PRIVATE
     core/estimator/gaussian_fit/PreparedLocalGaussianFit.cpp
     core/sampling/MapSampler.cpp
     core/estimator/joint_component/PostJointQScore.cpp
-    core/classifier/LocalFittingFeatures.cpp
+    core/classifier/JointModelResponse.cpp
     core/classifier/ClassificationFeatures.cpp
     core/classifier/ClassificationSignal.cpp
     core/classifier/FittedClassificationModel.cpp

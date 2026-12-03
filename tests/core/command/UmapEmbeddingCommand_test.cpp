@@ -18,7 +18,7 @@
 #include <rhbm_gem/data/object/MapObject.hpp>
 #include "core/estimator/joint_component/ContributorReconstruction.hpp"
 #include "support/JointPostprocessingTestHelpers.hpp"
-#include "core/classifier/LocalFittingFeatures.hpp"
+#include "core/classifier/JointModelResponse.hpp"
 #include "core/classifier/UmapEmbeddingFeatures.hpp"
 #include <rhbm_gem/data/object/ModelAnalysisView.hpp>
 #include "core/classifier/UmapEmbeddingAlgorithm.hpp"
@@ -72,8 +72,6 @@ struct FeatureModelOptions
     std::size_t atom_count{ 8 };
     bool constant_features{ false };
     bool constant_joint_parameters{ false };
-    bool exact_affine_values{ false };
-    bool affine_transform{ false };
     bool include_analysis{ true };
     bool omit_raw_samples{ false };
     bool omit_peeling_samples{ false };
@@ -84,11 +82,6 @@ struct FeatureModelOptions
     std::string atom_id{ "CA" };
     std::span<const std::array<double, 3>> positions{};
 };
-
-double MaybeTransform(double value, bool transform, double scale, double offset)
-{
-    return transform ? value * scale + offset : value;
-}
 
 double FeaturePattern(
     int serial_id,
@@ -110,29 +103,9 @@ rg::LocalGaussianResult MakeGaussianResult(
     std::size_t stage,
     const FeatureModelOptions & options)
 {
-    double amplitude{ options.exact_affine_values
-        ? FeaturePattern(serial_id, stage, options.constant_features)
-        : kAmplitudeBase
-            + 0.017 * FeaturePattern(serial_id, stage, options.constant_features) };
-    double width{ options.exact_affine_values
-        ? FeaturePattern(serial_id, stage + 3, options.constant_features)
-        : 0.712345678901234
-            + 0.003 * FeaturePattern(serial_id, stage + 3, options.constant_features) };
-    double offset{ options.exact_affine_values
-        ? FeaturePattern(serial_id, stage + 6, options.constant_features)
-        : -0.345678901234567
-            + 0.007 * FeaturePattern(serial_id, stage + 6, options.constant_features) };
-    const double stage_value{ static_cast<double>(stage) };
-    const double scale{ options.exact_affine_values ? 2.0 : 2.0 + stage_value };
-    const double transform_offset{
-        options.exact_affine_values ? 0.0 : 3.0 + stage_value
-    };
-    amplitude = MaybeTransform(
-        amplitude, options.affine_transform, scale, transform_offset);
-    width = MaybeTransform(
-        width, options.affine_transform, scale, transform_offset);
-    offset = MaybeTransform(
-        offset, options.affine_transform, scale, transform_offset);
+    double amplitude{ kAmplitudeBase + 0.017 * FeaturePattern(serial_id, stage, options.constant_features) };
+    const double width{ 0.712345678901234 + 0.003 * FeaturePattern(serial_id, stage + 3, options.constant_features) };
+    const double offset{ -0.345678901234567 + 0.007 * FeaturePattern(serial_id, stage + 6, options.constant_features) };
     if (serial_id == 1
         && options.infinite_first_amplitude && stage == 0)
     {
@@ -265,29 +238,10 @@ std::unique_ptr<rg::ModelObject> BuildFeatureModel(
         const int serial_id{ atom->GetSerialID() };
         const double varying_serial{ options.constant_features
             ? 1.0 : static_cast<double>(serial_id) };
-        double signal_ratio{ options.exact_affine_values
-            ? FeaturePattern(serial_id, 9, options.constant_features) / 512.0
-            : 0.08 + 0.003 * FeaturePattern(
-                serial_id, 9, options.constant_features) };
-        double tail_ratio{ options.exact_affine_values
-            ? FeaturePattern(serial_id, 10, options.constant_features) / 512.0
-            : 0.16 + 0.002 * FeaturePattern(
-                serial_id, 10, options.constant_features) };
-        constexpr double ratio_scale{ 2.0 };
-        const double signal_offset{ options.exact_affine_values ? 0.0 : 0.125 };
-        const double tail_scale{ options.exact_affine_values ? 2.0 : 1.5 };
-        const double tail_offset{ options.exact_affine_values ? 0.0 : 0.0625 };
-        signal_ratio = MaybeTransform(
-            signal_ratio, options.affine_transform, ratio_scale, signal_offset);
-        tail_ratio = MaybeTransform(
-            tail_ratio, options.affine_transform, tail_scale, tail_offset);
-
-        const double raw_signal{ options.invalid_signal_ratio && serial_id == 1
-            ? 0.0
-            : options.exact_affine_values ? 512.0 : 8.0 + varying_serial };
-        const double raw_tail{
-            options.exact_affine_values ? 512.0 : 11.0 + varying_serial
-        };
+        const double signal_ratio{ 0.08 + 0.003 * FeaturePattern(serial_id, 9, options.constant_features) };
+        const double tail_ratio{ 0.16 + 0.002 * FeaturePattern(serial_id, 10, options.constant_features) };
+        const double raw_signal{ options.invalid_signal_ratio && serial_id == 1 ? 0.0 : 8.0 + varying_serial };
+        const double raw_tail{ 11.0 + varying_serial };
         if (!(options.omit_raw_samples && serial_id == 1))
         {
             analysis.SetAtomLocalSamplingEntries(*atom, {

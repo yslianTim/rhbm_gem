@@ -1,5 +1,5 @@
 #include "core/classifier/ClassificationSignal.hpp"
-#include "core/classifier/LocalFittingFeatures.hpp"
+#include "core/classifier/JointModelResponse.hpp"
 #include "core/estimator/joint_component/ContributorReconstruction.hpp"
 
 #include <rhbm_gem/utils/math/GaussianModel3D.hpp>

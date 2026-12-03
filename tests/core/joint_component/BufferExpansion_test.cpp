@@ -23,7 +23,7 @@
 #include <limits>
 
 #ifdef RHBM_GEM_ENABLE_UMAP
-#include "core/classifier/LocalFittingFeatures.hpp"
+#include "core/classifier/UmapEmbeddingFeatures.hpp"
 #endif
 
 namespace {
@@ -337,10 +337,15 @@ TEST(BufferExpansionTest, CertifiedBufferSurvivesWorkflowAndSQLiteRoundTrip)
         center->observation.map_value,1e-10);
 
 #ifdef RHBM_GEM_ENABLE_UMAP
-    const auto features=classifier::BuildLocalFittingFeatureRows(*loaded);
-    ASSERT_EQ(features.size(),20u);
-    for(std::size_t i=0;i<features.size();++i)
-        EXPECT_EQ(features[i].serial_id,i==0 ? 10 : 30+3*static_cast<int>(i));
+    std::string umap_error;
+    const auto embedding=classifier::BuildUmapInput(*loaded,"fit",15,umap_error);
+    ASSERT_TRUE(embedding) << umap_error;
+    ASSERT_EQ(embedding->feature_rows.size(),20u);
+    EXPECT_EQ(embedding->joint_statistics.accepted_output,20u);
+    EXPECT_EQ(embedding->joint_statistics.accepted_buffer,1u);
+    EXPECT_EQ(embedding->fixed_halo,1u);
+    for(std::size_t i=0;i<embedding->feature_rows.size();++i)
+        EXPECT_EQ(embedding->feature_rows[i].serial_id,i==0 ? 10 : 30+3*static_cast<int>(i));
 #endif
 
     const auto encoded=boost::json::parse(joint_result_io::Encode(*result));
