@@ -1,0 +1,97 @@
+{
+  "selected_policy": "B0",
+  "freeze_commit": "f1ebfec8d61836319c8ef21939ba872f87f674a9",
+  "final_manifest_sha256": "9533f805e7eb8173b03501acc8a8906b4379bc926d18122b2e0245f702c4b9f8",
+  "reuse": "Exact pre-frozen baseline predictions",
+  "prediction_sha256": "168dceb29abb62c60de65cb1952ef0fbc54445211851d2727be3b0aa6dac6c3a",
+  "selected_policy_gate": {
+    "status": "Passed",
+    "accuracy_gate": true,
+    "ba_gate": true,
+    "joint_gate": true,
+    "minimum_ba": 0.9031269955300127,
+    "minimum_accuracy": 0.9821428571428571
+  },
+  "comparison_policy_gates": {
+    "B0": {
+      "status": "Passed",
+      "accuracy_gate": true,
+      "ba_gate": true,
+      "joint_gate": true,
+      "minimum_ba": 0.9031269955300127,
+      "minimum_accuracy": 0.9821428571428571
+    },
+    "B1": {
+      "status": "Passed",
+      "accuracy_gate": true,
+      "ba_gate": true,
+      "joint_gate": true,
+      "minimum_ba": 0.9171471544765366,
+      "minimum_accuracy": 0.9836580086580087
+    },
+    "B2": {
+      "status": "Failed",
+      "accuracy_gate": false,
+      "ba_gate": false,
+      "joint_gate": false,
+      "minimum_ba": 0.3806204078531585,
+      "minimum_accuracy": 0.5715367965367966
+    },
+    "B3": {
+      "status": "Failed",
+      "accuracy_gate": false,
+      "ba_gate": false,
+      "joint_gate": false,
+      "minimum_ba": 0.4719556426660926,
+      "minimum_accuracy": 0.6172372008482279
+    },
+    "B4": {
+      "status": "Passed",
+      "accuracy_gate": true,
+      "ba_gate": true,
+      "joint_gate": true,
+      "minimum_ba": 0.9701540242165242,
+      "minimum_accuracy": 0.9858225108225108
+    },
+    "B4-G": {
+      "status": "Passed",
+      "accuracy_gate": true,
+      "ba_gate": true,
+      "joint_gate": true,
+      "minimum_ba": 0.9171471544765366,
+      "minimum_accuracy": 0.9836580086580087
+    },
+    "B4-I": {
+      "status": "Passed",
+      "accuracy_gate": true,
+      "ba_gate": true,
+      "joint_gate": true,
+      "minimum_ba": 0.9701540242165242,
+      "minimum_accuracy": 0.9858225108225108
+    },
+    "B5": {
+      "status": "Passed",
+      "accuracy_gate": true,
+      "ba_gate": true,
+      "joint_gate": true,
+      "minimum_ba": 0.9772539357991944,
+      "minimum_accuracy": 0.9863636363636363
+    },
+    "B5-G": {
+      "status": "Passed",
+      "accuracy_gate": true,
+      "ba_gate": true,
+      "joint_gate": true,
+      "minimum_ba": 0.9171471544765366,
+      "minimum_accuracy": 0.9836580086580087
+    },
+    "B5-I": {
+      "status": "Passed",
+      "accuracy_gate": true,
+      "ba_gate": true,
+      "joint_gate": true,
+      "minimum_ba": 0.9772539357991944,
+      "minimum_accuracy": 0.9863636363636363
+    }
+  }
+}
