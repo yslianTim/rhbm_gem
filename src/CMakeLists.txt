@@ -8,6 +8,7 @@ set(RHBM_GEM_COMMAND_SOURCES
     core/command/detail/MapSimulation.cpp
     core/command/detail/SimulationManifest.cpp
     core/command/PotentialAnalysisCommand.cpp
+    core/command/AtomClassificationCommand.cpp
     core/command/PotentialDisplayCommand.cpp
     core/command/ResultDumpCommand.cpp
 )

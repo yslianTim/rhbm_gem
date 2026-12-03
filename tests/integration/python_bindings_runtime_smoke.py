@@ -22,6 +22,7 @@ EXPECTED_COMMON_FIELDS = {
 }
 
 DATABASE_REQUEST_TYPES = {
+    "AtomClassificationRequest",
     "PotentialAnalysisRequest",
     "PotentialDisplayRequest",
     "ResultDumpRequest",
@@ -72,6 +73,7 @@ def assert_module_surface() -> None:
 
 def assert_request_objects_are_usable() -> None:
     request_types = [
+        m.AtomClassificationRequest,
         m.PotentialAnalysisRequest,
         m.PotentialDisplayRequest,
         m.ResultDumpRequest,

@@ -136,6 +136,14 @@ struct RHBMTestRequest : public CommandRequestBase
     double alpha_g{ 0.2 };
 };
 
+struct AtomClassificationRequest : public CommandRequestBase
+{
+    std::filesystem::path database_path{};
+    std::string model_key_tag{};
+    bool assume_cnos{false};
+    std::filesystem::path atom_ids_path{};
+};
+
 #ifdef RHBM_GEM_ENABLE_UMAP
 struct UmapEmbeddingRequest : public CommandRequestBase
 {

@@ -193,6 +193,22 @@ struct RequestFieldCatalog<RHBMTestRequest>
     }
 };
 
+template <>
+struct RequestFieldCatalog<AtomClassificationRequest>
+{
+    template <typename Visitor>
+    static void Visit(Visitor && visitor)
+    {
+        using Self = AtomClassificationRequest;
+        VisitFieldList(visitor,
+            RequestField{"database_path", "-d,--database", "Saved analysis SQLite database", &Self::database_path},
+            RequestField{"model_key_tag", "-k,--model-key", "Saved Model key", &Self::model_key_tag},
+            RequestField{"assume_cnos", "--assume-cnos", "Authorize C, N, O, S closed-set prediction", &Self::assume_cnos},
+            RequestField{"atom_ids_path", "--atom-ids", "Optional file with one canonical Output serial per line",
+                &Self::atom_ids_path});
+    }
+};
+
 #ifdef RHBM_GEM_ENABLE_UMAP
 template <>
 struct RequestFieldCatalog<UmapEmbeddingRequest>
@@ -286,6 +302,7 @@ CommandResult ExecutePotentialDisplayCommand(const PotentialDisplayRequest & req
 CommandResult ExecuteResultDumpCommand(const ResultDumpRequest & request);
 CommandResult ExecuteMapSimulationCommand(const MapSimulationRequest & request);
 CommandResult ExecuteRHBMTestCommand(const RHBMTestRequest & request);
+CommandResult ExecuteAtomClassificationCommand(const AtomClassificationRequest & request);
 #ifdef RHBM_GEM_ENABLE_UMAP
 CommandResult ExecuteUmapEmbeddingCommand(const UmapEmbeddingRequest & request);
 #endif
@@ -336,6 +353,12 @@ inline constexpr auto kStableCommands = std::tuple{
         "Run RHBM simulation test",
         "RHBMTestRequest",
         ExecuteRHBMTestCommand
+    },
+    CommandEntry<AtomClassificationRequest>{
+        "atom_classification",
+        "Predict C, N, O, S elements from stored Joint signal and geometry",
+        "AtomClassificationRequest",
+        ExecuteAtomClassificationCommand
     },
 #ifdef RHBM_GEM_ENABLE_UMAP
     CommandEntry<UmapEmbeddingRequest>{
