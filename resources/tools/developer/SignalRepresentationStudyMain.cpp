@@ -1205,7 +1205,7 @@ struct TransferCohort
 };
 
 TransferCohort LoadTransferCohort(const fs::path & manifest, const fs::path & ledger_path, const fs::path & output,
-    bool training, bool observations = false)
+    bool training, bool observations = false, bool verify_coordinate_replay = false)
 {
     TransferCohort result;
     std::ifstream ledger_input(ledger_path);
@@ -1243,6 +1243,17 @@ TransferCohort LoadTransferCohort(const fs::path & manifest, const fs::path & le
                 !joint || joint->metadata.model_sha256 != json::value_to<std::string>(row.at("model_sha256")) ||
                 joint->metadata.map_sha256 != json::value_to<std::string>(row.at("map_sha256")))
                 throw std::invalid_argument("External Model/Map and scope disagree with the admission inventory: " + pdb);
+            if (verify_coordinate_replay)
+            {
+                const auto & replay = row.at("replay").as_object();
+                const auto & saved = row.at("joint").as_object().at("joint_run");
+                if ((saved.is_null() ? !scope.signal.run_id.empty() : saved.as_string() != scope.signal.run_id) ||
+                    (replay.contains("run") && replay.at("run") != saved))
+                    throw std::invalid_argument("External replay Joint run identity changed: " + pdb);
+                const auto path = fs::path(joint->metadata.model_path);
+                if (!fs::is_regular_file(path) || FileSha256(path) != replay.at("model_sha256").as_string())
+                    throw std::invalid_argument("Persisted external replay Model missing or changed: " + pdb);
+            }
             parents.push_back(family);
             result.tiers.push_back(json::value_to<std::string>(row.at("tier")));
         }
@@ -2717,7 +2728,7 @@ void PredictApoferritinTransfer(const fs::path & manifest, const fs::path & ledg
         VerifyReliabilityExternalLedger(reliability->as_object(),external_ledger,clean_reference ? std::nullopt : stress_condition);
     const auto & train = replay ? *replay : original;
     const auto test = LoadTransferCohort(external_manifest, external_ledger, output / "external-audit", false,
-        version == 3 && !fixed_k_diagnostic);
+        version == 3 && !fixed_k_diagnostic, reliability && stress_condition && !clean_reference);
     RequireIndependentCohorts(train.data, test.data);
     if (fixed_k_diagnostic && std::ranges::any_of(test.tiers, [](const auto & tier) { return tier != "V1" && tier != "V2"; }))
         throw std::invalid_argument("Fixed-k retrospective diagnostics are limited to V-Historical");

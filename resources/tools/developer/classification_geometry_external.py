@@ -12,7 +12,7 @@ import shutil
 from classification_apoferritin_cohort import inspect_inputs, inspect_run, write_json
 from classification_geometry_baseline import read, verify_replay
 from classification_geometry_reliability import contribution
-from classification_geometry_stress_summary import paired, rows, scores, write
+from classification_geometry_stress_summary import paired, rows, scores, shared_qualified_keys, write
 from classification_transfer_confirmation import aggregate, paired as external_paired
 
 
@@ -178,8 +178,8 @@ def compare_transfers(reference, shifted, output):
             for population in ("end-to-end", "common-qualified-both"):
                 keys = sorted(paired_keys)
                 if population == "common-qualified-both":
-                    keys = [key for key in keys if all(group[key][policy+"_eligible"]
-                            for group in (clean, stress) for policy in ("G1", rep))]
+                    keys = shared_qualified_keys(clean, stress,
+                        lambda row: row["G1_eligible"] and row[rep+"_eligible"])
                 complete = bool(keys) and (population != "end-to-end" or clean.keys() == stress.keys())
                 data = dict(task=task, family=family, pdb=pdb, representation=rep, population=population,
                             clean_targets=len(clean), stress_targets=len(stress), paired_targets=len(keys),

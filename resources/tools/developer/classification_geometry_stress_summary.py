@@ -47,6 +47,11 @@ def paired(data, before="G1", after="GS"):
                 both_missing=transitions["missing","missing"])
 
 
+def shared_qualified_keys(clean, stress, qualified):
+    return [key for key in sorted(clean.keys() & stress.keys())
+            if qualified(clean[key]) and qualified(stress[key])]
+
+
 def positions(source):
     database = Path(source["database"]).resolve()
     with sqlite3.connect(f"{database.as_uri()}?mode=ro", uri=True) as connection:

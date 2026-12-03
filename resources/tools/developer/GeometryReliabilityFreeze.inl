@@ -183,6 +183,7 @@ void VerifyReliabilityExternalLedger(const json::object & freeze, const fs::path
     const auto test = ReadFrozenPolicy(ledger_path);
     const auto & rows = test.at("sources").as_array();
     const auto & locked = freeze.at("candidate_registry").as_object().at("sources").as_array();
+    const auto root = fs::path(json::value_to<std::string>(test.at("data_directory")));
     const bool v4 = std::ranges::any_of(rows,[](const auto & r) { return r.as_object().at("tier").as_string()=="V4"; });
     if (v4 && rows.size() != locked.size()) throw std::invalid_argument("V4 ledger omitted a predeclared source");
     std::set<std::string> seen;
@@ -203,7 +204,8 @@ void VerifyReliabilityExternalLedger(const json::object & freeze, const fs::path
         {
             const auto & pinned = match->as_object();
             const auto * replay = row.if_contains("replay");
-            if (row.at("chains") != pinned.at("chains") || row.at("map_sha256") != pinned.at("map_sha256"))
+            if (row.at("chains") != pinned.at("chains") || row.at("map_sha256") != pinned.at("map_sha256") ||
+                row.at("map") != pinned.at("map"))
                 throw std::invalid_argument("V4 Map or selection changed after policy freeze: "+pdb);
             if (condition && !replay && row.at("admission").as_string() == "unavailable" &&
                 row.at("model_sha256") == pinned.at("model_sha256"))
@@ -211,6 +213,19 @@ void VerifyReliabilityExternalLedger(const json::object & freeze, const fs::path
             if ((!condition && row.at("model_sha256") != pinned.at("model_sha256")) ||
                 (condition && (!replay || replay->as_object().at("original_model_sha256") != pinned.at("model_sha256"))))
                 throw std::invalid_argument("V4 Model changed after policy freeze: "+pdb);
+            if (condition)
+            {
+                const auto & metadata = replay->as_object();
+                const auto model = root / json::value_to<std::string>(row.at("model"));
+                const auto map = root / json::value_to<std::string>(row.at("map"));
+                if (!fs::is_regular_file(model) || FileSha256(model) != row.at("model_sha256").as_string())
+                    throw std::invalid_argument("V4 perturbed Model missing or changed: "+pdb);
+                if (!fs::is_regular_file(map) || FileSha256(map) != row.at("map_sha256").as_string())
+                    throw std::invalid_argument("V4 fixed Map missing or changed: "+pdb);
+                const auto index = static_cast<std::size_t>(match - candidates.begin());
+                if (metadata.at("source_index").to_number<std::size_t>() != index)
+                    throw std::invalid_argument("V4 replay source index changed: "+pdb);
+            }
         }
         else
         {
