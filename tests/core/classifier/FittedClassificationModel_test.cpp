@@ -24,7 +24,7 @@ TEST(FittedClassificationModel, LoadsFrozenReferenceStatesAndExactBinary64Values
     EXPECT_EQ(std::bit_cast<std::uint64_t>(model.FullGeometry().references.front().front()),
         0xbfe588f178854b20ULL);
     EXPECT_EQ(model.Integrated().priors.back(), 48. / 12426.);
-    EXPECT_EQ(model.Integrated().nonlinear[2].scale, 1.0000612115259375);
+    EXPECT_EQ(model.Integrated().asinh_anchors[2], 1.0000612115259375);
 }
 
 TEST(FittedClassificationModel, RejectsMissingAndUntrustedArtifactBytes)

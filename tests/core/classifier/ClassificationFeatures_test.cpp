@@ -42,12 +42,12 @@ TEST(ClassificationFeatures, UsesFullFiniteNonHydrogenContextAndStableScope)
 TEST(ClassificationFeatures, PreservesSignedSignalAndDistinguishesZeroAndUnderflow)
 {
     using Boundary = joint_component::WidthBoundaryStatus;
-    const auto response = IntegrateAcceptedJointSignal({4., 1., -2., FittingRole::OutputTarget, Boundary::LowerBound, {}});
+    const auto response = IntegrateAcceptedJointSignal({4., 1., -2., FittingRole::OutputTarget, Boundary::LowerBound});
     ASSERT_TRUE(response.integrated_magnitude.value);
     ASSERT_TRUE(response.integral_fraction.value);
     EXPECT_GT(*response.integrated_magnitude.value, 0.);
     EXPECT_LT(*response.integral_fraction.value, 0.);
-    const auto empty = IntegrateAcceptedJointSignal({0., 1., 0., FittingRole::BufferTarget, Boundary::UpperBound, {}});
+    const auto empty = IntegrateAcceptedJointSignal({0., 1., 0., FittingRole::BufferTarget, Boundary::UpperBound});
     EXPECT_EQ(empty.integrated_magnitude.value, 0.);
     EXPECT_EQ(empty.integral_fraction.status, RatioStatus::ZeroDenominator);
     EXPECT_EQ(SignalRatio(std::numeric_limits<double>::denorm_min(), 4.).status, RatioStatus::Underflow);

@@ -4,6 +4,8 @@
 
 #include <rhbm_gem/utils/math/GaussianModel3D.hpp>
 
+#include <boost/multiprecision/cpp_bin_float.hpp>
+
 #include <algorithm>
 #include <cmath>
 #include <numeric>
@@ -28,6 +30,10 @@ Ratio SignalRatio(double numerator, double denominator)
     return {value, RatioStatus::Available};
 }
 
+namespace {
+
+using WideSignal = boost::multiprecision::cpp_bin_float_quad;
+
 Ratio NarrowSignal(const WideSignal & value)
 {
     if (abs(value) > std::numeric_limits<double>::max()) return {{}, RatioStatus::Overflow};
@@ -41,6 +47,15 @@ bool ValidSignalPoint(const AcceptedSignalPoint & point)
     return std::isfinite(point.amplitude) && point.amplitude >= 0. &&
         std::isfinite(point.width) && point.width > 0. && std::isfinite(point.charge);
 }
+
+Ratio BoundedSignedFraction(const WideSignal & gaussian, const WideSignal & charge)
+{
+    const WideSignal magnitude = gaussian + abs(charge);
+    if (magnitude == 0.) return {{}, RatioStatus::ZeroDenominator};
+    return NarrowSignal(charge / magnitude);
+}
+
+} // namespace
 
 // As with the accepted width median, average the two middle values for even
 // populations without overflowing. Zero is a legitimate amplitude.
@@ -63,8 +78,6 @@ AcceptedJointSignal ExtractAcceptedJointSignal(const JointAnalysisResult & joint
     if (!joint.selection_domain) return run;
     const auto & domain = *joint.selection_domain;
     if (!domain.IsValid(joint.atom_ids.size())) return run;
-    run.outputs = domain.output_indices.size();
-    run.buffers = domain.buffer_indices.size();
     run.fixed_halos = joint.atom_ids.size() - domain.FittingCount();
     if (!IsQualifiedJointAnalysisResult(joint) || !joint.assembled_state || !joint.target_evidence ||
         joint.target_evidence->contract != JointTargetPointValidationContractVersion ||
@@ -109,7 +122,7 @@ AcceptedJointSignal ExtractAcceptedJointSignal(const JointAnalysisResult & joint
             const auto serial = std::stoi(identity);
             if (std::to_string(serial) != identity ||
                 !run.points.emplace(serial, AcceptedSignalPoint{state.ac[2 * i], width, state.ac[2 * i + 1],
-                    role, boundary, point->local_conditioning}).second)
+                    role, boundary}).second)
                 return run;
             widths.push_back(width);
         }
@@ -118,14 +131,6 @@ AcceptedJointSignal ExtractAcceptedJointSignal(const JointAnalysisResult & joint
     run.complete = run.points.size() == count;
     if (run.complete) run.median = NonnegativeSignalMedian(std::move(widths));
     return run;
-}
-
-
-Ratio BoundedSignedFraction(const WideSignal & gaussian, const WideSignal & charge)
-{
-    const WideSignal magnitude = gaussian + abs(charge);
-    if (magnitude == 0.) return {{}, RatioStatus::ZeroDenominator};
-    return NarrowSignal(charge / magnitude);
 }
 
 IntegratedJointSignal IntegrateAcceptedJointSignal(const AcceptedSignalPoint & point)

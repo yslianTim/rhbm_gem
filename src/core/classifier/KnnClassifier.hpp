@@ -1,7 +1,10 @@
 #pragma once
 
-#include "core/classifier/ClassificationMetrics.hpp"
-#include "core/classifier/FeatureScaler.hpp"
+#include "core/classifier/FeatureTransformation.hpp"
+
+#include <span>
+#include <string>
+#include <vector>
 
 namespace rhbm_gem::core::classifier {
 
@@ -16,12 +19,19 @@ struct KnnNeighbors
 {
     std::vector<KnnNeighbor> rows;
     std::string failure;
-    std::optional<KnnNeighbor> nearest_same{}, nearest_different{};
+};
+
+struct KnnVote
+{
+    std::vector<double> proportions;
+    std::optional<std::size_t> predicted_class;
+    std::string failure;
+    bool tie{};
 };
 
 KnnNeighbors RerankKnnCandidates(std::span<const KnnNeighbor> candidates, std::size_t k,
     const FeatureVector & query, std::span<const FeatureVector> references,
-    std::span<const std::size_t> row_index, std::span<const std::size_t> axes, std::span<const double> scales);
+    std::span<const double> scales);
 
 void AdjustKnnPriors(std::span<double> scores, std::span<const double> priors, double alpha);
 
@@ -29,13 +39,10 @@ class KnnClassifier
 {
 public:
     static KnnClassifier Fit(std::span<const FeatureVector> features, std::span<const std::size_t> labels,
-        std::span<const std::size_t> canonical_indices, std::size_t dimensions, std::size_t classes,
-        std::span<const double> distance_axis_scales = {});
+        std::span<const std::size_t> canonical_indices, std::size_t dimensions, std::size_t classes);
 
-    KnnNeighbors Nearest(const FeatureVector & features, std::size_t k,
-        std::optional<std::size_t> diagnostic_label = std::nullopt) const;
-    ClassificationPrediction Vote(const KnnNeighbors & neighbors, std::size_t k) const;
-    ClassificationPrediction Predict(const FeatureVector & features, std::size_t k) const;
+    KnnNeighbors Nearest(const FeatureVector & features, std::size_t k) const;
+    KnnVote Vote(const KnnNeighbors & neighbors, std::size_t k) const;
 
 private:
     struct Point
@@ -46,9 +53,7 @@ private:
 
     std::vector<Point> m_points;
     FeatureVector m_min{}, m_max{};
-    FeatureVector m_axis_scales{};
-    bool m_weighted{};
-    std::array<std::vector<double>, kLocalFittingFeatureCount> m_small_coordinates;
+    std::array<std::vector<double>, std::tuple_size_v<FeatureVector>> m_small_coordinates;
     std::size_t m_dimensions{}, m_classes{};
 };
 

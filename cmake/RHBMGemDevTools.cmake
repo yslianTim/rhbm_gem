@@ -1,33 +1,3 @@
-add_executable(classification_evaluation EXCLUDE_FROM_ALL
-    "${PROJECT_SOURCE_DIR}/resources/tools/developer/ClassificationEvaluationMain.cpp")
-target_include_directories(classification_evaluation PRIVATE "${PROJECT_SOURCE_DIR}/src")
-target_link_libraries(classification_evaluation PRIVATE rhbm_gem CompilerFlags)
-
-add_executable(classification_signal_study EXCLUDE_FROM_ALL
-    "${PROJECT_SOURCE_DIR}/resources/tools/developer/SignalStudyMain.cpp")
-target_include_directories(classification_signal_study PRIVATE "${PROJECT_SOURCE_DIR}/src")
-target_link_libraries(classification_signal_study PRIVATE rhbm_gem CompilerFlags)
-
-add_executable(classification_signal_representation EXCLUDE_FROM_ALL
-    "${PROJECT_SOURCE_DIR}/resources/tools/developer/SignalRepresentationStudyMain.cpp")
-target_include_directories(classification_signal_representation PRIVATE "${PROJECT_SOURCE_DIR}/src")
-target_link_libraries(classification_signal_representation PRIVATE rhbm_gem CompilerFlags)
-
-add_executable(classification_geometry_replay EXCLUDE_FROM_ALL
-    "${PROJECT_SOURCE_DIR}/resources/tools/developer/GeometryReplayMain.cpp")
-target_include_directories(classification_geometry_replay PRIVATE "${PROJECT_SOURCE_DIR}/src")
-target_link_libraries(classification_geometry_replay PRIVATE rhbm_gem CompilerFlags)
-
-add_executable(classification_frozen_signal_study EXCLUDE_FROM_ALL
-    "${PROJECT_SOURCE_DIR}/resources/tools/developer/FrozenSignalStudyMain.cpp")
-target_include_directories(classification_frozen_signal_study PRIVATE "${PROJECT_SOURCE_DIR}/src")
-target_link_libraries(classification_frozen_signal_study PRIVATE rhbm_gem CompilerFlags)
-
-add_executable(classification_conditional_study EXCLUDE_FROM_ALL
-    "${PROJECT_SOURCE_DIR}/resources/tools/developer/ConditionalKnnStudyMain.cpp")
-target_include_directories(classification_conditional_study PRIVATE "${PROJECT_SOURCE_DIR}/src")
-target_link_libraries(classification_conditional_study PRIVATE rhbm_gem CompilerFlags)
-
 if(BUILD_TESTING)
     include(GoogleTest)
     add_subdirectory("${PROJECT_SOURCE_DIR}/tests" "${PROJECT_BINARY_DIR}/tests")

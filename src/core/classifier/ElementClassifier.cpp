@@ -18,7 +18,7 @@ KnnClassifier LoadGeometryIndex(const FittedClassificationState & state,
     labels.reserve(identities.size());
     for (const auto & id : identities) labels.push_back(id.label);
     return KnnClassifier::Fit(state.references, labels, order, state.dimensions,
-        kClassificationClasses.size(), std::span(state.metric_scales).first(state.dimensions));
+        kClassificationClasses.size());
 }
 
 } // namespace
@@ -64,9 +64,8 @@ ElementPrediction ElementClassifier::Predict(const ClassificationFeatures & feat
             throw std::runtime_error("Classification Geometry candidate search failed: " + candidates.failure);
         const auto rerank_start = Clock::now();
         const auto scoped = integrated.Transform(geometry, *features.own_signal);
-        constexpr std::array<std::size_t, 5> axes{0, 1, 2, 3, 4};
         neighbors = RerankKnnCandidates(candidates.rows, kClassificationNeighbors, scoped, integrated.references,
-            {}, axes, integrated.metric_scales);
+            integrated.metric_scales);
         if (timing)
         {
             timing->candidate_search += std::chrono::duration<double>(rerank_start - start).count();
@@ -100,7 +99,7 @@ ElementPrediction ElementClassifier::Predict(const ClassificationFeatures & feat
     const auto vote_start = Clock::now();
     const auto votes = index->Vote(neighbors, kClassificationNeighbors);
     if (!votes.predicted_class) throw std::runtime_error("Classification voting failed: " + votes.failure);
-    std::ranges::copy(votes.probabilities, result.raw_votes.begin());
+    std::ranges::copy(votes.proportions, result.raw_votes.begin());
     result.adjusted_scores = result.raw_votes;
     AdjustKnnPriors(result.adjusted_scores, state->priors, kClassificationPriorAlpha);
     result.element = static_cast<std::size_t>(

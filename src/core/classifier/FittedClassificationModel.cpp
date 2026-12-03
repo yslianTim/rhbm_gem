@@ -86,7 +86,7 @@ FittedClassificationState ReadState(const json::object & state, std::size_t dime
             Require(function == "asinh", "invalid magnitude transformation");
             const auto scale = ReadBinary64(anchor);
             Require(scale > 0., "invalid asinh anchor");
-            result.nonlinear[i] = {NonlinearFunction::Asinh, scale};
+            result.asinh_anchors[i] = scale;
         }
         else Require(function == "identity" && anchor.is_null(), "invalid identity transformation");
         result.metric_scales[i] = ReadBinary64(metric[i]);
@@ -180,7 +180,7 @@ FeatureVector FittedClassificationState::Transform(const std::array<double, 2> &
     FeatureVector packed{};
     for (std::size_t i = 0; i < dimensions; ++i)
         packed[i] = TransformFrozenMadValue(
-            TransformNonlinearValue(decoded.as_array()[i].as_double(), nonlinear[i]).value(), mad[i]);
+            TransformNonlinearValue(decoded.as_array()[i].as_double(), asinh_anchors[i]), mad[i]);
     return packed;
 }
 

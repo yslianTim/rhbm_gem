@@ -221,17 +221,7 @@ set(CLASSIFICATION_TEST_SOURCES
     core/classifier/ClassificationFeatures_test.cpp
     core/classifier/FittedClassificationModel_test.cpp
     core/classifier/ElementClassifier_test.cpp
-    core/classifier/ClassificationDataset_test.cpp
-    core/classifier/ConditionalKnnStudy_test.cpp
-    core/classifier/GroupedValidation_test.cpp
     core/classifier/KnnClassifier_test.cpp
-    core/classifier/RegularizedDiscriminantClassifier_test.cpp
-    core/classifier/SignalStudy_test.cpp
-    core/classifier/DerivedSignalStudy_test.cpp
-    core/classifier/BoundedJointResponseStudy_test.cpp
-    core/classifier/BalancedSignalStudy_test.cpp
-    core/classifier/ObservedSignalStudy_test.cpp
-    core/classifier/FrozenSignalStudy_test.cpp
 )
 
 set(RHBM_GEM_ALL_GTEST_SOURCES

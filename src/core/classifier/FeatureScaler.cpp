@@ -111,35 +111,4 @@ double TransformFrozenMadValue(double raw, const MadColumn & column)
     return TransformMad<double>(raw, column);
 }
 
-FeatureScaler FitFeatureScaler(std::span<const FeatureVector> training, FeatureRepresentation representation,
-    std::size_t research_columns)
-{
-    FeatureScaler scaler;
-    scaler.representation = representation;
-    scaler.research_columns = research_columns;
-    std::vector<long double> scratch(training.size());
-    for (const auto feature : ScalerFeatureIndices(scaler))
-    {
-        for (std::size_t row = 0; row < training.size(); ++row) scratch[row] = training[row][feature];
-        auto & column = scaler.columns[feature];
-        column = FitMadColumn(scratch);
-        scaler.dimensions += column.active;
-    }
-    if (!scaler.dimensions) throw MadScalingError("all training features are constant");
-    return scaler;
-}
-
-FeatureVector TransformFeatures(const FeatureVector & raw, const FeatureScaler & scaler)
-{
-    FeatureVector result{};
-    std::size_t dimension{};
-    for (const auto feature : ScalerFeatureIndices(scaler))
-    {
-        const auto & column = scaler.columns[feature];
-        const auto value = TransformMadValue(raw[feature], column);
-        if (column.active) result[dimension++] = value;
-    }
-    return result;
-}
-
 } // namespace rhbm_gem::core::classifier
