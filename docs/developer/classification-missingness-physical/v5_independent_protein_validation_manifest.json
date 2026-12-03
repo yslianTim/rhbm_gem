@@ -1,0 +1,191 @@
+{
+  "cohort_version": 1,
+  "status": "Pre-prediction source lock",
+  "frozen_policy_sha256": "ceb15585357ec19720a02b2108733e6197abcd953aec0098444c6e9131a7613a",
+  "sources": [
+    {
+      "pdb": "7EFC",
+      "emdb": "EMD-31083",
+      "model": "7efc.cif",
+      "map": "emd_31083.map",
+      "resolution_angstrom": 1.7,
+      "chains": [
+        "A"
+      ],
+      "family": "streptavidin",
+      "experimental_parent": "Hiraizumi et al. all-frame streptavidin dataset",
+      "tier": "V5",
+      "inclusion_rationale": "Small biotin-binding homotetramer deposited as one representative chain.",
+      "model_download": "https://files.rcsb.org/download/7efc.cif",
+      "map_download": "https://files.rcsb.org/pub/emdb/structures/EMD-31083/map/emd_31083.map.gz",
+      "deposition": "https://www.rcsb.org/experimental/7EFC",
+      "volume": "https://www.ebi.ac.uk/emdb/EMD-31083",
+      "map_processing": "deposited primary Map, gzip decompression only",
+      "admission": "in-scope",
+      "local_fsc_angstrom": 1.7,
+      "resolution_method": "FSC 0.143 CUT-OFF",
+      "resolution_provenance": [
+        "7efc.cif",
+        "https://www.ebi.ac.uk/emdb/EMD-31083"
+      ],
+      "doi": null,
+      "symmetry": "D2",
+      "particle_count": "153976",
+      "model_sha256": "d088966752450c2265361f3e4d4355a56e106cb2f738045a6160d7bfdbca193d",
+      "map_sha256": "14dedf4dd9d596b9ae4e3b6891e921be76b431814e840e3818532cdf59b38e0e",
+      "grid_dimensions": [
+        150,
+        150,
+        150
+      ],
+      "voxel_spacing_angstrom": [
+        0.7403400166829427,
+        0.7403400166829427,
+        0.7403400166829427
+      ],
+      "origin_header_angstrom": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "start_indices_crs": [
+        0,
+        0,
+        0
+      ],
+      "axis_order": [
+        1,
+        2,
+        3
+      ]
+    },
+    {
+      "pdb": "8YT4",
+      "emdb": "EMD-39478",
+      "model": "8yt4.cif",
+      "map": "emd_39478.map",
+      "resolution_angstrom": 1.42,
+      "chains": [
+        "A"
+      ],
+      "family": "lumazine-synthase",
+      "experimental_parent": "Savva et al. Aquifex aeolicus lumazine synthase dataset",
+      "tier": "V5",
+      "inclusion_rationale": "Compact metabolic enzyme in an icosahedral assembly, deposited with a single representative chain.",
+      "model_download": "https://files.rcsb.org/download/8yt4.cif",
+      "map_download": "https://files.rcsb.org/pub/emdb/structures/EMD-39478/map/emd_39478.map.gz",
+      "deposition": "https://www.rcsb.org/experimental/8YT4",
+      "volume": "https://www.ebi.ac.uk/emdb/EMD-39478",
+      "map_processing": "deposited primary Map, gzip decompression only",
+      "admission": "in-scope",
+      "local_fsc_angstrom": 1.42,
+      "resolution_method": "FSC 0.143 CUT-OFF",
+      "resolution_provenance": [
+        "8yt4.cif",
+        "https://www.ebi.ac.uk/emdb/EMD-39478"
+      ],
+      "doi": "10.1107/S2052252524005530",
+      "symmetry": "I",
+      "particle_count": "470878",
+      "model_sha256": "d8c93f2771b44e677d4264671a3c2143d9203def818513ef2fd4e845639fc828",
+      "map_sha256": "608579440e176ae4c52d05ea7c3873b49e31817b35c4e0bdc4475794fc3108a8",
+      "grid_dimensions": [
+        700,
+        700,
+        700
+      ],
+      "voxel_spacing_angstrom": [
+        0.45529998779296876,
+        0.45529998779296876,
+        0.45529998779296876
+      ],
+      "origin_header_angstrom": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "start_indices_crs": [
+        0,
+        0,
+        0
+      ],
+      "axis_order": [
+        1,
+        2,
+        3
+      ]
+    },
+    {
+      "pdb": "7O6Q",
+      "emdb": "EMD-12740",
+      "model": "7o6q.cif",
+      "map": "emd_12740.map",
+      "resolution_angstrom": 1.88,
+      "chains": [
+        "A"
+      ],
+      "family": "plant-borneol-dehydrogenase",
+      "experimental_parent": "Dimos et al. Salvia rosmarinus borneol dehydrogenase dataset",
+      "tier": "V5",
+      "inclusion_rationale": "Plant oxidoreductase in an independently acquired tetrameric reconstruction.",
+      "model_download": "https://files.rcsb.org/download/7o6q.cif",
+      "map_download": "https://files.rcsb.org/pub/emdb/structures/EMD-12740/map/emd_12740.map.gz",
+      "deposition": "https://www.rcsb.org/experimental/7O6Q",
+      "volume": "https://www.ebi.ac.uk/emdb/EMD-12740",
+      "map_processing": "deposited primary Map, gzip decompression only",
+      "admission": "in-scope",
+      "local_fsc_angstrom": 1.88,
+      "resolution_method": "FSC 0.143 CUT-OFF",
+      "resolution_provenance": [
+        "7o6q.cif",
+        "https://www.ebi.ac.uk/emdb/EMD-12740"
+      ],
+      "doi": "10.1107/S205979832101216X",
+      "symmetry": "D2",
+      "particle_count": "210505",
+      "model_sha256": "4f8b838ae98656c3bdd642596235237713996cfdaf9556f15610d16f918205e5",
+      "map_sha256": "2de9f0dace1008c807901f104181f86f83dc8b0e51e7d4a253550d7ba079016e",
+      "grid_dimensions": [
+        384,
+        384,
+        384
+      ],
+      "voxel_spacing_angstrom": [
+        0.6569999853769938,
+        0.6569999853769938,
+        0.6569999853769938
+      ],
+      "origin_header_angstrom": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "start_indices_crs": [
+        0,
+        0,
+        0
+      ],
+      "axis_order": [
+        1,
+        2,
+        3
+      ]
+    }
+  ],
+  "scope": "Polymer chain A as Output and full deposited Model as contributor scope",
+  "selection": "Three different biological families and acquisitions chosen from official FSC-qualified compact depositions before any V5 qualification or classification outcomes.",
+  "resolution_rule": "Deposited FSC 0.143 global resolution strictly below 2.0 angstrom",
+  "primary_metric": "Mean of within-family supported-class full-target BA values",
+  "primary_contrasts": [
+    "MT-M1 vs MT-M0",
+    "MT-M1 vs G-M1 on common queries",
+    "MT-M1-FB vs MT-M1",
+    "MT-M1-FB vs G1",
+    "paired compensation"
+  ],
+  "stress_sigma_angstrom": [
+    0.025,
+    0.05
+  ],
+  "stress_seed": 20261201
+}

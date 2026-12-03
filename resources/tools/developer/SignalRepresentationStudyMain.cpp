@@ -2690,6 +2690,7 @@ std::vector<ClassificationPrediction> PredictTransferVotes(const ClassificationD
 }
 
 #include "GeometryReliabilityFreeze.inl"
+#include "MissingnessFreeze.inl"
 
 void PredictApoferritinTransfer(const fs::path & manifest, const fs::path & ledger, const fs::path & output, int jobs,
     const fs::path & frozen_path, const fs::path & external_manifest, const fs::path & external_ledger,
@@ -2903,7 +2904,7 @@ int main(int argc, char ** argv)
 {
     try
     {
-        if (argc < 5 || argc > 11)
+        if (argc < 5 || argc > 14)
             throw std::invalid_argument("Usage: classification_signal_representation INPUT OUTPUT JOBS REVISION "
                 "[--audit-only | --simulation [EXTRA_SIMULATIONS] | --geometry-pair PERTURBED_MANIFEST | "
                 "--apoferritin-baseline AUDITED_COHORT | --apoferritin-relative AUDITED_COHORT | "
@@ -2921,6 +2922,9 @@ int main(int argc, char ** argv)
                 "--apoferritin-multiscale-stress AUDITED_COHORT PREVIOUS_POLICY REPLAY_COHORT | "
                 "--missingness-controlled AUDITED_COHORT PREVIOUS_POLICY | "
                 "--missingness-stress AUDITED_COHORT PREVIOUS_POLICY REPLAY_COHORT | "
+                "--missingness-freeze AUDITED_COHORT HISTORICAL_FREEZE COHORT_025 COHORT_05 | "
+                "--missingness-external AUDITED_COHORT HISTORICAL_FREEZE MISSINGNESS_FREEZE EXTERNAL_DATA "
+                "EXTERNAL_AUDIT DESIGN [REPLAY_COHORT|none [V5_SOURCE_LOCK]] | "
                 "--observed-geometry-stress SHIFTED_SIMULATION | --matched-fit-classification | "
                 "--physical-elemental-classification | "
                 "--geometry-reliability-simulation | --geometry-reliability-apoferritin AUDIT FROZEN_V3 | "
@@ -2978,6 +2982,12 @@ int main(int argc, char ** argv)
             FreezeIdentifiabilityPolicy(argv[1], argv[6], argv[2], argv[7], argv[8], argv[9], argv[4]);
         else if (mode == "--geometry-reliability-freeze" && argc == 10)
             FreezeGeometryReliability(argv[1],argv[6],argv[7],argv[8],argv[9],argv[2],argv[4]);
+        else if (mode == "--missingness-freeze" && argc == 10)
+            FreezeMissingness(argv[1],argv[6],argv[7],argv[8],argv[9],argv[2],argv[4]);
+        else if (mode == "--missingness-external" && argc >= 12)
+            ReplayFrozenMissingness(argv[1],argv[6],argv[7],argv[8],argv[9],argv[10],argv[11],
+                argc >= 13 ? fs::path(argv[12]) : fs::path{},argv[2],jobs,
+                argc == 14 ? fs::path(argv[13]) : fs::path{});
         else if ((mode == "--geometry-reliability-gs-d1" || mode == "--geometry-reliability-gs-d2" ||
             mode == "--geometry-reliability-clean-reference") && argc == 11)
             PredictApoferritinTransfer(argv[1],argv[6],argv[2],jobs,argv[7],argv[8],argv[9],
