@@ -4,6 +4,14 @@ auto ReadFixedJson(const fs::path & path)
     return json::parse(input).as_object();
 }
 
+void VerifyFixedFreeze(const fs::path & path, const json::object & expected)
+{
+    std::ifstream input(path, std::ios::binary);
+    const std::string frozen{std::istreambuf_iterator<char>(input),{}};
+    if (frozen != json::serialize(expected) + '\n')
+        throw std::invalid_argument("Fixed baseline freeze does not match actual training state");
+}
+
 Ratio FixedCachedRatio(const json::value & value)
 {
     if (value.is_null()) return {};
@@ -406,8 +414,7 @@ void RunFixedBaseline(const fs::path & manifest, const fs::path & evidence, cons
         Output(output / "fixed_unsharpened_baseline_policy_manifest.json") << json::serialize(state) << '\n';
         return;
     }
-    if (ReadFixedJson(frozen_path) != state)
-        throw std::invalid_argument("Fixed baseline freeze does not match actual training state");
+    VerifyFixedFreeze(frozen_path,state);
     const auto validation = LoadFixedFeatures(catalog,ledger,evidence,"validation");
     RequireIndependentCohorts(training.data,validation.data);
     auto predictions = Output(output / "fixed_baseline_query_predictions.jsonl");
