@@ -11,7 +11,20 @@ from pathlib import Path
 
 REQUIRED = ("8DQV", "9EVX", "6CVM")
 BASELINES = ("B0", "B1", "B2", "B3", "B4", "B5")
+CONTROLS = ("B4-G", "B4-I", "B5-G", "B5-I")
 THRESHOLD = Fraction(85, 100)
+SUCCESS_BRANCH = {
+    "B0": ("geometry",), "B1": ("geometry",), "B2": ("signal-only",), "B3": ("signal-only",),
+    "B4": ("integrated", "geometry-fallback"), "B5": ("integrated", "geometry-fallback"),
+    "B4-G": ("qualified-geometry",), "B4-I": ("integrated",),
+    "B5-G": ("qualified-geometry",), "B5-I": ("integrated",),
+}
+FALLBACK_REASONS = {"query-signal-unavailable", "missing-geometry-candidate",
+                    "insufficient-eligible-geometry-candidates", "missing-training-class"}
+
+
+class IncompleteEvidence(ValueError):
+    pass
 
 
 def ratio(numerator, denominator):
@@ -87,7 +100,7 @@ def read_predictions(path, expected):
     return cases
 
 
-def summarize(predictions, inventory, output, name):
+def read_inventory(inventory):
     expected = defaultdict(dict)
     with inventory.open(newline="") as stream:
         for row in csv.DictReader(stream):
@@ -95,7 +108,61 @@ def summarize(predictions, inventory, output, name):
             serial = int(row["serial"])
             if serial in atoms:
                 raise ValueError(f"Duplicate canonical target {row['source']}/{serial}")
+            if row["element"] not in ("C", "N", "O", "S"):
+                raise ValueError(f"Invalid canonical target element: {row}")
             atoms[serial] = row["element"]
+    return expected
+
+
+def fixed_evidence(predictions, inventory):
+    """Account for both VD-U3 tasks without changing the historical summary format."""
+    expected = read_inventory(inventory)
+    policies = (*BASELINES, *CONTROLS)
+    records = {}
+    for task in ("CNO", "CNOS"):
+        for source in REQUIRED:
+            labels = {serial for serial, truth in expected.get(source, {}).items() if truth in task}
+            if not labels:
+                raise IncompleteEvidence(f"Missing target inventory for {task}/{source}")
+            for policy in policies:
+                records[task, source, policy] = (set(), Counter(), Counter())
+    with predictions.open() as stream:
+        for line in stream:
+            row = json.loads(line)
+            task, source, policy = row["task"], row["source"], row["policy"]
+            key = task, source, policy
+            if row["fold"] != "VD-U3" or key not in records:
+                raise ValueError(f"Unknown fixed prediction context: {key}, {row['fold']}")
+            ids, matrix, branches = records[key]
+            serial, truth, prediction, branch = (row[k] for k in ("serial", "truth", "prediction", "branch"))
+            if serial in ids:
+                raise ValueError(f"Duplicate prediction: {key}/{serial}")
+            if (expected[source].get(serial) != truth or truth not in tuple(task)
+                    or prediction not in (*task, "")):
+                raise ValueError(f"Prediction disagrees with locked identity: {key}/{serial}")
+            allowed = SUCCESS_BRANCH[policy] if prediction else ("unavailable", "integrity-failure")
+            if branch not in allowed or bool(prediction) == bool(row["failure"]):
+                raise ValueError(f"Invalid branch or prediction status: {key}/{serial}/{branch}")
+            if branch == "geometry-fallback" and row["integrated_failure"] not in FALLBACK_REASONS:
+                raise ValueError(f"Invalid Geometry fallback reason: {key}/{serial}")
+            if branch == "integrated" and row["integrated_failure"]:
+                raise ValueError(f"Integrated prediction has a failure reason: {key}/{serial}")
+            ids.add(serial)
+            matrix[truth, prediction] += 1
+            branches[branch] += 1
+    for (task, source, policy), (ids, matrix, branches) in records.items():
+        support = {serial for serial, truth in expected[source].items() if truth in task}
+        if ids != support:
+            raise IncompleteEvidence(f"Missing canonical predictions for {task}/{source}/{policy}: "
+                                     f"{len(support - ids)}")
+        score = metrics(matrix, task)
+        if any(not element["support"] for element in score["elements"].values()):
+            raise ValueError(f"Missing class support in {task}/{source}/{policy}")
+        yield task, source, policy, matrix, branches, score
+
+
+def summarize(predictions, inventory, output, name):
+    expected = read_inventory(inventory)
     output.mkdir(parents=True, exist_ok=True)
     results, elements, confusion, attribution = [], [], [], []
     scores = defaultdict(dict)

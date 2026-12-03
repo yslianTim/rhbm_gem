@@ -1,8 +1,11 @@
 from collections import Counter
 from fractions import Fraction
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
 import unittest
 
-from classification_fixed_metrics import gate, metrics, REQUIRED
+from classification_fixed_metrics import IncompleteEvidence, REQUIRED, SUCCESS_BRANCH, fixed_evidence, gate, metrics
 
 
 class FixedMetricsTest(unittest.TestCase):
@@ -30,3 +33,38 @@ class FixedMetricsTest(unittest.TestCase):
         self.assertEqual(gate(values, integrity=True)["status"], "Incomplete")
         del values["6CVM"]
         self.assertEqual(gate(values)["status"], "Incomplete")
+
+    def test_strict_fixed_evidence_accounting(self):
+        with TemporaryDirectory() as folder:
+            inventory, predictions = (Path(folder) / name for name in ("inventory.csv", "predictions.jsonl"))
+            inventory.write_text("source,serial,element\n" + "".join(
+                f"{source},{serial},{element}\n" for source in REQUIRED for serial, element in enumerate("CNOS")))
+            rows = [dict(fold="VD-U3", task=task, source=source, policy=policy, serial=serial,
+                         truth=element, prediction=element, branch=branches[0], failure="", integrated_failure="")
+                    for task in ("CNO", "CNOS") for source in REQUIRED for policy, branches in SUCCESS_BRANCH.items()
+                    for serial, element in enumerate(task)]
+
+            def evaluate(records):
+                predictions.write_text("".join(json.dumps(row) + "\n" for row in records))
+                return list(fixed_evidence(predictions, inventory))
+
+            self.assertEqual(len(evaluate(rows)), 60)
+            unavailable = dict(rows[0], prediction="", branch="unavailable", failure="query-geometry-unavailable")
+            result = evaluate([unavailable, *rows[1:]])[0]
+            self.assertEqual(result[-1]["accuracy"], Fraction(2, 3))
+            self.assertEqual(result[-2]["unavailable"], 1)
+            with self.assertRaises(IncompleteEvidence):
+                evaluate(rows[1:])
+            for changed in (dict(truth="N"), dict(prediction="Fe"), dict(branch="future"),
+                            dict(prediction="", failure="missing"), dict(branch="unavailable"), dict(fold="other")):
+                with self.subTest(changed=changed), self.assertRaises(ValueError):
+                    evaluate([rows[0] | changed, *rows[1:]])
+            with self.assertRaisesRegex(ValueError, "Duplicate prediction"):
+                evaluate([*rows, rows[0]])
+
+            index = next(i for i, row in enumerate(rows) if row["policy"] == "B4")
+            rows[index] |= dict(branch="geometry-fallback", integrated_failure="query-signal-unavailable")
+            self.assertEqual(sum(branches["geometry-fallback"] for _, _, _, _, branches, _ in evaluate(rows)), 1)
+            rows[index]["integrated_failure"] = "invalid-frozen-model"
+            with self.assertRaisesRegex(ValueError, "Invalid Geometry fallback reason"):
+                evaluate(rows)
