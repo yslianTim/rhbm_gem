@@ -2334,6 +2334,7 @@ void ApoferritinGeometryStress(const fs::path & original, const fs::path & ledge
 #include "MissingnessStudy.inl"
 #include "GeometryStressStudy.inl"
 #include "MatchedFitClassification.inl"
+#include "PhysicalSignalClassification.inl"
 #include "ReliabilitySignalStudy.inl"
 
 void SyntheticGeometryStress(const fs::path & original, const fs::path & shifted, const fs::path & output, int jobs)
@@ -2921,6 +2922,7 @@ int main(int argc, char ** argv)
                 "--missingness-controlled AUDITED_COHORT PREVIOUS_POLICY | "
                 "--missingness-stress AUDITED_COHORT PREVIOUS_POLICY REPLAY_COHORT | "
                 "--observed-geometry-stress SHIFTED_SIMULATION | --matched-fit-classification | "
+                "--physical-elemental-classification | "
                 "--geometry-reliability-simulation | --geometry-reliability-apoferritin AUDIT FROZEN_V3 | "
                 "--apoferritin-research-freeze AUDITED_COHORT V2_POLICY INTEGRATED_SELECTION BALANCED_RESULTS | "
                 "--geometry-reliability-freeze AUDITED_COHORT PREVIOUS_POLICY V4_REGISTRY STRESS_DESIGN | "
@@ -2964,6 +2966,8 @@ int main(int argc, char ** argv)
             MultiScaleGeometryStress(argv[1],argv[6],argv[7],argv[8],argv[2],jobs,true);
         else if (mode == "--matched-fit-classification" && argc == 6)
             EvaluateMatchedFit(argv[1],argv[2],jobs);
+        else if (mode == "--physical-elemental-classification" && argc == 6)
+            EvaluatePhysicalSignal(argv[1],argv[2],jobs);
         else if (mode == "--geometry-reliability-simulation" && argc == 6)
             StudyReliabilityQueries(argv[1],argv[2],jobs);
         else if (mode == "--geometry-reliability-apoferritin" && argc == 8)

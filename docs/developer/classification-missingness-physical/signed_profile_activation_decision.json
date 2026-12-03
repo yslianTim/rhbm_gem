@@ -1,0 +1,16 @@
+{
+  "phase": "P5K.3-B",
+  "status": "Not Run",
+  "physical_fixture": "physical-elemental-response-v1",
+  "activation_contract": ["qualified paired observations", "incomplete fitted separation",
+                          "reproducible residual discrimination beyond YC/Y6/Y7 and floor sensitivity"],
+  "observed": {
+    "PR0_reference_floor_ba": 0.25,
+    "PR1_Y2_Y5_Y7_reference_floor_ba": 1.0,
+    "PR1_to_both_blurs_Y2_Y5_Y7_reference_floor_ba": 1.0,
+    "PR1_median_fit_to_truth_distance_ratio": 1.0,
+    "PR1_median_residual_to_truth_distance_ratio_rounded": 0.022
+  },
+  "decision": "Fitted Y2 and Y5 already saturate the prespecified comparisons. Y7 improves on YC for cross-blur transfer but ties fitted Y5. No evidence from this fixture justifies activating another observed representation.",
+  "signed_profiles_added": false
+}

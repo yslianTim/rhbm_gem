@@ -26,6 +26,36 @@ TEST(SignalStudyTest, MatchedCenterAndFiniteSupportHaveAnalyticValues)
     EXPECT_DOUBLE_EQ(*RelativeError(-1., -2.), .5);
 }
 
+TEST(SignalStudyTest, NeutralCarbonMatchesTabulatedReciprocalSpaceIntegral)
+{
+    // IUCr Table 4.3.2.3 uses s = q/2. Integrate the radial inverse in cycles/angstrom.
+    constexpr std::array a{.0489,.2091,.7537,1.1420,.3555};
+    constexpr std::array b{.1140,1.0825,5.4281,17.8811,51.1341};
+    constexpr double pi = std::numbers::pi, step = .002, normalization = 47.87764193;
+    constexpr int samples = 6000;
+    for (const auto sigma : {.45,.60,.75})
+    {
+        const auto potential = NeutralPotential(sigma);
+        for (const auto r : {0.,.6,1.8,2.5})
+        {
+            double integral{};
+            for (int i = 0; i <= samples; ++i)
+            {
+                const auto q = step * i;
+                double scattering{};
+                for (std::size_t j = 0; j < a.size(); ++j)
+                    scattering += a[j]*std::exp(-b[j]*q*q/4.);
+                const auto argument = 2*pi*q*r;
+                const auto sinc = argument == 0. ? 1. : std::sin(argument)/argument;
+                const auto weight = i == 0 || i == samples ? 1 : i%2 == 0 ? 2 : 4;
+                integral += weight*q*q*sinc*scattering*std::exp(-2*pi*pi*sigma*sigma*q*q);
+            }
+            EXPECT_NEAR(potential.GetPotentialValue(Element::CARBON,r,0.),
+                4*pi*normalization*step/3.*integral,2e-10);
+        }
+    }
+}
+
 TEST(SignalStudyTest, MatchedFitShapeUsesCanonicalJacobianAndDetectsRank)
 {
     constexpr double step = 1e-6;
