@@ -4,6 +4,7 @@ from __future__ import annotations
 import hashlib
 import csv
 import json
+import math
 from pathlib import Path
 import sqlite3
 import subprocess
@@ -24,6 +25,8 @@ def main() -> int:
         for index in range(25):
             serial = index + 1
             x, y = 3 + 7 * (index % 5), 3 + 7 * (index // 5)
+            if index == 0:
+                x += 0.5  # Vary nearest-neighbor distance while keeping Joint supports disjoint.
             atoms.append(f"ATOM {serial} C CA . ALA A {serial} {x} {y} 3.0 1.0 0.0 1")
         local_model.write_text(template_text[:atom_marker] + "\n".join(atoms) + "\n#\n")
         model = local_model
@@ -162,11 +165,23 @@ def main() -> int:
         run("result_dump", "--printer", "gaus", "-d", database, "-k", "example", "-o", root)
         help_text = subprocess.run([executable, "--help"], capture_output=True, text=True, check=True).stdout
         if "umap_embedding" in help_text:
-            rejected = subprocess.run([executable, "umap_embedding", "-d", str(database), "--model-key", "example"],
-                                      capture_output=True, text=True)
-            assert rejected.returncode != 0
-            assert "All 4 selected UMAP feature columns are constant" in rejected.stdout + rejected.stderr, (
-                rejected.stdout + rejected.stderr)
+            output = root / "embedding"
+            run("umap_embedding", "-d", database, "-k", "example", "-o", output,
+                "--neighbors", 4, "--epochs", 10, "--jobs", 1)
+            with (output / "umap_embedding_example.csv").open() as stream:
+                points = csv.DictReader(stream)
+                assert len(points.fieldnames) == 17
+                rows = list(points)
+            assert [int(row["serial id"]) for row in rows] == list(range(1, 26))
+            assert all(math.isfinite(float(row[column])) for row in rows
+                       for column in ("umap x", "umap y", "mean shift x", "mean shift y"))
+            with (output / "umap_embedding_example_mean_shift_bins.csv").open() as stream:
+                bins = csv.DictReader(stream)
+                assert len(bins.fieldnames) == 23
+                assert sum(int(row["point count"]) for row in bins) == len(rows)
+            embedding = json.loads((output / "umap_embedding_example.csv.metadata.json").read_text())
+            assert embedding["embedding_count"] == 1
+            assert len(embedding["features"]) == 9
     return 0
 
 
