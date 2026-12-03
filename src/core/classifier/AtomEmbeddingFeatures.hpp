@@ -1,7 +1,7 @@
 #pragma once
 
 #include "core/classifier/ClassificationSignal.hpp"
-#include "core/classifier/UmapEmbeddingTypes.hpp"
+#include "core/classifier/AtomEmbeddingTypes.hpp"
 
 #include <rhbm_gem/utils/domain/GlobalEnumClass.hpp>
 
@@ -11,27 +11,27 @@ namespace rhbm_gem { class ModelObject; }
 
 namespace rhbm_gem::core::classifier {
 
-struct UmapFeatureDefinition
+struct AtomEmbeddingFeatureDefinition
 {
     std::string_view name, semantics;
     bool include_in_umap;
 };
 
-struct UmapFeatureAvailability
+struct AtomEmbeddingFeatureAvailability
 {
     std::size_t unavailable{};
     std::map<std::string, std::size_t> reasons;
 };
 
-struct PreparedUmapInput
+struct PreparedAtomEmbeddingInput
 {
-    std::vector<UmapFeatureRow> feature_rows;
+    std::vector<AtomEmbeddingFeatureRow> feature_rows;
     std::vector<std::optional<std::size_t>> configured_spot_indices;
     std::vector<Element> elements;
-    UmapFeatureMatrix features;
+    AtomEmbeddingFeatureMatrix features;
     std::vector<std::string_view> constant_features;
     int effective_neighbors{};
-    std::array<UmapFeatureAvailability, kUmapFeatureCount> availability;
+    std::array<AtomEmbeddingFeatureAvailability, kAtomEmbeddingFeatureCount> availability;
     std::optional<JointMapNormalization> map_normalization;
     std::string reconstruction_contract, reconstruction_donor_policy;
     std::size_t reconstruction_donors{}, reconstructed_halos{};
@@ -41,16 +41,16 @@ struct PreparedUmapInput
     bool accepted_population_complete{};
 };
 
-std::optional<PreparedUmapInput> BuildUmapInput(
+std::optional<PreparedAtomEmbeddingInput> BuildAtomEmbeddingInput(
     const ModelObject & model, std::string_view model_key_tag,
     int requested_neighbors, std::string & error_message);
 
-std::optional<PreparedUmapInput> BuildAndStandardizeInput(
-    const ModelObject & model, std::vector<UmapFeatureRow> source_rows,
+std::optional<PreparedAtomEmbeddingInput> BuildAndStandardizeInput(
+    const ModelObject & model, std::vector<AtomEmbeddingFeatureRow> source_rows,
     std::string_view model_key_tag, int requested_neighbors, std::string & error_message);
 
-void PopulateUmapBinFeatureMedians(const std::vector<UmapFeatureRow> & rows, UmapBinning & binning);
-std::span<const UmapFeatureDefinition, kUmapFeatureCount> GetUmapFeatureDefinitions();
-std::vector<std::string_view> GetUmapFeatureNames();
+void PopulateBinFeatureMedians(const std::vector<AtomEmbeddingFeatureRow> & rows, UmapBinning & binning);
+std::span<const AtomEmbeddingFeatureDefinition, kAtomEmbeddingFeatureCount> GetAtomEmbeddingFeatureDefinitions();
+std::vector<std::string_view> GetAtomEmbeddingFeatureNames();
 
 } // namespace rhbm_gem::core::classifier

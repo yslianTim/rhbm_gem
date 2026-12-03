@@ -1,8 +1,8 @@
 #include <gtest/gtest.h>
 
 #include "core/classifier/UmapEmbeddingAlgorithm.hpp"
-#include "core/classifier/UmapEmbeddingFeatures.hpp"
-#include "core/classifier/UmapEmbeddingOutput.hpp"
+#include "core/classifier/AtomEmbeddingFeatures.hpp"
+#include "core/classifier/AtomEmbeddingOutput.hpp"
 #include "support/CommandTestHelpers.hpp"
 
 #include <algorithm>
@@ -11,15 +11,17 @@
 
 namespace rhbm_gem::core::classifier {
 
-TEST(UmapEmbeddingOutputTest, WritesEmptyUnavailableValuesAndLeavesPreviousArtifactsInPlace)
+TEST(AtomEmbeddingOutputTest, WritesEmptyUnavailableValuesAndLeavesPreviousArtifactsInPlace)
 {
     const command_test::ScopedTempDir dir{ "umap_unavailable_output_features" };
     const auto output_path = GetEmbeddingOutputPath(dir.path(), "model");
-    const auto bins_path = dir.path() / "umap_embedding_model_mean_shift_bins.csv";
+    const auto bins_path = dir.path() / "atom_feature_embedding_model_mean_shift_bins.csv";
     const auto previous = dir.path() / "umap_embedding_model_second_umap_mean_shift_bins.csv";
+    const auto legacy_csv = dir.path() / "umap_embedding_model.csv";
     std::ofstream(previous) << "previous summary\n";
+    std::ofstream(legacy_csv) << "legacy output\n";
 
-    PreparedUmapInput prepared;
+    PreparedAtomEmbeddingInput prepared;
     prepared.feature_rows.resize(3);
     prepared.configured_spot_indices = {1, 1, 1};
     prepared.elements = {Element::CARBON, Element::CARBON, Element::CARBON};
@@ -35,23 +37,26 @@ TEST(UmapEmbeddingOutputTest, WritesEmptyUnavailableValuesAndLeavesPreviousArtif
         row.features[7] = std::numeric_limits<double>::infinity();
         row.features[8] = -0.5;
     }
-    UmapEmbeddingResult result;
+    AtomEmbeddingResult result;
     result.coordinates = {-1.0, 1.0, 0.0, 0.0, 1.0, -1.0};
     result.mean_shift_coordinates = result.coordinates;
     result.binning = BinMeanShiftEmbedding(
         prepared.feature_rows, result.mean_shift_coordinates, GetUmapSpatialScale(result.coordinates));
-    PopulateUmapBinFeatureMedians(prepared.feature_rows, result.binning);
+    PopulateBinFeatureMedians(prepared.feature_rows, result.binning);
 
     std::string error;
     testing::internal::CaptureStderr();
-    const auto written = WriteEmbeddingOutputs(output_path, prepared, result, UmapEmbeddingRequest{}, error);
+    const auto written = WriteEmbeddingOutputs(output_path, prepared, result, AtomFeatureEmbeddingRequest{}, error);
     const auto diagnostics = testing::internal::GetCapturedStderr();
     ASSERT_TRUE(written) << error;
     EXPECT_NE(diagnostics.find(previous.string()), std::string::npos);
-    EXPECT_EQ(std::ifstream(previous).get(), 'p');
+    std::string line;
+    ASSERT_TRUE(std::getline(std::ifstream(previous), line));
+    EXPECT_EQ(line, "previous summary");
+    ASSERT_TRUE(std::getline(std::ifstream(legacy_csv), line));
+    EXPECT_EQ(line, "legacy output");
 
     std::ifstream points(output_path);
-    std::string line;
     ASSERT_TRUE(std::getline(points, line));
     EXPECT_EQ(std::count(line.begin(), line.end(), ','), 16);
     for (std::size_t index = 0; index < prepared.feature_rows.size(); ++index)

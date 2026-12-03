@@ -8,7 +8,8 @@ The content is split by audience so you can go straight to the guide that matche
 - Set up your environment and install RHBM-GEM.
 - Verify the Python bindings.
 - Run the example workflows.
-- [Atom classification](/docs/user/command/atom_classification.md) from a saved Joint analysis.
+- [Element prediction](/docs/user/command/element_prediction.md) from a saved Joint analysis.
+- [Atomic feature embedding](/docs/user/command/atom_feature_embedding.md) from a saved Joint analysis.
 - Start with [`docs/user/README.md`](/docs/user/README.md) and [`docs/user/getting-started.md`](/docs/user/getting-started.md).
 - Browse shared examples and helper resources in [`resources/README.md`](/resources/README.md).
 

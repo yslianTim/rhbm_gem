@@ -1,5 +1,5 @@
-#include "core/classifier/UmapEmbeddingOutput.hpp"
-#include "core/classifier/UmapEmbeddingFeatures.hpp"
+#include "core/classifier/AtomEmbeddingOutput.hpp"
+#include "core/classifier/AtomEmbeddingFeatures.hpp"
 #include "core/classifier/FeatureScaler.hpp"
 #include "core/classifier/UmapSpotCategories.hpp"
 #include "data/io/detail/PersistenceSchema.hpp"
@@ -23,6 +23,8 @@ namespace rhbm_gem::core::classifier {
 
 namespace {
 
+constexpr std::string_view kOutputPrefix{"atom_feature_embedding_"};
+
 void WriteCsvField(std::ostream & output, std::string_view value)
 {
     if (value.find_first_of(",\"\r\n") == std::string_view::npos)
@@ -41,9 +43,9 @@ void WriteCsvField(std::ostream & output, std::string_view value)
 
 bool WriteEmbedding(
     const std::filesystem::path & output_path,
-    const PreparedUmapInput & prepared,
-    const UmapEmbeddingResult & result,
-    const UmapEmbeddingRequest & request,
+    const PreparedAtomEmbeddingInput & prepared,
+    const AtomEmbeddingResult & result,
+    const AtomFeatureEmbeddingRequest & request,
     std::string & error_message)
 {
     std::ofstream output{ output_path, std::ios::out | std::ios::trunc };
@@ -55,7 +57,7 @@ bool WriteEmbedding(
     }
 
     output << "serial id,residue,spot";
-    for (const auto & definition : GetUmapFeatureDefinitions()) output << ',' << definition.name;
+    for (const auto & definition : GetAtomEmbeddingFeatureDefinitions()) output << ',' << definition.name;
     output << ",umap x,umap y,mean shift x,mean shift y,bin number\n";
     output << std::setprecision(std::numeric_limits<double>::max_digits10);
     for (std::size_t observation = 0;
@@ -68,7 +70,7 @@ bool WriteEmbedding(
         output << ',';
         WriteCsvField(output, row.spot);
         for (std::size_t feature = 0;
-            feature < kUmapFeatureCount;
+            feature < kAtomEmbeddingFeatureCount;
             ++feature)
         {
             output << ',';
@@ -84,7 +86,7 @@ bool WriteEmbedding(
     output.close();
     boost::json::array output_features;
     boost::json::object semantics, feature_exclusions, unavailable_reasons;
-    const auto definitions = GetUmapFeatureDefinitions();
+    const auto definitions = GetAtomEmbeddingFeatureDefinitions();
     for (std::size_t index = 0; index < definitions.size(); ++index)
     {
         const auto & definition = definitions[index];
@@ -135,7 +137,7 @@ bool WriteEmbedding(
         { "estimator", "joint-components" },
         { "output_features", std::move(output_features) },
         { "feature_values", "before UMAP MAD standardization" },
-        { "features", boost::json::value_from(GetUmapFeatureNames()) },
+        { "features", boost::json::value_from(GetAtomEmbeddingFeatureNames()) },
         { "joint_run_id", prepared.joint_run_id.empty() ? boost::json::value{} : boost::json::value{prepared.joint_run_id} },
         { "joint_population", boost::json::object{
             { "complete", prepared.accepted_population_complete },
@@ -198,7 +200,7 @@ bool WriteEmbedding(
 }
 
 bool WriteMeanShiftBins(
-    const PreparedUmapInput & prepared,
+    const PreparedAtomEmbeddingInput & prepared,
     const UmapBinning & binning,
     const std::filesystem::path & output_path,
     std::string & error_message)
@@ -210,7 +212,7 @@ bool WriteMeanShiftBins(
         return false;
     }
     output << "bin number,bin x,bin y,point count";
-    for (const auto & definition : GetUmapFeatureDefinitions())
+    for (const auto & definition : GetAtomEmbeddingFeatureDefinitions())
         output << ',' << definition.name << " median of bin";
     output << ",spot class count,1st dominate spot,1st dominate spot count,1st dominate spot count ratio,"
         "2nd dominate spot,2nd dominate spot count,2nd dominate spot count ratio,"
@@ -271,14 +273,14 @@ std::filesystem::path GetEmbeddingOutputPath(
     const std::filesystem::path & output_dir,
     const std::string & model_key_tag)
 {
-    return output_dir / ("umap_embedding_" + path_helper::EnsureSanitizedTag(model_key_tag) + ".csv");
+    return output_dir / (std::string(kOutputPrefix) + path_helper::EnsureSanitizedTag(model_key_tag) + ".csv");
 }
 
 bool WriteEmbeddingOutputs(
     const std::filesystem::path & output_path,
-    const PreparedUmapInput & prepared,
-    const UmapEmbeddingResult & result,
-    const UmapEmbeddingRequest & request,
+    const PreparedAtomEmbeddingInput & prepared,
+    const AtomEmbeddingResult & result,
+    const AtomFeatureEmbeddingRequest & request,
     std::string & error_message)
 {
     if (!WriteEmbedding(output_path, prepared, result, request, error_message)) return false;
@@ -293,12 +295,17 @@ bool WriteEmbeddingOutputs(
     Logger::Log(LogLevel::Info,
         "UMAP mean shift bin count: " + std::to_string(result.binning.bins.size()));
 
-    for (const auto suffix : {"_second_umap_mean_shift_bins.csv", "_second_umap.pdf", "_second_umap_mean_shift.pdf"})
+    auto previous_name = output_stem.filename().string();
+    if (previous_name.starts_with(kOutputPrefix))
     {
-        const auto previous = output_stem.string() + suffix;
-        std::error_code error;
-        if (std::filesystem::exists(std::filesystem::symlink_status(previous, error)))
-            Logger::Log(LogLevel::Warning, "Previous UMAP output remains in this folder: " + previous);
+        previous_name.replace(0, kOutputPrefix.size(), "umap_embedding_");
+        for (const auto suffix : {"_second_umap_mean_shift_bins.csv", "_second_umap.pdf", "_second_umap_mean_shift.pdf"})
+        {
+            const auto previous = output_stem.parent_path() / (previous_name + suffix);
+            std::error_code error;
+            if (std::filesystem::exists(std::filesystem::symlink_status(previous, error)))
+                Logger::Log(LogLevel::Warning, "Previous UMAP output remains in this folder: " + previous.string());
+        }
     }
     return true;
 }

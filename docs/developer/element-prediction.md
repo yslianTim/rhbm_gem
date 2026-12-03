@@ -1,6 +1,6 @@
-# Atom classification
+# Element prediction
 
-`atom_classification` predicts the closed classes C, N, O and S from a read-only
+`element_prediction` predicts the closed classes C, N, O and S from a read-only
 SQLite v28 snapshot. It uses a fixed fitted model with 12,426 references from
 eight Apoferritin reconstructions. The caller explicitly authorizes the class
 scope. The existing non-hydrogen mask and persisted Output identities define
@@ -67,7 +67,7 @@ JSON are staged together, with the checksum-bearing sidecar published last.
 
 ## Resource layout and correctness checks
 
-The model is installed under `share/RHBM_GEM/models/atom_classification_v1.json`
+The model is installed under `share/RHBM_GEM/models/element_prediction_v1.json`
 by default. Build-tree executables use the same relative layout. Resource
 lookup starts at the executable or linked library, so the install prefix can
 move as a unit. Each prediction only requires the fitted model and query
@@ -84,5 +84,5 @@ production migration matched 22,637 previously fixed CNOS predictions on
 8DQV, 9EVX and 6CVM with 100% integrated coverage. The minimum balanced accuracy
 was 97.73% and the minimum accuracy was 98.64%. These measures describe the
 benchmark used during policy selection. Sulfur precision was 71.43% on that
-benchmark. The [user guide](/docs/user/command/atom_classification.md) describes
+benchmark. The [user guide](/docs/user/command/element_prediction.md) describes
 the supported scope and output.

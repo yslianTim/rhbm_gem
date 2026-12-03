@@ -167,10 +167,10 @@ std::vector<std::string> BuildExpectedCommandNames()
         "result_dump",
         "map_simulation",
         "rhbm_test",
-        "atom_classification",
+        "element_prediction",
     };
 #ifdef RHBM_GEM_ENABLE_UMAP
-    expected.emplace_back("umap_embedding");
+    expected.emplace_back("atom_feature_embedding");
 #endif
 #ifdef RHBM_GEM_ENABLE_EXPERIMENTAL_FEATURE
     expected.emplace_back("map_visualization");
@@ -259,12 +259,35 @@ TEST(CommandCatalogTest, UmapCommandVisibilityFollowsFeatureGuard)
 {
     const auto command_names{ BuildCommandNames() };
     const auto match{ std::find(
-        command_names.begin(), command_names.end(), "umap_embedding") };
+        command_names.begin(), command_names.end(), "atom_feature_embedding") };
 #ifdef RHBM_GEM_ENABLE_UMAP
     EXPECT_NE(match, command_names.end());
 #else
     EXPECT_EQ(match, command_names.end());
 #endif
+}
+
+TEST(CommandCatalogTest, RenamedCommandsAppearUnderTheirCurrentCliNames)
+{
+    char program[]{ "RHBM-GEM" };
+    char help_flag[]{ "--help" };
+    char * help_argv[]{ program, help_flag };
+    testing::internal::CaptureStdout();
+    const auto status = RunCommandCLI(2, help_argv);
+    const auto help = testing::internal::GetCapturedStdout();
+    EXPECT_EQ(status, 0);
+    EXPECT_NE(help.find("element_prediction"), std::string::npos);
+#ifdef RHBM_GEM_ENABLE_UMAP
+    EXPECT_NE(help.find("atom_feature_embedding"), std::string::npos);
+#else
+    EXPECT_EQ(help.find("atom_feature_embedding"), std::string::npos);
+#endif
+    for (std::string name : { "atom_classification", "umap_embedding" })
+    {
+        EXPECT_EQ(help.find(name), std::string::npos);
+        char * removed_argv[]{ program, name.data() };
+        EXPECT_NE(RunCommandCLI(2, removed_argv), 0);
+    }
 }
 
 TEST(CommandCatalogTest, RunCommandCLIReturnsSuccessForHelpRequest)

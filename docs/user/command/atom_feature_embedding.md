@@ -1,6 +1,6 @@
-# `umap_embedding`
+# `atom_feature_embedding`
 
-`umap_embedding` reads one model from a SQLite v28 analysis database. It
+`atom_feature_embedding` reads one model from a SQLite v28 analysis database. It
 prepares atom-level features, retains complete rows, applies MAD robust scaling,
 and runs one two-dimensional UMAP, one mean shift, and one binning pass. The bin
 medians describe the final bins.
@@ -21,7 +21,7 @@ plots when ROOT is available.
 Select a model saved by `potential_analysis` using its database key.
 
 ```bash
-RHBM-GEM umap_embedding --database analysis.sqlite --model-key model \
+RHBM-GEM atom_feature_embedding --database analysis.sqlite --model-key model \
   --folder embedding_output --neighbors 15 --min-dist 0.1 --epochs 0 \
   --seed 42 --jobs 1
 ```
@@ -32,13 +32,13 @@ accepts values from 0 to 1. For a reproducible rerun, hold the saved model,
 parameters, seed, job count, and dependency versions fixed. A change in the
 spectral-initialization worker count can change coordinates.
 
-C++ exposes `rhbm_gem::core::UmapEmbeddingRequest` through `RunCommand`. The Python
+C++ exposes `rhbm_gem::core::AtomFeatureEmbeddingRequest` through `RunCommand`. The Python
 binding uses the same executor.
 
 ```python
 import rhbm_gem_module as rgm
 
-request = rgm.UmapEmbeddingRequest()
+request = rgm.AtomFeatureEmbeddingRequest()
 request.database_path = "analysis.sqlite"
 request.model_key_tag = "model"
 request.output_dir = "embedding_output"
@@ -49,7 +49,7 @@ result = rgm.RunCommand(request)
 
 All nine features are enabled by default in this order. To change the input
 columns, edit the `include_in_umap` flags in `kFeatureDefinitions` in
-`src/core/classifier/UmapEmbeddingFeatures.cpp` and rebuild with at least one
+`src/core/classifier/AtomEmbeddingFeatures.cpp` and rebuild with at least one
 column enabled. The per-atom CSV always has the nine raw feature columns, in
 registry order.
 
@@ -97,9 +97,9 @@ example, `A = 0` is valid when `median(A) > 0`, and `I_C = 0` is valid when
 The shared signal calculation supplies the B4/Y2 features `A / median(A)`,
 `τ / median(τ)` and `C × median(τ)² / median(A)`, and the B5/Y5 features
 `M / median(M)`, `τ / median(τ)` and `I_C / M`. Use
-[`atom_classification`](/docs/user/command/atom_classification.md) for element
+[`element_prediction`](/docs/user/command/element_prediction.md) for element
 predictions. Its fitted artifact, frozen metric and class priors are used
-by the classifier. UMAP is a separate command with its own input scaling.
+by the classifier. The embedding uses its own run-local input scaling.
 
 ## Row retention and scaling
 
@@ -131,7 +131,7 @@ own column, with the midpoint of the middle pair for even counts.
 
 ## Outputs
 
-Files use the prefix `umap_embedding_<sanitized-model-key>`.
+Files use the prefix `atom_feature_embedding_<sanitized-model-key>`.
 
 | Suffix | Contents |
 | --- | --- |

@@ -22,11 +22,11 @@ EXPECTED_COMMON_FIELDS = {
 }
 
 DATABASE_REQUEST_TYPES = {
-    "AtomClassificationRequest",
+    "ElementPredictionRequest",
     "PotentialAnalysisRequest",
     "PotentialDisplayRequest",
     "ResultDumpRequest",
-    "UmapEmbeddingRequest",
+    "AtomFeatureEmbeddingRequest",
 }
 
 
@@ -36,6 +36,9 @@ def assert_module_surface() -> None:
     assert hasattr(m, "CommandOutcome")
     assert hasattr(m.CommandOutcome, "JOINT_NOT_CONVERGED")
     assert hasattr(m, "RunCommand")
+    assert hasattr(m, "ElementPredictionRequest")
+    assert not hasattr(m, "AtomClassificationRequest")
+    assert not hasattr(m, "UmapEmbeddingRequest")
     assert hasattr(m, "PainterType")
     assert not hasattr(m.PainterType, "QSCORE")
     assert hasattr(m, "PrinterType")
@@ -55,9 +58,9 @@ def assert_module_surface() -> None:
         assert not hasattr(m, "PositionEstimationRequest")
 
     if UMAP_ENABLED:
-        assert hasattr(m, "UmapEmbeddingRequest")
+        assert hasattr(m, "AtomFeatureEmbeddingRequest")
     else:
-        assert not hasattr(m, "UmapEmbeddingRequest")
+        assert not hasattr(m, "AtomFeatureEmbeddingRequest")
 
     for old_run_name in (
         "RunPotentialAnalysis",
@@ -73,7 +76,7 @@ def assert_module_surface() -> None:
 
 def assert_request_objects_are_usable() -> None:
     request_types = [
-        m.AtomClassificationRequest,
+        m.ElementPredictionRequest,
         m.PotentialAnalysisRequest,
         m.PotentialDisplayRequest,
         m.ResultDumpRequest,
@@ -88,7 +91,7 @@ def assert_request_objects_are_usable() -> None:
             ]
         )
     if UMAP_ENABLED:
-        request_types.append(m.UmapEmbeddingRequest)
+        request_types.append(m.AtomFeatureEmbeddingRequest)
 
     for request_type in request_types:
         request = request_type()
@@ -156,7 +159,7 @@ def assert_request_objects_are_usable() -> None:
     assert display.painter_choice == m.PainterType.GAUS
 
     if UMAP_ENABLED:
-        umap = m.UmapEmbeddingRequest()
+        umap = m.AtomFeatureEmbeddingRequest()
         assert hasattr(umap, "database_path")
         assert hasattr(umap, "model_key_tag")
         assert not hasattr(umap, "input_csv_path")
@@ -195,7 +198,7 @@ def assert_umap_runtime_behavior() -> None:
 
     with tempfile.TemporaryDirectory(prefix="rhbm_umap_python_") as temp_dir:
         workdir = Path(temp_dir)
-        request = m.UmapEmbeddingRequest()
+        request = m.AtomFeatureEmbeddingRequest()
         request.database_path = workdir / "missing.sqlite"
         request.model_key_tag = "python"
         request.output_dir = workdir / "output"

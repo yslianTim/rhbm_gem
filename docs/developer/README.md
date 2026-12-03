@@ -38,7 +38,7 @@ with project internals.
 - Read [release compliance](release-compliance.md) before preparing a source
   or binary release.
 
-## Atom classification
+## Element prediction
 
-- [Production atom classification](atom-classification.md) covers feature preparation,
+- [Production element prediction](element-prediction.md) covers feature preparation,
   the fitted model, exact inference and output.

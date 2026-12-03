@@ -63,7 +63,7 @@ std::string OutputStem(std::string_view key)
             filename += hex[c & 15];
         }
     }
-    return filename + "_atom_classification";
+    return filename + "_element_prediction";
 }
 
 void CsvString(std::ostream & out, std::string_view value)
@@ -155,7 +155,7 @@ private:
     bool m_preserve{};
 };
 
-void WriteClassificationOutput(const AtomClassificationRequest & request, const ModelObject & model,
+void WriteClassificationOutput(const ElementPredictionRequest & request, const ModelObject & model,
     const PreparedClassificationFeatures & features, std::span<const ElementPrediction> predictions,
     const ClassificationPredictionTimings & timing, Clock::time_point start,
     double snapshot_seconds, double artifact_seconds, double index_seconds, double inference_seconds,
@@ -254,22 +254,22 @@ void WriteClassificationOutput(const AtomClassificationRequest & request, const 
     sidecar << json::serialize(metadata) << '\n';
     sidecar.close();
     publication.Publish(csv, json_path, request.database_path);
-    Logger::Log(LogLevel::Info, "Saved atom classification to " + csv.string());
+    Logger::Log(LogLevel::Info, "Saved element predictions to " + csv.string());
 }
 
 } // namespace
 
 namespace command_internal {
 
-CommandResult ExecuteAtomClassificationCommand(const AtomClassificationRequest & request)
+CommandResult ExecuteElementPredictionCommand(const ElementPredictionRequest & request)
 {
-    CommandRunner<AtomClassificationRequest> runner;
+    CommandRunner<ElementPredictionRequest> runner;
     return runner.Run(request, [](auto & run, auto & options) {
-        run.RequireExistingPath(options, &AtomClassificationRequest::database_path);
-        run.RequireNonEmptyList(options, &AtomClassificationRequest::model_key_tag);
-        run.RequireOptionalExistingPath(options, &AtomClassificationRequest::atom_ids_path);
+        run.RequireExistingPath(options, &ElementPredictionRequest::database_path);
+        run.RequireNonEmptyList(options, &ElementPredictionRequest::model_key_tag);
+        run.RequireOptionalExistingPath(options, &ElementPredictionRequest::atom_ids_path);
         if (!options.assume_cnos)
-            run.AddFieldValidationError(&AtomClassificationRequest::assume_cnos, "Explicit CNOS scope is required.");
+            run.AddFieldValidationError(&ElementPredictionRequest::assume_cnos, "Explicit CNOS scope is required.");
     }, [&](const auto & options) {
         try
         {

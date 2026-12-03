@@ -1,8 +1,8 @@
 #include "detail/CommandRunner.hpp"
 #include "core/classifier/UmapEmbeddingAlgorithm.hpp"
-#include "core/classifier/UmapEmbeddingFeatures.hpp"
-#include "core/classifier/UmapEmbeddingOutput.hpp"
-#include "core/classifier/UmapEmbeddingPlot.hpp"
+#include "core/classifier/AtomEmbeddingFeatures.hpp"
+#include "core/classifier/AtomEmbeddingOutput.hpp"
+#include "core/classifier/AtomEmbeddingPlot.hpp"
 
 #include <rhbm_gem/data/io/DataRepository.hpp>
 #include <rhbm_gem/data/object/ModelObject.hpp>
@@ -22,8 +22,8 @@ namespace rhbm_gem::core {
 
 namespace {
 
-using classifier::PreparedUmapInput;
-using classifier::UmapEmbeddingResult;
+using classifier::PreparedAtomEmbeddingInput;
+using classifier::AtomEmbeddingResult;
 
 std::string JoinFeatureNames(const std::vector<std::string_view> & names)
 {
@@ -37,11 +37,11 @@ std::string JoinFeatureNames(const std::vector<std::string_view> & names)
 }
 
 void NormalizeAndValidateRequest(
-    CommandRunner<UmapEmbeddingRequest> & runner,
-    UmapEmbeddingRequest & request)
+    CommandRunner<AtomFeatureEmbeddingRequest> & runner,
+    AtomFeatureEmbeddingRequest & request)
 {
-    runner.RequireExistingPath(request, &UmapEmbeddingRequest::database_path);
-    runner.RequireNonEmptyList(request, &UmapEmbeddingRequest::model_key_tag);
+    runner.RequireExistingPath(request, &AtomFeatureEmbeddingRequest::database_path);
+    runner.RequireNonEmptyList(request, &AtomFeatureEmbeddingRequest::model_key_tag);
 
     std::error_code file_error;
     if (!request.database_path.empty()
@@ -49,13 +49,13 @@ void NormalizeAndValidateRequest(
         && !std::filesystem::is_regular_file(request.database_path, file_error))
     {
         runner.AddFieldValidationError(
-            &UmapEmbeddingRequest::database_path,
+            &AtomFeatureEmbeddingRequest::database_path,
             "database_path must name a regular file: " + request.database_path.string());
     }
     if (request.num_neighbors < 2)
     {
         runner.AddFieldValidationError(
-            &UmapEmbeddingRequest::num_neighbors,
+            &AtomFeatureEmbeddingRequest::num_neighbors,
             "num_neighbors must be at least 2.");
     }
     if (!std::isfinite(request.min_dist)
@@ -63,21 +63,21 @@ void NormalizeAndValidateRequest(
         || request.min_dist > 1)
     {
         runner.AddFieldValidationError(
-            &UmapEmbeddingRequest::min_dist,
+            &AtomFeatureEmbeddingRequest::min_dist,
             "min_dist must be a finite value within [0, 1].");
     }
     if (request.num_epochs < 0)
     {
         runner.AddFieldValidationError(
-            &UmapEmbeddingRequest::num_epochs,
+            &AtomFeatureEmbeddingRequest::num_epochs,
             "num_epochs must be non-negative.");
     }
 }
 
 void ValidatePreparedRequest(
-    CommandRunner<UmapEmbeddingRequest> & runner,
-    const UmapEmbeddingRequest & request,
-    std::optional<PreparedUmapInput> & prepared_input,
+    CommandRunner<AtomFeatureEmbeddingRequest> & runner,
+    const AtomFeatureEmbeddingRequest & request,
+    std::optional<PreparedAtomEmbeddingInput> & prepared_input,
     std::filesystem::path & output_path)
 {
     std::unique_ptr<ModelObject> model_object;
@@ -91,7 +91,7 @@ void ValidatePreparedRequest(
         catch (const std::exception & error)
         {
             runner.AddFieldValidationError(
-                &UmapEmbeddingRequest::model_key_tag,
+                &AtomFeatureEmbeddingRequest::model_key_tag,
                 "Failed to load model key '" + request.model_key_tag
                     + "': " + error.what());
             return;
@@ -100,7 +100,7 @@ void ValidatePreparedRequest(
     catch (const std::exception & error)
     {
         runner.AddFieldValidationError(
-            &UmapEmbeddingRequest::database_path,
+            &AtomFeatureEmbeddingRequest::database_path,
             "Failed to open or validate database '"
                 + request.database_path.string() + "': " + error.what());
         return;
@@ -109,13 +109,13 @@ void ValidatePreparedRequest(
     std::string preparation_error;
     try
     {
-        prepared_input = classifier::BuildUmapInput(
+        prepared_input = classifier::BuildAtomEmbeddingInput(
             *model_object, request.model_key_tag, request.num_neighbors, preparation_error);
     }
     catch (const std::exception & error)
     {
         runner.AddFieldValidationError(
-            &UmapEmbeddingRequest::model_key_tag,
+            &AtomFeatureEmbeddingRequest::model_key_tag,
             "Failed to build UMAP features for model key '"
                 + request.model_key_tag + "': " + error.what());
         return;
@@ -123,7 +123,7 @@ void ValidatePreparedRequest(
     if (!prepared_input)
     {
         runner.AddFieldValidationError(
-            &UmapEmbeddingRequest::model_key_tag,
+            &AtomFeatureEmbeddingRequest::model_key_tag,
             preparation_error);
         return;
     }
@@ -133,14 +133,14 @@ void ValidatePreparedRequest(
     if (!prepared_input->constant_features.empty())
     {
         runner.AddFieldNormalizationWarning(
-            &UmapEmbeddingRequest::model_key_tag,
+            &AtomFeatureEmbeddingRequest::model_key_tag,
             "Constant feature columns were standardized to zero: "
                 + JoinFeatureNames(prepared_input->constant_features) + ".");
     }
     if (prepared_input->effective_neighbors != request.num_neighbors)
     {
         runner.AddFieldNormalizationWarning(
-            &UmapEmbeddingRequest::num_neighbors,
+            &AtomFeatureEmbeddingRequest::num_neighbors,
             "num_neighbors was limited to "
                 + std::to_string(prepared_input->effective_neighbors)
                 + " for " + std::to_string(prepared_input->feature_rows.size())
@@ -149,12 +149,12 @@ void ValidatePreparedRequest(
 }
 
 bool ExecutePreparedRequest(
-    CommandRunner<UmapEmbeddingRequest> & runner,
-    const UmapEmbeddingRequest & request,
-    const PreparedUmapInput & prepared,
+    CommandRunner<AtomFeatureEmbeddingRequest> & runner,
+    const AtomFeatureEmbeddingRequest & request,
+    const PreparedAtomEmbeddingInput & prepared,
     const std::filesystem::path & output_path)
 {
-    UmapEmbeddingResult result;
+    AtomEmbeddingResult result;
     try
     {
         result.coordinates = classifier::RunUmap(prepared.features, prepared.effective_neighbors,
@@ -206,7 +206,7 @@ bool ExecutePreparedRequest(
     {
         result.binning = classifier::BinMeanShiftEmbedding(
             prepared.feature_rows, result.mean_shift_coordinates, scale);
-        classifier::PopulateUmapBinFeatureMedians(prepared.feature_rows, result.binning);
+        classifier::PopulateBinFeatureMedians(prepared.feature_rows, result.binning);
     }
     catch (const std::exception & error)
     {
@@ -230,10 +230,10 @@ bool ExecutePreparedRequest(
 
 namespace command_internal {
 
-CommandResult ExecuteUmapEmbeddingCommand(const UmapEmbeddingRequest & request)
+CommandResult ExecuteAtomFeatureEmbeddingCommand(const AtomFeatureEmbeddingRequest & request)
 {
-    CommandRunner<UmapEmbeddingRequest> runner;
-    std::optional<PreparedUmapInput> prepared_input;
+    CommandRunner<AtomFeatureEmbeddingRequest> runner;
+    std::optional<PreparedAtomEmbeddingInput> prepared_input;
     std::filesystem::path output_path;
     return runner.Run(
         request,

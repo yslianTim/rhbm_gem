@@ -317,7 +317,7 @@ void BindCliField(
     {
         BindEnumCliField(command, request, field);
     }
-    else if constexpr (std::is_same_v<Request, AtomClassificationRequest> && std::is_same_v<FieldType, bool>)
+    else if constexpr (std::is_same_v<Request, ElementPredictionRequest> && std::is_same_v<FieldType, bool>)
     {
         command.add_flag(field.cli_flags, request->*(field.member), field.help);
     }

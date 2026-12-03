@@ -32,9 +32,9 @@ void SaveClassificationFixture(const fs::path & path, const std::string & key)
     DataRepository(path).SaveModel(model, key);
 }
 
-TEST(AtomClassificationCommand, CliRequiresExplicitScopeAndWritesVerifiedReadOnlyResults)
+TEST(ElementPredictionCommand, CliRequiresExplicitScopeAndWritesVerifiedReadOnlyResults)
 {
-    const command_test::ScopedTempDir sandbox("atom_classification");
+    const command_test::ScopedTempDir sandbox("element_prediction");
     const auto database = sandbox.path() / "input.sqlite";
     const auto results = sandbox.path() / "results";
     const auto inventory = sandbox.path() / "ids.txt";
@@ -45,7 +45,7 @@ TEST(AtomClassificationCommand, CliRequiresExplicitScopeAndWritesVerifiedReadOnl
 #ifndef _WIN32
     fs::permissions(database, fs::perms::owner_read, fs::perm_options::replace);
 #endif
-    std::vector<std::string> args{"RHBM-GEM","atom_classification","-d",database.string(),
+    std::vector<std::string> args{"RHBM-GEM","element_prediction","-d",database.string(),
         "-k","query","-o",results.string(),"--atom-ids",inventory.string(),"-v","0"};
     const auto run = [&] {
         std::vector<char *> argv;
@@ -56,9 +56,9 @@ TEST(AtomClassificationCommand, CliRequiresExplicitScopeAndWritesVerifiedReadOnl
     EXPECT_FALSE(fs::exists(results));
     args.emplace_back("--assume-cnos");
     ASSERT_EQ(run(), 0);
-    const auto csv = results / "query_atom_classification.csv";
+    const auto csv = results / "query_element_prediction.csv";
     ASSERT_TRUE(fs::is_regular_file(csv));
-    std::ifstream sidecar(results / "query_atom_classification_metadata.json");
+    std::ifstream sidecar(results / "query_element_prediction_metadata.json");
     const auto metadata = json::parse(sidecar).as_object();
     EXPECT_EQ(metadata.at("target_scope").as_string(), "explicit-output-serials");
     EXPECT_EQ(metadata.at("target_count").to_number<int>(), 1);
@@ -74,18 +74,24 @@ TEST(AtomClassificationCommand, CliRequiresExplicitScopeAndWritesVerifiedReadOnl
     EXPECT_FALSE(std::getline(rows, line));
 }
 
-TEST(AtomClassificationCommand, RejectsOutOfScopeAndPreservesResultsOnPublicationFailure)
+TEST(ElementPredictionCommand, RejectsOutOfScopeAndPreservesResultsOnPublicationFailure)
 {
-    const command_test::ScopedTempDir sandbox("atom_classification_errors");
-    AtomClassificationRequest request;
+    const command_test::ScopedTempDir sandbox("element_prediction_errors");
+    ElementPredictionRequest request;
     request.database_path = sandbox.path() / "input.sqlite";
     request.model_key_tag = "../query";
     request.assume_cnos = true;
     request.output_dir = sandbox.path();
     request.atom_ids_path = sandbox.path() / "ids.txt";
     SaveClassificationFixture(request.database_path, request.model_key_tag);
-    const auto csv = sandbox.path() / "..%2Fquery_atom_classification.csv";
-    const auto metadata = sandbox.path() / "..%2Fquery_atom_classification_metadata.json";
+    const auto csv = sandbox.path() / "..%2Fquery_element_prediction.csv";
+    const auto metadata = sandbox.path() / "..%2Fquery_element_prediction_metadata.json";
+    const auto previous_csv = sandbox.path() / "..%2Fquery_atom_classification.csv";
+    const auto previous_metadata = sandbox.path() / "..%2Fquery_atom_classification_metadata.json";
+    std::ofstream(previous_csv) << "previous predictions\n";
+    std::ofstream(previous_metadata) << "previous metadata\n";
+    const auto previous_csv_digest = FileSha256(previous_csv);
+    const auto previous_metadata_digest = FileSha256(previous_metadata);
     std::ofstream(request.atom_ids_path) << "99\n";
     EXPECT_FALSE(RunCommand(request).succeeded);
     EXPECT_FALSE(fs::exists(csv));
@@ -100,6 +106,8 @@ TEST(AtomClassificationCommand, RejectsOutOfScopeAndPreservesResultsOnPublicatio
     EXPECT_FALSE(RunCommand(request).succeeded);
     EXPECT_EQ(FileSha256(csv), digest);
     EXPECT_TRUE(fs::is_directory(metadata));
+    EXPECT_EQ(FileSha256(previous_csv), previous_csv_digest);
+    EXPECT_EQ(FileSha256(previous_metadata), previous_metadata_digest);
 }
 
 } // namespace

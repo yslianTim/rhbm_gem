@@ -157,7 +157,7 @@ Original row/global voxel identity, unavailable reasons and provenance.
 
 JointStage uses `AssessLocalFittingPeelingRatio(PeelingRegion::Tail)` for
 coverage and ratio availability diagnostics after publishing Peeling.
-`umap_embedding` uses the same assessment for Signal `[0, 1]` Å and
+`atom_feature_embedding` uses the same assessment for Signal `[0, 1]` Å and
 Tail `(1, 2]` Å. Classification compares squared distances from the stored
 observations. A complete region contributes every binary64 raw/peeled pair
 to `sum(|raw - peeled|) / (sum(|raw - peeled|) + sum(|peeled|))`, with

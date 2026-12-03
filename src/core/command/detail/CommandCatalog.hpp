@@ -194,12 +194,12 @@ struct RequestFieldCatalog<RHBMTestRequest>
 };
 
 template <>
-struct RequestFieldCatalog<AtomClassificationRequest>
+struct RequestFieldCatalog<ElementPredictionRequest>
 {
     template <typename Visitor>
     static void Visit(Visitor && visitor)
     {
-        using Self = AtomClassificationRequest;
+        using Self = ElementPredictionRequest;
         VisitFieldList(visitor,
             RequestField{"database_path", "-d,--database", "Saved analysis SQLite database", &Self::database_path},
             RequestField{"model_key_tag", "-k,--model-key", "Saved Model key", &Self::model_key_tag},
@@ -211,12 +211,12 @@ struct RequestFieldCatalog<AtomClassificationRequest>
 
 #ifdef RHBM_GEM_ENABLE_UMAP
 template <>
-struct RequestFieldCatalog<UmapEmbeddingRequest>
+struct RequestFieldCatalog<AtomFeatureEmbeddingRequest>
 {
     template <typename Visitor>
     static void Visit(Visitor && visitor)
     {
-        using Self = UmapEmbeddingRequest;
+        using Self = AtomFeatureEmbeddingRequest;
         VisitFieldList(visitor,
             RequestField{ "database_path", "-d,--database",
                 "Database file path",
@@ -302,9 +302,9 @@ CommandResult ExecutePotentialDisplayCommand(const PotentialDisplayRequest & req
 CommandResult ExecuteResultDumpCommand(const ResultDumpRequest & request);
 CommandResult ExecuteMapSimulationCommand(const MapSimulationRequest & request);
 CommandResult ExecuteRHBMTestCommand(const RHBMTestRequest & request);
-CommandResult ExecuteAtomClassificationCommand(const AtomClassificationRequest & request);
+CommandResult ExecuteElementPredictionCommand(const ElementPredictionRequest & request);
 #ifdef RHBM_GEM_ENABLE_UMAP
-CommandResult ExecuteUmapEmbeddingCommand(const UmapEmbeddingRequest & request);
+CommandResult ExecuteAtomFeatureEmbeddingCommand(const AtomFeatureEmbeddingRequest & request);
 #endif
 #ifdef RHBM_GEM_ENABLE_EXPERIMENTAL_FEATURE
 CommandResult ExecuteMapVisualizationCommand(const MapVisualizationRequest & request);
@@ -354,18 +354,18 @@ inline constexpr auto kStableCommands = std::tuple{
         "RHBMTestRequest",
         ExecuteRHBMTestCommand
     },
-    CommandEntry<AtomClassificationRequest>{
-        "atom_classification",
+    CommandEntry<ElementPredictionRequest>{
+        "element_prediction",
         "Predict C, N, O, S elements from stored Joint signal and geometry",
-        "AtomClassificationRequest",
-        ExecuteAtomClassificationCommand
+        "ElementPredictionRequest",
+        ExecuteElementPredictionCommand
     },
 #ifdef RHBM_GEM_ENABLE_UMAP
-    CommandEntry<UmapEmbeddingRequest>{
-        "umap_embedding",
-        "Create a 2D UMAP embedding from a saved model",
-        "UmapEmbeddingRequest",
-        ExecuteUmapEmbeddingCommand
+    CommandEntry<AtomFeatureEmbeddingRequest>{
+        "atom_feature_embedding",
+        "Represent saved atomic features in 2D with UMAP, mean shift and binning",
+        "AtomFeatureEmbeddingRequest",
+        ExecuteAtomFeatureEmbeddingCommand
     },
 #endif
 };

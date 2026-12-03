@@ -6,7 +6,7 @@ If you only want to install and run the project, use [`/docs/user/getting-starte
 
 Top-level CMake logic is split into modular files under `/cmake/` (`RHBMGemOptions`, `RHBMGemDependencies`, `RHBMGemInstall`, `RHBMGemDevTools`) to keep maintenance localized while keeping test and lint entrypoints co-located.
 All executable runtime targets from a build tree (CLI and C++ test executables) are emitted under `<build-dir>/bin/`.
-The fitted model for [atom classification](atom-classification.md) is copied to
+The fitted model for [element prediction](element-prediction.md) is copied to
 `<build-dir>/share/RHBM_GEM/models/` and installed under
 `<prefix>/<CMAKE_INSTALL_DATADIR>/RHBM_GEM/models/`. It is available with UMAP
 and ROOT enabled or disabled.
@@ -23,11 +23,11 @@ Joint builds. There is no sparse-backend CMake selector; do not add a backend
 - `RHBM_GEM_DEP_PROVIDER=SYSTEM`: strictly require system packages for Eigen3 `>=5.0.0,<6.0.0`, CLI11, SQLite3, and Boost >=1.90; also require `pybind11` plus Python development headers when bindings are enabled, and GTest when tests are enabled. UMAP is the only dependency group with the system-preferred fallback described below.
 - `RHBM_GEM_DEP_PROVIDER=FETCH`: use pinned `FetchContent` sources for Eigen3 5.0.0, CLI11, SQLite3, and Boost >=1.90; additionally fetch `pybind11` when bindings are enabled and GTest when tests are enabled.
 
-The stable `umap_embedding` command is enabled by default. Set `RHBM_GEM_ENABLE_UMAP=OFF` to omit the command and avoid resolving its dependencies. When enabled, the build attaches the header-only `libscran::umappp` target to the internal build interface of `rhbm_gem`:
+The stable `atom_feature_embedding` command is enabled by default. Set `RHBM_GEM_ENABLE_UMAP=OFF` to omit the command and avoid resolving its dependencies. When enabled, the build attaches the header-only `libscran::umappp` target to the internal build interface of `rhbm_gem`:
 
 - With the `FETCH` provider, CMake downloads pinned releases of umappp 3.3.2, aarand 1.1.0, irlba 3.1.0, subpar 0.5.0, sanisizer 0.2.0, and knncolle 3.1.0. These build-only dependencies are excluded from the RHBM-GEM installation.
 - With the `SYSTEM` provider, CMake first resolves and validates the real system Eigen3 package, then resolves the UMAP stack in dependency order while preferring each installed package. This ordering avoids unrecoverable nested `REQUIRED` lookups in an incomplete upstream package stack. If umappp or one of its package dependencies (`ltla_aarand`, `ltla_irlba`, `ltla_subpar`, `ltla_sanisizer`, and `knncolle_knncolle`) is unavailable, only the missing UMAP components are fetched at the pinned versions above; a complete installation causes no UMAP download. A build-tree-only package redirect lets fetched targets satisfy later package lookups. The fallback never downloads Eigen, CLI11, SQLite3, Boost, pybind11, or GTest; a qualifying system Eigen3 remains mandatory and is reused by umappp and irlba. Network access is required when a missing UMAP component is not already cached. No patched umappp or irlba package is required. Eigen3 6.x is outside the supported range. Upstream umappp 3.3.2 does not install its generated `ConfigVersion.cmake`, so its system lookup is unversioned and the documented system version remains v3.3.2.
-- UMAP remains an internal dependency: installed consumers of `RHBM_GEM::rhbm_gem` do not need umappp. UMAP-enabled installations export the `RHBM_GEM_ENABLE_UMAP` compile definition so their public `UmapEmbeddingRequest` type matches the linked library.
+- UMAP remains an internal dependency: installed consumers of `RHBM_GEM::rhbm_gem` do not need umappp. UMAP-enabled installations export the `RHBM_GEM_ENABLE_UMAP` compile definition so their public `AtomFeatureEmbeddingRequest` type matches the linked library.
 
 To force fetched dependency sources:
 
@@ -232,7 +232,7 @@ Beginner / common:
 | `RHBM_GEM_DEP_PROVIDER` | `SYSTEM` | Dependency provider mode: `SYSTEM` or `FETCH`. |
 | `BUILD_SHARED_LIBS` | `ON` | Build shared libraries instead of static libraries. |
 | `BUILD_PYTHON_BINDINGS` | `ON` | Build the pybind11 module in `/src/python/`. |
-| `RHBM_GEM_ENABLE_UMAP` | `ON` | Resolve umappp and compile the stable `umap_embedding` command. |
+| `RHBM_GEM_ENABLE_UMAP` | `ON` | Resolve umappp and compile the stable `atom_feature_embedding` command. |
 | `RHBM_GEM_OPENMP_MODE` | `AUTO` | OpenMP mode control: `AUTO`, `ON`, or `OFF`. |
 | `RHBM_GEM_ROOT_MODE` | `AUTO` | ROOT mode control: `AUTO`, `ON`, or `OFF`. |
 | `RHBM_GEM_ENABLE_EXPERIMENTAL_FEATURE` | `OFF` | Enable experimental features across the project. |
@@ -329,7 +329,7 @@ cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DRHBM_GEM_DEP_PROVIDER=FETCH
 # Force system dependencies
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DRHBM_GEM_DEP_PROVIDER=SYSTEM
 
-# Disable the default UMAP embedding command and its dependency stack
+# Disable atom_feature_embedding and its UMAP dependencies
 cmake -S . -B build-no-umap \
   -DCMAKE_BUILD_TYPE=Release \
   -DRHBM_GEM_ENABLE_UMAP=OFF

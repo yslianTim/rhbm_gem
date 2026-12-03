@@ -19,7 +19,7 @@
 #include "core/estimator/joint_component/ContributorReconstruction.hpp"
 #include "support/JointPostprocessingTestHelpers.hpp"
 #include "core/classifier/JointModelResponse.hpp"
-#include "core/classifier/UmapEmbeddingFeatures.hpp"
+#include "core/classifier/AtomEmbeddingFeatures.hpp"
 #include <rhbm_gem/data/object/ModelAnalysisView.hpp>
 #include "core/classifier/UmapEmbeddingAlgorithm.hpp"
 #include "io/sqlite/SQLiteWrapper.hpp"
@@ -50,7 +50,7 @@ namespace rg = rhbm_gem;
 
 namespace classifier = rg::core::classifier;
 
-constexpr std::size_t kUmapCoordinateColumn{ 3 + classifier::kUmapFeatureCount };
+constexpr std::size_t kUmapCoordinateColumn{ 3 + classifier::kAtomEmbeddingFeatureCount };
 constexpr std::size_t kOutputColumnCount{ kUmapCoordinateColumn + 5 };
 constexpr std::size_t kBinNumberColumn{ kUmapCoordinateColumn + 4 };
 constexpr std::string_view kOutputHeader{
@@ -280,12 +280,12 @@ void SeedFeatureDatabase(
     repository.SaveModel(*BuildFeatureModel(options), model_key);
 }
 
-UmapEmbeddingRequest MakeRequest(
+AtomFeatureEmbeddingRequest MakeRequest(
     const std::filesystem::path & database_path,
     const std::filesystem::path & output_dir,
     std::string model_key = "model")
 {
-    UmapEmbeddingRequest request;
+    AtomFeatureEmbeddingRequest request;
     request.database_path = database_path;
     request.model_key_tag = std::move(model_key);
     request.output_dir = output_dir;
@@ -439,9 +439,9 @@ int RunCli(std::vector<std::string> arguments)
 
 } // namespace
 
-TEST(UmapEmbeddingCommandTest, DefaultsMatchThePublicContract)
+TEST(AtomFeatureEmbeddingCommandTest, DefaultsMatchThePublicContract)
 {
-    const UmapEmbeddingRequest request;
+    const AtomFeatureEmbeddingRequest request;
 
     EXPECT_EQ(request.database_path, GetDefaultDatabasePath());
     EXPECT_TRUE(request.model_key_tag.empty());
@@ -451,9 +451,9 @@ TEST(UmapEmbeddingCommandTest, DefaultsMatchThePublicContract)
     EXPECT_EQ(request.random_seed, 42u);
 }
 
-TEST(UmapEmbeddingCommandTest, LoadsSavedAnalysisWithoutLocalFittingCsv)
+TEST(AtomFeatureEmbeddingCommandTest, LoadsSavedAnalysisWithoutLocalFittingCsv)
 {
-    command_test::ScopedTempDir temp_dir{ "umap_embedding_sqlite_success" };
+    command_test::ScopedTempDir temp_dir{ "atom_feature_embedding_sqlite_success" };
     const auto database_path{ temp_dir.path() / "analysis.sqlite" };
     const auto output_dir{ temp_dir.path() / "output" };
     const std::string model_key{ "model/key weird" };
@@ -470,7 +470,7 @@ TEST(UmapEmbeddingCommandTest, LoadsSavedAnalysisWithoutLocalFittingCsv)
     EXPECT_FALSE(std::filesystem::exists(
         temp_dir.path() / "local_fitting_result_model_key_weird.csv"));
 
-    const auto output_path{ output_dir / "umap_embedding_model_key_weird.csv" };
+    const auto output_path{ output_dir / "atom_feature_embedding_model_key_weird.csv" };
     const auto output_lines{ ReadLines(output_path) };
     ASSERT_EQ(output_lines.size(), 9u);
     EXPECT_EQ(output_lines.front(), kOutputHeader);
@@ -553,7 +553,7 @@ TEST(UmapEmbeddingCommandTest, LoadsSavedAnalysisWithoutLocalFittingCsv)
         return atom.GetSerialID() == 1 || atom.GetSerialID() == 6 || atom.GetSerialID() == 7;
     });
     std::string error;
-    const auto geometry = classifier::BuildUmapInput(*geometry_model, "geometry", 4, error);
+    const auto geometry = classifier::BuildAtomEmbeddingInput(*geometry_model, "geometry", 4, error);
     ASSERT_TRUE(geometry) << error;
     const auto & geometry_rows = geometry->feature_rows;
     ASSERT_EQ(geometry_rows.size(), 3u);
@@ -570,7 +570,7 @@ TEST(UmapEmbeddingCommandTest, LoadsSavedAnalysisWithoutLocalFittingCsv)
     {
         return atom.GetSerialID() == 1 || atom.GetSerialID() == 6 || atom.GetSerialID() == 7;
     });
-    const auto without_hydrogen = classifier::BuildUmapInput(*hydrogen_model, "geometry", 4, error);
+    const auto without_hydrogen = classifier::BuildAtomEmbeddingInput(*hydrogen_model, "geometry", 4, error);
     ASSERT_TRUE(without_hydrogen) << error;
     const auto & hydrogen_rows = without_hydrogen->feature_rows;
     ASSERT_EQ(hydrogen_rows.size(), geometry_rows.size());
@@ -581,7 +581,7 @@ TEST(UmapEmbeddingCommandTest, LoadsSavedAnalysisWithoutLocalFittingCsv)
         EXPECT_EQ(hydrogen_rows[row].serial_id, geometry_rows[row].serial_id);
         EXPECT_EQ(hydrogen_rows[row].residue, geometry_rows[row].residue);
         EXPECT_EQ(hydrogen_rows[row].spot, geometry_rows[row].spot);
-        for (const auto feature : {classifier::UmapFeature::SignalPeelingRatio, classifier::UmapFeature::TailPeelingRatio})
+        for (const auto feature : {classifier::AtomEmbeddingFeature::SignalPeelingRatio, classifier::AtomEmbeddingFeature::TailPeelingRatio})
             EXPECT_DOUBLE_EQ(hydrogen_rows[row].features[classifier::FeatureIndex(feature)],
                 geometry_rows[row].features[classifier::FeatureIndex(feature)]);
     }
@@ -589,23 +589,23 @@ TEST(UmapEmbeddingCommandTest, LoadsSavedAnalysisWithoutLocalFittingCsv)
 #ifdef HAVE_ROOT
     constexpr auto artifact_count = 5;
     EXPECT_TRUE(std::filesystem::is_regular_file(
-        output_dir / "umap_embedding_model_key_weird.pdf"));
+        output_dir / "atom_feature_embedding_model_key_weird.pdf"));
     EXPECT_TRUE(std::filesystem::is_regular_file(
-        output_dir / "umap_embedding_model_key_weird_mean_shift.pdf"));
+        output_dir / "atom_feature_embedding_model_key_weird_mean_shift.pdf"));
 #else
     constexpr auto artifact_count = 3;
     EXPECT_FALSE(std::filesystem::exists(
-        output_dir / "umap_embedding_model_key_weird.pdf"));
+        output_dir / "atom_feature_embedding_model_key_weird.pdf"));
     EXPECT_FALSE(std::filesystem::exists(
-        output_dir / "umap_embedding_model_key_weird_mean_shift.pdf"));
+        output_dir / "atom_feature_embedding_model_key_weird_mean_shift.pdf"));
 #endif
     EXPECT_EQ(std::distance(std::filesystem::directory_iterator(output_dir),
         std::filesystem::directory_iterator{}), artifact_count);
 }
 
-TEST(UmapEmbeddingCommandTest, ClassifiesUnconfiguredSpotsAsOtherInRootPlot)
+TEST(AtomFeatureEmbeddingCommandTest, ClassifiesUnconfiguredSpotsAsOtherInRootPlot)
 {
-    command_test::ScopedTempDir temp_dir{ "umap_embedding_other_spots" };
+    command_test::ScopedTempDir temp_dir{ "atom_feature_embedding_other_spots" };
     std::vector<std::vector<Element>> element_sets{
         { Element::HELIUM, Element::CARBON, Element::NITROGEN, Element::OXYGEN,
           Element::PHOSPHORUS, Element::SULFUR, Element::UNK },
@@ -670,7 +670,7 @@ TEST(UmapEmbeddingCommandTest, ClassifiesUnconfiguredSpotsAsOtherInRootPlot)
             std::string::npos);
 #endif
         ASSERT_TRUE(result.succeeded);
-        const auto csv_path{ output_dir / ("umap_embedding_" + model_key + ".csv") };
+        const auto csv_path{ output_dir / ("atom_feature_embedding_" + model_key + ".csv") };
         const auto lines{ ReadLines(csv_path) };
         ASSERT_EQ(lines.size(), options.atom_count + 1);
         EXPECT_EQ(lines[0], kOutputHeader);
@@ -694,7 +694,7 @@ TEST(UmapEmbeddingCommandTest, ClassifiesUnconfiguredSpotsAsOtherInRootPlot)
         const auto coordinates = ReadCoordinates(csv_path);
         ASSERT_EQ(coordinates.size(), point_rows.size());
         const auto expected_bins = ReferenceBins(coordinates, ReferenceMeanShift(coordinates));
-        const auto bin_lines = ReadLines(output_dir / ("umap_embedding_" + model_key + "_mean_shift_bins.csv"));
+        const auto bin_lines = ReadLines(output_dir / ("atom_feature_embedding_" + model_key + "_mean_shift_bins.csv"));
         ASSERT_EQ(bin_lines.size(), expected_bins.size() + 1);
         EXPECT_EQ(bin_lines.front(), kBinHeader);
         EXPECT_NE(log.find("\nUMAP mean shift bin count: " + std::to_string(expected_bins.size()) + '\n'),
@@ -711,7 +711,7 @@ TEST(UmapEmbeddingCommandTest, ClassifiesUnconfiguredSpotsAsOtherInRootPlot)
             EXPECT_EQ(std::stoll(fields[1]), key[0]);
             EXPECT_EQ(std::stoll(fields[2]), key[1]);
             EXPECT_EQ(std::stoull(fields[3]), points.size());
-            for (std::size_t feature = 0; feature < classifier::kUmapFeatureCount; ++feature)
+            for (std::size_t feature = 0; feature < classifier::kAtomEmbeddingFeatureCount; ++feature)
             {
                 std::vector<double> values;
                 for (const auto point : points)
@@ -752,7 +752,7 @@ TEST(UmapEmbeddingCommandTest, ClassifiesUnconfiguredSpotsAsOtherInRootPlot)
         }
         for (const auto suffix : { "", "_mean_shift" })
         {
-            const auto plot_path{ output_dir / ("umap_embedding_" + model_key + suffix + ".pdf") };
+            const auto plot_path{ output_dir / ("atom_feature_embedding_" + model_key + suffix + ".pdf") };
 #ifdef HAVE_ROOT
             ASSERT_TRUE(std::filesystem::is_regular_file(plot_path));
             EXPECT_GT(std::filesystem::file_size(plot_path), 0u);
@@ -763,9 +763,9 @@ TEST(UmapEmbeddingCommandTest, ClassifiesUnconfiguredSpotsAsOtherInRootPlot)
     }
 }
 
-TEST(UmapEmbeddingCommandTest, AttributesDatabaseAndModelLoadFailures)
+TEST(AtomFeatureEmbeddingCommandTest, AttributesDatabaseAndModelLoadFailures)
 {
-    command_test::ScopedTempDir temp_dir{ "umap_embedding_input_failures" };
+    command_test::ScopedTempDir temp_dir{ "atom_feature_embedding_input_failures" };
 
     const auto missing_database{ temp_dir.path() / "missing.sqlite" };
     auto result{ RunCommand(MakeRequest(
@@ -809,9 +809,9 @@ TEST(UmapEmbeddingCommandTest, AttributesDatabaseAndModelLoadFailures)
     EXPECT_EQ(command_test::CountFilesWithExtension(temp_dir.path(), ".csv"), 0u);
 }
 
-TEST(UmapEmbeddingCommandTest, RejectsIncompleteOrNonFiniteSavedAnalysis)
+TEST(AtomFeatureEmbeddingCommandTest, RejectsIncompleteOrNonFiniteSavedAnalysis)
 {
-    command_test::ScopedTempDir temp_dir{ "umap_embedding_incomplete" };
+    command_test::ScopedTempDir temp_dir{ "atom_feature_embedding_incomplete" };
 
     struct InvalidCase
     {
@@ -848,9 +848,9 @@ TEST(UmapEmbeddingCommandTest, RejectsIncompleteOrNonFiniteSavedAnalysis)
     }
 }
 
-TEST(UmapEmbeddingCommandTest, RejectsAllConstantSelectedFeatures)
+TEST(AtomFeatureEmbeddingCommandTest, RejectsAllConstantSelectedFeatures)
 {
-    command_test::ScopedTempDir temp_dir{ "umap_embedding_constant" };
+    command_test::ScopedTempDir temp_dir{ "atom_feature_embedding_constant" };
     const auto database_path{ temp_dir.path() / "analysis.sqlite" };
     FeatureModelOptions options;
     options.constant_features = true;
@@ -870,9 +870,9 @@ TEST(UmapEmbeddingCommandTest, RejectsAllConstantSelectedFeatures)
     EXPECT_EQ(command_test::CountFilesWithExtension(output_dir, ".csv"), 0u);
 }
 
-TEST(UmapEmbeddingCommandTest, ReportsZeroMadFallbackWithConstantJointParameters)
+TEST(AtomFeatureEmbeddingCommandTest, ReportsZeroMadFallbackWithConstantJointParameters)
 {
-    command_test::ScopedTempDir temp_dir{ "umap_embedding_zero_mad" };
+    command_test::ScopedTempDir temp_dir{ "atom_feature_embedding_zero_mad" };
     const auto database = temp_dir.path() / "analysis.sqlite";
     const auto request = MakeRequest(database, temp_dir.path() / "output");
     FeatureModelOptions options;
@@ -881,7 +881,7 @@ TEST(UmapEmbeddingCommandTest, ReportsZeroMadFallbackWithConstantJointParameters
     SeedFeatureDatabase(database, "model", options);
     ASSERT_TRUE(RunCommand(request).succeeded);
 
-    const auto output = request.output_dir / "umap_embedding_model.csv";
+    const auto output = request.output_dir / "atom_feature_embedding_model.csv";
     EXPECT_EQ(ReadLines(output).size(), 10u);
     const auto metadata = boost::json::parse(ReadLines(output.string() + ".metadata.json").at(0));
     EXPECT_EQ(metadata.at("zero_mad_fallback_features").as_array(),
@@ -891,9 +891,9 @@ TEST(UmapEmbeddingCommandTest, ReportsZeroMadFallbackWithConstantJointParameters
         "relative integrated magnitude", "integral charge fraction" }));
 }
 
-TEST(UmapEmbeddingCommandTest, RejectsInvalidOptions)
+TEST(AtomFeatureEmbeddingCommandTest, RejectsInvalidOptions)
 {
-    command_test::ScopedTempDir temp_dir{ "umap_embedding_options" };
+    command_test::ScopedTempDir temp_dir{ "atom_feature_embedding_options" };
     const auto database_path{ temp_dir.path() / "analysis.sqlite" };
     SeedFeatureDatabase(database_path, "model");
 
@@ -918,9 +918,9 @@ TEST(UmapEmbeddingCommandTest, RejectsInvalidOptions)
     EXPECT_TRUE(HasIssue(RunCommand(request), "--epochs"));
 }
 
-TEST(UmapEmbeddingCommandTest, AcceptsDocumentedOptionBoundaries)
+TEST(AtomFeatureEmbeddingCommandTest, AcceptsDocumentedOptionBoundaries)
 {
-    command_test::ScopedTempDir temp_dir{ "umap_embedding_boundaries" };
+    command_test::ScopedTempDir temp_dir{ "atom_feature_embedding_boundaries" };
     const auto database_path{ temp_dir.path() / "analysis.sqlite" };
     SeedFeatureDatabase(database_path, "model");
 
@@ -936,7 +936,7 @@ TEST(UmapEmbeddingCommandTest, AcceptsDocumentedOptionBoundaries)
     EXPECT_TRUE(RunCommand(request).succeeded);
 }
 
-TEST(UmapEmbeddingCommandTest, MeanShiftUsesFixedRadiusAndOriginalPoints)
+TEST(AtomFeatureEmbeddingCommandTest, MeanShiftUsesFixedRadiusAndOriginalPoints)
 {
     command_test::ScopedTempDir temp_dir{ "umap_mean_shift" };
     for (const bool vary_joint_widths : { false, true })
@@ -957,7 +957,7 @@ TEST(UmapEmbeddingCommandTest, MeanShiftUsesFixedRadiusAndOriginalPoints)
             request.job_count = point_count > 200 ? 2 : 1;
             ASSERT_TRUE(RunCommand(request).succeeded);
 
-            const auto csv_path{ request.output_dir / "umap_embedding_model.csv" };
+            const auto csv_path{ request.output_dir / "atom_feature_embedding_model.csv" };
             const auto original{ ReadCoordinates(csv_path) };
             const auto shifted{ ReadCoordinates(csv_path, kUmapCoordinateColumn + 2) };
             ASSERT_EQ(original.size(), point_count);
@@ -998,7 +998,7 @@ TEST(UmapEmbeddingCommandTest, MeanShiftUsesFixedRadiusAndOriginalPoints)
             }
 
             const auto expected_bins = ReferenceBins(original, shifted);
-            const auto summary = ReadLines(csv_path.parent_path() / "umap_embedding_model_mean_shift_bins.csv");
+            const auto summary = ReadLines(csv_path.parent_path() / "atom_feature_embedding_model_mean_shift_bins.csv");
             ASSERT_EQ(summary.size(), expected_bins.size() + 1);
             std::size_t number{};
             for (const auto & [index, points] : expected_bins)
@@ -1016,7 +1016,7 @@ TEST(UmapEmbeddingCommandTest, MeanShiftUsesFixedRadiusAndOriginalPoints)
     }
 }
 
-TEST(UmapEmbeddingCommandTest, RadiusMeanShiftMatchesBruteForceAcrossThreadCounts)
+TEST(AtomFeatureEmbeddingCommandTest, RadiusMeanShiftMatchesBruteForceAcrossThreadCounts)
 {
     using Coordinate = std::array<double, 2>;
     const std::vector<Coordinate> slow{ { -1.06, -0.5 }, { 1.06, -0.5 }, { 30.0, 1.0 } };
@@ -1045,7 +1045,7 @@ TEST(UmapEmbeddingCommandTest, RadiusMeanShiftMatchesBruteForceAcrossThreadCount
         for (const auto & position : original)
             embedding.insert(embedding.end(), position.begin(), position.end());
 
-        const std::vector<classifier::UmapFeatureRow> rows(original.size());
+        const std::vector<classifier::AtomEmbeddingFeatureRow> rows(original.size());
         const auto serial{ rg::core::classifier::RunUmapMeanShift(embedding, rows, 1).coordinates };
         ASSERT_EQ(serial.size(), embedding.size());
         for (std::size_t point = 0; point < original.size(); ++point)
@@ -1058,9 +1058,9 @@ TEST(UmapEmbeddingCommandTest, RadiusMeanShiftMatchesBruteForceAcrossThreadCount
     }
 }
 
-TEST(UmapEmbeddingCommandTest, SameSeedAndSettingsProduceIdenticalOutput)
+TEST(AtomFeatureEmbeddingCommandTest, SameSeedAndSettingsProduceIdenticalOutput)
 {
-    command_test::ScopedTempDir temp_dir{ "umap_embedding_determinism" };
+    command_test::ScopedTempDir temp_dir{ "atom_feature_embedding_determinism" };
     const auto database_path{ temp_dir.path() / "analysis.sqlite" };
     SeedFeatureDatabase(database_path, "repeat");
 
@@ -1076,23 +1076,23 @@ TEST(UmapEmbeddingCommandTest, SameSeedAndSettingsProduceIdenticalOutput)
     for (const std::string suffix : {
         ".csv", ".csv.metadata.json", "_mean_shift_bins.csv" })
     {
-        const auto file_name{ "umap_embedding_repeat" + suffix };
+        const auto file_name{ "atom_feature_embedding_repeat" + suffix };
         EXPECT_EQ(ReadLines(first_request.output_dir / file_name),
             ReadLines(second_request.output_dir / file_name)) << file_name;
     }
 }
 
-TEST(UmapEmbeddingCommandTest, SelectionSubsetsUseTheSameJointStatistics)
+TEST(AtomFeatureEmbeddingCommandTest, SelectionSubsetsUseTheSameJointStatistics)
 {
     FeatureModelOptions options;
     options.atom_count = 20;
     options.vary_joint_widths = true;
     auto model = BuildFeatureModel(options);
     std::string error;
-    const auto full = classifier::BuildUmapInput(*model, "full", 4, error);
+    const auto full = classifier::BuildAtomEmbeddingInput(*model, "full", 4, error);
     ASSERT_TRUE(full) << error;
     model->SelectAtoms([](const rg::AtomObject & atom) { return atom.GetSerialID() <= 5; });
-    const auto subset = classifier::BuildUmapInput(*model, "subset", 4, error);
+    const auto subset = classifier::BuildAtomEmbeddingInput(*model, "subset", 4, error);
     ASSERT_TRUE(subset) << error;
     ASSERT_EQ(subset->feature_rows.size(), 5u);
     EXPECT_EQ(full->joint_statistics.accepted_output, 20u);
@@ -1104,14 +1104,14 @@ TEST(UmapEmbeddingCommandTest, SelectionSubsetsUseTheSameJointStatistics)
         EXPECT_EQ(full->feature_rows[row].features, subset->feature_rows[row].features);
 }
 
-TEST(UmapEmbeddingCommandTest, ReportsOutputWriteFailuresOnFolderOption)
+TEST(AtomFeatureEmbeddingCommandTest, ReportsOutputWriteFailuresOnFolderOption)
 {
-    command_test::ScopedTempDir temp_dir{ "umap_embedding_write_failure" };
+    command_test::ScopedTempDir temp_dir{ "atom_feature_embedding_write_failure" };
     const auto database_path{ temp_dir.path() / "analysis.sqlite" };
     SeedFeatureDatabase(database_path, "blocked");
     const auto output_dir{ temp_dir.path() / "output" };
     std::filesystem::create_directories(
-        output_dir / "umap_embedding_blocked.csv");
+        output_dir / "atom_feature_embedding_blocked.csv");
 
     const auto result{
         RunCommand(MakeRequest(database_path, output_dir, "blocked"))
@@ -1122,7 +1122,7 @@ TEST(UmapEmbeddingCommandTest, ReportsOutputWriteFailuresOnFolderOption)
         result, "-o,--folder", "Failed to open UMAP output file"));
 
     const auto bin_output_dir = temp_dir.path() / "bins_blocked";
-    const auto blocked_bin_path = bin_output_dir / "umap_embedding_blocked_mean_shift_bins.csv";
+    const auto blocked_bin_path = bin_output_dir / "atom_feature_embedding_blocked_mean_shift_bins.csv";
     std::filesystem::create_directories(blocked_bin_path);
     const auto bin_result = RunCommand(MakeRequest(database_path, bin_output_dir, "blocked"));
     EXPECT_FALSE(bin_result.succeeded);
@@ -1131,33 +1131,33 @@ TEST(UmapEmbeddingCommandTest, ReportsOutputWriteFailuresOnFolderOption)
 }
 
 #ifdef HAVE_ROOT
-TEST(UmapEmbeddingCommandTest, ReportsDerivedPlotWriteFailuresOnFolderOption)
+TEST(AtomFeatureEmbeddingCommandTest, ReportsDerivedPlotWriteFailuresOnFolderOption)
 {
     command_test::ScopedTempDir temp_dir{ "umap_mean_shift_write_failure" };
     const auto database_path{ temp_dir.path() / "analysis.sqlite" };
     SeedFeatureDatabase(database_path, "blocked");
     const auto output_dir = temp_dir.path() / "plots_blocked";
-    const auto blocked_path = output_dir / "umap_embedding_blocked_mean_shift.pdf";
+    const auto blocked_path = output_dir / "atom_feature_embedding_blocked_mean_shift.pdf";
     std::filesystem::create_directories(blocked_path);
     const auto result = RunCommand(MakeRequest(database_path, output_dir, "blocked"));
     EXPECT_FALSE(result.succeeded);
     EXPECT_TRUE(HasIssue(result, "-o,--folder", "UMAP plot output path is not a regular file"));
     EXPECT_TRUE(HasIssue(result, "-o,--folder", blocked_path.string()));
     EXPECT_TRUE(std::filesystem::is_directory(blocked_path));
-    EXPECT_TRUE(std::filesystem::is_regular_file(output_dir / "umap_embedding_blocked.pdf"));
+    EXPECT_TRUE(std::filesystem::is_regular_file(output_dir / "atom_feature_embedding_blocked.pdf"));
 }
 #endif
 
-TEST(UmapEmbeddingCommandTest, CliUsesDatabaseAndModelKeyAndRejectsOldInputFlag)
+TEST(AtomFeatureEmbeddingCommandTest, CliUsesDatabaseAndModelKeyAndRejectsOldInputFlag)
 {
-    command_test::ScopedTempDir temp_dir{ "umap_embedding_cli" };
+    command_test::ScopedTempDir temp_dir{ "atom_feature_embedding_cli" };
     const auto database_path{ temp_dir.path() / "analysis.sqlite" };
     const auto output_dir{ temp_dir.path() / "output" };
     SeedFeatureDatabase(database_path, "cli");
 
     EXPECT_EQ(RunCli({
         "RHBM-GEM",
-        "umap_embedding",
+        "atom_feature_embedding",
         "--database", database_path.string(),
         "--model-key", "cli",
         "--folder", output_dir.string(),
@@ -1168,11 +1168,11 @@ TEST(UmapEmbeddingCommandTest, CliUsesDatabaseAndModelKeyAndRejectsOldInputFlag)
         "--jobs", "1",
     }), 0);
     EXPECT_TRUE(std::filesystem::exists(
-        output_dir / "umap_embedding_cli.csv"));
+        output_dir / "atom_feature_embedding_cli.csv"));
 
     EXPECT_NE(RunCli({
         "RHBM-GEM",
-        "umap_embedding",
+        "atom_feature_embedding",
         "--input", "obsolete.csv",
         "--database", database_path.string(),
         "--model-key", "cli",
@@ -1180,7 +1180,7 @@ TEST(UmapEmbeddingCommandTest, CliUsesDatabaseAndModelKeyAndRejectsOldInputFlag)
     }), 0);
 }
 
-TEST(UmapEmbeddingCommandTest, ExcludesMissingRequiredFeaturesAndAllowsMissingAncillaryFields)
+TEST(AtomFeatureEmbeddingCommandTest, ExcludesMissingRequiredFeaturesAndAllowsMissingAncillaryFields)
 {
     command_test::ScopedTempDir dir{"umap_feature_availability"};
     for(int scenario=0;scenario<3;++scenario)
@@ -1193,8 +1193,8 @@ TEST(UmapEmbeddingCommandTest, ExcludesMissingRequiredFeaturesAndAllowsMissingAn
         SeedFeatureDatabase(path,"model",options);
         const auto request=MakeRequest(path,dir.path()/std::to_string(scenario));
         EXPECT_TRUE(RunCommand(request).succeeded);
-        EXPECT_TRUE(std::filesystem::exists(request.output_dir/"umap_embedding_model.csv.metadata.json"));
-        const auto rows = ReadLines(request.output_dir/"umap_embedding_model.csv");
+        EXPECT_TRUE(std::filesystem::exists(request.output_dir/"atom_feature_embedding_model.csv.metadata.json"));
+        const auto rows = ReadLines(request.output_dir/"atom_feature_embedding_model.csv");
         ASSERT_EQ(rows.size(), scenario == 0 ? 9u : 8u);
         if (scenario == 2)
         {
@@ -1208,7 +1208,7 @@ TEST(UmapEmbeddingCommandTest, ExcludesMissingRequiredFeaturesAndAllowsMissingAn
     }
 }
 
-TEST(UmapEmbeddingCommandTest, SavedJointTargetsEmbedWithCoverageExclusionsAndNoInputFiles)
+TEST(AtomFeatureEmbeddingCommandTest, SavedJointTargetsEmbedWithCoverageExclusionsAndNoInputFiles)
 {
     command_test::ScopedTempDir dir{"joint_umap_saved"};
     FeatureModelOptions model_options; model_options.atom_count=22; model_options.include_analysis=false;
@@ -1313,7 +1313,7 @@ TEST(UmapEmbeddingCommandTest, SavedJointTargetsEmbedWithCoverageExclusionsAndNo
     model.reset();
     const auto request=MakeRequest(path,dir.path()/"output");
     ASSERT_TRUE(RunCommand(request).succeeded);
-    const auto csv=ReadLines(request.output_dir/"umap_embedding_model.csv");
+    const auto csv=ReadLines(request.output_dir/"atom_feature_embedding_model.csv");
     ASSERT_EQ(csv.size(),21); // twenty valid targets + header; one Halo and one coverage exclusion.
     const auto signed_target = std::find_if(csv.begin() + 1, csv.end(),
         [](const auto & row) { return row.starts_with("3,"); });
@@ -1321,7 +1321,7 @@ TEST(UmapEmbeddingCommandTest, SavedJointTargetsEmbedWithCoverageExclusionsAndNo
     const auto signed_fields = SplitFields(*signed_target);
     EXPECT_DOUBLE_EQ(std::stod(signed_fields.at(5)), 0.75);
     EXPECT_DOUBLE_EQ(std::stod(signed_fields.at(6)), 1.0 / 6.0);
-    const auto metadata_lines=ReadLines(request.output_dir/"umap_embedding_model.csv.metadata.json");
+    const auto metadata_lines=ReadLines(request.output_dir/"atom_feature_embedding_model.csv.metadata.json");
     const auto metadata=boost::json::parse(metadata_lines.at(0));
     EXPECT_EQ(metadata.at("estimator").as_string(),"joint-components");
     EXPECT_EQ(metadata.at("peeling_mode").as_string(),"original-grid-v3");

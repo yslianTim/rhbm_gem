@@ -1,9 +1,9 @@
-#include "core/classifier/UmapEmbeddingPlot.hpp"
+#include "core/classifier/AtomEmbeddingPlot.hpp"
 
 #include <rhbm_gem/utils/domain/Logger.hpp>
 
 #ifdef HAVE_ROOT
-#include "core/classifier/UmapEmbeddingFeatures.hpp"
+#include "core/classifier/AtomEmbeddingFeatures.hpp"
 #include "core/classifier/UmapSpotCategories.hpp"
 
 #include <rhbm_gem/utils/domain/ROOTHelper.hpp>
@@ -89,7 +89,7 @@ struct UmapPlotRanges
 };
 
 std::optional<UmapPlotRanges> ComputeUmapPlotRanges(
-    const PreparedUmapInput & prepared,
+    const PreparedAtomEmbeddingInput & prepared,
     const std::vector<double> & embedding)
 {
     std::vector<double> plotted_x;
@@ -152,7 +152,7 @@ void RemoveStalePlotOutput(const std::filesystem::path & plot_path)
 }
 
 bool WriteEmbeddingPlot(
-    const PreparedUmapInput & prepared,
+    const PreparedAtomEmbeddingInput & prepared,
     const std::vector<double> & embedding,
     const std::filesystem::path & plot_path,
     const UmapPlotRanges & ranges,
@@ -227,7 +227,7 @@ bool WriteEmbeddingPlot(
         const int legend_columns{ (visible_categories + 19) / 20 };
         const int canvas_width{ 900 + 230 * legend_columns };
         const float plot_right{ 900.0f / static_cast<float>(canvas_width) };
-        auto canvas{ root_helper::CreateCanvas("umap_embedding_canvas", "", canvas_width, 700) };
+        auto canvas{ root_helper::CreateCanvas("atom_embedding_canvas", "", canvas_width, 700) };
         root_helper::SetCanvasDefaultStyle(canvas.get());
         root_helper::SetPadDefaultStyle(canvas.get());
         root_helper::SetPadMarginAttribute(
@@ -237,7 +237,7 @@ bool WriteEmbeddingPlot(
         canvas->cd();
 
         auto frame{
-            root_helper::CreateHist2D("umap_embedding_frame","",
+            root_helper::CreateHist2D("atom_embedding_frame","",
                 100, std::get<0>(ranges.x), std::get<1>(ranges.x),
                 100, std::get<0>(ranges.y), std::get<1>(ranges.y))
         };
@@ -302,8 +302,8 @@ bool WriteEmbeddingPlot(
 
 bool WriteEmbeddingPlots(
     const std::filesystem::path & output_path,
-    const PreparedUmapInput & prepared,
-    const UmapEmbeddingResult & result,
+    const PreparedAtomEmbeddingInput & prepared,
+    const AtomEmbeddingResult & result,
     std::string & error_message)
 {
 #ifndef HAVE_ROOT

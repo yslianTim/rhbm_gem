@@ -23,7 +23,7 @@
 #include <limits>
 
 #ifdef RHBM_GEM_ENABLE_UMAP
-#include "core/classifier/UmapEmbeddingFeatures.hpp"
+#include "core/classifier/AtomEmbeddingFeatures.hpp"
 #endif
 
 namespace {
@@ -338,7 +338,7 @@ TEST(BufferExpansionTest, CertifiedBufferSurvivesWorkflowAndSQLiteRoundTrip)
 
 #ifdef RHBM_GEM_ENABLE_UMAP
     std::string umap_error;
-    const auto embedding=classifier::BuildUmapInput(*loaded,"fit",15,umap_error);
+    const auto embedding=classifier::BuildAtomEmbeddingInput(*loaded,"fit",15,umap_error);
     ASSERT_TRUE(embedding) << umap_error;
     ASSERT_EQ(embedding->feature_rows.size(),20u);
     EXPECT_EQ(embedding->joint_statistics.accepted_output,20u);

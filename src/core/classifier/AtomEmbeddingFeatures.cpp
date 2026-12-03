@@ -1,4 +1,4 @@
-#include "core/classifier/UmapEmbeddingFeatures.hpp"
+#include "core/classifier/AtomEmbeddingFeatures.hpp"
 #include "core/classifier/FeatureScaler.hpp"
 #include "core/classifier/LocalGeometry.hpp"
 #include "core/classifier/UmapSpotCategories.hpp"
@@ -23,7 +23,7 @@ namespace rhbm_gem::core::classifier {
 namespace {
 
 // Registry order also defines the raw CSV columns and bin medians.
-constexpr auto kFeatureDefinitions = std::to_array<UmapFeatureDefinition>({
+constexpr auto kFeatureDefinitions = std::to_array<AtomEmbeddingFeatureDefinition>({
     { "neighbor distance sum in 2A", "Sum of Euclidean distances to other non-hydrogen neighbors within 2 Angstrom", true },
     { "distance to closest neighbor", "Euclidean distance in Angstrom to the closest other non-hydrogen atom", true },
     { "signal peeling ratio", "Signal L1 Component Occupancy Peeling Ratio", true },
@@ -34,9 +34,9 @@ constexpr auto kFeatureDefinitions = std::to_array<UmapFeatureDefinition>({
     { "relative integrated magnitude", "M / median(M), dimensionless, with M = I_G + abs(I_C)", true },
     { "integral charge fraction", "I_C / M, signed model-response fraction in [-1, 1]", true },
 });
-static_assert(kFeatureDefinitions.size() == kUmapFeatureCount);
+static_assert(kFeatureDefinitions.size() == kAtomEmbeddingFeatureCount);
 constexpr auto kSelectedFeatureCount = static_cast<std::size_t>(std::ranges::count_if(
-    kFeatureDefinitions, &UmapFeatureDefinition::include_in_umap));
+    kFeatureDefinitions, &AtomEmbeddingFeatureDefinition::include_in_umap));
 static_assert(kSelectedFeatureCount > 0, "At least one feature must be selected for UMAP.");
 
 std::string FormatFeatureLocation(
@@ -60,7 +60,7 @@ class MadRobustScaler
 {
 public:
     MadRobustScaler(
-        std::span<const UmapFeatureRow> rows,
+        std::span<const AtomEmbeddingFeatureRow> rows,
         std::string_view model_key_tag)
         : rows_{ rows }, model_key_tag_{ model_key_tag }, scratch_(rows.size())
     {
@@ -70,7 +70,7 @@ public:
     bool ScaleColumn(
         std::string_view name,
         std::size_t column,
-        UmapFeatureMatrix & matrix,
+        AtomEmbeddingFeatureMatrix & matrix,
         const auto & input_at)
     {
         const auto output_at{ [&](std::size_t row) -> double &
@@ -159,7 +159,7 @@ public:
     }
 
 private:
-    std::span<const UmapFeatureRow> rows_;
+    std::span<const AtomEmbeddingFeatureRow> rows_;
     std::string_view model_key_tag_;
     std::vector<long double> scratch_;
     double squared_distance_bound_{};
@@ -167,12 +167,12 @@ private:
 
 } // namespace
 
-std::span<const UmapFeatureDefinition, kUmapFeatureCount> GetUmapFeatureDefinitions()
+std::span<const AtomEmbeddingFeatureDefinition, kAtomEmbeddingFeatureCount> GetAtomEmbeddingFeatureDefinitions()
 {
     return kFeatureDefinitions;
 }
 
-std::vector<std::string_view> GetUmapFeatureNames()
+std::vector<std::string_view> GetAtomEmbeddingFeatureNames()
 {
     std::vector<std::string_view> names;
     for (const auto & feature : kFeatureDefinitions)
@@ -180,7 +180,7 @@ std::vector<std::string_view> GetUmapFeatureNames()
     return names;
 }
 
-std::optional<PreparedUmapInput> BuildUmapInput(
+std::optional<PreparedAtomEmbeddingInput> BuildAtomEmbeddingInput(
     const ModelObject & model, std::string_view model_key_tag,
     int requested_neighbors, std::string & error_message)
 {
@@ -244,7 +244,7 @@ std::optional<PreparedUmapInput> BuildUmapInput(
     const auto tree = KDTreeAlgorithm<AtomObject>::BuildKDTree(neighbors);
     auto selected = model.GetSelectedAtoms();
     std::ranges::sort(selected, {}, &AtomObject::GetSerialID);
-    std::vector<UmapFeatureRow> rows;
+    std::vector<AtomEmbeddingFeatureRow> rows;
     rows.reserve(selected.size());
     constexpr auto missing = std::numeric_limits<double>::quiet_NaN();
     for (auto * atom : selected)
@@ -252,13 +252,13 @@ std::optional<PreparedUmapInput> BuildUmapInput(
         const int serial = atom->GetSerialID();
         if (joint && (!roles.contains(serial) || roles.at(serial) != FittingRole::OutputTarget))
             continue;
-        UmapFeatureRow row{
+        AtomEmbeddingFeatureRow row{
             .serial_id = serial,
             .residue = ChemicalDataHelper::GetLabel(atom->GetResidue()),
             .spot = atom->GetAtomID(),
         };
         row.features.fill(missing);
-        const auto set = [&](UmapFeature feature, std::optional<double> value, std::string_view reason)
+        const auto set = [&](AtomEmbeddingFeature feature, std::optional<double> value, std::string_view reason)
         {
             const auto index = FeatureIndex(feature);
             row.features[index] = value.value_or(missing);
@@ -268,22 +268,22 @@ std::optional<PreparedUmapInput> BuildUmapInput(
         if (view.IsAvailable())
         {
             const auto geometry = FindLocalGeometry(tree.get(), atom, neighbors.size());
-            row.features[FeatureIndex(UmapFeature::NeighborDistanceSum)] = geometry.sum;
-            row.features[FeatureIndex(UmapFeature::ClosestNeighborDistance)] = geometry.distance;
+            row.features[FeatureIndex(AtomEmbeddingFeature::NeighborDistanceSum)] = geometry.sum;
+            row.features[FeatureIndex(AtomEmbeddingFeature::ClosestNeighborDistance)] = geometry.distance;
             const auto signal = view.AssessLocalFittingPeelingRatio(PeelingRegion::Signal);
             const auto tail = view.AssessLocalFittingPeelingRatio(PeelingRegion::Tail);
-            set(UmapFeature::SignalPeelingRatio, signal.ratio, signal.reason);
-            set(UmapFeature::TailPeelingRatio, tail.ratio, tail.reason);
+            set(AtomEmbeddingFeature::SignalPeelingRatio, signal.ratio, signal.reason);
+            set(AtomEmbeddingFeature::TailPeelingRatio, tail.ratio, tail.reason);
         }
         else
         {
-            for (const auto feature : {UmapFeature::NeighborDistanceSum, UmapFeature::ClosestNeighborDistance,
-                    UmapFeature::SignalPeelingRatio, UmapFeature::TailPeelingRatio})
+            for (const auto feature : {AtomEmbeddingFeature::NeighborDistanceSum, AtomEmbeddingFeature::ClosestNeighborDistance,
+                    AtomEmbeddingFeature::SignalPeelingRatio, AtomEmbeddingFeature::TailPeelingRatio})
                 set(feature, {}, "missing-local-analysis");
         }
 
         const auto normalized = NormalizeJointSignal(serial, run, signals);
-        const auto set_ratio = [&](UmapFeature feature, const Ratio & ratio)
+        const auto set_ratio = [&](AtomEmbeddingFeature feature, const Ratio & ratio)
         {
             auto reason = RatioStatusName(ratio.status);
             if (ratio.status == RatioStatus::MissingPoint)
@@ -295,11 +295,11 @@ std::optional<PreparedUmapInput> BuildUmapInput(
             }
             set(feature, ratio.value, reason);
         };
-        set_ratio(UmapFeature::RelativeAmplitude, normalized.amplitude);
-        set_ratio(UmapFeature::RelativeWidth, normalized.width);
-        set_ratio(UmapFeature::NormalizedCharge, normalized.charge);
-        set_ratio(UmapFeature::RelativeMagnitude, normalized.magnitude);
-        set_ratio(UmapFeature::IntegralChargeFraction, normalized.integral_fraction);
+        set_ratio(AtomEmbeddingFeature::RelativeAmplitude, normalized.amplitude);
+        set_ratio(AtomEmbeddingFeature::RelativeWidth, normalized.width);
+        set_ratio(AtomEmbeddingFeature::NormalizedCharge, normalized.charge);
+        set_ratio(AtomEmbeddingFeature::RelativeMagnitude, normalized.magnitude);
+        set_ratio(AtomEmbeddingFeature::IntegralChargeFraction, normalized.integral_fraction);
         rows.push_back(std::move(row));
     }
 
@@ -323,21 +323,21 @@ std::optional<PreparedUmapInput> BuildUmapInput(
     return prepared;
 }
 
-std::optional<PreparedUmapInput> BuildAndStandardizeInput(
+std::optional<PreparedAtomEmbeddingInput> BuildAndStandardizeInput(
     const ModelObject & model_object,
-    std::vector<UmapFeatureRow> source_rows,
+    std::vector<AtomEmbeddingFeatureRow> source_rows,
     std::string_view model_key_tag,
     int requested_neighbors,
     std::string & error_message)
 {
-    std::vector<UmapFeatureRow> feature_rows;
+    std::vector<AtomEmbeddingFeatureRow> feature_rows;
     std::vector<std::optional<std::size_t>> configured_spot_indices;
     std::vector<Element> elements;
     feature_rows.reserve(source_rows.size());
     configured_spot_indices.reserve(source_rows.size());
     elements.reserve(source_rows.size());
     std::size_t excluded_rows{ 0 };
-    std::array<UmapFeatureAvailability, kUmapFeatureCount> availability;
+    std::array<AtomEmbeddingFeatureAvailability, kAtomEmbeddingFeatureCount> availability;
 
     for (auto & row : source_rows)
     {
@@ -345,7 +345,7 @@ std::optional<PreparedUmapInput> BuildAndStandardizeInput(
             FindConfiguredUmapSpotIndex(row.residue, row.spot)
         };
         bool valid{ true };
-        for (std::size_t feature = 0; feature < kUmapFeatureCount; ++feature)
+        for (std::size_t feature = 0; feature < kAtomEmbeddingFeatureCount; ++feature)
         {
             if (std::isfinite(row.features[feature])) continue;
             const auto & reason = row.unavailable_reasons[feature];
@@ -379,14 +379,14 @@ std::optional<PreparedUmapInput> BuildAndStandardizeInput(
         return std::nullopt;
     }
 
-    UmapFeatureMatrix features{
+    AtomEmbeddingFeatureMatrix features{
         std::vector<double>(feature_rows.size() * kSelectedFeatureCount), kSelectedFeatureCount, {} };
     std::vector<std::string_view> constant_features;
     try
     {
         MadRobustScaler scaler{ feature_rows, model_key_tag };
         std::size_t column{};
-        for (std::size_t feature = 0; feature < kUmapFeatureCount; ++feature)
+        for (std::size_t feature = 0; feature < kAtomEmbeddingFeatureCount; ++feature)
         {
             const auto & definition{ kFeatureDefinitions[feature] };
             if (!definition.include_in_umap) continue;
@@ -410,7 +410,7 @@ std::optional<PreparedUmapInput> BuildAndStandardizeInput(
         return std::nullopt;
     }
 
-    PreparedUmapInput prepared;
+    PreparedAtomEmbeddingInput prepared;
     prepared.feature_rows = std::move(feature_rows);
     prepared.configured_spot_indices = std::move(configured_spot_indices);
     prepared.elements = std::move(elements);
@@ -424,8 +424,8 @@ std::optional<PreparedUmapInput> BuildAndStandardizeInput(
     return prepared;
 }
 
-void PopulateUmapBinFeatureMedians(
-    const std::vector<UmapFeatureRow> & rows,
+void PopulateBinFeatureMedians(
+    const std::vector<AtomEmbeddingFeatureRow> & rows,
     UmapBinning & binning)
 {
     std::vector<double> values;

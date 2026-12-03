@@ -13,7 +13,8 @@ For the full documentation map, start at [`docs/README.md`](/docs/README.md).
 - Set up your environment and install RHBM-GEM.
 - Verify the Python bindings.
 - Run the supported example workflows.
-- Predict atom elements in a saved analysis with [`atom_classification`](/docs/user/command/atom_classification.md).
+- Predict atom elements in a saved analysis with [`element_prediction`](/docs/user/command/element_prediction.md).
+- Embed atomic features from a saved analysis with [`atom_feature_embedding`](/docs/user/command/atom_feature_embedding.md).
 - Start with [`docs/user/README.md`](/docs/user/README.md) and [`docs/user/getting-started.md`](/docs/user/getting-started.md).
 
 ### Developer Documentation
@@ -21,7 +22,7 @@ For the full documentation map, start at [`docs/README.md`](/docs/README.md).
 - Change the repository and follow project conventions.
 - Extend commands, data I/O, or other internal components.
 - Validate build configurations and prepare releases.
-- Use the default-enabled `umap_embedding` command. In `SYSTEM` mode, installed UMAP packages are preferred and only missing UMAP components are fetched at fixed versions; disable it with `RHBM_GEM_ENABLE_UMAP=OFF` to avoid UMAP resolution and downloads.
+- Use the default-enabled `atom_feature_embedding` command. In `SYSTEM` mode, installed UMAP packages are preferred and only missing UMAP components are fetched at fixed versions; disable it with `RHBM_GEM_ENABLE_UMAP=OFF` to avoid UMAP resolution and downloads.
 - Start with [`docs/developer/README.md`](/docs/developer/README.md) and [`docs/developer/build-and-configuration.md`](/docs/developer/build-and-configuration.md).
 
 ## Examples
@@ -40,7 +41,7 @@ and Adequate Local Conditioning qualify those points to donate to Halo reconstru
 ```sh
 RHBM-GEM potential_analysis -a model.cif -m map.mrc -d joint.sqlite -k example
 RHBM-GEM result_dump --printer joint -d joint.sqlite -k example -o results
-RHBM-GEM atom_classification -d joint.sqlite -k example --assume-cnos -o results
+RHBM-GEM element_prediction -d joint.sqlite -k example --assume-cnos -o results
 ```
 
 Joint output contains A/tau/C, component availability and runtime convergence.

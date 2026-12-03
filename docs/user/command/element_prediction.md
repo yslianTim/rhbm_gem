@@ -1,4 +1,4 @@
-# atom_classification
+# element_prediction
 
 Predict C, N, O or S for atoms in an existing RHBM-GEM analysis. Run
 `potential_analysis` first to obtain a saved SQLite v28 model and compatible
@@ -11,7 +11,7 @@ Use the key under which `potential_analysis` saved your model. The bundled
 `atom-classification-v1` model is selected automatically.
 
 ```sh
-RHBM-GEM atom_classification \
+RHBM-GEM element_prediction \
     -d analysis.sqlite \
     -k example \
     --assume-cnos \
@@ -31,8 +31,8 @@ full accepted run supplies the Joint statistics.
 
 ## Read the results
 
-The command writes `<model-key>_atom_classification.csv` and
-`<model-key>_atom_classification_metadata.json`. Unsafe filename characters in the
+The command writes `<model-key>_element_prediction.csv` and
+`<model-key>_element_prediction_metadata.json`. Unsafe filename characters in the
 key are percent-encoded. The CSV contains one row per requested atom in serial
 order, with the serial, chain, residue sequence and atom name for identification.
 
@@ -66,14 +66,14 @@ set was 71.43% (105 true positives and 42 false positives).
 
 ## C++ and Python
 
-For C++, populate `rhbm_gem::core::AtomClassificationRequest` and call
+For C++, populate `rhbm_gem::core::ElementPredictionRequest` and call
 `rhbm_gem::core::RunCommand`. For Python, use the same request through the
 optional bindings.
 
 ```python
 import rhbm_gem_module as rg
 
-request = rg.AtomClassificationRequest()
+request = rg.ElementPredictionRequest()
 request.database_path = "analysis.sqlite"
 request.model_key_tag = "example"
 request.assume_cnos = True

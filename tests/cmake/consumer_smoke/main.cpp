@@ -26,6 +26,14 @@ int main()
     const auto rejected = RunCommand(request);
     if (rejected.succeeded || rejected.issues.empty()) return 2;
 
+    ElementPredictionRequest prediction;
+    prediction.database_path = "consumer-analysis.sqlite";
+    const auto missing_scope = RunCommand(prediction);
+    bool requires_scope = false;
+    for (const auto & issue : missing_scope.issues)
+        requires_scope |= issue.option_name == "--assume-cnos";
+    if (missing_scope.succeeded || !requires_scope) return 8;
+
     JointAnalysisResult result;
     result.atom_ids = {"1"};
     result.row_ids = {"row-0"};

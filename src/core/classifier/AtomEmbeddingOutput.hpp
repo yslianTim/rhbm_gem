@@ -1,15 +1,15 @@
 #pragma once
 
-#include "core/classifier/UmapEmbeddingTypes.hpp"
+#include "core/classifier/AtomEmbeddingTypes.hpp"
 
 #include <filesystem>
 #include <string>
 
-namespace rhbm_gem::core { struct UmapEmbeddingRequest; }
+namespace rhbm_gem::core { struct AtomFeatureEmbeddingRequest; }
 
 namespace rhbm_gem::core::classifier {
 
-struct PreparedUmapInput;
+struct PreparedAtomEmbeddingInput;
 
 std::filesystem::path GetEmbeddingOutputPath(
     const std::filesystem::path & output_dir,
@@ -17,9 +17,9 @@ std::filesystem::path GetEmbeddingOutputPath(
 
 bool WriteEmbeddingOutputs(
     const std::filesystem::path & output_path,
-    const PreparedUmapInput & prepared,
-    const UmapEmbeddingResult & result,
-    const UmapEmbeddingRequest & request,
+    const PreparedAtomEmbeddingInput & prepared,
+    const AtomEmbeddingResult & result,
+    const AtomFeatureEmbeddingRequest & request,
     std::string & error_message);
 
 } // namespace rhbm_gem::core::classifier

@@ -14,7 +14,7 @@ namespace rhbm_gem::core::classifier {
 inline constexpr std::size_t kOutputDimensionCount{ 2 };
 inline constexpr double kUmapBinWidthRatio{ 0.5 };
 
-enum class UmapFeature : std::size_t
+enum class AtomEmbeddingFeature : std::size_t
 {
     NeighborDistanceSum,
     ClosestNeighborDistance,
@@ -28,18 +28,18 @@ enum class UmapFeature : std::size_t
     Count
 };
 
-constexpr std::size_t FeatureIndex(UmapFeature feature) { return static_cast<std::size_t>(feature); }
-inline constexpr std::size_t kUmapFeatureCount{ FeatureIndex(UmapFeature::Count) };
+constexpr std::size_t FeatureIndex(AtomEmbeddingFeature feature) { return static_cast<std::size_t>(feature); }
+inline constexpr std::size_t kAtomEmbeddingFeatureCount{ FeatureIndex(AtomEmbeddingFeature::Count) };
 
-struct UmapFeatureRow
+struct AtomEmbeddingFeatureRow
 {
     int serial_id{};
     std::string residue, spot;
-    std::array<double, kUmapFeatureCount> features{};
-    std::array<std::string, kUmapFeatureCount> unavailable_reasons{};
+    std::array<double, kAtomEmbeddingFeatureCount> features{};
+    std::array<std::string, kAtomEmbeddingFeatureCount> unavailable_reasons{};
 };
 
-struct UmapFeatureMatrix
+struct AtomEmbeddingFeatureMatrix
 {
     std::vector<double> values;
     std::size_t column_count{};
@@ -50,7 +50,7 @@ struct UmapBin
 {
     std::vector<std::size_t> points;
     std::size_t number{};
-    std::array<std::optional<double>, kUmapFeatureCount> feature_medians{};
+    std::array<std::optional<double>, kAtomEmbeddingFeatureCount> feature_medians{};
 };
 
 struct UmapSpatialScale
@@ -74,7 +74,7 @@ struct UmapBinning
     UmapSpatialScale scale;
 };
 
-struct UmapEmbeddingResult
+struct AtomEmbeddingResult
 {
     std::vector<double> coordinates;
     std::vector<double> mean_shift_coordinates;

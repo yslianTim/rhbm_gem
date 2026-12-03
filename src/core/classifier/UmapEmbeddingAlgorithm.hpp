@@ -1,13 +1,13 @@
 #pragma once
 
-#include "core/classifier/UmapEmbeddingTypes.hpp"
+#include "core/classifier/AtomEmbeddingTypes.hpp"
 
 #include <span>
 
 namespace rhbm_gem::core::classifier {
 
 std::vector<double> RunUmap(
-    const UmapFeatureMatrix & features,
+    const AtomEmbeddingFeatureMatrix & features,
     int effective_neighbors,
     double min_dist,
     int num_epochs,
@@ -18,7 +18,7 @@ UmapSpatialScale GetUmapSpatialScale(std::span<const double> embedding);
 
 UmapMeanShiftResult RunUmapMeanShift(
     const std::vector<double> & embedding,
-    const std::vector<UmapFeatureRow> & feature_rows,
+    const std::vector<AtomEmbeddingFeatureRow> & feature_rows,
     int thread_size);
 
 #ifdef RHBM_GEM_TEST_INSTRUMENTATION
@@ -29,7 +29,7 @@ std::array<double, kOutputDimensionCount> RunUmapMeanShiftStepForTesting(
 #endif
 
 UmapBinning BinMeanShiftEmbedding(
-    const std::vector<UmapFeatureRow> & feature_rows,
+    const std::vector<AtomEmbeddingFeatureRow> & feature_rows,
     const std::vector<double> & mean_shift_embedding,
     const UmapSpatialScale & scale);
 

@@ -216,5 +216,5 @@ Halo median with zero donors is recorded as unavailable, with CLI exit 4
 and the Joint endpoint preserved. Extra-domain Halos use the same donor pool
 and report their availability through QScore.
 Saved Original-grid pairs reflect this reconstruction and retain the L1
-Component Occupancy ratio definition used by `umap_embedding`. SQLite v28
+Component Occupancy ratio definition used by `atom_feature_embedding`. SQLite v28
 requires a fresh analysis for databases from previous schemas.

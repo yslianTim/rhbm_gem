@@ -1,6 +1,6 @@
 #include <gtest/gtest.h>
 
-#include "core/classifier/UmapEmbeddingFeatures.hpp"
+#include "core/classifier/AtomEmbeddingFeatures.hpp"
 
 #include <rhbm_gem/data/object/AtomObject.hpp>
 #include <rhbm_gem/data/object/ModelObject.hpp>
@@ -25,10 +25,10 @@ namespace {
 constexpr double kInverseMadFactor{ 1.0 / 1.482602218505602 };
 
 
-std::optional<PreparedUmapInput> PrepareColumns(
+std::optional<PreparedAtomEmbeddingInput> PrepareColumns(
     std::span<const double> first, std::string & error, std::span<const double> second = {})
 {
-    std::vector<UmapFeatureRow> rows(first.size());
+    std::vector<AtomEmbeddingFeatureRow> rows(first.size());
     std::vector<std::unique_ptr<AtomObject>> atoms;
     for (std::size_t row = 0; row < rows.size(); ++row)
     {
@@ -47,7 +47,7 @@ std::optional<PreparedUmapInput> PrepareColumns(
 
 } // namespace
 
-TEST(UmapEmbeddingFeaturesTest, FiltersRequiredFeaturesAndUsesMadScalingInRowOrder)
+TEST(AtomEmbeddingFeaturesTest, FiltersRequiredFeaturesAndUsesMadScalingInRowOrder)
 {
     constexpr auto missing{ std::numeric_limits<double>::quiet_NaN() };
     const std::array feature_values{
@@ -58,7 +58,7 @@ TEST(UmapEmbeddingFeaturesTest, FiltersRequiredFeaturesAndUsesMadScalingInRowOrd
         std::array{ 1.0, 8.0, 3.0, 9.0, 10.0, 2.0, 3.0, 4.0, 1.0 },
     };
     std::vector<std::unique_ptr<AtomObject>> atoms;
-    std::vector<UmapFeatureRow> rows;
+    std::vector<AtomEmbeddingFeatureRow> rows;
     for (std::size_t index = 0; index < feature_values.size(); ++index)
     {
         const auto serial_id{ static_cast<int>(index + 1) };
@@ -66,14 +66,14 @@ TEST(UmapEmbeddingFeaturesTest, FiltersRequiredFeaturesAndUsesMadScalingInRowOrd
         atom->SetSerialID(serial_id);
         atom->SetElement(index == 1 ? Element::NITROGEN : Element::CARBON);
         atoms.push_back(std::move(atom));
-        UmapFeatureRow row;
+        AtomEmbeddingFeatureRow row;
         row.serial_id = serial_id;
         row.residue = "ALA";
         row.spot = "CA";
         row.features = feature_values[index];
         rows.push_back(std::move(row));
     }
-    rows[1].unavailable_reasons[FeatureIndex(UmapFeature::TailPeelingRatio)] = "fixture-tail-missing";
+    rows[1].unavailable_reasons[FeatureIndex(AtomEmbeddingFeature::TailPeelingRatio)] = "fixture-tail-missing";
     auto atom_without_features{ std::make_unique<AtomObject>() };
     atom_without_features->SetSerialID(6);
     atom_without_features->SetElement(Element::OXYGEN);
@@ -85,12 +85,12 @@ TEST(UmapEmbeddingFeaturesTest, FiltersRequiredFeaturesAndUsesMadScalingInRowOrd
     ASSERT_TRUE(prepared) << error;
     EXPECT_EQ(prepared->effective_neighbors, 2);
     EXPECT_EQ(prepared->excluded_rows, 2u);
-    EXPECT_EQ(prepared->availability[FeatureIndex(UmapFeature::SignalPeelingRatio)].unavailable, 1u);
-    EXPECT_EQ(prepared->availability[FeatureIndex(UmapFeature::TailPeelingRatio)].reasons.at("fixture-tail-missing"), 1u);
-    EXPECT_EQ(prepared->availability[FeatureIndex(UmapFeature::RelativeMagnitude)].unavailable, 1u);
+    EXPECT_EQ(prepared->availability[FeatureIndex(AtomEmbeddingFeature::SignalPeelingRatio)].unavailable, 1u);
+    EXPECT_EQ(prepared->availability[FeatureIndex(AtomEmbeddingFeature::TailPeelingRatio)].reasons.at("fixture-tail-missing"), 1u);
+    EXPECT_EQ(prepared->availability[FeatureIndex(AtomEmbeddingFeature::RelativeMagnitude)].unavailable, 1u);
     EXPECT_EQ(prepared->constant_features, (std::vector<std::string_view>{
         "distance to closest neighbor", "relative amplitude", "relative width", "global-scale normalized charge" }));
-    EXPECT_EQ(GetUmapFeatureNames(), (std::vector<std::string_view>{
+    EXPECT_EQ(GetAtomEmbeddingFeatureNames(), (std::vector<std::string_view>{
         "neighbor distance sum in 2A", "distance to closest neighbor", "signal peeling ratio", "tail peeling ratio",
         "relative amplitude", "relative width", "global-scale normalized charge",
         "relative integrated magnitude", "integral charge fraction" }));
@@ -108,7 +108,7 @@ TEST(UmapEmbeddingFeaturesTest, FiltersRequiredFeaturesAndUsesMadScalingInRowOrd
         z, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, -z,
         -z, 0.0, z, z, 0.0, 0.0, 0.0, z, z,
     };
-    EXPECT_EQ(prepared->features.column_count, kUmapFeatureCount);
+    EXPECT_EQ(prepared->features.column_count, kAtomEmbeddingFeatureCount);
     ASSERT_EQ(prepared->features.values.size(), expected.size());
     for (std::size_t index = 0; index < expected.size(); ++index)
     {
@@ -116,7 +116,7 @@ TEST(UmapEmbeddingFeaturesTest, FiltersRequiredFeaturesAndUsesMadScalingInRowOrd
     }
 }
 
-TEST(UmapEmbeddingFeaturesTest, StandardizesOverTheFiniteDoubleRange)
+TEST(AtomEmbeddingFeaturesTest, StandardizesOverTheFiniteDoubleRange)
 {
     constexpr double largest{ std::numeric_limits<double>::max() };
     constexpr double smallest{ std::numeric_limits<double>::denorm_min() };
@@ -125,7 +125,7 @@ TEST(UmapEmbeddingFeaturesTest, StandardizesOverTheFiniteDoubleRange)
     const std::array adjacent_extremes{ std::nextafter(adjacent, 0.0), adjacent, largest };
     const std::array subnormals{ smallest, 2 * smallest, 3 * smallest };
     std::vector<std::unique_ptr<AtomObject>> atoms;
-    std::vector<UmapFeatureRow> rows(opposite_extremes.size());
+    std::vector<AtomEmbeddingFeatureRow> rows(opposite_extremes.size());
     for (std::size_t row = 0; row < rows.size(); ++row)
     {
         rows[row].serial_id = static_cast<int>(row + 1);
@@ -140,16 +140,16 @@ TEST(UmapEmbeddingFeaturesTest, StandardizesOverTheFiniteDoubleRange)
     const auto prepared{ BuildAndStandardizeInput(model, std::move(rows), "extremes", 2, error) };
     ASSERT_TRUE(prepared) << error;
     EXPECT_EQ(prepared->constant_features.size(), 5u);
-    ASSERT_EQ(prepared->features.values.size(), opposite_extremes.size() * kUmapFeatureCount);
+    ASSERT_EQ(prepared->features.values.size(), opposite_extremes.size() * kAtomEmbeddingFeatureCount);
     for (std::size_t row = 0; row < opposite_extremes.size(); ++row)
     {
         for (std::size_t column = 0; column < 4; ++column)
-            EXPECT_NEAR(prepared->features.values[row * kUmapFeatureCount + column],
+            EXPECT_NEAR(prepared->features.values[row * kAtomEmbeddingFeatureCount + column],
                 (static_cast<double>(row) - 1.) * kInverseMadFactor, 1e-14);
     }
 }
 
-TEST(UmapEmbeddingFeaturesTest, UsesPositiveDeviationMedianWhenMostValuesRepeat)
+TEST(AtomEmbeddingFeaturesTest, UsesPositiveDeviationMedianWhenMostValuesRepeat)
 {
     const std::array inputs{ 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 2.0, 10.0 };
     std::string error;
@@ -163,16 +163,16 @@ TEST(UmapEmbeddingFeaturesTest, UsesPositiveDeviationMedianWhenMostValuesRepeat)
     for (std::size_t row = 0; row < inputs.size(); ++row)
     {
         EXPECT_DOUBLE_EQ(prepared->feature_rows[row].features[0], inputs[row]);
-        EXPECT_NEAR(prepared->features.values[row * kUmapFeatureCount], inputs[row] * kInverseMadFactor / 2, 1e-15);
-        EXPECT_DOUBLE_EQ(prepared->features.values[row * kUmapFeatureCount + 2], 0.0);
+        EXPECT_NEAR(prepared->features.values[row * kAtomEmbeddingFeatureCount], inputs[row] * kInverseMadFactor / 2, 1e-15);
+        EXPECT_DOUBLE_EQ(prepared->features.values[row * kAtomEmbeddingFeatureCount + 2], 0.0);
     }
 }
 
-TEST(UmapEmbeddingFeaturesTest, AppliesZeroMadFallbackToBoundedTailRatios)
+TEST(AtomEmbeddingFeaturesTest, AppliesZeroMadFallbackToBoundedTailRatios)
 {
     const std::array ratios{0.25, 0.25, 0.25, 0.375, 0.75};
     std::vector<std::unique_ptr<AtomObject>> atoms;
-    std::vector<UmapFeatureRow> rows(ratios.size());
+    std::vector<AtomEmbeddingFeatureRow> rows(ratios.size());
     for (std::size_t i = 0; i < ratios.size(); ++i)
     {
         auto atom = std::make_unique<AtomObject>();
@@ -190,12 +190,12 @@ TEST(UmapEmbeddingFeaturesTest, AppliesZeroMadFallbackToBoundedTailRatios)
     for (std::size_t i = 0; i < ratios.size(); ++i)
     {
         EXPECT_EQ(prepared->feature_rows[i].features[3], ratios[i]);
-        EXPECT_NEAR(prepared->features.values[i * kUmapFeatureCount + 3],
+        EXPECT_NEAR(prepared->features.values[i * kAtomEmbeddingFeatureCount + 3],
             (ratios[i] - 0.25) * kInverseMadFactor / 0.3125, 1e-15);
     }
 }
 
-TEST(UmapEmbeddingFeaturesTest, UsesEvenMidpointsAndIsInvariantToRepresentableAffineChanges)
+TEST(AtomEmbeddingFeaturesTest, UsesEvenMidpointsAndIsInvariantToRepresentableAffineChanges)
 {
     std::string error;
     const auto base{ PrepareColumns(std::array{ 1.0, 2.0, 4.0, 8.0 }, error) };
@@ -206,12 +206,12 @@ TEST(UmapEmbeddingFeaturesTest, UsesEvenMidpointsAndIsInvariantToRepresentableAf
     const std::array<std::size_t, 4> order{ 3, 0, 2, 1 };
     for (std::size_t row = 0; row < centered.size(); ++row)
     {
-        EXPECT_NEAR(base->features.values[row * kUmapFeatureCount], centered[row] * kInverseMadFactor / 1.5, 1e-15);
-        EXPECT_DOUBLE_EQ(permuted->features.values[row * kUmapFeatureCount], base->features.values[order[row] * kUmapFeatureCount]);
+        EXPECT_NEAR(base->features.values[row * kAtomEmbeddingFeatureCount], centered[row] * kInverseMadFactor / 1.5, 1e-15);
+        EXPECT_DOUBLE_EQ(permuted->features.values[row * kAtomEmbeddingFeatureCount], base->features.values[order[row] * kAtomEmbeddingFeatureCount]);
     }
 }
 
-TEST(UmapEmbeddingFeaturesTest, IncreasingOneFiniteOutlierPreservesOtherStandardizedValues)
+TEST(AtomEmbeddingFeaturesTest, IncreasingOneFiniteOutlierPreservesOtherStandardizedValues)
 {
     std::array values{ 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 100.0 };
     std::string error;
@@ -222,13 +222,13 @@ TEST(UmapEmbeddingFeaturesTest, IncreasingOneFiniteOutlierPreservesOtherStandard
     ASSERT_TRUE(larger) << error;
     for (std::size_t row = 0; row + 1 < values.size(); ++row)
     {
-        EXPECT_NEAR(base->features.values[row * kUmapFeatureCount], (values[row] - 5.5) * kInverseMadFactor / 2.5, 1e-15);
-        EXPECT_DOUBLE_EQ(larger->features.values[row * kUmapFeatureCount], base->features.values[row * kUmapFeatureCount]);
+        EXPECT_NEAR(base->features.values[row * kAtomEmbeddingFeatureCount], (values[row] - 5.5) * kInverseMadFactor / 2.5, 1e-15);
+        EXPECT_DOUBLE_EQ(larger->features.values[row * kAtomEmbeddingFeatureCount], base->features.values[row * kAtomEmbeddingFeatureCount]);
     }
-    EXPECT_DOUBLE_EQ(larger->features.values[9 * kUmapFeatureCount], (values.back() - 5.5) * kInverseMadFactor / 2.5);
+    EXPECT_DOUBLE_EQ(larger->features.values[9 * kAtomEmbeddingFeatureCount], (values.back() - 5.5) * kInverseMadFactor / 2.5);
 }
 
-TEST(UmapEmbeddingFeaturesTest, PreservesHalfUlpCentersAndMixedNormalAndSubnormalValues)
+TEST(AtomEmbeddingFeaturesTest, PreservesHalfUlpCentersAndMixedNormalAndSubnormalValues)
 {
     constexpr auto largest{ std::numeric_limits<double>::max() };
     constexpr auto smallest{ std::numeric_limits<double>::denorm_min() };
@@ -241,8 +241,8 @@ TEST(UmapEmbeddingFeaturesTest, PreservesHalfUlpCentersAndMixedNormalAndSubnorma
     const std::array expected{ -1.5, -0.5, normal / smallest - 1.5, 0.5 };
     for (std::size_t row = 0; row < expected.size(); ++row)
     {
-        EXPECT_DOUBLE_EQ(prepared->features.values[row * kUmapFeatureCount], (row % 2 == 0 ? -1 : 1) * kInverseMadFactor);
-        EXPECT_DOUBLE_EQ(prepared->features.values[row * kUmapFeatureCount + 1], expected[row] * kInverseMadFactor);
+        EXPECT_DOUBLE_EQ(prepared->features.values[row * kAtomEmbeddingFeatureCount], (row % 2 == 0 ? -1 : 1) * kInverseMadFactor);
+        EXPECT_DOUBLE_EQ(prepared->features.values[row * kAtomEmbeddingFeatureCount + 1], expected[row] * kInverseMadFactor);
     }
 
     const auto opposite{ PrepareColumns(std::array{ -largest, largest, largest }, error) };
@@ -251,7 +251,7 @@ TEST(UmapEmbeddingFeaturesTest, PreservesHalfUlpCentersAndMixedNormalAndSubnorma
     EXPECT_EQ(opposite->features.zero_mad_fallback_features.size(), 1u);
 }
 
-TEST(UmapEmbeddingFeaturesTest, RejectsUnrepresentableScalingWithFeatureContext)
+TEST(AtomEmbeddingFeaturesTest, RejectsUnrepresentableScalingWithFeatureContext)
 {
     constexpr double largest{ std::numeric_limits<double>::max() };
     constexpr double smallest{ std::numeric_limits<double>::denorm_min() };
@@ -264,18 +264,18 @@ TEST(UmapEmbeddingFeaturesTest, RejectsUnrepresentableScalingWithFeatureContext)
         ? "column exponent scaling loses" : "standardized value exceeds"), std::string::npos);
 }
 
-TEST(UmapEmbeddingFeaturesTest, CertifiesSafeLargeDistancesAndRejectsUnsafeSpansAndSums)
+TEST(AtomEmbeddingFeaturesTest, CertifiesSafeLargeDistancesAndRejectsUnsafeSpansAndSums)
 {
     constexpr auto smallest{ std::numeric_limits<double>::denorm_min() };
     const std::array safe_wide{ -1.0, 0.0, 1.0, 1.7e154 };
     std::string error;
     const auto safe{ PrepareColumns(safe_wide, error) };
     ASSERT_TRUE(safe) << error;
-    EXPECT_DOUBLE_EQ(safe->features.values[3 * kUmapFeatureCount], (safe_wide.back() - 0.5) * kInverseMadFactor);
+    EXPECT_DOUBLE_EQ(safe->features.values[3 * kAtomEmbeddingFeatureCount], (safe_wide.back() - 0.5) * kInverseMadFactor);
 
     const auto tiny_mad{ PrepareColumns(std::array{ 0.0, smallest, 2 * smallest, 1e-171 }, error) };
     ASSERT_TRUE(tiny_mad) << error;
-    EXPECT_DOUBLE_EQ(tiny_mad->features.values[3 * kUmapFeatureCount], (1e-171 / smallest) * kInverseMadFactor);
+    EXPECT_DOUBLE_EQ(tiny_mad->features.values[3 * kAtomEmbeddingFeatureCount], (1e-171 / smallest) * kInverseMadFactor);
 
     EXPECT_FALSE(PrepareColumns(safe_wide, error, safe_wide));
     EXPECT_NE(error.find("cannot certify squared distances (bounding-box squared diagonal"), std::string::npos);
@@ -287,7 +287,7 @@ TEST(UmapEmbeddingFeaturesTest, CertifiesSafeLargeDistancesAndRejectsUnsafeSpans
     EXPECT_NE(error.find("nonzero coordinate gap squares below the normal double range"), std::string::npos);
 }
 
-TEST(UmapEmbeddingFeaturesTest, ComputesIndependentFiniteFeatureMediansPerBin)
+TEST(AtomEmbeddingFeaturesTest, ComputesIndependentFiniteFeatureMediansPerBin)
 {
     constexpr auto missing{ std::numeric_limits<double>::quiet_NaN() };
     constexpr auto inf{ std::numeric_limits<double>::infinity() };
@@ -303,7 +303,7 @@ TEST(UmapEmbeddingFeaturesTest, ComputesIndependentFiniteFeatureMediansPerBin)
         std::array{ large, -4.0, -1.0, 4.0, large / 2.0, 0.0, 2.0, missing, -2.0 },
         std::array{ inf, 7.0, 5.0, 0.0, -inf, 7.0, 2.0, inf, -0.5 },
     };
-    std::vector<UmapFeatureRow> rows(source_values.size());
+    std::vector<AtomEmbeddingFeatureRow> rows(source_values.size());
     for (std::size_t point = 0; point < rows.size(); ++point)
         rows[point].features = source_values[point];
     UmapBinning bins;
@@ -313,9 +313,9 @@ TEST(UmapEmbeddingFeaturesTest, ComputesIndependentFiniteFeatureMediansPerBin)
         { { 1, 0 }, { { 6, 7 }, 3 } },
         { { 1, 1 }, { { 8 }, 4 } },
     };
-    PopulateUmapBinFeatureMedians(rows, bins);
+    PopulateBinFeatureMedians(rows, bins);
 
-    using Medians = std::array<std::optional<double>, kUmapFeatureCount>;
+    using Medians = std::array<std::optional<double>, kAtomEmbeddingFeatureCount>;
     EXPECT_EQ(bins.bins.at({ 0, 0 }).feature_medians,
         (Medians{ 3.0, 0.0, -3.0, std::nullopt, 5.0, std::nullopt, -6.0, std::nullopt, -5.0 }));
     EXPECT_EQ(bins.bins.at({ 0, 1 }).feature_medians,
@@ -327,12 +327,12 @@ TEST(UmapEmbeddingFeaturesTest, ComputesIndependentFiniteFeatureMediansPerBin)
 
     rows[0].features[0] = missing;
     rows[0].features[3] = -1.0;
-    PopulateUmapBinFeatureMedians(rows, bins);
+    PopulateBinFeatureMedians(rows, bins);
     EXPECT_EQ(bins.bins.at({ 0, 0 }).feature_medians,
         (Medians{ std::nullopt, 0.0, -3.0, -1.0, 5.0, std::nullopt, -6.0, std::nullopt, -5.0 }));
 }
 
-static std::optional<PreparedUmapInput> PrepareSyntheticRows(std::vector<UmapFeatureRow> rows, std::string & error)
+static std::optional<PreparedAtomEmbeddingInput> PrepareSyntheticRows(std::vector<AtomEmbeddingFeatureRow> rows, std::string & error)
 {
     std::vector<std::unique_ptr<AtomObject>> atoms;
     atoms.reserve(rows.size());
@@ -347,16 +347,16 @@ static std::optional<PreparedUmapInput> PrepareSyntheticRows(std::vector<UmapFea
     return BuildAndStandardizeInput(model, std::move(rows), "signal-fixture", 4, error);
 }
 
-TEST(UmapEmbeddingFeaturesTest, StandardizesAdjacentFloatingPointValues)
+TEST(AtomEmbeddingFeaturesTest, StandardizesAdjacentFloatingPointValues)
 {
-    std::vector<UmapFeatureRow> rows(8);
+    std::vector<AtomEmbeddingFeatureRow> rows(8);
     for (auto & row : rows) row.features[2] = row.features[6] = 1.0;
     rows.back().features[2] = rows.back().features[6] = std::nextafter(1.0, 2.0);
     std::string error;
     const auto prepared = PrepareSyntheticRows(rows, error);
     ASSERT_TRUE(prepared) << error;
     const auto & features = prepared->features;
-    ASSERT_EQ(features.column_count, kUmapFeatureCount);
+    ASSERT_EQ(features.column_count, kAtomEmbeddingFeatureCount);
     ASSERT_EQ(features.values.size(), rows.size() * features.column_count);
     for (std::size_t row = 0; row < rows.size(); ++row)
     {
@@ -366,14 +366,14 @@ TEST(UmapEmbeddingFeaturesTest, StandardizesAdjacentFloatingPointValues)
     }
 }
 
-TEST(UmapEmbeddingFeaturesTest, StandardizesSignalColumnsWithoutOverflowOrUnderflow)
+TEST(AtomEmbeddingFeaturesTest, StandardizesSignalColumnsWithoutOverflowOrUnderflow)
 {
     constexpr std::size_t row_count{ 20578 };
     constexpr std::size_t outlier_row{ 4371 };
     constexpr double largest{ std::numeric_limits<double>::max() };
     constexpr double outlier{ 1.6643458216483026e161 };
     constexpr double smaller{ 1.0097994934023054e144 };
-    std::vector<UmapFeatureRow> rows(row_count);
+    std::vector<AtomEmbeddingFeatureRow> rows(row_count);
     rows[outlier_row].features[4] = outlier;
     rows[1].features[4] = smaller;
     rows.front().features[5] = std::numeric_limits<double>::denorm_min();
@@ -384,7 +384,7 @@ TEST(UmapEmbeddingFeaturesTest, StandardizesSignalColumnsWithoutOverflowOrUnderf
     const auto prepared = PrepareSyntheticRows(std::move(rows), error);
     ASSERT_TRUE(prepared) << error;
     const auto & features = prepared->features;
-    ASSERT_EQ(features.column_count, kUmapFeatureCount);
+    ASSERT_EQ(features.column_count, kAtomEmbeddingFeatureCount);
     ASSERT_EQ(features.values.size(), row_count * features.column_count);
     const double amplitude_scale{ 1.482602218505602 * std::midpoint(smaller, outlier) };
     EXPECT_NEAR(features.values[outlier_row * features.column_count + 4], outlier / amplitude_scale, 1e-14);
@@ -401,9 +401,9 @@ TEST(UmapEmbeddingFeaturesTest, StandardizesSignalColumnsWithoutOverflowOrUnderf
     }
 }
 
-TEST(UmapEmbeddingFeaturesTest, RejectsUnsafeDistancesInSignalColumns)
+TEST(AtomEmbeddingFeaturesTest, RejectsUnsafeDistancesInSignalColumns)
 {
-    std::vector<UmapFeatureRow> rows(4);
+    std::vector<AtomEmbeddingFeatureRow> rows(4);
     rows[0].features[4] = -1.0;
     rows[2].features[4] = 1.0;
     rows[3].features[4] = 1e155;

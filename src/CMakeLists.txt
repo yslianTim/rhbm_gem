@@ -8,7 +8,7 @@ set(RHBM_GEM_COMMAND_SOURCES
     core/command/detail/MapSimulation.cpp
     core/command/detail/SimulationManifest.cpp
     core/command/PotentialAnalysisCommand.cpp
-    core/command/AtomClassificationCommand.cpp
+    core/command/ElementPredictionCommand.cpp
     core/command/PotentialDisplayCommand.cpp
     core/command/ResultDumpCommand.cpp
 )
@@ -126,11 +126,11 @@ endif()
 
 if(RHBM_GEM_ENABLE_UMAP)
     target_sources(rhbm_gem PRIVATE
-        core/command/UmapEmbeddingCommand.cpp
-        core/classifier/UmapEmbeddingFeatures.cpp
+        core/command/AtomFeatureEmbeddingCommand.cpp
+        core/classifier/AtomEmbeddingFeatures.cpp
         core/classifier/UmapEmbeddingAlgorithm.cpp
-        core/classifier/UmapEmbeddingOutput.cpp
-        core/classifier/UmapEmbeddingPlot.cpp
+        core/classifier/AtomEmbeddingOutput.cpp
+        core/classifier/AtomEmbeddingPlot.cpp
     )
 endif()
 
@@ -154,10 +154,10 @@ target_include_directories(rhbm_gem PRIVATE
 target_link_libraries(rhbm_gem PUBLIC rhbm_gem_dependencies)
 rhbm_gem_prepare_openmp_for_appleclang()
 target_link_libraries(rhbm_gem PRIVATE "$<BUILD_INTERFACE:CompilerFlags>" ${CMAKE_DL_LIBS})
-set(_classification_model "${PROJECT_SOURCE_DIR}/resources/models/atom_classification_v1.json")
+set(_classification_model "${PROJECT_SOURCE_DIR}/resources/models/element_prediction_v1.json")
 set(_classification_model_dir "${CMAKE_INSTALL_DATADIR}/${PROJECT_NAME}/models")
 configure_file("${_classification_model}"
-    "${PROJECT_BINARY_DIR}/share/${PROJECT_NAME}/models/atom_classification_v1.json" COPYONLY)
+    "${PROJECT_BINARY_DIR}/share/${PROJECT_NAME}/models/element_prediction_v1.json" COPYONLY)
 file(GENERATE OUTPUT "${PROJECT_BINARY_DIR}/generated/$<CONFIG>/ClassificationModelResource.hpp"
     CONTENT "#define RHBM_GEM_CLASSIFICATION_MODEL_DIR R\"(${_classification_model_dir})\"\n")
 install(FILES "${_classification_model}" DESTINATION "${_classification_model_dir}")

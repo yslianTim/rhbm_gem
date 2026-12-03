@@ -454,7 +454,7 @@ TEST(CommandApiPipelineTest, JointPersistsSmallSelectionCalibrationFailureAndExp
     }
 #endif
 #ifdef RHBM_GEM_ENABLE_UMAP
-    rgc::UmapEmbeddingRequest umap; umap.database_path=request.database_path;
+    rgc::AtomFeatureEmbeddingRequest umap; umap.database_path=request.database_path;
     umap.model_key_tag=request.saved_key_tag; umap.verbosity=0;
     EXPECT_FALSE(rgc::RunCommand(umap).succeeded);
 #endif
@@ -794,7 +794,7 @@ TEST(CommandApiPipelineTest, ProductionBoundedJointDefaultPersistsReloadsAndFeed
     RecordProperty("tail_ratio_available_targets",static_cast<long long>(valid_tail_ratios.size()));
 
 #ifdef RHBM_GEM_ENABLE_UMAP
-    rgc::UmapEmbeddingRequest umap;
+    rgc::AtomFeatureEmbeddingRequest umap;
     umap.database_path=database_path;
     umap.model_key_tag=key;
     umap.output_dir=directory.path()/"umap";
@@ -803,7 +803,7 @@ TEST(CommandApiPipelineTest, ProductionBoundedJointDefaultPersistsReloadsAndFeed
     umap.random_seed=42;
     umap.verbosity=0;
     ASSERT_TRUE(rgc::RunCommand(umap).succeeded);
-    const auto csv_path=umap.output_dir/"umap_embedding_bounded-joint.csv";
+    const auto csv_path=umap.output_dir/"atom_feature_embedding_bounded-joint.csv";
     std::ifstream csv_file(csv_path);
     ASSERT_TRUE(csv_file);
     std::string csv_contents{std::istreambuf_iterator<char>{csv_file},std::istreambuf_iterator<char>{}};

@@ -30,7 +30,7 @@ constexpr std::array<std::size_t, 4> kClassCounts{7094, 1987, 3297, 48};
 constexpr std::array<std::string_view, 8> kAccessions{
     "6Z6U", "6Z9E", "6Z9F", "7A6A", "7A6B", "7KOD", "7VD8", "8RQB"};
 constexpr std::array<int, 5> kLayout{0, 1, 4, 5, 6};
-constexpr char kModelFile[] = "atom_classification_v1.json";
+constexpr char kModelFile[] = "element_prediction_v1.json";
 constexpr auto kArtifactSize = std::streamoff{2448954};
 
 void Require(bool condition, const char * detail)
