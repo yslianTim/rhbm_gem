@@ -134,8 +134,10 @@ AcceptedJointSignal ExtractAcceptedJointSignal(const JointAnalysisResult & joint
                 return run;
         }
     }
-    // The persisted, certified assembled state must account for the full optimized mapping.
-    run.complete = run.points.size() == count;
+    // All fitted contributors must be assigned. A point can still lack qualified parameters.
+    run.structurally_valid = std::ranges::all_of(joint.fitting_to_original_contributors,
+        [&](std::size_t atom) { return assigned[atom]; });
+    run.complete = run.structurally_valid && run.points.size() == count;
     return run;
 }
 

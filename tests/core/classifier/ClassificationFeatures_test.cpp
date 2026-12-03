@@ -69,8 +69,8 @@ TEST(ClassificationFeatures, NormalizesAcceptedOutputAndBufferIncludingWidthBoun
     joint.runtime_convergence = joint.target_runtime_convergence = passed;
     joint.target_evidence.emplace();
     joint.evidence = {
-        {"global-width-calibration", passed, JointEvidenceScope::AssembledGlobal, 1., 4.},
-        {"global-width-lower-bound", passed, JointEvidenceScope::AssembledGlobal, 4., 1.}
+        {"global-width-calibration", passed, JointEvidenceScope::AssembledGlobal, 1., 4., {}},
+        {"global-width-lower-bound", passed, JointEvidenceScope::AssembledGlobal, 4., 1., {}}
     };
     auto & component = joint.components.emplace_back();
     component.runtime_convergence = component.target_runtime_convergence = passed;
@@ -81,7 +81,12 @@ TEST(ClassificationFeatures, NormalizesAcceptedOutputAndBufferIncludingWidthBoun
     component.state->log_tau = {0., std::log(2.), std::log(4.)};
     joint.assembled_state = component.state;
     for (const auto index : component.atoms)
-        joint.target_evidence->point_atoms.push_back({index, passed, passed});
+    {
+        JointAtomPointValidation point;
+        point.atom = index;
+        point.component_convergence = point.parameter_validity = passed;
+        joint.target_evidence->point_atoms.push_back(std::move(point));
+    }
 
     const auto run = ExtractAcceptedJointSignal(joint);
     ASSERT_TRUE(run.complete);
@@ -111,6 +116,7 @@ TEST(ClassificationFeatures, NormalizesAcceptedOutputAndBufferIncludingWidthBoun
 
     joint.target_evidence->point_atoms.pop_back();
     const auto incomplete = ExtractAcceptedJointSignal(joint);
+    EXPECT_TRUE(incomplete.structurally_valid);
     ASSERT_FALSE(incomplete.complete);
     const auto partial = PrepareJointSignalStatistics(incomplete);
     EXPECT_FALSE(partial.statistics.median_amplitude);

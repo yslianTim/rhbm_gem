@@ -1,9 +1,13 @@
 #include "core/classifier/UmapEmbeddingFeatures.hpp"
+#include "core/classifier/FeatureScaler.hpp"
+#include "core/classifier/LocalGeometry.hpp"
 #include "core/classifier/UmapSpotCategories.hpp"
 
+#include <rhbm_gem/data/object/AtomLocalPotentialView.hpp>
 #include <rhbm_gem/data/object/AtomObject.hpp>
 #include <rhbm_gem/data/object/ModelAnalysisView.hpp>
 #include <rhbm_gem/data/object/ModelObject.hpp>
+#include <rhbm_gem/utils/domain/ChemicalDataHelper.hpp>
 #include <rhbm_gem/utils/domain/Logger.hpp>
 
 #include <algorithm>
@@ -18,72 +22,22 @@ namespace rhbm_gem::core::classifier {
 
 namespace {
 
-struct UmapFeatureDefinition
-{
-    std::string_view name;
-    bool include_in_umap;
-};
-
-// Keep these entries in local fitting feature order. Toggle include_in_umap to
-// choose the features that are standardized and passed to UMAP, then rebuild.
-constexpr std::array<UmapFeatureDefinition, kLocalFittingFeatureCount>
-    kFeatureDefinitions{
-        UmapFeatureDefinition{ kLocalFittingFeatureNames[0], true },
-        UmapFeatureDefinition{ kLocalFittingFeatureNames[1], true },
-        UmapFeatureDefinition{ kLocalFittingFeatureNames[2], true },
-        UmapFeatureDefinition{ kLocalFittingFeatureNames[3], true },
-        UmapFeatureDefinition{ kLocalFittingFeatureNames[4], false },
-        UmapFeatureDefinition{ kLocalFittingFeatureNames[5], false },
-        UmapFeatureDefinition{ kLocalFittingFeatureNames[6], false },
-        UmapFeatureDefinition{ kLocalFittingFeatureNames[7], false },
-        UmapFeatureDefinition{ kLocalFittingFeatureNames[8], false },
-        UmapFeatureDefinition{ kLocalFittingFeatureNames[9], false },
-    };
-constexpr std::size_t kInputFeatureCount{ kFeatureDefinitions.size() };
-constexpr std::size_t kSelectedFeatureCount{ static_cast<std::size_t>(std::count_if(
-    kFeatureDefinitions.begin(),
-    kFeatureDefinitions.end(),
-    [](const UmapFeatureDefinition & feature) { return feature.include_in_umap; }))
-};
-static_assert(
-    kSelectedFeatureCount > 0,
-    "At least one feature must be selected in kFeatureDefinitions for UMAP.");
-
-enum class SecondUmapFeatureSource { BinMedian, Atom };
-
-struct SecondUmapFeatureDefinition
-{
-    std::string_view name;
-    SecondUmapFeatureSource source;
-    std::size_t source_index;
-    bool include_in_umap;
-};
-
-constexpr std::array kSecondUmapFeatureDefinitions{
-    SecondUmapFeatureDefinition{ "neighbor distance sum in 2A median of bin", SecondUmapFeatureSource::BinMedian, 0, true },
-    SecondUmapFeatureDefinition{ "distance to closest neighbor median of bin", SecondUmapFeatureSource::BinMedian, 1, true },
-    SecondUmapFeatureDefinition{ "signal peeling ratio median of bin", SecondUmapFeatureSource::BinMedian, 2, true },
-    SecondUmapFeatureDefinition{ "tail peeling ratio median of bin", SecondUmapFeatureSource::BinMedian, 3, true },
-    SecondUmapFeatureDefinition{ "amplitude joint median of bin", SecondUmapFeatureSource::BinMedian, 4, false },
-    SecondUmapFeatureDefinition{ "width joint median of bin", SecondUmapFeatureSource::BinMedian, 5, false },
-    SecondUmapFeatureDefinition{ "offset joint median of bin", SecondUmapFeatureSource::BinMedian, 6, false },
-    SecondUmapFeatureDefinition{ "joint model center height median of bin", SecondUmapFeatureSource::BinMedian, 7, false },
-    SecondUmapFeatureDefinition{ "joint signal gaussian integral median of bin", SecondUmapFeatureSource::BinMedian, 8, false },
-    SecondUmapFeatureDefinition{ "joint signal charge integral median of bin", SecondUmapFeatureSource::BinMedian, 9, false },
-    SecondUmapFeatureDefinition{ kLocalFittingFeatureNames[4], SecondUmapFeatureSource::Atom, 4, true },
-    SecondUmapFeatureDefinition{ kLocalFittingFeatureNames[5], SecondUmapFeatureSource::Atom, 5, true },
-    SecondUmapFeatureDefinition{ kLocalFittingFeatureNames[6], SecondUmapFeatureSource::Atom, 6, true },
-    SecondUmapFeatureDefinition{ kLocalFittingFeatureNames[7], SecondUmapFeatureSource::Atom, 7, true },
-    SecondUmapFeatureDefinition{ kLocalFittingFeatureNames[8], SecondUmapFeatureSource::Atom, 8, true },
-    SecondUmapFeatureDefinition{ kLocalFittingFeatureNames[9], SecondUmapFeatureSource::Atom, 9, true },
-};
-constexpr std::size_t kSecondSelectedFeatureCount{ static_cast<std::size_t>(std::count_if(
-    kSecondUmapFeatureDefinitions.begin(),
-    kSecondUmapFeatureDefinitions.end(),
-    [](const SecondUmapFeatureDefinition & feature) { return feature.include_in_umap; }))
-};
-static_assert(kSecondSelectedFeatureCount > 0,
-    "At least one feature must be selected in kSecondUmapFeatureDefinitions for UMAP.");
+// Registry order also defines the raw CSV columns and bin medians.
+constexpr auto kFeatureDefinitions = std::to_array<UmapFeatureDefinition>({
+    { "neighbor distance sum in 2A", "Sum of Euclidean distances to other non-hydrogen neighbors within 2 Angstrom", true },
+    { "distance to closest neighbor", "Euclidean distance in Angstrom to the closest other non-hydrogen atom", true },
+    { "signal peeling ratio", "Signal L1 Component Occupancy Peeling Ratio", true },
+    { "tail peeling ratio", "Tail L1 Component Occupancy Peeling Ratio", true },
+    { "relative amplitude", "A / median(A), dimensionless", true },
+    { "relative width", "tau / median(tau), dimensionless", true },
+    { "global-scale normalized charge", "C * median(tau)^2 / median(A), signed dimensionless model coefficient", true },
+    { "relative integrated magnitude", "M / median(M), dimensionless, with M = I_G + abs(I_C)", true },
+    { "integral charge fraction", "I_C / M, signed model-response fraction in [-1, 1]", true },
+});
+static_assert(kFeatureDefinitions.size() == kUmapFeatureCount);
+constexpr auto kSelectedFeatureCount = static_cast<std::size_t>(std::ranges::count_if(
+    kFeatureDefinitions, &UmapFeatureDefinition::include_in_umap));
+static_assert(kSelectedFeatureCount > 0, "At least one feature must be selected for UMAP.");
 
 std::string FormatFeatureLocation(
     std::string_view model_key_tag,
@@ -93,16 +47,6 @@ std::string FormatFeatureLocation(
     return "model key '" + std::string(model_key_tag)
         + "', atom serial " + std::to_string(serial_id)
         + ", column '" + std::string(column_name) + "'";
-}
-
-std::vector<std::string_view> CollectSelectedFeatureNames(const auto & definitions)
-{
-    std::vector<std::string_view> names;
-    for (const auto & feature : definitions)
-    {
-        if (feature.include_in_umap) names.push_back(feature.name);
-    }
-    return names;
 }
 
 double MedianOfValues(std::vector<double> & values)
@@ -116,14 +60,13 @@ class MadRobustScaler
 {
 public:
     MadRobustScaler(
-        std::span<const LocalFittingFeatureRow> rows,
-        std::string_view stage,
+        std::span<const UmapFeatureRow> rows,
         std::string_view model_key_tag)
-        : rows_{ rows }, stage_{ stage }, model_key_tag_{ model_key_tag }, scratch_(rows.size())
+        : rows_{ rows }, model_key_tag_{ model_key_tag }, scratch_(rows.size())
     {
     }
 
-    // Returns whether the original (or imputed) column varies.
+    // Returns whether the original column varies.
     bool ScaleColumn(
         std::string_view name,
         std::size_t column,
@@ -140,7 +83,7 @@ public:
         } };
         const auto error_at{ [&](std::optional<std::size_t> row, std::string_view reason)
         {
-            return std::runtime_error(std::string(stage_) + " MAD scaling for "
+            return std::runtime_error(std::string("UMAP MAD scaling for ")
                 + (row ? FormatFeatureLocation(model_key_tag_, rows_[*row].serial_id, name) : column_location())
                 + ": " + std::string(reason) + ".");
         } };
@@ -175,7 +118,7 @@ public:
 
         const auto distance_error{ [&](std::string_view reason)
         {
-            return std::runtime_error(std::string(stage_) + " Euclidean distance safety for "
+            return std::runtime_error(std::string("UMAP Euclidean distance safety for ")
                 + column_location() + ": cannot certify squared distances (" + std::string(reason) + ").");
         } };
         // knncolle sums squared double differences in feature order.
@@ -209,15 +152,14 @@ public:
         if (fitted.zero_mad_fallback)
         {
             matrix.zero_mad_fallback_features.push_back(name);
-            Logger::Log(LogLevel::Warning, std::string(stage_) + " feature '" + std::string(name)
+            Logger::Log(LogLevel::Warning, "UMAP feature '" + std::string(name)
                 + "' has zero MAD and varies; using nonzero-deviation median scaling.");
         }
         return true;
     }
 
 private:
-    std::span<const LocalFittingFeatureRow> rows_;
-    std::string_view stage_;
+    std::span<const UmapFeatureRow> rows_;
     std::string_view model_key_tag_;
     std::vector<long double> scratch_;
     double squared_distance_bound_{};
@@ -225,31 +167,177 @@ private:
 
 } // namespace
 
-std::vector<std::string_view> GetUmapFeatureNames()
+std::span<const UmapFeatureDefinition, kUmapFeatureCount> GetUmapFeatureDefinitions()
 {
-    return CollectSelectedFeatureNames(kFeatureDefinitions);
+    return kFeatureDefinitions;
 }
 
-std::vector<std::string_view> GetSecondUmapFeatureNames()
+std::vector<std::string_view> GetUmapFeatureNames()
 {
-    return CollectSelectedFeatureNames(kSecondUmapFeatureDefinitions);
+    std::vector<std::string_view> names;
+    for (const auto & feature : kFeatureDefinitions)
+        if (feature.include_in_umap) names.push_back(feature.name);
+    return names;
+}
+
+std::optional<PreparedUmapInput> BuildUmapInput(
+    const ModelObject & model, std::string_view model_key_tag,
+    int requested_neighbors, std::string & error_message)
+{
+    const auto & joint = model.GetAnalysisView().GetJointResult();
+    std::vector<AtomObject *> neighbors;
+    neighbors.reserve(model.GetAtomList().size());
+    std::map<int, const AtomObject *> atoms;
+    for (const auto & atom : model.GetAtomList())
+    {
+        if (!atoms.emplace(atom->GetSerialID(), atom.get()).second)
+            throw std::invalid_argument("Duplicate Model atom serial.");
+        if (atom->GetElement() != Element::HYDROGEN)
+            neighbors.push_back(atom.get());
+    }
+
+    std::map<int, FittingRole> roles;
+    if (joint)
+    {
+        if (joint->parameterization_contract != JointBufferExpansionParameterizationContract ||
+            !joint->selection_domain || !joint->selection_domain->IsValid(joint->atom_ids.size()) ||
+            !joint->selection_domain->MatchesFittingContributors(joint->fitting_to_original_contributors))
+            throw std::invalid_argument("Invalid Joint selection or contributor role contract.");
+        for (std::size_t index = 0; index < joint->atom_ids.size(); ++index)
+        {
+            const auto & identity = joint->atom_ids[index];
+            const auto serial = std::stoi(identity);
+            if (std::to_string(serial) != identity || !atoms.contains(serial) ||
+                !roles.emplace(serial, joint->selection_domain->RoleOf(index)).second)
+                throw std::invalid_argument("Invalid or duplicate Joint contributor identity.");
+        }
+    }
+
+    auto run = joint ? ExtractAcceptedJointSignal(*joint) : AcceptedJointSignal{};
+    const bool qualified = joint && IsQualifiedJointAnalysisResult(*joint);
+    if (qualified && !run.structurally_valid)
+        throw std::invalid_argument("Inconsistent qualified Joint fitting component or evidence mapping.");
+    if (joint && joint->contributor_reconstruction && run.run_id.empty())
+        throw std::invalid_argument("Missing Joint reconstruction run identity.");
+    for (const auto & [serial, atom] : atoms)
+    {
+        const auto view = AtomLocalPotentialView::For(*atom);
+        const auto role = roles.find(serial);
+        if (!view.IsAvailable() || view.GetJointStageEstimate().source.method != EstimateMethod::JointComponents)
+        {
+            if (qualified && role != roles.end() && IsFittingTarget(role->second))
+                throw std::invalid_argument("Missing Joint stage record for a qualified fitting contributor.");
+            continue;
+        }
+        const auto & source = view.GetJointStageEstimate().source;
+        if (role == roles.end() || role->second != source.role || source.run_id.empty() ||
+            (!run.run_id.empty() && run.run_id != source.run_id))
+            throw std::invalid_argument("Joint stage identity, role or run disagrees with the Joint snapshot.");
+        run.run_id = source.run_id;
+        if (const auto & peeling = view.GetPostFitPeeling(); peeling &&
+            (peeling->mode != PostFitPeelingContract || peeling->source.run_id != run.run_id ||
+                peeling->source.role != source.role || peeling->source.method != source.method))
+            throw std::invalid_argument("Original-grid peeling provenance disagrees with the Joint run.");
+    }
+
+    const auto signals = PrepareJointSignalStatistics(run);
+    const auto tree = KDTreeAlgorithm<AtomObject>::BuildKDTree(neighbors);
+    auto selected = model.GetSelectedAtoms();
+    std::ranges::sort(selected, {}, &AtomObject::GetSerialID);
+    std::vector<UmapFeatureRow> rows;
+    rows.reserve(selected.size());
+    constexpr auto missing = std::numeric_limits<double>::quiet_NaN();
+    for (auto * atom : selected)
+    {
+        const int serial = atom->GetSerialID();
+        if (joint && (!roles.contains(serial) || roles.at(serial) != FittingRole::OutputTarget))
+            continue;
+        UmapFeatureRow row{
+            .serial_id = serial,
+            .residue = ChemicalDataHelper::GetLabel(atom->GetResidue()),
+            .spot = atom->GetAtomID(),
+        };
+        row.features.fill(missing);
+        const auto set = [&](UmapFeature feature, std::optional<double> value, std::string_view reason)
+        {
+            const auto index = FeatureIndex(feature);
+            row.features[index] = value.value_or(missing);
+            if (!value) row.unavailable_reasons[index] = reason;
+        };
+        const auto view = AtomLocalPotentialView::For(*atom);
+        if (view.IsAvailable())
+        {
+            const auto geometry = FindLocalGeometry(tree.get(), atom, neighbors.size());
+            row.features[FeatureIndex(UmapFeature::NeighborDistanceSum)] = geometry.sum;
+            row.features[FeatureIndex(UmapFeature::ClosestNeighborDistance)] = geometry.distance;
+            const auto signal = view.AssessLocalFittingPeelingRatio(PeelingRegion::Signal);
+            const auto tail = view.AssessLocalFittingPeelingRatio(PeelingRegion::Tail);
+            set(UmapFeature::SignalPeelingRatio, signal.ratio, signal.reason);
+            set(UmapFeature::TailPeelingRatio, tail.ratio, tail.reason);
+        }
+        else
+        {
+            for (const auto feature : {UmapFeature::NeighborDistanceSum, UmapFeature::ClosestNeighborDistance,
+                    UmapFeature::SignalPeelingRatio, UmapFeature::TailPeelingRatio})
+                set(feature, {}, "missing-local-analysis");
+        }
+
+        const auto normalized = NormalizeJointSignal(serial, run, signals);
+        const auto set_ratio = [&](UmapFeature feature, const Ratio & ratio)
+        {
+            auto reason = RatioStatusName(ratio.status);
+            if (ratio.status == RatioStatus::MissingPoint)
+            {
+                if (!joint) reason = "missing-joint-snapshot";
+                else if (!qualified) reason = "unqualified-joint-run";
+                else if (run.points.contains(serial))
+                    reason = run.complete ? "missing-population-magnitude" : "incomplete-accepted-population";
+            }
+            set(feature, ratio.value, reason);
+        };
+        set_ratio(UmapFeature::RelativeAmplitude, normalized.amplitude);
+        set_ratio(UmapFeature::RelativeWidth, normalized.width);
+        set_ratio(UmapFeature::NormalizedCharge, normalized.charge);
+        set_ratio(UmapFeature::RelativeMagnitude, normalized.magnitude);
+        set_ratio(UmapFeature::IntegralChargeFraction, normalized.integral_fraction);
+        rows.push_back(std::move(row));
+    }
+
+    auto prepared = BuildAndStandardizeInput(model, std::move(rows), model_key_tag, requested_neighbors, error_message);
+    if (!prepared) return {};
+    prepared->joint_run_id = std::move(run.run_id);
+    prepared->fixed_halo = run.fixed_halos;
+    prepared->accepted_population_complete = run.complete;
+    prepared->joint_statistics = signals.statistics;
+    if (joint)
+    {
+        prepared->map_normalization = joint->metadata.map_normalization;
+        if (const auto & reconstruction = joint->contributor_reconstruction)
+        {
+            prepared->reconstruction_contract = reconstruction->contract;
+            prepared->reconstruction_donor_policy = reconstruction->donor_policy;
+            prepared->reconstruction_donors = reconstruction->qualified_donor_count;
+            prepared->reconstructed_halos = reconstruction->replacements.size();
+        }
+    }
+    return prepared;
 }
 
 std::optional<PreparedUmapInput> BuildAndStandardizeInput(
     const ModelObject & model_object,
-    std::vector<LocalFittingFeatureRow> source_rows,
+    std::vector<UmapFeatureRow> source_rows,
     std::string_view model_key_tag,
     int requested_neighbors,
     std::string & error_message)
 {
-    std::vector<LocalFittingFeatureRow> feature_rows;
+    std::vector<UmapFeatureRow> feature_rows;
     std::vector<std::optional<std::size_t>> configured_spot_indices;
     std::vector<Element> elements;
     feature_rows.reserve(source_rows.size());
     configured_spot_indices.reserve(source_rows.size());
     elements.reserve(source_rows.size());
     std::size_t excluded_rows{ 0 };
-    std::map<std::string, std::size_t> exclusions;
+    std::array<UmapFeatureAvailability, kUmapFeatureCount> availability;
 
     for (auto & row : source_rows)
     {
@@ -257,19 +345,17 @@ std::optional<PreparedUmapInput> BuildAndStandardizeInput(
             FindConfiguredUmapSpotIndex(row.residue, row.spot)
         };
         bool valid{ true };
-        for (std::size_t feature = 0; feature < kInputFeatureCount; ++feature)
+        for (std::size_t feature = 0; feature < kUmapFeatureCount; ++feature)
         {
-            if (kFeatureDefinitions[feature].include_in_umap && !std::isfinite(row.features[feature]))
-            {
-                std::string reason{ "unavailable: " + std::string(kFeatureDefinitions[feature].name) };
-                if (feature == 3 && !row.tail_peeling_ratio_unavailable_reason.empty())
-                    reason += " (" + row.tail_peeling_ratio_unavailable_reason + ")";
-                ++exclusions[reason];
-                valid = false;
-                Logger::Log(LogLevel::Warning,
-                    FormatFeatureLocation(model_key_tag, row.serial_id, kFeatureDefinitions[feature].name)
-                        + ": excluded; required feature unavailable.");
-            }
+            if (std::isfinite(row.features[feature])) continue;
+            const auto & reason = row.unavailable_reasons[feature];
+            ++availability[feature].unavailable;
+            ++availability[feature].reasons[reason.empty() ? "nonfinite-or-unavailable" : reason];
+            if (!kFeatureDefinitions[feature].include_in_umap) continue;
+            valid = false;
+            Logger::Log(LogLevel::Warning,
+                FormatFeatureLocation(model_key_tag, row.serial_id, kFeatureDefinitions[feature].name)
+                    + ": excluded; required feature unavailable" + (reason.empty() ? "." : " (" + reason + ")."));
         }
         if (!valid)
         {
@@ -298,9 +384,9 @@ std::optional<PreparedUmapInput> BuildAndStandardizeInput(
     std::vector<std::string_view> constant_features;
     try
     {
-        MadRobustScaler scaler{ feature_rows, "First UMAP", model_key_tag };
+        MadRobustScaler scaler{ feature_rows, model_key_tag };
         std::size_t column{};
-        for (std::size_t feature = 0; feature < kInputFeatureCount; ++feature)
+        for (std::size_t feature = 0; feature < kUmapFeatureCount; ++feature)
         {
             const auto & definition{ kFeatureDefinitions[feature] };
             if (!definition.include_in_umap) continue;
@@ -333,15 +419,13 @@ std::optional<PreparedUmapInput> BuildAndStandardizeInput(
     prepared.effective_neighbors = std::min(
         requested_neighbors,
         static_cast<int>(prepared.feature_rows.size() - 1));
-    prepared.exclusions = std::move(exclusions);
+    prepared.availability = std::move(availability);
     prepared.excluded_rows = excluded_rows;
-    const auto & joint{ model_object.GetAnalysisView().GetJointResult() };
-    if (joint) prepared.map_normalization = joint->metadata.map_normalization;
     return prepared;
 }
 
 void PopulateUmapBinFeatureMedians(
-    const std::vector<LocalFittingFeatureRow> & rows,
+    const std::vector<UmapFeatureRow> & rows,
     UmapBinning & binning)
 {
     std::vector<double> values;
@@ -359,78 +443,6 @@ void PopulateUmapBinFeatureMedians(
             bin.feature_medians[feature] = values.empty() ? std::nullopt : std::optional{ MedianOfValues(values) };
         }
     }
-}
-
-UmapFeatureMatrix BuildSecondUmapFeatures(
-    const std::vector<LocalFittingFeatureRow> & rows,
-    const UmapBinning & first_binning,
-    std::string_view model_key_tag)
-{
-    constexpr auto feature_count{ kSecondSelectedFeatureCount };
-    constexpr auto missing{ std::numeric_limits<double>::quiet_NaN() };
-    UmapFeatureMatrix features{ {}, feature_count, {} };
-    if (rows.empty()) return features;
-    features.values.resize(rows.size() * feature_count, missing);
-    MadRobustScaler scaler{ rows, "Second UMAP", model_key_tag };
-    bool has_variable_feature{};
-    std::vector<double> finite_values;
-    finite_values.reserve(rows.size());
-    std::size_t column{};
-    for (const auto & definition : kSecondUmapFeatureDefinitions)
-    {
-        if (!definition.include_in_umap) continue;
-        const std::string name{ definition.name };
-        if (definition.source == SecondUmapFeatureSource::BinMedian)
-        {
-            for (const auto & [index, bin] : first_binning.bins)
-            {
-                const double value{ bin.feature_medians[definition.source_index].value_or(missing) };
-                for (const auto point : bin.points)
-                    features.values[point * feature_count + column] = value;
-            }
-        }
-        else
-        {
-            for (std::size_t point = 0; point < rows.size(); ++point)
-                features.values[point * feature_count + column] = rows[point].features[definition.source_index];
-        }
-
-        const auto value_at{ [&](std::size_t point) -> double &
-        {
-            return features.values[point * feature_count + column];
-        } };
-        finite_values.clear();
-        for (std::size_t point = 0; point < rows.size(); ++point)
-        {
-            const double value{ value_at(point) };
-            if (std::isfinite(value)) finite_values.push_back(value);
-        }
-        double fill{};
-        if (finite_values.empty())
-        {
-            Logger::Log(LogLevel::Warning,
-                "Second UMAP feature '" + name + "' has no finite values. Using a zero column.");
-        }
-        else if (finite_values.size() < rows.size())
-        {
-            fill = MedianOfValues(finite_values);
-            Logger::Log(LogLevel::Warning, "Second UMAP feature '" + name + "' filled "
-                + std::to_string(rows.size() - finite_values.size()) + " missing values with its median.");
-        }
-
-        if (finite_values.size() < rows.size())
-        {
-            for (std::size_t point = 0; point < rows.size(); ++point)
-            {
-                auto & value{ value_at(point) };
-                if (!std::isfinite(value)) value = fill;
-            }
-        }
-        has_variable_feature |= scaler.ScaleColumn(definition.name, column, features, value_at);
-        ++column;
-    }
-    if (!has_variable_feature) features.values.clear();
-    return features;
 }
 
 } // namespace rhbm_gem::core::classifier

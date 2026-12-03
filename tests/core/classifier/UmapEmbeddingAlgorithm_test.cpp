@@ -18,7 +18,7 @@ TEST(UmapEmbeddingAlgorithmTest, HandlesEmptyIdenticalAndIsolatedPoints)
     const double max{ std::numeric_limits<double>::max() };
     const std::vector<double> identical{ max, -max, max, -max, max, -max };
     const std::vector<double> isolated{ -3.0, 5.0, 4.0, -5.0, 0.0, 0.0 };
-    const std::vector<LocalFittingFeatureRow> rows(3);
+    const std::vector<UmapFeatureRow> rows(3);
     EXPECT_EQ(RunUmapMeanShift(identical, rows, 2).coordinates, identical);
     EXPECT_EQ(RunUmapMeanShift(isolated, rows, 4).coordinates, isolated);
 }
@@ -62,7 +62,7 @@ TEST(UmapEmbeddingAlgorithmTest, HandlesSubnormalAndVeryLargePositiveRadii)
     {
         SCOPED_TRACE(scale);
         const std::vector<double> embedding{ 0.0, 0.0, scale, 0.0, 20.0 * scale, 0.0 };
-        const std::vector<LocalFittingFeatureRow> rows(3);
+        const std::vector<UmapFeatureRow> rows(3);
         const auto step{ RunUmapMeanShiftStepForTesting(embedding, { 0.0, 0.0 }, 2.0 * scale) };
         const auto shifted{ RunUmapMeanShift(embedding, rows, 2).coordinates };
         // Subnormal coordinates here are quantized in units of scale / 16384.
@@ -79,8 +79,8 @@ TEST(UmapEmbeddingAlgorithmTest, ValidatesCoordinateShapeAndReportsNonFiniteMath
     const double infinity{ std::numeric_limits<double>::infinity() };
     const double nan{ std::numeric_limits<double>::quiet_NaN() };
     const double max{ std::numeric_limits<double>::max() };
-    const std::vector<LocalFittingFeatureRow> row(1);
-    const std::vector<LocalFittingFeatureRow> two_rows(2);
+    const std::vector<UmapFeatureRow> row(1);
+    const std::vector<UmapFeatureRow> two_rows(2);
     EXPECT_THROW(RunUmapMeanShift({ 0.0 }, row, 1), std::invalid_argument);
     EXPECT_THROW(RunUmapMeanShift({ 0.0, 1.0 }, two_rows, 1), std::invalid_argument);
     EXPECT_THROW(RunUmapMeanShift({ infinity, 0.0 }, row, 1), std::runtime_error);
@@ -97,7 +97,7 @@ TEST(UmapEmbeddingAlgorithmTest, ComputesFiniteMeanWhenWeightedSumWouldOverflow)
     const double max{ std::numeric_limits<double>::max() };
     const double nearby{ 0.95 * max };
     const std::vector<double> embedding{ nearby, -nearby, max, -max, max, -max, 0.0, 0.0 };
-    const std::vector<LocalFittingFeatureRow> rows(4);
+    const std::vector<UmapFeatureRow> rows(4);
     const auto step{ RunUmapMeanShiftStepForTesting(embedding, { nearby, -nearby }, 0.1 * max) };
     const double weight{ std::exp(-2.0) };
     const double expected{ (0.95 + 2.0 * weight) / (1.0 + 2.0 * weight) };
@@ -118,7 +118,7 @@ TEST(UmapEmbeddingAlgorithmTest, PreservesTrajectoriesUnderUniformScalingTransla
         -1.25, 0.5, -0.75, 1.25, 0.0, 0.75, 0.0, 0.75,
         4.0, 2.0, 4.6, 2.2, 17.0, 6.0,
     };
-    const std::vector<LocalFittingFeatureRow> rows(embedding.size() / 2);
+    const std::vector<UmapFeatureRow> rows(embedding.size() / 2);
     const auto original{ RunUmapMeanShift(embedding, rows, 1).coordinates };
     EXPECT_GT(std::abs(original[0] - embedding[0]), 0.1);
     for (const double scale : { 1.0, 10.0, 0.1 })
@@ -148,7 +148,7 @@ TEST(UmapEmbeddingAlgorithmTest, BinsAtAdaptiveBoundariesAndNumbersInCoordinateO
     EXPECT_EQ(scale.origin, (std::array{ 0.0, -2.0 }));
     EXPECT_DOUBLE_EQ(scale.diagonal, 5.0);
     EXPECT_DOUBLE_EQ(scale.radius, 0.5);
-    const std::vector<LocalFittingFeatureRow> rows(6);
+    const std::vector<UmapFeatureRow> rows(6);
     const std::vector<double> shifted{
         0.25, -1.75,
         std::nextafter(0.25, 0.0), -1.75,
@@ -170,7 +170,7 @@ TEST(UmapEmbeddingAlgorithmTest, AdaptiveIndicesAreInvariantUnderUniformScalingA
 {
     const std::vector<double> original{ -2.0, -1.0, 2.0, 2.0, 0.0, 0.0 };
     const std::vector<double> shifted{ -1.875, -0.875, 1.875, 1.875, 0.125, 0.125 };
-    const std::vector<LocalFittingFeatureRow> rows(3);
+    const std::vector<UmapFeatureRow> rows(3);
     for (const double factor : { 0.25, 1.0, 16.0 })
     {
         for (const auto & translation : { std::array{ 0.0, 0.0 }, std::array{ -10.0, 12.0 } })
@@ -199,7 +199,7 @@ TEST(UmapEmbeddingAlgorithmTest, BinsZeroSubnormalAndExtremeRanges)
     EXPECT_TRUE(BinMeanShiftEmbedding({}, {}, GetUmapSpatialScale({})).bins.empty());
     const double max{ std::numeric_limits<double>::max() };
     const double tiny{ std::numeric_limits<double>::denorm_min() };
-    const std::vector<LocalFittingFeatureRow> rows(2);
+    const std::vector<UmapFeatureRow> rows(2);
     const std::vector<double> identical{ max, -max, max, -max };
     const auto zero{ GetUmapSpatialScale(identical) };
     EXPECT_EQ(zero.radius, 0.0);
@@ -242,7 +242,7 @@ TEST(UmapEmbeddingAlgorithmTest, DetectsNonFiniteCoordinatesAndOutOfRangeBinIndi
     EXPECT_FALSE(HasFiniteCoordinates(std::array{ 0.0, infinity }));
     EXPECT_FALSE(HasFiniteCoordinates(std::array{ nan, 0.0 }));
 
-    const std::vector<LocalFittingFeatureRow> rows(1);
+    const std::vector<UmapFeatureRow> rows(1);
     const auto max{ std::numeric_limits<double>::max() };
     const auto scale{ GetUmapSpatialScale(std::array{ 0.0, 0.0, 1.0, 1.0 }) };
     EXPECT_THROW(BinMeanShiftEmbedding(rows, { max, 0.0 }, scale), std::runtime_error);

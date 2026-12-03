@@ -5,6 +5,8 @@
 #include <filesystem>
 #include <string>
 
+namespace rhbm_gem::core { struct UmapEmbeddingRequest; }
+
 namespace rhbm_gem::core::classifier {
 
 struct PreparedUmapInput;
@@ -16,8 +18,8 @@ std::filesystem::path GetEmbeddingOutputPath(
 bool WriteEmbeddingOutputs(
     const std::filesystem::path & output_path,
     const PreparedUmapInput & prepared,
-    const UmapEmbeddingResult & first,
-    const UmapEmbeddingResult & second,
+    const UmapEmbeddingResult & result,
+    const UmapEmbeddingRequest & request,
     std::string & error_message);
 
 } // namespace rhbm_gem::core::classifier

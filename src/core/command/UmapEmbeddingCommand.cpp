@@ -6,15 +6,12 @@
 
 #include <rhbm_gem/data/io/DataRepository.hpp>
 #include <rhbm_gem/data/object/ModelObject.hpp>
-#include <rhbm_gem/utils/domain/Logger.hpp>
 
 #include <cmath>
-#include <cstddef>
 #include <exception>
 #include <filesystem>
 #include <memory>
 #include <optional>
-#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -109,24 +106,20 @@ void ValidatePreparedRequest(
         return;
     }
 
-    std::vector<classifier::LocalFittingFeatureRow> source_rows;
+    std::string preparation_error;
     try
     {
-        source_rows = classifier::BuildLocalFittingFeatureRows(*model_object);
+        prepared_input = classifier::BuildUmapInput(
+            *model_object, request.model_key_tag, request.num_neighbors, preparation_error);
     }
     catch (const std::exception & error)
     {
         runner.AddFieldValidationError(
             &UmapEmbeddingRequest::model_key_tag,
-            "Failed to build local fitting features for model key '"
+            "Failed to build UMAP features for model key '"
                 + request.model_key_tag + "': " + error.what());
         return;
     }
-
-    std::string preparation_error;
-    prepared_input = classifier::BuildAndStandardizeInput(
-        *model_object, std::move(source_rows), request.model_key_tag,
-        request.num_neighbors, preparation_error);
     if (!prepared_input)
     {
         runner.AddFieldValidationError(
@@ -161,10 +154,10 @@ bool ExecutePreparedRequest(
     const PreparedUmapInput & prepared,
     const std::filesystem::path & output_path)
 {
-    UmapEmbeddingResult first;
+    UmapEmbeddingResult result;
     try
     {
-        first.coordinates = classifier::RunUmap(prepared.features, prepared.effective_neighbors,
+        result.coordinates = classifier::RunUmap(prepared.features, prepared.effective_neighbors,
             request.min_dist, request.num_epochs, request.random_seed, request.job_count);
     }
     catch (const std::exception & error)
@@ -176,7 +169,7 @@ bool ExecutePreparedRequest(
         return false;
     }
 
-    if (!classifier::HasFiniteCoordinates(first.coordinates))
+    if (!classifier::HasFiniteCoordinates(result.coordinates))
     {
         runner.RequirePrepareCondition(false,
             "UMAP produced a non-finite embedding coordinate for model key '"
@@ -185,12 +178,12 @@ bool ExecutePreparedRequest(
         return false;
     }
 
-    classifier::UmapSpatialScale first_scale;
+    classifier::UmapSpatialScale scale;
     try
     {
-        auto shifted{ classifier::RunUmapMeanShift(first.coordinates, prepared.feature_rows, request.job_count) };
-        first.mean_shift_coordinates = std::move(shifted.coordinates);
-        first_scale = shifted.scale;
+        auto shifted{ classifier::RunUmapMeanShift(result.coordinates, prepared.feature_rows, request.job_count) };
+        result.mean_shift_coordinates = std::move(shifted.coordinates);
+        scale = shifted.scale;
     }
     catch (const std::exception & error)
     {
@@ -200,7 +193,7 @@ bool ExecutePreparedRequest(
                 + "': " + error.what());
         return false;
     }
-    if (!classifier::HasFiniteCoordinates(first.mean_shift_coordinates))
+    if (!classifier::HasFiniteCoordinates(result.mean_shift_coordinates))
     {
         runner.RequirePrepareCondition(false,
             "UMAP mean shift produced a non-finite coordinate for model key '"
@@ -209,64 +202,23 @@ bool ExecutePreparedRequest(
         return false;
     }
 
-    UmapEmbeddingResult second;
     try
     {
-        first.binning = classifier::BinMeanShiftEmbedding(
-            prepared.feature_rows, first.mean_shift_coordinates, first_scale);
-        classifier::PopulateUmapBinFeatureMedians(prepared.feature_rows, first.binning);
-        auto second_features{ classifier::BuildSecondUmapFeatures(
-            prepared.feature_rows, first.binning, request.model_key_tag) };
-        second.zero_mad_fallback_features = std::move(second_features.zero_mad_fallback_features);
-        if (second_features.values.empty())
-        {
-            Logger::Log(LogLevel::Warning,
-                "Second UMAP skipped because all selected feature columns are constant.");
-        }
-        else
-        {
-            second.coordinates = classifier::RunUmap(second_features, prepared.effective_neighbors,
-                request.min_dist, request.num_epochs, request.random_seed, request.job_count);
-            if (!classifier::HasFiniteCoordinates(second.coordinates))
-            {
-                throw std::runtime_error("Second UMAP produced a non-finite embedding coordinate.");
-            }
-        }
+        result.binning = classifier::BinMeanShiftEmbedding(
+            prepared.feature_rows, result.mean_shift_coordinates, scale);
+        classifier::PopulateUmapBinFeatureMedians(prepared.feature_rows, result.binning);
     }
     catch (const std::exception & error)
     {
         runner.RequirePrepareCondition(false,
-            "UMAP binning or second embedding failed for model key '" + request.model_key_tag
+            "UMAP binning failed for model key '" + request.model_key_tag
                 + "' in database '" + request.database_path.string() + "': " + error.what());
         return false;
     }
 
-    if (!second.coordinates.empty())
-    {
-        try
-        {
-            auto shifted{ classifier::RunUmapMeanShift(second.coordinates, prepared.feature_rows, request.job_count) };
-            second.mean_shift_coordinates = std::move(shifted.coordinates);
-            if (!classifier::HasFiniteCoordinates(second.mean_shift_coordinates))
-            {
-                throw std::runtime_error("Mean shift produced a non-finite coordinate.");
-            }
-            second.binning = classifier::BinMeanShiftEmbedding(
-                prepared.feature_rows, second.mean_shift_coordinates, shifted.scale);
-            classifier::PopulateUmapBinFeatureMedians(prepared.feature_rows, second.binning);
-        }
-        catch (const std::exception & error)
-        {
-            runner.RequirePrepareCondition(false,
-                "Second UMAP mean shift or binning failed for model key '" + request.model_key_tag
-                    + "' in database '" + request.database_path.string() + "': " + error.what());
-            return false;
-        }
-    }
-
     std::string write_error;
-    if (!classifier::WriteEmbeddingOutputs(output_path, prepared, first, second, write_error)
-        || !classifier::WriteEmbeddingPlots(output_path, prepared, first, second, write_error))
+    if (!classifier::WriteEmbeddingOutputs(output_path, prepared, result, request, write_error)
+        || !classifier::WriteEmbeddingPlots(output_path, prepared, result, write_error))
     {
         runner.AddFieldValidationError(&CommandRequestBase::output_dir, write_error);
         return false;

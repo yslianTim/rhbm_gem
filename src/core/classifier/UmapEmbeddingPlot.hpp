@@ -12,8 +12,7 @@ struct PreparedUmapInput;
 bool WriteEmbeddingPlots(
     const std::filesystem::path & output_path,
     const PreparedUmapInput & prepared,
-    const UmapEmbeddingResult & first,
-    const UmapEmbeddingResult & second,
+    const UmapEmbeddingResult & result,
     std::string & error_message);
 
 } // namespace rhbm_gem::core::classifier

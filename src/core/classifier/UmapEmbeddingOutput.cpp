@@ -1,8 +1,9 @@
 #include "core/classifier/UmapEmbeddingOutput.hpp"
 #include "core/classifier/UmapEmbeddingFeatures.hpp"
+#include "core/classifier/FeatureScaler.hpp"
 #include "core/classifier/UmapSpotCategories.hpp"
 #include "data/io/detail/PersistenceSchema.hpp"
-#include <rhbm_gem/utils/domain/JointEstimationTypes.hpp>
+#include <rhbm_gem/core/CommandTypes.hpp>
 
 #include <rhbm_gem/utils/domain/FilePathHelper.hpp>
 #include <rhbm_gem/utils/domain/Logger.hpp>
@@ -11,25 +12,38 @@
 #include <boost/json.hpp>
 
 #include <algorithm>
-#include <array>
 #include <cmath>
 #include <fstream>
 #include <iomanip>
 #include <limits>
+#include <system_error>
 #include <utility>
 
 namespace rhbm_gem::core::classifier {
 
 namespace {
 
-constexpr std::size_t kFirstJointFeatureIndex{ 4 };
-constexpr std::size_t kFirstModelResponseFeatureIndex{ 7 };
+void WriteCsvField(std::ostream & output, std::string_view value)
+{
+    if (value.find_first_of(",\"\r\n") == std::string_view::npos)
+    {
+        output << value;
+        return;
+    }
+    output << '"';
+    for (const char character : value)
+    {
+        if (character == '"') output << '"';
+        output << character;
+    }
+    output << '"';
+}
 
 bool WriteEmbedding(
     const std::filesystem::path & output_path,
     const PreparedUmapInput & prepared,
-    const UmapEmbeddingResult & first,
-    const UmapEmbeddingResult & second,
+    const UmapEmbeddingResult & result,
+    const UmapEmbeddingRequest & request,
     std::string & error_message)
 {
     std::ofstream output{ output_path, std::ios::out | std::ios::trunc };
@@ -40,17 +54,21 @@ bool WriteEmbedding(
         return false;
     }
 
-    output << BuildLocalFittingCsvHeader()
-        << ",umap x,umap y,mean shift x,mean shift y,bin number,second umap x,second umap y\n";
+    output << "serial id,residue,spot";
+    for (const auto & definition : GetUmapFeatureDefinitions()) output << ',' << definition.name;
+    output << ",umap x,umap y,mean shift x,mean shift y,bin number\n";
     output << std::setprecision(std::numeric_limits<double>::max_digits10);
     for (std::size_t observation = 0;
         observation < prepared.feature_rows.size();
         ++observation)
     {
         const auto & row{ prepared.feature_rows[observation] };
-        output << row.serial_id << ',' << row.residue << ',' << row.spot;
+        output << row.serial_id << ',';
+        WriteCsvField(output, row.residue);
+        output << ',';
+        WriteCsvField(output, row.spot);
         for (std::size_t feature = 0;
-            feature < kLocalFittingFeatureCount;
+            feature < kUmapFeatureCount;
             ++feature)
         {
             output << ',';
@@ -58,26 +76,26 @@ bool WriteEmbedding(
             output << row.features[feature];
         }
         const auto offset{ observation * kOutputDimensionCount };
-        output << ',' << first.coordinates[offset] << ',' << first.coordinates[offset + 1]
-            << ',' << first.mean_shift_coordinates[offset] << ',' << first.mean_shift_coordinates[offset + 1]
-            << ',' << first.binning.point_bin_numbers[observation];
-        if (second.coordinates.empty()) output << ",,";
-        else output << ',' << second.coordinates[offset] << ',' << second.coordinates[offset + 1];
+        output << ',' << result.coordinates[offset] << ',' << result.coordinates[offset + 1]
+            << ',' << result.mean_shift_coordinates[offset] << ',' << result.mean_shift_coordinates[offset + 1]
+            << ',' << result.binning.point_bin_numbers[observation];
         output << '\n';
     }
     output.close();
-    boost::json::array local_fitting_features;
-    for (const auto name : kLocalFittingFeatureNames) local_fitting_features.emplace_back(name);
-    boost::json::array features;
-    for (const auto name : GetUmapFeatureNames()) features.emplace_back(name);
-    boost::json::array second_umap_features;
-    for (const auto name : GetSecondUmapFeatureNames()) second_umap_features.emplace_back(name);
-    boost::json::array first_zero_mad_fallback_features;
-    for (const auto name : prepared.features.zero_mad_fallback_features)
-        first_zero_mad_fallback_features.emplace_back(name);
-    boost::json::array second_zero_mad_fallback_features;
-    for (const auto name : second.zero_mad_fallback_features)
-        second_zero_mad_fallback_features.emplace_back(name);
+    boost::json::array output_features;
+    boost::json::object semantics, feature_exclusions, unavailable_reasons;
+    const auto definitions = GetUmapFeatureDefinitions();
+    for (std::size_t index = 0; index < definitions.size(); ++index)
+    {
+        const auto & definition = definitions[index];
+        const auto & availability = prepared.availability[index];
+        output_features.emplace_back(definition.name);
+        semantics[definition.name] = definition.semantics;
+        feature_exclusions[definition.name] = definition.include_in_umap ? availability.unavailable : 0;
+        boost::json::object reasons;
+        for (const auto & [reason, count] : availability.reasons) reasons[reason] = count;
+        unavailable_reasons[definition.name] = std::move(reasons);
+    }
     boost::json::value map_normalization;
     if (const auto & normalization{ prepared.map_normalization }; normalization)
     {
@@ -87,8 +105,17 @@ bool WriteEmbedding(
             { "divisor", normalization->divisor }
         };
     }
-    boost::json::object exclusions;
-    for (const auto & [reason, count] : prepared.exclusions) exclusions[reason] = count;
+    boost::json::value reconstruction;
+    if (!prepared.reconstruction_contract.empty())
+    {
+        reconstruction = boost::json::object{
+            { "contract", prepared.reconstruction_contract },
+            { "donor_policy", prepared.reconstruction_donor_policy },
+            { "qualified_donors", prepared.reconstruction_donors },
+            { "reconstructed_halos", prepared.reconstructed_halos },
+        };
+    }
+    const auto & statistics = prepared.joint_statistics;
 
     const auto region_metadata = [](PeelingRegion region)
     {
@@ -102,18 +129,29 @@ bool WriteEmbedding(
     };
     std::ofstream metadata(output_path.string() + ".metadata.json");
     boost::json::object metadata_fields{
+        { "output_format_version", 2 },
+        { "feature_contract", "geometry-peeling-relative-joint-v1" },
+        { "embedding_count", 1 },
         { "estimator", "joint-components" },
-        { "local_fitting_features", std::move(local_fitting_features) },
-        { "local_fitting_feature_values", "raw" },
-        { "features", features },
-        { "second_umap_features", second_umap_features },
+        { "output_features", std::move(output_features) },
+        { "feature_values", "before UMAP MAD standardization" },
+        { "features", boost::json::value_from(GetUmapFeatureNames()) },
+        { "joint_run_id", prepared.joint_run_id.empty() ? boost::json::value{} : boost::json::value{prepared.joint_run_id} },
+        { "joint_population", boost::json::object{
+            { "complete", prepared.accepted_population_complete },
+            { "accepted_output", statistics.accepted_output },
+            { "accepted_buffer", statistics.accepted_buffer },
+            { "fixed_halo", prepared.fixed_halo },
+            { "median_amplitude", boost::json::value_from(statistics.median_amplitude) },
+            { "median_width_angstrom", boost::json::value_from(statistics.median_width) },
+            { "median_integrated_magnitude", boost::json::value_from(statistics.median_magnitude) } } },
         { "model_response_features", boost::json::object{
-            { "parameter_source", "original accepted joint.point" },
+            { "parameter_source", "qualified accepted Joint component points" },
+            { "charge_semantics", "C is a signed charge-kernel coefficient; derived ratios describe the fitted model response" },
             { "signal_radius_angstrom", GetPeelingRegionBounds(PeelingRegion::Signal).max_distance },
             { "integral_measure", "spherical volume (4*pi*r^2 dr)" } } },
         { "peeling_mode", PostFitPeelingContract },
-        { "contributor_reconstruction_contract", ContributorReconstructionContractVersion },
-        { "contributor_reconstruction_donor_policy", ContributorReconstructionDonorPolicy },
+        { "contributor_reconstruction", std::move(reconstruction) },
         { "sqlite_schema_version", persistence_schema::SQLite },
         { "peeling_ratio_definition", PeelingRatioDefinition },
         { "peeling_ratio_range", boost::json::array{ 0, 1 } },
@@ -121,15 +159,7 @@ bool WriteEmbedding(
             { "signal", region_metadata(PeelingRegion::Signal) },
             { "tail", region_metadata(PeelingRegion::Tail) } } },
         { "map_normalization", map_normalization },
-        { "column_semantics", boost::json::object{
-            { kLocalFittingFeatureNames[2], "Signal L1 Component Occupancy Peeling Ratio" },
-            { kLocalFittingFeatureNames[3], "Tail L1 Component Occupancy Peeling Ratio" },
-            { kLocalFittingFeatureNames[4], "Joint Gaussian amplitude A" },
-            { kLocalFittingFeatureNames[5], "Joint shared Gaussian/charge-kernel width tau" },
-            { kLocalFittingFeatureNames[6], "Joint charge-kernel coefficient C" },
-            { kLocalFittingFeatureNames[7], "Model response at r=0 with Gaussian amplitude A and signed charge-kernel coefficient C" },
-            { kLocalFittingFeatureNames[8], "Signal sphere Gaussian integral weighted by amplitude A" },
-            { kLocalFittingFeatureNames[9], "Signal sphere charge-kernel integral weighted by signed coefficient C" } } },
+        { "column_semantics", std::move(semantics) },
         { "standardization", "mad-robust-scaling" },
         { "standardization_parameters", boost::json::object{
             { "center", "median" },
@@ -137,11 +167,19 @@ bool WriteEmbedding(
             { "normal_consistency_factor", kMadNormalConsistencyFactor },
             { "zero_mad_policy", "nonzero-deviation-median" },
             { "constant_feature_policy", "zero" } } },
-        { "first_umap_zero_mad_fallback_features", std::move(first_zero_mad_fallback_features) },
-        { "second_umap_zero_mad_fallback_features", std::move(second_zero_mad_fallback_features) },
+        { "constant_features", boost::json::value_from(prepared.constant_features) },
+        { "zero_mad_fallback_features", boost::json::value_from(prepared.features.zero_mad_fallback_features) },
         { "included_rows", prepared.feature_rows.size() },
         { "excluded_rows", prepared.excluded_rows },
-        { "exclusions", exclusions }
+        { "feature_exclusions", std::move(feature_exclusions) },
+        { "unavailable_reasons", std::move(unavailable_reasons) },
+        { "effective_neighbors", prepared.effective_neighbors },
+        { "umap_parameters", boost::json::object{
+            { "requested_neighbors", request.num_neighbors },
+            { "min_dist", request.min_dist },
+            { "epochs", request.num_epochs },
+            { "seed", request.random_seed },
+            { "jobs", request.job_count } } }
     };
     metadata << boost::json::serialize(metadata_fields);
     metadata.close();
@@ -163,7 +201,6 @@ bool WriteMeanShiftBins(
     const PreparedUmapInput & prepared,
     const UmapBinning & binning,
     const std::filesystem::path & output_path,
-    bool include_element_ratios,
     std::string & error_message)
 {
     std::ofstream output{ output_path };
@@ -173,31 +210,15 @@ bool WriteMeanShiftBins(
         return false;
     }
     output << "bin number,bin x,bin y,point count";
-    for (std::size_t feature = kFirstJointFeatureIndex; feature < kLocalFittingFeatureCount; ++feature)
-    {
-        output << ',' << kLocalFittingFeatureNames[feature]
-            << (feature < kFirstModelResponseFeatureIndex ? " median" : " median of bin");
-    }
+    for (const auto & definition : GetUmapFeatureDefinitions())
+        output << ',' << definition.name << " median of bin";
     output << ",spot class count,1st dominate spot,1st dominate spot count,1st dominate spot count ratio,"
         "2nd dominate spot,2nd dominate spot count,2nd dominate spot count ratio,"
         "3rd dominate spot,3rd dominate spot count,3rd dominate spot count ratio";
-    constexpr std::array ratio_elements{ Element::CARBON, Element::NITROGEN, Element::OXYGEN };
-    std::array<std::size_t, ratio_elements.size()> umap_element_counts{};
-    if (include_element_ratios)
-    {
-        output << ",local carbon ratio,local nitrogen ratio,local oxygen ratio"
-            ",global carbon ratio,global nitrogen ratio,global oxygen ratio";
-        for (std::size_t index = 0; index < ratio_elements.size(); ++index)
-        {
-            umap_element_counts[index] = static_cast<std::size_t>(
-                std::count(prepared.elements.begin(), prepared.elements.end(), ratio_elements[index]));
-        }
-    }
     output << '\n' << std::setprecision(std::numeric_limits<double>::max_digits10);
     for (const auto & [index, bin] : binning.bins)
     {
         std::map<std::string, std::size_t> spot_counts;
-        std::array<std::size_t, ratio_elements.size()> element_counts{};
         for (const auto point : bin.points)
         {
             const auto element{ prepared.elements[point] };
@@ -205,18 +226,10 @@ bool WriteMeanShiftBins(
             const auto label{ spot_index ? std::string(kConfiguredUmapSpots[*spot_index].label)
                 : GetOtherUmapSpotLabel(element) };
             ++spot_counts[label];
-            if (include_element_ratios)
-            {
-                for (std::size_t element_index = 0; element_index < element_counts.size(); ++element_index)
-                {
-                    element_counts[element_index] += element == ratio_elements[element_index];
-                }
-            }
         }
         output << bin.number << ',' << index[0] << ',' << index[1] << ',' << bin.points.size();
-        for (std::size_t feature = kFirstJointFeatureIndex; feature < bin.feature_medians.size(); ++feature)
+        for (const auto & median : bin.feature_medians)
         {
-            const auto & median{ bin.feature_medians[feature] };
             output << ',';
             if (median) output << *median;
         }
@@ -236,22 +249,10 @@ bool WriteMeanShiftBins(
                 continue;
             }
             const auto & [label, count]{ ranked_spots[rank] };
-            output << ',' << label << ',' << count << ','
+            output << ',';
+            WriteCsvField(output, label);
+            output << ',' << count << ','
                 << static_cast<double>(count) / static_cast<double>(bin.points.size());
-        }
-        if (include_element_ratios)
-        {
-            const double point_count{ static_cast<double>(bin.points.size()) };
-            for (const auto count : element_counts)
-            {
-                output << ',' << static_cast<double>(count) / point_count;
-            }
-            for (std::size_t element_index = 0; element_index < element_counts.size(); ++element_index)
-            {
-                const auto umap_count{ umap_element_counts[element_index] };
-                output << ',' << (umap_count == 0 ? 0.0
-                    : static_cast<double>(element_counts[element_index]) / static_cast<double>(umap_count));
-            }
         }
         output << '\n';
     }
@@ -276,29 +277,29 @@ std::filesystem::path GetEmbeddingOutputPath(
 bool WriteEmbeddingOutputs(
     const std::filesystem::path & output_path,
     const PreparedUmapInput & prepared,
-    const UmapEmbeddingResult & first,
-    const UmapEmbeddingResult & second,
+    const UmapEmbeddingResult & result,
+    const UmapEmbeddingRequest & request,
     std::string & error_message)
 {
-    if (!WriteEmbedding(output_path, prepared, first, second, error_message)) return false;
+    if (!WriteEmbedding(output_path, prepared, result, request, error_message)) return false;
     Logger::Log(LogLevel::Info, "UMAP embedding written to: " + output_path.string());
 
     const auto output_stem{ output_path.parent_path() / output_path.stem() };
-    if (!WriteMeanShiftBins(prepared, first.binning,
-        output_stem.string() + "_mean_shift_bins.csv", false, error_message))
+    if (!WriteMeanShiftBins(prepared, result.binning,
+        output_stem.string() + "_mean_shift_bins.csv", error_message))
     {
         return false;
     }
     Logger::Log(LogLevel::Info,
-        "UMAP mean shift bin count: " + std::to_string(first.binning.bins.size()));
+        "UMAP mean shift bin count: " + std::to_string(result.binning.bins.size()));
 
-    if (!WriteMeanShiftBins(prepared, second.binning,
-        output_stem.string() + "_second_umap_mean_shift_bins.csv", true, error_message))
+    for (const auto suffix : {"_second_umap_mean_shift_bins.csv", "_second_umap.pdf", "_second_umap_mean_shift.pdf"})
     {
-        return false;
+        const auto previous = output_stem.string() + suffix;
+        std::error_code error;
+        if (std::filesystem::exists(std::filesystem::symlink_status(previous, error)))
+            Logger::Log(LogLevel::Warning, "Previous UMAP output remains in this folder: " + previous);
     }
-    Logger::Log(LogLevel::Info,
-        "Second UMAP mean shift bin count: " + std::to_string(second.binning.bins.size()));
     return true;
 }
 

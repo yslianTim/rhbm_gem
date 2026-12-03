@@ -27,7 +27,7 @@ struct AcceptedJointSignal
 {
     std::string run_id;
     std::size_t fixed_halos{};
-    bool complete{};
+    bool complete{}, structurally_valid{};
     std::map<int, AcceptedSignalPoint> points;
 };
 

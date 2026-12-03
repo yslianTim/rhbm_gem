@@ -19,6 +19,8 @@
 #include "core/estimator/joint_component/ContributorReconstruction.hpp"
 #include "support/JointPostprocessingTestHelpers.hpp"
 #include "core/classifier/LocalFittingFeatures.hpp"
+#include "core/classifier/UmapEmbeddingFeatures.hpp"
+#include <rhbm_gem/data/object/ModelAnalysisView.hpp>
 #include "core/classifier/UmapEmbeddingAlgorithm.hpp"
 #include "io/sqlite/SQLiteWrapper.hpp"
 #include "support/CommandTestHelpers.hpp"
@@ -32,6 +34,9 @@
 #include <limits>
 #include <map>
 #include <memory>
+#include <numeric>
+#include <span>
+
 #include <string>
 #include <string_view>
 #include <utility>
@@ -43,10 +48,23 @@ namespace {
 
 namespace rg = rhbm_gem;
 
-constexpr std::size_t kOutputColumnCount{
-    rg::core::classifier::kLocalFittingColumnCount + 7
+namespace classifier = rg::core::classifier;
+
+constexpr std::size_t kUmapCoordinateColumn{ 3 + classifier::kUmapFeatureCount };
+constexpr std::size_t kOutputColumnCount{ kUmapCoordinateColumn + 5 };
+constexpr std::size_t kBinNumberColumn{ kUmapCoordinateColumn + 4 };
+constexpr std::string_view kOutputHeader{
+    "serial id,residue,spot,neighbor distance sum in 2A,distance to closest neighbor,signal peeling ratio,tail peeling ratio,"
+    "relative amplitude,relative width,global-scale normalized charge,relative integrated magnitude,integral charge fraction,"
+    "umap x,umap y,mean shift x,mean shift y,bin number"
 };
-constexpr std::size_t kBinNumberColumn{ rg::core::classifier::kLocalFittingColumnCount + 4 };
+constexpr std::string_view kBinHeader{
+    "bin number,bin x,bin y,point count,neighbor distance sum in 2A median of bin,distance to closest neighbor median of bin,"
+    "signal peeling ratio median of bin,tail peeling ratio median of bin,relative amplitude median of bin,"
+    "relative width median of bin,global-scale normalized charge median of bin,relative integrated magnitude median of bin,"
+    "integral charge fraction median of bin,spot class count,1st dominate spot,1st dominate spot count,1st dominate spot count ratio,"
+    "2nd dominate spot,2nd dominate spot count,2nd dominate spot count ratio,3rd dominate spot,3rd dominate spot count,3rd dominate spot count ratio"
+};
 constexpr double kAmplitudeBase{ 1.123456789012345 };
 
 struct FeatureModelOptions
@@ -62,7 +80,9 @@ struct FeatureModelOptions
     bool invalid_signal_ratio{ false };
     bool infinite_first_amplitude{ false };
     bool vary_joint_widths{ false };
+    bool hydrogen_neighbors{ false };
     std::string atom_id{ "CA" };
+    std::span<const std::array<double, 3>> positions{};
 };
 
 double MaybeTransform(double value, bool transform, double scale, double offset)
@@ -172,7 +192,9 @@ std::unique_ptr<rg::ModelObject> BuildFeatureModel(
     const FeatureModelOptions & options = {})
 {
     // Keep extra width donors outside the geometry of the feature rows under test.
-    const auto count = options.include_analysis ? std::max<std::size_t>(20, options.atom_count) : options.atom_count;
+    const auto count = options.include_analysis
+        ? std::max<std::size_t>(20, options.atom_count) + (options.hydrogen_neighbors ? 2u : 0u)
+        : options.atom_count;
     std::vector<std::unique_ptr<rg::AtomObject>> atoms;
     atoms.reserve(count);
     for (std::size_t index = 0; index < count; ++index)
@@ -184,10 +206,13 @@ std::unique_ptr<rg::ModelObject> BuildFeatureModel(
         atom->SetComponentID("ALA");
         atom->SetAtomID(options.atom_id);
         atom->SetChainID("A");
-        atom->SetElement(Element::CARBON);
+        atom->SetElement(options.hydrogen_neighbors && (serial_id == 2 || serial_id == 4)
+            ? Element::HYDROGEN : Element::CARBON);
         const double spacing{ options.constant_features ? 3.0 : 0.75 };
         const double shift = static_cast<std::size_t>(serial_id) > options.atom_count ? 100.0 : 0.0;
         atom->SetPosition(shift + spacing * static_cast<double>(serial_id), 0.0, 0.0);
+        if (const auto id = static_cast<std::size_t>(serial_id); id <= options.positions.size())
+            atom->SetPosition(options.positions[id - 1]);
         atoms.emplace_back(std::move(atom));
     }
 
@@ -204,6 +229,7 @@ std::unique_ptr<rg::ModelObject> BuildFeatureModel(
     input.selection_domain->contributor_policy = std::string(rg::BufferExpansionContributorPolicy);
     for (const auto & atom : model->GetAtomList())
     {
+        if (atom->GetElement() == Element::HYDROGEN) continue;
         input.selection_domain->output_indices.push_back(input.atom_ids.size());
         input.atom_ids.push_back(std::to_string(atom->GetSerialID()));
         auto & support = input.support.emplace_back();
@@ -223,7 +249,7 @@ std::unique_ptr<rg::ModelObject> BuildFeatureModel(
     const auto row_count = input.row_ids.size();
     input.selection_domain->buffer_expansion =
         rg::JointBufferExpansionProvenance{row_count, row_count, 0, 0, 0, 0};
-    const auto initialization = MakeFeatureInitialization(input, count, options.vary_joint_widths);
+    const auto initialization = MakeFeatureInitialization(input, input.atom_ids.size(), options.vary_joint_widths);
     const JointProblem problem(std::move(input));
     auto snapshot = CaptureJointAnalysisResult(FitJointComponentsInitialized(problem, initialization));
     if (!IsQualifiedJointAnalysisResult(snapshot))
@@ -235,6 +261,7 @@ std::unique_ptr<rg::ModelObject> BuildFeatureModel(
     std::size_t row{};
     for (const auto & atom : model->GetAtomList())
     {
+        if (atom->GetElement() == Element::HYDROGEN) continue;
         const int serial_id{ atom->GetSerialID() };
         const double varying_serial{ options.constant_features
             ? 1.0 : static_cast<double>(serial_id) };
@@ -362,7 +389,7 @@ bool HasIssue(
 
 std::vector<std::array<double, 2>> ReadCoordinates(
     const std::filesystem::path & output_path,
-    std::size_t coordinate_column = rg::core::classifier::kLocalFittingColumnCount)
+    std::size_t coordinate_column = kUmapCoordinateColumn)
 {
     const auto lines{ ReadLines(output_path) };
     std::vector<std::array<double, 2>> coordinates;
@@ -492,16 +519,8 @@ TEST(UmapEmbeddingCommandTest, LoadsSavedAnalysisWithoutLocalFittingCsv)
     const auto output_path{ output_dir / "umap_embedding_model_key_weird.csv" };
     const auto output_lines{ ReadLines(output_path) };
     ASSERT_EQ(output_lines.size(), 9u);
-    EXPECT_EQ(
-        output_lines.front(),
-        "serial id,residue,spot,"
-        "neighbor distance sum in 2A,distance to closest neighbor,"
-        "signal peeling ratio,tail peeling ratio,"
-        "amplitude joint,width joint,offset joint,"
-        "joint model center height,joint signal gaussian integral,joint signal charge integral,"
-        "umap x,umap y,mean shift x,mean shift y,"
-        "bin number,second umap x,second umap y");
-    EXPECT_EQ(kOutputColumnCount, 20u);
+    EXPECT_EQ(output_lines.front(), kOutputHeader);
+    EXPECT_EQ(kOutputColumnCount, 17u);
     const auto metadata_lines{ ReadLines(output_path.string() + ".metadata.json") };
     const auto metadata{ boost::json::parse(metadata_lines.at(0)) };
     EXPECT_EQ(metadata.at("standardization").as_string(), "mad-robust-scaling");
@@ -509,44 +528,26 @@ TEST(UmapEmbeddingCommandTest, LoadsSavedAnalysisWithoutLocalFittingCsv)
         { "center", "median" }, { "scale", "normalized-mad" },
         { "normal_consistency_factor", 1.482602218505602 },
         { "zero_mad_policy", "nonzero-deviation-median" }, { "constant_feature_policy", "zero" } }));
-    EXPECT_TRUE(metadata.at("first_umap_zero_mad_fallback_features").as_array().empty());
-    EXPECT_TRUE(metadata.at("second_umap_zero_mad_fallback_features").is_array());
-    EXPECT_EQ(metadata.at("local_fitting_features").as_array(), (boost::json::array{
-        "neighbor distance sum in 2A", "distance to closest neighbor", "signal peeling ratio", "tail peeling ratio",
-        "amplitude joint", "width joint", "offset joint",
-        "joint model center height", "joint signal gaussian integral", "joint signal charge integral" }));
-    EXPECT_EQ(metadata.at("local_fitting_feature_values").as_string(), "raw");
-    EXPECT_EQ(metadata.at("features").as_array(), (boost::json::array{
-        "neighbor distance sum in 2A", "distance to closest neighbor", "signal peeling ratio", "tail peeling ratio" }));
-    EXPECT_EQ(metadata.at("second_umap_features").as_array(), (boost::json::array{
-        "neighbor distance sum in 2A median of bin", "distance to closest neighbor median of bin",
-        "signal peeling ratio median of bin", "tail peeling ratio median of bin", "amplitude joint", "width joint", "offset joint",
-        "joint model center height", "joint signal gaussian integral", "joint signal charge integral" }));
+    EXPECT_EQ(metadata.at("output_format_version").as_int64(), 2);
+    EXPECT_EQ(metadata.at("embedding_count").as_int64(), 1);
+    EXPECT_EQ(metadata.at("feature_contract").as_string(), "geometry-peeling-relative-joint-v1");
+    EXPECT_EQ(metadata.at("features"), metadata.at("output_features"));
+    EXPECT_EQ(metadata.at("features").as_array().size(), 9u);
+    EXPECT_TRUE(metadata.at("zero_mad_fallback_features").is_array());
+    EXPECT_EQ(metadata.at("effective_neighbors").as_int64(), 7);
+    EXPECT_EQ(metadata.at("umap_parameters").at("jobs").as_int64(), 1);
     const auto & response_metadata{ metadata.at("model_response_features").as_object() };
-    EXPECT_EQ(response_metadata.at("parameter_source").as_string(), "original accepted joint.point");
     EXPECT_EQ(response_metadata.at("signal_radius_angstrom").as_double(), 1.0);
     EXPECT_EQ(response_metadata.at("integral_measure").as_string(), "spherical volume (4*pi*r^2 dr)");
-    EXPECT_FALSE(metadata.as_object().contains("spatial_feature_normalization"));
-    const auto & column_semantics{ metadata.at("column_semantics").as_object() };
-    EXPECT_EQ(column_semantics.size(), 8u);
-    EXPECT_EQ(column_semantics.at("signal peeling ratio").as_string(), "Signal L1 Component Occupancy Peeling Ratio");
-    EXPECT_EQ(column_semantics.at("tail peeling ratio").as_string(), "Tail L1 Component Occupancy Peeling Ratio");
-    EXPECT_EQ(column_semantics.at("amplitude joint").as_string(),
-        "Joint Gaussian amplitude A");
-    EXPECT_EQ(column_semantics.at("width joint").as_string(),
-        "Joint shared Gaussian/charge-kernel width tau");
-    EXPECT_EQ(column_semantics.at("offset joint").as_string(),
-        "Joint charge-kernel coefficient C");
-    EXPECT_NE(column_semantics.at("joint model center height").as_string().find("r=0"),
-        std::string_view::npos);
-    EXPECT_NE(column_semantics.at("joint signal gaussian integral").as_string().find("amplitude A"),
-        std::string_view::npos);
-    EXPECT_NE(column_semantics.at("joint signal charge integral").as_string().find("signed coefficient C"),
-        std::string_view::npos);
-    EXPECT_FALSE(column_semantics.contains("amplitude 2nd"));
-    EXPECT_FALSE(column_semantics.contains("width 2nd"));
-    EXPECT_FALSE(column_semantics.contains("offset 2nd"));
+    EXPECT_EQ(metadata.at("column_semantics").as_object().size(), 9u);
     EXPECT_TRUE(metadata.at("map_normalization").is_null());
+    EXPECT_TRUE(metadata.at("contributor_reconstruction").is_null());
+    EXPECT_EQ(metadata.at("joint_run_id").as_string(), "umap-feature-test");
+    const auto & joint = metadata.at("joint_population");
+    EXPECT_TRUE(joint.at("complete").as_bool());
+    EXPECT_EQ(joint.at("accepted_output").as_int64(), 20);
+    EXPECT_EQ(joint.at("accepted_buffer").as_int64(), 0);
+    EXPECT_EQ(joint.at("fixed_halo").as_int64(), 0);
     for (std::size_t row = 1; row < output_lines.size(); ++row)
     {
         const auto fields{ SplitFields(output_lines[row]) };
@@ -555,7 +556,7 @@ TEST(UmapEmbeddingCommandTest, LoadsSavedAnalysisWithoutLocalFittingCsv)
         EXPECT_EQ(fields[1], "ALA");
         EXPECT_EQ(fields[2], "CA");
         EXPECT_GT(std::stoull(fields[kBinNumberColumn]), 0u);
-        for (std::size_t column = rg::core::classifier::kLocalFittingColumnCount;
+        for (std::size_t column = kUmapCoordinateColumn;
             column < kOutputColumnCount; ++column)
         {
             EXPECT_TRUE(std::isfinite(std::stod(fields[column])));
@@ -568,17 +569,20 @@ TEST(UmapEmbeddingCommandTest, LoadsSavedAnalysisWithoutLocalFittingCsv)
     const auto saved_model = repository.LoadModel(model_key);
     const auto & expected_point = rg::AtomLocalPotentialView::For(*saved_model->FindAtomPtr(1))
         .GetJointStageModel();
-    EXPECT_DOUBLE_EQ(std::stod(first_fields[7]), expected_point.GetAmplitude());
-    EXPECT_NEAR(std::stod(first_fields[10]), expected_point.ResponseAtDistance(0.0), 1e-15);
-    EXPECT_GT(std::stod(first_fields[11]), 0.0);
-    EXPECT_LT(std::stod(first_fields[12]), 0.0);
-    EXPECT_GT(first_fields[7].size(), 6u);
+    const auto median_amplitude = joint.at("median_amplitude").as_double();
+    const auto median_width = joint.at("median_width_angstrom").as_double();
+    EXPECT_DOUBLE_EQ(std::stod(first_fields[7]), expected_point.GetAmplitude() / median_amplitude);
+    EXPECT_DOUBLE_EQ(std::stod(first_fields[8]), expected_point.GetWidth() / median_width);
+    EXPECT_DOUBLE_EQ(std::stod(first_fields[9]),
+        expected_point.GetOffset() * median_width * median_width / median_amplitude);
+    const auto response = classifier::EvaluateJointModelResponseFeatures(expected_point);
+    const double magnitude = response.gaussian_integral + std::abs(response.charge_integral);
+    EXPECT_DOUBLE_EQ(std::stod(first_fields[10]), magnitude / joint.at("median_integrated_magnitude").as_double());
+    EXPECT_DOUBLE_EQ(std::stod(first_fields[11]), response.charge_integral / magnitude);
 
     FeatureModelOptions geometry_options;
     geometry_options.atom_count = 7;
-    geometry_options.include_analysis = false;
-    auto geometry_model{ BuildFeatureModel(geometry_options) };
-    constexpr std::array<std::array<double, 3>, 7> positions{{
+    constexpr std::array<std::array<double, 3>, 8> positions{{
         { 0.0, 0.0, 0.0 },
         { 0.0, 0.0, 1.0 },
         { 1.5, 0.0, 0.0 },
@@ -586,71 +590,63 @@ TEST(UmapEmbeddingCommandTest, LoadsSavedAnalysisWithoutLocalFittingCsv)
         { 0.0, 2.0, 0.0 },
         { 2.01, 0.0, 0.0 },
         { 10.0, 0.0, 0.0 },
+        { 0.0, 0.0, 0.0 },
     }};
-    for (const auto & atom : geometry_model->GetAtomList())
-    {
-        atom->SetPosition(positions[static_cast<std::size_t>(atom->GetSerialID() - 1)]);
-    }
-    geometry_model->EditAnalysis().InitializeFromSelection();
+    geometry_options.positions = positions;
+    auto geometry_model = BuildFeatureModel(geometry_options);
     geometry_model->SelectAtoms([](const rg::AtomObject & atom)
     {
-        return atom.GetSerialID() == 1 || atom.GetSerialID() == 7;
+        return atom.GetSerialID() == 1 || atom.GetSerialID() == 6 || atom.GetSerialID() == 7;
     });
-    const auto geometry_rows{
-        rg::core::classifier::BuildLocalFittingFeatureRows(*geometry_model)
-    };
-    ASSERT_EQ(geometry_rows.size(), 2u);
+    std::string error;
+    const auto geometry = classifier::BuildUmapInput(*geometry_model, "geometry", 4, error);
+    ASSERT_TRUE(geometry) << error;
+    const auto & geometry_rows = geometry->feature_rows;
+    ASSERT_EQ(geometry_rows.size(), 3u);
     EXPECT_EQ(geometry_rows[0].serial_id, 1);
     EXPECT_DOUBLE_EQ(
         geometry_rows[0].features[0], 1.0 + 1.5 + 1.51 + 2.0);
-    EXPECT_EQ(geometry_rows[1].serial_id, 7);
-    EXPECT_DOUBLE_EQ(geometry_rows[1].features[0], 0.0);
+    EXPECT_DOUBLE_EQ(geometry_rows[0].features[1], 0.0);
+    EXPECT_EQ(geometry_rows[2].serial_id, 7);
+    EXPECT_DOUBLE_EQ(geometry_rows[2].features[0], 0.0);
 
-    for (const auto & atom : geometry_model->GetAtomList())
+    geometry_options.hydrogen_neighbors = true;
+    auto hydrogen_model = BuildFeatureModel(geometry_options);
+    hydrogen_model->SelectAtoms([](const rg::AtomObject & atom)
     {
-        if (atom->GetSerialID() == 2 || atom->GetSerialID() == 4)
-        {
-            atom->SetElement(Element::HYDROGEN);
-        }
-    }
-    geometry_model->EditAnalysis().InitializeFromSelection();
-    const auto hydrogen_rows{
-        rg::core::classifier::BuildLocalFittingFeatureRows(*geometry_model)
-    };
+        return atom.GetSerialID() == 1 || atom.GetSerialID() == 6 || atom.GetSerialID() == 7;
+    });
+    const auto without_hydrogen = classifier::BuildUmapInput(*hydrogen_model, "geometry", 4, error);
+    ASSERT_TRUE(without_hydrogen) << error;
+    const auto & hydrogen_rows = without_hydrogen->feature_rows;
     ASSERT_EQ(hydrogen_rows.size(), geometry_rows.size());
     EXPECT_DOUBLE_EQ(hydrogen_rows[0].features[0], 3.5);
-    EXPECT_DOUBLE_EQ(hydrogen_rows[1].features[0], 0.0);
+    EXPECT_DOUBLE_EQ(hydrogen_rows[2].features[0], 0.0);
     for (std::size_t row = 0; row < geometry_rows.size(); ++row)
     {
         EXPECT_EQ(hydrogen_rows[row].serial_id, geometry_rows[row].serial_id);
         EXPECT_EQ(hydrogen_rows[row].residue, geometry_rows[row].residue);
         EXPECT_EQ(hydrogen_rows[row].spot, geometry_rows[row].spot);
-        for (std::size_t feature = 0; feature < geometry_rows[row].features.size(); ++feature)
-        {
-            if (feature <= 1) continue;
-            const auto expected{ geometry_rows[row].features[feature] };
-            if (std::isnan(expected))
-            {
-                EXPECT_TRUE(std::isnan(hydrogen_rows[row].features[feature]));
-            }
-            else
-            {
-                EXPECT_DOUBLE_EQ(hydrogen_rows[row].features[feature], expected);
-            }
-        }
+        for (const auto feature : {classifier::UmapFeature::SignalPeelingRatio, classifier::UmapFeature::TailPeelingRatio})
+            EXPECT_DOUBLE_EQ(hydrogen_rows[row].features[classifier::FeatureIndex(feature)],
+                geometry_rows[row].features[classifier::FeatureIndex(feature)]);
     }
 
 #ifdef HAVE_ROOT
+    constexpr auto artifact_count = 5;
     EXPECT_TRUE(std::filesystem::is_regular_file(
         output_dir / "umap_embedding_model_key_weird.pdf"));
     EXPECT_TRUE(std::filesystem::is_regular_file(
         output_dir / "umap_embedding_model_key_weird_mean_shift.pdf"));
 #else
+    constexpr auto artifact_count = 3;
     EXPECT_FALSE(std::filesystem::exists(
         output_dir / "umap_embedding_model_key_weird.pdf"));
     EXPECT_FALSE(std::filesystem::exists(
         output_dir / "umap_embedding_model_key_weird_mean_shift.pdf"));
 #endif
+    EXPECT_EQ(std::distance(std::filesystem::directory_iterator(output_dir),
+        std::filesystem::directory_iterator{}), artifact_count);
 }
 
 TEST(UmapEmbeddingCommandTest, ClassifiesUnconfiguredSpotsAsOtherInRootPlot)
@@ -723,10 +719,8 @@ TEST(UmapEmbeddingCommandTest, ClassifiesUnconfiguredSpotsAsOtherInRootPlot)
         const auto csv_path{ output_dir / ("umap_embedding_" + model_key + ".csv") };
         const auto lines{ ReadLines(csv_path) };
         ASSERT_EQ(lines.size(), options.atom_count + 1);
-        EXPECT_EQ(lines[0], rg::core::classifier::BuildLocalFittingCsvHeader()
-            + ",umap x,umap y,mean shift x,mean shift y,bin number,second umap x,second umap y");
+        EXPECT_EQ(lines[0], kOutputHeader);
         std::vector<std::vector<std::string>> point_rows;
-        std::map<Element, std::size_t> umap_element_counts;
         for (std::size_t row = 1; row < lines.size(); ++row)
         {
             auto fields{ SplitFields(lines[row]) };
@@ -735,137 +729,74 @@ TEST(UmapEmbeddingCommandTest, ClassifiesUnconfiguredSpotsAsOtherInRootPlot)
             EXPECT_EQ(serial_id, static_cast<int>(row));
             const auto * atom{ model->FindAtomPtr(serial_id) };
             ASSERT_NE(atom, nullptr);
-            ++umap_element_counts[atom->GetElement()];
-            for (std::size_t column = rg::core::classifier::kLocalFittingColumnCount;
+            for (std::size_t column = kUmapCoordinateColumn;
                 column < kOutputColumnCount; ++column)
             {
                 EXPECT_TRUE(std::isfinite(std::stod(fields[column])));
             }
             point_rows.push_back(std::move(fields));
         }
-        constexpr std::string_view bin_header{
-            "bin number,bin x,bin y,point count,amplitude joint median,width joint median,offset joint median,"
-            "joint model center height median of bin,joint signal gaussian integral median of bin,"
-            "joint signal charge integral median of bin,"
-            "spot class count,1st dominate spot,1st dominate spot count,1st dominate spot count ratio,"
-            "2nd dominate spot,2nd dominate spot count,2nd dominate spot count ratio,"
-            "3rd dominate spot,3rd dominate spot count,3rd dominate spot count ratio"
-        };
         constexpr std::array<std::string_view, 5> configured_labels{ "C", "CA", "N", "O", "O (Water)" };
-        constexpr std::array ratio_elements{ Element::CARBON, Element::NITROGEN, Element::OXYGEN };
-        for (const bool second : { false, true })
+        const auto coordinates = ReadCoordinates(csv_path);
+        ASSERT_EQ(coordinates.size(), point_rows.size());
+        const auto expected_bins = ReferenceBins(coordinates, ReferenceMeanShift(coordinates));
+        const auto bin_lines = ReadLines(output_dir / ("umap_embedding_" + model_key + "_mean_shift_bins.csv"));
+        ASSERT_EQ(bin_lines.size(), expected_bins.size() + 1);
+        EXPECT_EQ(bin_lines.front(), kBinHeader);
+        EXPECT_NE(log.find("\nUMAP mean shift bin count: " + std::to_string(expected_bins.size()) + '\n'),
+            std::string::npos);
+        std::size_t bin_line = 1;
+        for (const auto & [key, points] : expected_bins)
         {
-            const auto suffix{ second ? "_second_umap_mean_shift_bins.csv" : "_mean_shift_bins.csv" };
-            SCOPED_TRACE(suffix);
-            const auto coordinates{ second ? ReadCoordinates(csv_path, kBinNumberColumn + 1)
-                : ReadCoordinates(csv_path) };
-            ASSERT_EQ(coordinates.size(), point_rows.size());
-            const auto expected_bins{ ReferenceBins(coordinates, ReferenceMeanShift(coordinates)) };
-            const auto bin_lines{ ReadLines(output_dir / ("umap_embedding_" + model_key + suffix)) };
-            ASSERT_EQ(bin_lines.size(), expected_bins.size() + 1);
-            std::string expected_header{ bin_header };
-            if (second)
+            const auto fields = SplitFields(bin_lines[bin_line]);
+            ASSERT_EQ(fields.size(), 23u);
+            EXPECT_EQ(std::stoull(fields[0]), bin_line);
+            for (const auto point : points)
+                EXPECT_EQ(std::stoull(point_rows[point][kBinNumberColumn]), bin_line);
+            ++bin_line;
+            EXPECT_EQ(std::stoll(fields[1]), key[0]);
+            EXPECT_EQ(std::stoll(fields[2]), key[1]);
+            EXPECT_EQ(std::stoull(fields[3]), points.size());
+            for (std::size_t feature = 0; feature < classifier::kUmapFeatureCount; ++feature)
             {
-                expected_header += ",local carbon ratio,local nitrogen ratio,local oxygen ratio"
-                    ",global carbon ratio,global nitrogen ratio,global oxygen ratio";
-            }
-            EXPECT_EQ(bin_lines.front(), expected_header);
-            const std::string log_prefix{ second
-                ? "\nSecond UMAP mean shift bin count: " : "\nUMAP mean shift bin count: " };
-            EXPECT_NE(log.find(log_prefix + std::to_string(expected_bins.size()) + '\n'), std::string::npos);
-            std::array<double, ratio_elements.size()> global_ratio_sums{};
-            std::size_t bin_line{ 1 };
-            for (const auto & [key, points] : expected_bins)
-            {
-                const auto fields{ SplitFields(bin_lines[bin_line]) };
-                ASSERT_EQ(fields.size(), second ? 26u : 20u);
-                EXPECT_EQ(std::stoull(fields[0]), bin_line);
-                if (!second)
-                {
-                    for (const auto point : points)
-                    {
-                        EXPECT_EQ(std::stoull(point_rows[point][kBinNumberColumn]), bin_line);
-                    }
-                }
-                ++bin_line;
-                EXPECT_EQ(std::stoll(fields[1]), key[0]);
-                EXPECT_EQ(std::stoll(fields[2]), key[1]);
-                EXPECT_EQ(std::stoull(fields[3]), points.size());
-                for (std::size_t feature = 0; feature < 6; ++feature)
-                {
-                    std::vector<double> values;
-                    for (const auto point : points)
-                    {
-                        const auto & value{ point_rows[point][7 + feature] };
-                        if (!value.empty()) values.push_back(std::stod(value));
-                    }
-                    if (values.empty())
-                    {
-                        EXPECT_TRUE(fields[4 + feature].empty());
-                        continue;
-                    }
-                    std::sort(values.begin(), values.end());
-                    EXPECT_DOUBLE_EQ(std::stod(fields[4 + feature]),
-                        (values[(values.size() - 1) / 2] + values[values.size() / 2]) / 2.0);
-                }
-                std::map<std::string, std::size_t> counts;
-                std::map<Element, std::size_t> element_counts;
+                std::vector<double> values;
                 for (const auto point : points)
+                    values.push_back(std::stod(point_rows[point][3 + feature]));
+                std::sort(values.begin(), values.end());
+                EXPECT_DOUBLE_EQ(std::stod(fields[4 + feature]),
+                    std::midpoint(values[(values.size() - 1) / 2], values[values.size() / 2]));
+            }
+            std::map<std::string, std::size_t> counts;
+            for (const auto point : points)
+            {
+                const auto index = static_cast<std::size_t>(std::stoul(point_rows[point][0]) - 1);
+                if (index < configured_labels.size())
+                    ++counts[std::string(configured_labels[index])];
+                else
                 {
-                    const auto index{ static_cast<std::size_t>(std::stoul(point_rows[point][0]) - 1) };
-                    const auto element{ index < configured_elements.size()
-                        ? configured_elements[index] : elements[index - configured_elements.size()] };
-                    ++element_counts[element];
-                    if (index < configured_labels.size())
-                    {
-                        ++counts[std::string(configured_labels[index])];
-                        continue;
-                    }
+                    const auto element = elements[index - configured_elements.size()];
                     ++counts[element == Element::UNK ? "Other Unknown"
                         : "Side-Chain " + ChemicalDataHelper::GetLabel(element)];
                 }
-                std::vector<std::pair<std::string, std::size_t>> ranking(counts.begin(), counts.end());
-                std::stable_sort(ranking.begin(), ranking.end(), [](const auto & lhs, const auto & rhs)
-                {
-                    return lhs.second > rhs.second;
-                });
-                EXPECT_EQ(std::stoull(fields[10]), ranking.size());
-                for (std::size_t rank = 0; rank < 3; ++rank)
-                {
-                    const auto column{ 11 + 3 * rank };
-                    const auto expected{ rank < ranking.size() ? ranking[rank]
-                        : std::pair<std::string, std::size_t>{} };
-                    EXPECT_EQ(fields[column], expected.first);
-                    EXPECT_EQ(std::stoull(fields[column + 1]), expected.second);
-                    EXPECT_DOUBLE_EQ(std::stod(fields[column + 2]),
-                        static_cast<double>(expected.second) / static_cast<double>(points.size()));
-                }
-                if (second)
-                {
-                    const double point_count{ static_cast<double>(points.size()) };
-                    for (std::size_t ratio = 0; ratio < ratio_elements.size(); ++ratio)
-                    {
-                        const auto element{ ratio_elements[ratio] };
-                        const double count{ static_cast<double>(element_counts[element]) };
-                        const auto umap_count{ umap_element_counts[element] };
-                        const double global_ratio{ std::stod(fields[23 + ratio]) };
-                        EXPECT_DOUBLE_EQ(std::stod(fields[20 + ratio]), count / point_count);
-                        EXPECT_DOUBLE_EQ(global_ratio,
-                            umap_count == 0 ? 0.0 : count / static_cast<double>(umap_count));
-                        global_ratio_sums[ratio] += global_ratio;
-                    }
-                }
             }
-            if (second)
+            std::vector<std::pair<std::string, std::size_t>> ranking(counts.begin(), counts.end());
+            std::stable_sort(ranking.begin(), ranking.end(), [](const auto & lhs, const auto & rhs)
             {
-                for (std::size_t ratio = 0; ratio < ratio_elements.size(); ++ratio)
-                {
-                    EXPECT_NEAR(global_ratio_sums[ratio],
-                        umap_element_counts[ratio_elements[ratio]] == 0 ? 0.0 : 1.0, 1e-12);
-                }
+                return lhs.second > rhs.second;
+            });
+            EXPECT_EQ(std::stoull(fields[13]), ranking.size());
+            for (std::size_t rank = 0; rank < 3; ++rank)
+            {
+                const auto column = 14 + 3 * rank;
+                const auto expected = rank < ranking.size() ? ranking[rank]
+                    : std::pair<std::string, std::size_t>{};
+                EXPECT_EQ(fields[column], expected.first);
+                EXPECT_EQ(std::stoull(fields[column + 1]), expected.second);
+                EXPECT_DOUBLE_EQ(std::stod(fields[column + 2]),
+                    static_cast<double>(expected.second) / static_cast<double>(points.size()));
             }
         }
-        for (const auto suffix : { "", "_mean_shift", "_second_umap", "_second_umap_mean_shift" })
+        for (const auto suffix : { "", "_mean_shift" })
         {
             const auto plot_path{ output_dir / ("umap_embedding_" + model_key + suffix + ".pdf") };
 #ifdef HAVE_ROOT
@@ -969,15 +900,8 @@ TEST(UmapEmbeddingCommandTest, RejectsAllConstantSelectedFeatures)
     const auto database_path{ temp_dir.path() / "analysis.sqlite" };
     FeatureModelOptions options;
     options.constant_features = true;
+    options.constant_joint_parameters = true;
     SeedFeatureDatabase(database_path, "constant", options);
-    const auto feature_rows{
-        rg::core::classifier::BuildLocalFittingFeatureRows(*BuildFeatureModel(options))
-    };
-    ASSERT_EQ(feature_rows.size(), options.atom_count);
-    for (const auto & row : feature_rows)
-    {
-        EXPECT_DOUBLE_EQ(row.features[0], 0.0);
-    }
 
     const auto output_dir{ temp_dir.path() / "output" };
     const auto result{
@@ -988,41 +912,29 @@ TEST(UmapEmbeddingCommandTest, RejectsAllConstantSelectedFeatures)
     EXPECT_TRUE(HasIssue(
         result,
         "-k,--model-key",
-        "All 4 selected UMAP feature columns are constant"));
+        "All 9 selected UMAP feature columns are constant"));
     EXPECT_EQ(command_test::CountFilesWithExtension(output_dir, ".csv"), 0u);
 }
 
-TEST(UmapEmbeddingCommandTest, ReportsFirstFallbackAndEmbedsVaryingBinFeaturesWithConstantJointParameters)
+TEST(UmapEmbeddingCommandTest, ReportsZeroMadFallbackWithConstantJointParameters)
 {
-    command_test::ScopedTempDir temp_dir{ "umap_embedding_second_constant" };
-    const auto database{ temp_dir.path() / "analysis.sqlite" };
-    const auto output_dir{ temp_dir.path() / "output" };
-    const auto request{ MakeRequest(database, output_dir) };
-    SeedFeatureDatabase(database, "model");
-    ASSERT_TRUE(RunCommand(request).succeeded);
-    const auto second_summary{ output_dir / "umap_embedding_model_second_umap_mean_shift_bins.csv" };
-    ASSERT_GT(ReadLines(second_summary).size(), 1u);
-
+    command_test::ScopedTempDir temp_dir{ "umap_embedding_zero_mad" };
+    const auto database = temp_dir.path() / "analysis.sqlite";
+    const auto request = MakeRequest(database, temp_dir.path() / "output");
     FeatureModelOptions options;
     options.atom_count = 9;
     options.constant_joint_parameters = true;
     SeedFeatureDatabase(database, "model", options);
     ASSERT_TRUE(RunCommand(request).succeeded);
 
-    const auto output{ output_dir / "umap_embedding_model.csv" };
-    const auto rows{ ReadLines(output) };
-    ASSERT_EQ(rows.size(), 10u);
-    for (std::size_t row = 1; row < rows.size(); ++row)
-        EXPECT_FALSE(rows[row].ends_with(",,"));
-    EXPECT_GT(ReadLines(second_summary).size(), 1u);
-#ifdef HAVE_ROOT
-    EXPECT_TRUE(std::filesystem::exists(output_dir / "umap_embedding_model_second_umap.pdf"));
-    EXPECT_TRUE(std::filesystem::exists(output_dir / "umap_embedding_model_second_umap_mean_shift.pdf"));
-#endif
-    const auto metadata{ boost::json::parse(ReadLines(output.string() + ".metadata.json").at(0)) };
-    EXPECT_EQ(metadata.at("first_umap_zero_mad_fallback_features").as_array(),
+    const auto output = request.output_dir / "umap_embedding_model.csv";
+    EXPECT_EQ(ReadLines(output).size(), 10u);
+    const auto metadata = boost::json::parse(ReadLines(output.string() + ".metadata.json").at(0));
+    EXPECT_EQ(metadata.at("zero_mad_fallback_features").as_array(),
         (boost::json::array{ "neighbor distance sum in 2A" }));
-    EXPECT_FALSE(metadata.at("second_umap_zero_mad_fallback_features").as_array().empty());
+    EXPECT_EQ(metadata.at("constant_features").as_array(), (boost::json::array{
+        "distance to closest neighbor", "relative amplitude", "relative width", "global-scale normalized charge",
+        "relative integrated magnitude", "integral charge fraction" }));
 }
 
 TEST(UmapEmbeddingCommandTest, RejectsInvalidOptions)
@@ -1093,13 +1005,13 @@ TEST(UmapEmbeddingCommandTest, MeanShiftUsesFixedRadiusAndOriginalPoints)
 
             const auto csv_path{ request.output_dir / "umap_embedding_model.csv" };
             const auto original{ ReadCoordinates(csv_path) };
-            const auto shifted{ ReadCoordinates(csv_path, rg::core::classifier::kLocalFittingColumnCount + 2) };
+            const auto shifted{ ReadCoordinates(csv_path, kUmapCoordinateColumn + 2) };
             ASSERT_EQ(original.size(), point_count);
             ASSERT_EQ(shifted.size(), point_count);
             const auto lines{ ReadLines(csv_path) };
             const auto header{ SplitFields(lines.front()) };
             const auto width_column{ static_cast<std::size_t>(std::distance(
-                header.begin(), std::find(header.begin(), header.end(), "width joint"))) };
+                header.begin(), std::find(header.begin(), header.end(), "relative width"))) };
             ASSERT_LT(width_column, header.size());
             std::vector<double> widths;
             for (std::size_t point = 0; point < point_count; ++point)
@@ -1115,11 +1027,6 @@ TEST(UmapEmbeddingCommandTest, MeanShiftUsesFixedRadiusAndOriginalPoints)
             {
                 EXPECT_GT(*std::max_element(widths.begin(), widths.end())
                     - *std::min_element(widths.begin(), widths.end()), 0.05);
-                const auto equal_width_csv{ temp_dir.path() / (std::to_string(point_count) + "_equal")
-                    / "output" / "umap_embedding_model.csv" };
-                EXPECT_EQ(original, ReadCoordinates(equal_width_csv));
-                EXPECT_EQ(shifted, ReadCoordinates(equal_width_csv,
-                    rg::core::classifier::kLocalFittingColumnCount + 2));
             }
             else
             {
@@ -1136,32 +1043,20 @@ TEST(UmapEmbeddingCommandTest, MeanShiftUsesFixedRadiusAndOriginalPoints)
                 }
             }
 
-            for (const bool second : { false, true })
+            const auto expected_bins = ReferenceBins(original, shifted);
+            const auto summary = ReadLines(csv_path.parent_path() / "umap_embedding_model_mean_shift_bins.csv");
+            ASSERT_EQ(summary.size(), expected_bins.size() + 1);
+            std::size_t number{};
+            for (const auto & [index, points] : expected_bins)
             {
-                SCOPED_TRACE(second);
-                const auto coordinates{ second ? ReadCoordinates(csv_path, kBinNumberColumn + 1) : original };
-                ASSERT_EQ(coordinates.size(), point_count);
-                const auto shifted_coordinates{ second ? ReferenceMeanShift(coordinates) : shifted };
-                const auto expected_bins{ ReferenceBins(coordinates, shifted_coordinates) };
-                const auto summary{ ReadLines(csv_path.parent_path() / (second
-                    ? "umap_embedding_model_second_umap_mean_shift_bins.csv"
-                    : "umap_embedding_model_mean_shift_bins.csv")) };
-                ASSERT_EQ(summary.size(), expected_bins.size() + 1);
-                std::size_t number{};
-                for (const auto & [index, points] : expected_bins)
-                {
-                    const auto fields{ SplitFields(summary[++number]) };
-                    ASSERT_GE(fields.size(), 4u);
-                    EXPECT_EQ(std::stoull(fields[0]), number);
-                    EXPECT_EQ(std::stoll(fields[1]), index[0]);
-                    EXPECT_EQ(std::stoll(fields[2]), index[1]);
-                    EXPECT_EQ(std::stoull(fields[3]), points.size());
-                    if (!second)
-                    {
-                        for (const auto point : points)
-                            EXPECT_EQ(std::stoull(SplitFields(lines[point + 1])[kBinNumberColumn]), number);
-                    }
-                }
+                const auto fields = SplitFields(summary[++number]);
+                ASSERT_GE(fields.size(), 4u);
+                EXPECT_EQ(std::stoull(fields[0]), number);
+                EXPECT_EQ(std::stoll(fields[1]), index[0]);
+                EXPECT_EQ(std::stoll(fields[2]), index[1]);
+                EXPECT_EQ(std::stoull(fields[3]), points.size());
+                for (const auto point : points)
+                    EXPECT_EQ(std::stoull(SplitFields(lines[point + 1])[kBinNumberColumn]), number);
             }
         }
     }
@@ -1196,7 +1091,7 @@ TEST(UmapEmbeddingCommandTest, RadiusMeanShiftMatchesBruteForceAcrossThreadCount
         for (const auto & position : original)
             embedding.insert(embedding.end(), position.begin(), position.end());
 
-        const std::vector<rg::core::classifier::LocalFittingFeatureRow> rows(original.size());
+        const std::vector<classifier::UmapFeatureRow> rows(original.size());
         const auto serial{ rg::core::classifier::RunUmapMeanShift(embedding, rows, 1).coordinates };
         ASSERT_EQ(serial.size(), embedding.size());
         for (std::size_t point = 0; point < original.size(); ++point)
@@ -1225,7 +1120,7 @@ TEST(UmapEmbeddingCommandTest, SameSeedAndSettingsProduceIdenticalOutput)
     ASSERT_TRUE(RunCommand(second_request).succeeded);
 
     for (const std::string suffix : {
-        ".csv", ".csv.metadata.json", "_mean_shift_bins.csv", "_second_umap_mean_shift_bins.csv" })
+        ".csv", ".csv.metadata.json", "_mean_shift_bins.csv" })
     {
         const auto file_name{ "umap_embedding_repeat" + suffix };
         EXPECT_EQ(ReadLines(first_request.output_dir / file_name),
@@ -1233,40 +1128,26 @@ TEST(UmapEmbeddingCommandTest, SameSeedAndSettingsProduceIdenticalOutput)
     }
 }
 
-TEST(UmapEmbeddingCommandTest, MadScalingMakesPositiveAffineFeatureChangesInvariant)
+TEST(UmapEmbeddingCommandTest, SelectionSubsetsUseTheSameJointStatistics)
 {
-    command_test::ScopedTempDir temp_dir{ "umap_embedding_affine" };
-    const auto base_database{ temp_dir.path() / "base.sqlite" };
-    const auto transformed_database{ temp_dir.path() / "transformed.sqlite" };
-    FeatureModelOptions base_options;
-    base_options.exact_affine_values = true;
-    SeedFeatureDatabase(base_database, "model", base_options);
-    FeatureModelOptions transformed_options;
-    transformed_options.exact_affine_values = true;
-    transformed_options.affine_transform = true;
-    SeedFeatureDatabase(transformed_database, "model", transformed_options);
-
-    const auto base_request{
-        MakeRequest(base_database, temp_dir.path() / "base_output")
-    };
-    const auto transformed_request{
-        MakeRequest(transformed_database, temp_dir.path() / "transformed_output")
-    };
-    ASSERT_TRUE(RunCommand(base_request).succeeded);
-    ASSERT_TRUE(RunCommand(transformed_request).succeeded);
-
-    const auto base_coordinates{
-        ReadCoordinates(base_request.output_dir / "umap_embedding_model.csv")
-    };
-    const auto transformed_coordinates{
-        ReadCoordinates(transformed_request.output_dir / "umap_embedding_model.csv")
-    };
-    ASSERT_EQ(base_coordinates.size(), transformed_coordinates.size());
-    for (std::size_t index = 0; index < base_coordinates.size(); ++index)
-    {
-        EXPECT_NEAR(base_coordinates[index][0], transformed_coordinates[index][0], 1e-9);
-        EXPECT_NEAR(base_coordinates[index][1], transformed_coordinates[index][1], 1e-9);
-    }
+    FeatureModelOptions options;
+    options.atom_count = 20;
+    options.vary_joint_widths = true;
+    auto model = BuildFeatureModel(options);
+    std::string error;
+    const auto full = classifier::BuildUmapInput(*model, "full", 4, error);
+    ASSERT_TRUE(full) << error;
+    model->SelectAtoms([](const rg::AtomObject & atom) { return atom.GetSerialID() <= 5; });
+    const auto subset = classifier::BuildUmapInput(*model, "subset", 4, error);
+    ASSERT_TRUE(subset) << error;
+    ASSERT_EQ(subset->feature_rows.size(), 5u);
+    EXPECT_EQ(full->joint_statistics.accepted_output, 20u);
+    EXPECT_EQ(subset->joint_statistics.accepted_output, 20u);
+    EXPECT_EQ(full->joint_statistics.median_amplitude, subset->joint_statistics.median_amplitude);
+    EXPECT_EQ(full->joint_statistics.median_width, subset->joint_statistics.median_width);
+    EXPECT_EQ(full->joint_statistics.median_magnitude, subset->joint_statistics.median_magnitude);
+    for (std::size_t row = 0; row < subset->feature_rows.size(); ++row)
+        EXPECT_EQ(full->feature_rows[row].features, subset->feature_rows[row].features);
 }
 
 TEST(UmapEmbeddingCommandTest, ReportsOutputWriteFailuresOnFolderOption)
@@ -1286,16 +1167,13 @@ TEST(UmapEmbeddingCommandTest, ReportsOutputWriteFailuresOnFolderOption)
     EXPECT_TRUE(HasIssue(
         result, "-o,--folder", "Failed to open UMAP output file"));
 
-    for (const std::string suffix : { "mean_shift_bins.csv", "second_umap_mean_shift_bins.csv" })
-    {
-        const auto bin_output_dir{ temp_dir.path() / (suffix + "_blocked") };
-        const auto blocked_bin_path{ bin_output_dir / ("umap_embedding_blocked_" + suffix) };
-        std::filesystem::create_directories(blocked_bin_path);
-        const auto bin_result{ RunCommand(MakeRequest(database_path, bin_output_dir, "blocked")) };
-        EXPECT_FALSE(bin_result.succeeded);
-        EXPECT_TRUE(HasIssue(bin_result, "-o,--folder", blocked_bin_path.string()));
-        EXPECT_TRUE(std::filesystem::is_directory(blocked_bin_path));
-    }
+    const auto bin_output_dir = temp_dir.path() / "bins_blocked";
+    const auto blocked_bin_path = bin_output_dir / "umap_embedding_blocked_mean_shift_bins.csv";
+    std::filesystem::create_directories(blocked_bin_path);
+    const auto bin_result = RunCommand(MakeRequest(database_path, bin_output_dir, "blocked"));
+    EXPECT_FALSE(bin_result.succeeded);
+    EXPECT_TRUE(HasIssue(bin_result, "-o,--folder", blocked_bin_path.string()));
+    EXPECT_TRUE(std::filesystem::is_directory(blocked_bin_path));
 }
 
 #ifdef HAVE_ROOT
@@ -1304,21 +1182,15 @@ TEST(UmapEmbeddingCommandTest, ReportsDerivedPlotWriteFailuresOnFolderOption)
     command_test::ScopedTempDir temp_dir{ "umap_mean_shift_write_failure" };
     const auto database_path{ temp_dir.path() / "analysis.sqlite" };
     SeedFeatureDatabase(database_path, "blocked");
-    for (const std::string suffix : { "mean_shift", "second_umap", "second_umap_mean_shift" })
-    {
-        SCOPED_TRACE(suffix);
-        const auto output_dir{ temp_dir.path() / suffix };
-        const auto blocked_path{ output_dir / ("umap_embedding_blocked_" + suffix + ".pdf") };
-        std::filesystem::create_directories(blocked_path);
-
-        const auto result{ RunCommand(MakeRequest(database_path, output_dir, "blocked")) };
-
-        EXPECT_FALSE(result.succeeded);
-        EXPECT_TRUE(HasIssue(result, "-o,--folder", "UMAP plot output path is not a regular file"));
-        EXPECT_TRUE(HasIssue(result, "-o,--folder", blocked_path.string()));
-        EXPECT_TRUE(std::filesystem::is_directory(blocked_path));
-        EXPECT_TRUE(std::filesystem::is_regular_file(output_dir / "umap_embedding_blocked.pdf"));
-    }
+    const auto output_dir = temp_dir.path() / "plots_blocked";
+    const auto blocked_path = output_dir / "umap_embedding_blocked_mean_shift.pdf";
+    std::filesystem::create_directories(blocked_path);
+    const auto result = RunCommand(MakeRequest(database_path, output_dir, "blocked"));
+    EXPECT_FALSE(result.succeeded);
+    EXPECT_TRUE(HasIssue(result, "-o,--folder", "UMAP plot output path is not a regular file"));
+    EXPECT_TRUE(HasIssue(result, "-o,--folder", blocked_path.string()));
+    EXPECT_TRUE(std::filesystem::is_directory(blocked_path));
+    EXPECT_TRUE(std::filesystem::is_regular_file(output_dir / "umap_embedding_blocked.pdf"));
 }
 #endif
 
@@ -1506,16 +1378,21 @@ TEST(UmapEmbeddingCommandTest, SavedJointTargetsEmbedWithCoverageExclusionsAndNo
         {"min_distance", 0.0}, {"max_distance", 1.0}, {"min_inclusive", true}, {"max_inclusive", true}}));
     EXPECT_EQ(regions.at("tail").as_object(), (boost::json::object{
         {"min_distance", 1.0}, {"max_distance", 2.0}, {"min_inclusive", false}, {"max_inclusive", true}}));
-    EXPECT_NE(metadata.at("column_semantics").at("offset joint").as_string().find("charge-kernel coefficient C"),
+    EXPECT_NE(metadata.at("column_semantics").at("global-scale normalized charge").as_string().find("dimensionless"),
         std::string::npos);
+    EXPECT_EQ(metadata.at("joint_run_id").as_string(), "saved-joint-umap");
+    EXPECT_EQ(metadata.at("joint_population").at("fixed_halo").as_int64(), 1);
+    EXPECT_EQ(metadata.at("joint_population").at("accepted_output").as_int64(), 21);
+    EXPECT_TRUE(metadata.at("contributor_reconstruction").is_object());
     const auto & map_normalization{ metadata.at("map_normalization").as_object() };
     EXPECT_EQ(map_normalization.size(), 3u);
     EXPECT_FALSE(map_normalization.at("requested").as_bool());
     EXPECT_FALSE(map_normalization.at("applied").as_bool());
     EXPECT_DOUBLE_EQ(map_normalization.at("divisor").as_double(), 1.0);
     EXPECT_EQ(metadata.at("included_rows").as_int64(),20);
-    EXPECT_EQ(metadata.at("features").as_array().size(),4);
-    EXPECT_FALSE(metadata.at("exclusions").as_object().empty());
-    EXPECT_EQ(metadata.at("exclusions").as_object().at(
-        "unavailable: tail peeling ratio (peeling-coverage-incomplete:outside-joint-domain)").as_int64(),1);
+    EXPECT_EQ(metadata.at("features").as_array().size(), 9u);
+    EXPECT_EQ(metadata.at("excluded_rows").as_int64(), 1);
+    EXPECT_EQ(metadata.at("feature_exclusions").at("tail peeling ratio").as_int64(), 1);
+    EXPECT_EQ(metadata.at("unavailable_reasons").at("tail peeling ratio").at(
+        "peeling-coverage-incomplete:outside-joint-domain").as_int64(), 1);
 }

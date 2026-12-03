@@ -303,15 +303,13 @@ bool WriteEmbeddingPlot(
 bool WriteEmbeddingPlots(
     const std::filesystem::path & output_path,
     const PreparedUmapInput & prepared,
-    const UmapEmbeddingResult & first,
-    const UmapEmbeddingResult & second,
+    const UmapEmbeddingResult & result,
     std::string & error_message)
 {
 #ifndef HAVE_ROOT
     (void)output_path;
     (void)prepared;
-    (void)first;
-    (void)second;
+    (void)result;
     (void)error_message;
     Logger::Log(LogLevel::Warning,
         "UMAP scatter plots skipped because ROOT support is unavailable.");
@@ -321,37 +319,17 @@ bool WriteEmbeddingPlots(
     plot_path.replace_extension(".pdf");
     const auto mean_shift_path{ output_path.parent_path()
         / (output_path.stem().string() + "_mean_shift.pdf") };
-    const auto second_path{ output_path.parent_path()
-        / (output_path.stem().string() + "_second_umap.pdf") };
-    const auto second_mean_shift_path{ output_path.parent_path()
-        / (output_path.stem().string() + "_second_umap_mean_shift.pdf") };
-    const auto ranges{ ComputeUmapPlotRanges(prepared, first.coordinates) };
+    const auto ranges{ ComputeUmapPlotRanges(prepared, result.coordinates) };
     if (!ranges)
     {
         RemoveStalePlotOutput(plot_path);
         RemoveStalePlotOutput(mean_shift_path);
-        RemoveStalePlotOutput(second_path);
-        RemoveStalePlotOutput(second_mean_shift_path);
         Logger::Log(LogLevel::Warning,
             "UMAP scatter plots skipped because no configured spot categories were found.");
         return true;
     }
-    if (second.coordinates.empty())
-    {
-        RemoveStalePlotOutput(second_path);
-        RemoveStalePlotOutput(second_mean_shift_path);
-    }
-    if (!WriteEmbeddingPlot(prepared, first.coordinates, plot_path, *ranges, error_message)
-        || !WriteEmbeddingPlot(prepared, first.mean_shift_coordinates, mean_shift_path, *ranges, error_message))
-    {
-        return false;
-    }
-    if (second.coordinates.empty()) return true;
-
-    const auto second_ranges{ ComputeUmapPlotRanges(prepared, second.coordinates) };
-    return WriteEmbeddingPlot(prepared, second.coordinates, second_path, *second_ranges, error_message)
-        && WriteEmbeddingPlot(prepared, second.mean_shift_coordinates, second_mean_shift_path,
-            *second_ranges, error_message);
+    return WriteEmbeddingPlot(prepared, result.coordinates, plot_path, *ranges, error_message)
+        && WriteEmbeddingPlot(prepared, result.mean_shift_coordinates, mean_shift_path, *ranges, error_message);
 #endif
 }
 
