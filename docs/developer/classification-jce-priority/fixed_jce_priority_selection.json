@@ -1,0 +1,1176 @@
+{
+  "selection_contract": "fixed-unsharpened-jce-priority",
+  "selection_contract_version": 1,
+  "selection_origin": "Fixed-benchmark-based JCE-prioritized policy selection",
+  "dataset_manifest_sha256": "cf3ebd6712a8fec121b9ecb1eacaa3d1f1f07759e36e09ab629c0f4f7393a529",
+  "target_inventory_sha256": "a0639d777d23f18441c7dc29acb41f8e0aaf02216ad5d58c5f84886b3267512b",
+  "joint_inventory_sha256": "0de99f17f415e969ad1e4057856451d19eae8c8be463c8099d28134d4c1b987f",
+  "baseline_manifest_sha256": "7f65a4ea22730637ee2ff05d59ed7e551899c135a16ce92b19fb74e92a6f9c71",
+  "prediction_sha256": "168dceb29abb62c60de65cb1952ef0fbc54445211851d2727be3b0aa6dac6c3a",
+  "benchmark_exposure": "Previously used fixed target-domain benchmark",
+  "ranking_contract": {
+    "maximize": [
+      "worst_ba",
+      "mean_ba",
+      "worst_accuracy",
+      "pooled_coverage"
+    ],
+    "minimize": [
+      "complexity",
+      "canonical_index"
+    ],
+    "canonical_order": [
+      "B0",
+      "B1",
+      "B2",
+      "B3",
+      "B4",
+      "B5"
+    ]
+  },
+  "status": "Selected",
+  "formal_candidate_policies": [
+    "B0",
+    "B1",
+    "B2",
+    "B3",
+    "B4",
+    "B5"
+  ],
+  "attribution_control_policies": [
+    "B4-G",
+    "B4-I",
+    "B5-G",
+    "B5-I"
+  ],
+  "qualified_policies": [
+    "B0",
+    "B1",
+    "B4",
+    "B5"
+  ],
+  "qualified_jce_inclusive_policies": [
+    "B4",
+    "B5"
+  ],
+  "policy_integrity_status": {
+    "B0": "Passed",
+    "B1": "Passed",
+    "B2": "Passed",
+    "B3": "Passed",
+    "B4": "Passed",
+    "B5": "Passed",
+    "B4-G": "Passed",
+    "B4-I": "Passed",
+    "B5-G": "Passed",
+    "B5-I": "Passed"
+  },
+  "policy_signal_participation": {
+    "B0": {
+      "8DQV": false,
+      "9EVX": false,
+      "6CVM": false
+    },
+    "B1": {
+      "8DQV": false,
+      "9EVX": false,
+      "6CVM": false
+    },
+    "B2": {
+      "8DQV": true,
+      "9EVX": true,
+      "6CVM": true
+    },
+    "B3": {
+      "8DQV": true,
+      "9EVX": true,
+      "6CVM": true
+    },
+    "B4": {
+      "8DQV": true,
+      "9EVX": true,
+      "6CVM": true
+    },
+    "B5": {
+      "8DQV": true,
+      "9EVX": true,
+      "6CVM": true
+    },
+    "B4-G": {
+      "8DQV": false,
+      "9EVX": false,
+      "6CVM": false
+    },
+    "B4-I": {
+      "8DQV": true,
+      "9EVX": true,
+      "6CVM": true
+    },
+    "B5-G": {
+      "8DQV": false,
+      "9EVX": false,
+      "6CVM": false
+    },
+    "B5-I": {
+      "8DQV": true,
+      "9EVX": true,
+      "6CVM": true
+    }
+  },
+  "policy_ranking_metrics": {
+    "B0": {
+      "worst_ba": "90515/100224",
+      "mean_ba": "148803935662265647/159555229312542336",
+      "worst_accuracy": "55/56",
+      "pooled_coverage": "1"
+    },
+    "B1": {
+      "worst_ba": "35848861/39087360",
+      "mean_ba": "112609796556516302990717/118979194818153444652800",
+      "worst_accuracy": "9089/9240",
+      "pooled_coverage": "1"
+    },
+    "B2": {
+      "worst_ba": "63650677009/167228755200",
+      "mean_ba": "12822461472687505060681/27097825667482911225600",
+      "worst_accuracy": "5281/9240",
+      "pooled_coverage": "1"
+    },
+    "B3": {
+      "worst_ba": "118386831949/250843132800",
+      "mean_ba": "2568140380807247605278671/4836961881645699653769600",
+      "worst_accuracy": "4075/6602",
+      "pooled_coverage": "1"
+    },
+    "B4": {
+      "worst_ba": "1089677/1123200",
+      "mean_ba": "19417072300185949987153/19829865803025574108800",
+      "worst_accuracy": "9109/9240",
+      "pooled_coverage": "1"
+    },
+    "B5": {
+      "worst_ba": "31831897/32572800",
+      "mean_ba": "19506639525196358667001/19829865803025574108800",
+      "worst_accuracy": "217/220",
+      "pooled_coverage": "1"
+    },
+    "B4-G": {
+      "worst_ba": "35848861/39087360",
+      "mean_ba": "112609796556516302990717/118979194818153444652800",
+      "worst_accuracy": "9089/9240",
+      "pooled_coverage": "1"
+    },
+    "B4-I": {
+      "worst_ba": "1089677/1123200",
+      "mean_ba": "19417072300185949987153/19829865803025574108800",
+      "worst_accuracy": "9109/9240",
+      "pooled_coverage": "1"
+    },
+    "B5-G": {
+      "worst_ba": "35848861/39087360",
+      "mean_ba": "112609796556516302990717/118979194818153444652800",
+      "worst_accuracy": "9089/9240",
+      "pooled_coverage": "1"
+    },
+    "B5-I": {
+      "worst_ba": "31831897/32572800",
+      "mean_ba": "19506639525196358667001/19829865803025574108800",
+      "worst_accuracy": "217/220",
+      "pooled_coverage": "1"
+    }
+  },
+  "policy_evidence": {
+    "B0": {
+      "policy_type": "Geometry-only",
+      "representation": "F1",
+      "selectable": true,
+      "qualification_status": "Qualified Geometry-only",
+      "integrity_status": "Passed",
+      "performance_gate": {
+        "status": "Passed",
+        "accuracy_gate": true,
+        "ba_gate": true,
+        "joint_gate": true,
+        "minimum_ba": "90515/100224",
+        "minimum_accuracy": "55/56"
+      },
+      "jce_inclusive": false,
+      "signal_participation": {
+        "8DQV": false,
+        "9EVX": false,
+        "6CVM": false
+      },
+      "per_source": {
+        "8DQV": {
+          "ba": "54251127/59323966",
+          "accuracy": "2243/2265",
+          "coverage": "1",
+          "targets": 6795,
+          "predicted": 6795,
+          "branches": {
+            "geometry": 6795,
+            "qualified-geometry": 0,
+            "signal-only": 0,
+            "integrated": 0,
+            "geometry-fallback": 0,
+            "unavailable": 0,
+            "integrity-failure": 0
+          },
+          "signal_weight": 0,
+          "signal_active_columns": [],
+          "joint_run": "2f3d36a4-8c4a-4b0a-804c-65006e4468f9",
+          "joint_estimation_qualification": "Passed"
+        },
+        "9EVX": {
+          "ba": "16274067/16602208",
+          "accuracy": "3276/3301",
+          "coverage": "1",
+          "targets": 6602,
+          "predicted": 6602,
+          "branches": {
+            "geometry": 6602,
+            "qualified-geometry": 0,
+            "signal-only": 0,
+            "integrated": 0,
+            "geometry-fallback": 0,
+            "unavailable": 0,
+            "integrity-failure": 0
+          },
+          "signal_weight": 0,
+          "signal_active_columns": [],
+          "joint_run": "25d26d8c-91d0-483b-a40f-f2317d5edec8",
+          "joint_estimation_qualification": "Passed"
+        },
+        "6CVM": {
+          "ba": "90515/100224",
+          "accuracy": "55/56",
+          "coverage": "1",
+          "targets": 9240,
+          "predicted": 9240,
+          "branches": {
+            "geometry": 9240,
+            "qualified-geometry": 0,
+            "signal-only": 0,
+            "integrated": 0,
+            "geometry-fallback": 0,
+            "unavailable": 0,
+            "integrity-failure": 0
+          },
+          "signal_weight": 0,
+          "signal_active_columns": [],
+          "joint_run": "013e3d5a-73d4-4884-9637-1b692c316b77",
+          "joint_estimation_qualification": "Passed"
+        }
+      },
+      "ranking_metrics": {
+        "worst_ba": "90515/100224",
+        "mean_ba": "148803935662265647/159555229312542336",
+        "worst_accuracy": "55/56",
+        "pooled_coverage": "1"
+      },
+      "complexity": 1
+    },
+    "B1": {
+      "policy_type": "Geometry-only",
+      "representation": "F1",
+      "selectable": true,
+      "qualification_status": "Qualified Geometry-only",
+      "integrity_status": "Passed",
+      "performance_gate": {
+        "status": "Passed",
+        "accuracy_gate": true,
+        "ba_gate": true,
+        "joint_gate": true,
+        "minimum_ba": "35848861/39087360",
+        "minimum_accuracy": "9089/9240"
+      },
+      "jce_inclusive": false,
+      "signal_participation": {
+        "8DQV": false,
+        "9EVX": false,
+        "6CVM": false
+      },
+      "per_source": {
+        "8DQV": {
+          "ba": "501016574713/538542963348",
+          "accuracy": "1351/1359",
+          "coverage": "1",
+          "targets": 6795,
+          "predicted": 6795,
+          "branches": {
+            "geometry": 6795,
+            "qualified-geometry": 0,
+            "signal-only": 0,
+            "integrated": 0,
+            "geometry-fallback": 0,
+            "unavailable": 0,
+            "integrity-failure": 0
+          },
+          "signal_weight": 0,
+          "signal_active_columns": [],
+          "joint_run": "2f3d36a4-8c4a-4b0a-804c-65006e4468f9",
+          "joint_estimation_qualification": "Passed"
+        },
+        "9EVX": {
+          "ba": "676375723/681876400",
+          "accuracy": "6565/6602",
+          "coverage": "1",
+          "targets": 6602,
+          "predicted": 6602,
+          "branches": {
+            "geometry": 6602,
+            "qualified-geometry": 0,
+            "signal-only": 0,
+            "integrated": 0,
+            "geometry-fallback": 0,
+            "unavailable": 0,
+            "integrity-failure": 0
+          },
+          "signal_weight": 0,
+          "signal_active_columns": [],
+          "joint_run": "25d26d8c-91d0-483b-a40f-f2317d5edec8",
+          "joint_estimation_qualification": "Passed"
+        },
+        "6CVM": {
+          "ba": "35848861/39087360",
+          "accuracy": "9089/9240",
+          "coverage": "1",
+          "targets": 9240,
+          "predicted": 9240,
+          "branches": {
+            "geometry": 9240,
+            "qualified-geometry": 0,
+            "signal-only": 0,
+            "integrated": 0,
+            "geometry-fallback": 0,
+            "unavailable": 0,
+            "integrity-failure": 0
+          },
+          "signal_weight": 0,
+          "signal_active_columns": [],
+          "joint_run": "013e3d5a-73d4-4884-9637-1b692c316b77",
+          "joint_estimation_qualification": "Passed"
+        }
+      },
+      "ranking_metrics": {
+        "worst_ba": "35848861/39087360",
+        "mean_ba": "112609796556516302990717/118979194818153444652800",
+        "worst_accuracy": "9089/9240",
+        "pooled_coverage": "1"
+      },
+      "complexity": 1
+    },
+    "B2": {
+      "policy_type": "Signal-only",
+      "representation": "Y2",
+      "selectable": true,
+      "qualification_status": "Performance Failed",
+      "integrity_status": "Passed",
+      "performance_gate": {
+        "status": "Failed",
+        "accuracy_gate": false,
+        "ba_gate": false,
+        "joint_gate": false,
+        "minimum_ba": "63650677009/167228755200",
+        "minimum_accuracy": "5281/9240"
+      },
+      "jce_inclusive": true,
+      "signal_participation": {
+        "8DQV": true,
+        "9EVX": true,
+        "6CVM": true
+      },
+      "per_source": {
+        "8DQV": {
+          "ba": "547502542307/1077085926696",
+          "accuracy": "856/1359",
+          "coverage": "1",
+          "targets": 6795,
+          "predicted": 6795,
+          "branches": {
+            "geometry": 0,
+            "qualified-geometry": 0,
+            "signal-only": 6795,
+            "integrated": 0,
+            "geometry-fallback": 0,
+            "unavailable": 0,
+            "integrity-failure": 0
+          },
+          "signal_weight": 1,
+          "signal_active_columns": [
+            0,
+            1,
+            2
+          ],
+          "joint_run": "2f3d36a4-8c4a-4b0a-804c-65006e4468f9",
+          "joint_estimation_qualification": "Passed"
+        },
+        "9EVX": {
+          "ba": "723656083/1363752800",
+          "accuracy": "1974/3301",
+          "coverage": "1",
+          "targets": 6602,
+          "predicted": 6602,
+          "branches": {
+            "geometry": 0,
+            "qualified-geometry": 0,
+            "signal-only": 6602,
+            "integrated": 0,
+            "geometry-fallback": 0,
+            "unavailable": 0,
+            "integrity-failure": 0
+          },
+          "signal_weight": 1,
+          "signal_active_columns": [
+            0,
+            1,
+            2
+          ],
+          "joint_run": "25d26d8c-91d0-483b-a40f-f2317d5edec8",
+          "joint_estimation_qualification": "Passed"
+        },
+        "6CVM": {
+          "ba": "63650677009/167228755200",
+          "accuracy": "5281/9240",
+          "coverage": "1",
+          "targets": 9240,
+          "predicted": 9240,
+          "branches": {
+            "geometry": 0,
+            "qualified-geometry": 0,
+            "signal-only": 9240,
+            "integrated": 0,
+            "geometry-fallback": 0,
+            "unavailable": 0,
+            "integrity-failure": 0
+          },
+          "signal_weight": 1,
+          "signal_active_columns": [
+            0,
+            1,
+            2
+          ],
+          "joint_run": "013e3d5a-73d4-4884-9637-1b692c316b77",
+          "joint_estimation_qualification": "Passed"
+        }
+      },
+      "ranking_metrics": {
+        "worst_ba": "63650677009/167228755200",
+        "mean_ba": "12822461472687505060681/27097825667482911225600",
+        "worst_accuracy": "5281/9240",
+        "pooled_coverage": "1"
+      },
+      "complexity": 1
+    },
+    "B3": {
+      "policy_type": "Signal-only",
+      "representation": "Y5",
+      "selectable": true,
+      "qualification_status": "Performance Failed",
+      "integrity_status": "Passed",
+      "performance_gate": {
+        "status": "Failed",
+        "accuracy_gate": false,
+        "ba_gate": false,
+        "joint_gate": false,
+        "minimum_ba": "118386831949/250843132800",
+        "minimum_accuracy": "4075/6602"
+      },
+      "jce_inclusive": true,
+      "signal_participation": {
+        "8DQV": true,
+        "9EVX": true,
+        "6CVM": true
+      },
+      "per_source": {
+        "8DQV": {
+          "ba": "592866279487/1077085926696",
+          "accuracy": "875/1359",
+          "coverage": "1",
+          "targets": 6795,
+          "predicted": 6795,
+          "branches": {
+            "geometry": 0,
+            "qualified-geometry": 0,
+            "signal-only": 6795,
+            "integrated": 0,
+            "geometry-fallback": 0,
+            "unavailable": 0,
+            "integrity-failure": 0
+          },
+          "signal_weight": 1,
+          "signal_active_columns": [
+            0,
+            1,
+            2
+          ],
+          "joint_run": "2f3d36a4-8c4a-4b0a-804c-65006e4468f9",
+          "joint_estimation_qualification": "Passed"
+        },
+        "9EVX": {
+          "ba": "1089098169/1909253920",
+          "accuracy": "4075/6602",
+          "coverage": "1",
+          "targets": 6602,
+          "predicted": 6602,
+          "branches": {
+            "geometry": 0,
+            "qualified-geometry": 0,
+            "signal-only": 6602,
+            "integrated": 0,
+            "geometry-fallback": 0,
+            "unavailable": 0,
+            "integrity-failure": 0
+          },
+          "signal_weight": 1,
+          "signal_active_columns": [
+            0,
+            1,
+            2
+          ],
+          "joint_run": "25d26d8c-91d0-483b-a40f-f2317d5edec8",
+          "joint_estimation_qualification": "Passed"
+        },
+        "6CVM": {
+          "ba": "118386831949/250843132800",
+          "accuracy": "1151/1848",
+          "coverage": "1",
+          "targets": 9240,
+          "predicted": 9240,
+          "branches": {
+            "geometry": 0,
+            "qualified-geometry": 0,
+            "signal-only": 9240,
+            "integrated": 0,
+            "geometry-fallback": 0,
+            "unavailable": 0,
+            "integrity-failure": 0
+          },
+          "signal_weight": 1,
+          "signal_active_columns": [
+            0,
+            1,
+            2
+          ],
+          "joint_run": "013e3d5a-73d4-4884-9637-1b692c316b77",
+          "joint_estimation_qualification": "Passed"
+        }
+      },
+      "ranking_metrics": {
+        "worst_ba": "118386831949/250843132800",
+        "mean_ba": "2568140380807247605278671/4836961881645699653769600",
+        "worst_accuracy": "4075/6602",
+        "pooled_coverage": "1"
+      },
+      "complexity": 1
+    },
+    "B4": {
+      "policy_type": "Integrated with fallback",
+      "representation": "Y2",
+      "selectable": true,
+      "qualification_status": "Qualified JCE-inclusive",
+      "integrity_status": "Passed",
+      "performance_gate": {
+        "status": "Passed",
+        "accuracy_gate": true,
+        "ba_gate": true,
+        "joint_gate": true,
+        "minimum_ba": "1089677/1123200",
+        "minimum_accuracy": "9109/9240"
+      },
+      "jce_inclusive": true,
+      "signal_participation": {
+        "8DQV": true,
+        "9EVX": true,
+        "6CVM": true
+      },
+      "per_source": {
+        "8DQV": {
+          "ba": "1056012703097/1077085926696",
+          "accuracy": "6724/6795",
+          "coverage": "1",
+          "targets": 6795,
+          "predicted": 6795,
+          "branches": {
+            "geometry": 0,
+            "qualified-geometry": 0,
+            "signal-only": 0,
+            "integrated": 6795,
+            "geometry-fallback": 0,
+            "unavailable": 0,
+            "integrity-failure": 0
+          },
+          "signal_weight": 0.1,
+          "signal_active_columns": [
+            4,
+            5,
+            6
+          ],
+          "joint_run": "2f3d36a4-8c4a-4b0a-804c-65006e4468f9",
+          "joint_estimation_qualification": "Passed"
+        },
+        "9EVX": {
+          "ba": "1345970471/1363752800",
+          "accuracy": "3266/3301",
+          "coverage": "1",
+          "targets": 6602,
+          "predicted": 6602,
+          "branches": {
+            "geometry": 0,
+            "qualified-geometry": 0,
+            "signal-only": 0,
+            "integrated": 6602,
+            "geometry-fallback": 0,
+            "unavailable": 0,
+            "integrity-failure": 0
+          },
+          "signal_weight": 0.1,
+          "signal_active_columns": [
+            4,
+            5,
+            6
+          ],
+          "joint_run": "25d26d8c-91d0-483b-a40f-f2317d5edec8",
+          "joint_estimation_qualification": "Passed"
+        },
+        "6CVM": {
+          "ba": "1089677/1123200",
+          "accuracy": "9109/9240",
+          "coverage": "1",
+          "targets": 9240,
+          "predicted": 9240,
+          "branches": {
+            "geometry": 0,
+            "qualified-geometry": 0,
+            "signal-only": 0,
+            "integrated": 9240,
+            "geometry-fallback": 0,
+            "unavailable": 0,
+            "integrity-failure": 0
+          },
+          "signal_weight": 0.1,
+          "signal_active_columns": [
+            4,
+            5,
+            6
+          ],
+          "joint_run": "013e3d5a-73d4-4884-9637-1b692c316b77",
+          "joint_estimation_qualification": "Passed"
+        }
+      },
+      "ranking_metrics": {
+        "worst_ba": "1089677/1123200",
+        "mean_ba": "19417072300185949987153/19829865803025574108800",
+        "worst_accuracy": "9109/9240",
+        "pooled_coverage": "1"
+      },
+      "complexity": 2
+    },
+    "B5": {
+      "policy_type": "Integrated with fallback",
+      "representation": "Y5",
+      "selectable": true,
+      "qualification_status": "Qualified JCE-inclusive",
+      "integrity_status": "Passed",
+      "performance_gate": {
+        "status": "Passed",
+        "accuracy_gate": true,
+        "ba_gate": true,
+        "joint_gate": true,
+        "minimum_ba": "31831897/32572800",
+        "minimum_accuracy": "217/220"
+      },
+      "jce_inclusive": true,
+      "signal_participation": {
+        "8DQV": true,
+        "9EVX": true,
+        "6CVM": true
+      },
+      "per_source": {
+        "8DQV": {
+          "ba": "13626940323/13808793932",
+          "accuracy": "6722/6795",
+          "coverage": "1",
+          "targets": 6795,
+          "predicted": 6795,
+          "branches": {
+            "geometry": 0,
+            "qualified-geometry": 0,
+            "signal-only": 0,
+            "integrated": 6795,
+            "geometry-fallback": 0,
+            "unavailable": 0,
+            "integrity-failure": 0
+          },
+          "signal_weight": 0.1,
+          "signal_active_columns": [
+            4,
+            5,
+            6
+          ],
+          "joint_run": "2f3d36a4-8c4a-4b0a-804c-65006e4468f9",
+          "joint_estimation_qualification": "Passed"
+        },
+        "9EVX": {
+          "ba": "1346045221/1363752800",
+          "accuracy": "3265/3301",
+          "coverage": "1",
+          "targets": 6602,
+          "predicted": 6602,
+          "branches": {
+            "geometry": 0,
+            "qualified-geometry": 0,
+            "signal-only": 0,
+            "integrated": 6602,
+            "geometry-fallback": 0,
+            "unavailable": 0,
+            "integrity-failure": 0
+          },
+          "signal_weight": 0.1,
+          "signal_active_columns": [
+            4,
+            5,
+            6
+          ],
+          "joint_run": "25d26d8c-91d0-483b-a40f-f2317d5edec8",
+          "joint_estimation_qualification": "Passed"
+        },
+        "6CVM": {
+          "ba": "31831897/32572800",
+          "accuracy": "217/220",
+          "coverage": "1",
+          "targets": 9240,
+          "predicted": 9240,
+          "branches": {
+            "geometry": 0,
+            "qualified-geometry": 0,
+            "signal-only": 0,
+            "integrated": 9240,
+            "geometry-fallback": 0,
+            "unavailable": 0,
+            "integrity-failure": 0
+          },
+          "signal_weight": 0.1,
+          "signal_active_columns": [
+            4,
+            5,
+            6
+          ],
+          "joint_run": "013e3d5a-73d4-4884-9637-1b692c316b77",
+          "joint_estimation_qualification": "Passed"
+        }
+      },
+      "ranking_metrics": {
+        "worst_ba": "31831897/32572800",
+        "mean_ba": "19506639525196358667001/19829865803025574108800",
+        "worst_accuracy": "217/220",
+        "pooled_coverage": "1"
+      },
+      "complexity": 2
+    },
+    "B4-G": {
+      "policy_type": "Matched Geometry control",
+      "representation": "F1",
+      "selectable": false,
+      "qualification_status": "Attribution control",
+      "integrity_status": "Passed",
+      "performance_gate": {
+        "status": "Passed",
+        "accuracy_gate": true,
+        "ba_gate": true,
+        "joint_gate": true,
+        "minimum_ba": "35848861/39087360",
+        "minimum_accuracy": "9089/9240"
+      },
+      "jce_inclusive": false,
+      "signal_participation": {
+        "8DQV": false,
+        "9EVX": false,
+        "6CVM": false
+      },
+      "per_source": {
+        "8DQV": {
+          "ba": "501016574713/538542963348",
+          "accuracy": "1351/1359",
+          "coverage": "1",
+          "targets": 6795,
+          "predicted": 6795,
+          "branches": {
+            "geometry": 0,
+            "qualified-geometry": 6795,
+            "signal-only": 0,
+            "integrated": 0,
+            "geometry-fallback": 0,
+            "unavailable": 0,
+            "integrity-failure": 0
+          },
+          "signal_weight": 0,
+          "signal_active_columns": [],
+          "joint_run": "2f3d36a4-8c4a-4b0a-804c-65006e4468f9",
+          "joint_estimation_qualification": "Passed"
+        },
+        "9EVX": {
+          "ba": "676375723/681876400",
+          "accuracy": "6565/6602",
+          "coverage": "1",
+          "targets": 6602,
+          "predicted": 6602,
+          "branches": {
+            "geometry": 0,
+            "qualified-geometry": 6602,
+            "signal-only": 0,
+            "integrated": 0,
+            "geometry-fallback": 0,
+            "unavailable": 0,
+            "integrity-failure": 0
+          },
+          "signal_weight": 0,
+          "signal_active_columns": [],
+          "joint_run": "25d26d8c-91d0-483b-a40f-f2317d5edec8",
+          "joint_estimation_qualification": "Passed"
+        },
+        "6CVM": {
+          "ba": "35848861/39087360",
+          "accuracy": "9089/9240",
+          "coverage": "1",
+          "targets": 9240,
+          "predicted": 9240,
+          "branches": {
+            "geometry": 0,
+            "qualified-geometry": 9240,
+            "signal-only": 0,
+            "integrated": 0,
+            "geometry-fallback": 0,
+            "unavailable": 0,
+            "integrity-failure": 0
+          },
+          "signal_weight": 0,
+          "signal_active_columns": [],
+          "joint_run": "013e3d5a-73d4-4884-9637-1b692c316b77",
+          "joint_estimation_qualification": "Passed"
+        }
+      },
+      "ranking_metrics": {
+        "worst_ba": "35848861/39087360",
+        "mean_ba": "112609796556516302990717/118979194818153444652800",
+        "worst_accuracy": "9089/9240",
+        "pooled_coverage": "1"
+      },
+      "complexity": 1
+    },
+    "B4-I": {
+      "policy_type": "Integrated attribution control",
+      "representation": "Y2",
+      "selectable": false,
+      "qualification_status": "Attribution control",
+      "integrity_status": "Passed",
+      "performance_gate": {
+        "status": "Passed",
+        "accuracy_gate": true,
+        "ba_gate": true,
+        "joint_gate": true,
+        "minimum_ba": "1089677/1123200",
+        "minimum_accuracy": "9109/9240"
+      },
+      "jce_inclusive": true,
+      "signal_participation": {
+        "8DQV": true,
+        "9EVX": true,
+        "6CVM": true
+      },
+      "per_source": {
+        "8DQV": {
+          "ba": "1056012703097/1077085926696",
+          "accuracy": "6724/6795",
+          "coverage": "1",
+          "targets": 6795,
+          "predicted": 6795,
+          "branches": {
+            "geometry": 0,
+            "qualified-geometry": 0,
+            "signal-only": 0,
+            "integrated": 6795,
+            "geometry-fallback": 0,
+            "unavailable": 0,
+            "integrity-failure": 0
+          },
+          "signal_weight": 0.1,
+          "signal_active_columns": [
+            4,
+            5,
+            6
+          ],
+          "joint_run": "2f3d36a4-8c4a-4b0a-804c-65006e4468f9",
+          "joint_estimation_qualification": "Passed"
+        },
+        "9EVX": {
+          "ba": "1345970471/1363752800",
+          "accuracy": "3266/3301",
+          "coverage": "1",
+          "targets": 6602,
+          "predicted": 6602,
+          "branches": {
+            "geometry": 0,
+            "qualified-geometry": 0,
+            "signal-only": 0,
+            "integrated": 6602,
+            "geometry-fallback": 0,
+            "unavailable": 0,
+            "integrity-failure": 0
+          },
+          "signal_weight": 0.1,
+          "signal_active_columns": [
+            4,
+            5,
+            6
+          ],
+          "joint_run": "25d26d8c-91d0-483b-a40f-f2317d5edec8",
+          "joint_estimation_qualification": "Passed"
+        },
+        "6CVM": {
+          "ba": "1089677/1123200",
+          "accuracy": "9109/9240",
+          "coverage": "1",
+          "targets": 9240,
+          "predicted": 9240,
+          "branches": {
+            "geometry": 0,
+            "qualified-geometry": 0,
+            "signal-only": 0,
+            "integrated": 9240,
+            "geometry-fallback": 0,
+            "unavailable": 0,
+            "integrity-failure": 0
+          },
+          "signal_weight": 0.1,
+          "signal_active_columns": [
+            4,
+            5,
+            6
+          ],
+          "joint_run": "013e3d5a-73d4-4884-9637-1b692c316b77",
+          "joint_estimation_qualification": "Passed"
+        }
+      },
+      "ranking_metrics": {
+        "worst_ba": "1089677/1123200",
+        "mean_ba": "19417072300185949987153/19829865803025574108800",
+        "worst_accuracy": "9109/9240",
+        "pooled_coverage": "1"
+      },
+      "complexity": 2
+    },
+    "B5-G": {
+      "policy_type": "Matched Geometry control",
+      "representation": "F1",
+      "selectable": false,
+      "qualification_status": "Attribution control",
+      "integrity_status": "Passed",
+      "performance_gate": {
+        "status": "Passed",
+        "accuracy_gate": true,
+        "ba_gate": true,
+        "joint_gate": true,
+        "minimum_ba": "35848861/39087360",
+        "minimum_accuracy": "9089/9240"
+      },
+      "jce_inclusive": false,
+      "signal_participation": {
+        "8DQV": false,
+        "9EVX": false,
+        "6CVM": false
+      },
+      "per_source": {
+        "8DQV": {
+          "ba": "501016574713/538542963348",
+          "accuracy": "1351/1359",
+          "coverage": "1",
+          "targets": 6795,
+          "predicted": 6795,
+          "branches": {
+            "geometry": 0,
+            "qualified-geometry": 6795,
+            "signal-only": 0,
+            "integrated": 0,
+            "geometry-fallback": 0,
+            "unavailable": 0,
+            "integrity-failure": 0
+          },
+          "signal_weight": 0,
+          "signal_active_columns": [],
+          "joint_run": "2f3d36a4-8c4a-4b0a-804c-65006e4468f9",
+          "joint_estimation_qualification": "Passed"
+        },
+        "9EVX": {
+          "ba": "676375723/681876400",
+          "accuracy": "6565/6602",
+          "coverage": "1",
+          "targets": 6602,
+          "predicted": 6602,
+          "branches": {
+            "geometry": 0,
+            "qualified-geometry": 6602,
+            "signal-only": 0,
+            "integrated": 0,
+            "geometry-fallback": 0,
+            "unavailable": 0,
+            "integrity-failure": 0
+          },
+          "signal_weight": 0,
+          "signal_active_columns": [],
+          "joint_run": "25d26d8c-91d0-483b-a40f-f2317d5edec8",
+          "joint_estimation_qualification": "Passed"
+        },
+        "6CVM": {
+          "ba": "35848861/39087360",
+          "accuracy": "9089/9240",
+          "coverage": "1",
+          "targets": 9240,
+          "predicted": 9240,
+          "branches": {
+            "geometry": 0,
+            "qualified-geometry": 9240,
+            "signal-only": 0,
+            "integrated": 0,
+            "geometry-fallback": 0,
+            "unavailable": 0,
+            "integrity-failure": 0
+          },
+          "signal_weight": 0,
+          "signal_active_columns": [],
+          "joint_run": "013e3d5a-73d4-4884-9637-1b692c316b77",
+          "joint_estimation_qualification": "Passed"
+        }
+      },
+      "ranking_metrics": {
+        "worst_ba": "35848861/39087360",
+        "mean_ba": "112609796556516302990717/118979194818153444652800",
+        "worst_accuracy": "9089/9240",
+        "pooled_coverage": "1"
+      },
+      "complexity": 1
+    },
+    "B5-I": {
+      "policy_type": "Integrated attribution control",
+      "representation": "Y5",
+      "selectable": false,
+      "qualification_status": "Attribution control",
+      "integrity_status": "Passed",
+      "performance_gate": {
+        "status": "Passed",
+        "accuracy_gate": true,
+        "ba_gate": true,
+        "joint_gate": true,
+        "minimum_ba": "31831897/32572800",
+        "minimum_accuracy": "217/220"
+      },
+      "jce_inclusive": true,
+      "signal_participation": {
+        "8DQV": true,
+        "9EVX": true,
+        "6CVM": true
+      },
+      "per_source": {
+        "8DQV": {
+          "ba": "13626940323/13808793932",
+          "accuracy": "6722/6795",
+          "coverage": "1",
+          "targets": 6795,
+          "predicted": 6795,
+          "branches": {
+            "geometry": 0,
+            "qualified-geometry": 0,
+            "signal-only": 0,
+            "integrated": 6795,
+            "geometry-fallback": 0,
+            "unavailable": 0,
+            "integrity-failure": 0
+          },
+          "signal_weight": 0.1,
+          "signal_active_columns": [
+            4,
+            5,
+            6
+          ],
+          "joint_run": "2f3d36a4-8c4a-4b0a-804c-65006e4468f9",
+          "joint_estimation_qualification": "Passed"
+        },
+        "9EVX": {
+          "ba": "1346045221/1363752800",
+          "accuracy": "3265/3301",
+          "coverage": "1",
+          "targets": 6602,
+          "predicted": 6602,
+          "branches": {
+            "geometry": 0,
+            "qualified-geometry": 0,
+            "signal-only": 0,
+            "integrated": 6602,
+            "geometry-fallback": 0,
+            "unavailable": 0,
+            "integrity-failure": 0
+          },
+          "signal_weight": 0.1,
+          "signal_active_columns": [
+            4,
+            5,
+            6
+          ],
+          "joint_run": "25d26d8c-91d0-483b-a40f-f2317d5edec8",
+          "joint_estimation_qualification": "Passed"
+        },
+        "6CVM": {
+          "ba": "31831897/32572800",
+          "accuracy": "217/220",
+          "coverage": "1",
+          "targets": 9240,
+          "predicted": 9240,
+          "branches": {
+            "geometry": 0,
+            "qualified-geometry": 0,
+            "signal-only": 0,
+            "integrated": 9240,
+            "geometry-fallback": 0,
+            "unavailable": 0,
+            "integrity-failure": 0
+          },
+          "signal_weight": 0.1,
+          "signal_active_columns": [
+            4,
+            5,
+            6
+          ],
+          "joint_run": "013e3d5a-73d4-4884-9637-1b692c316b77",
+          "joint_estimation_qualification": "Passed"
+        }
+      },
+      "ranking_metrics": {
+        "worst_ba": "31831897/32572800",
+        "mean_ba": "19506639525196358667001/19829865803025574108800",
+        "worst_accuracy": "217/220",
+        "pooled_coverage": "1"
+      },
+      "complexity": 2
+    }
+  },
+  "ranking_order": [
+    "B5",
+    "B4"
+  ],
+  "selected_policy": "B5",
+  "secondary_jce_policy": "B4",
+  "selection_reason": "Qualified JCE priority, followed by exact lexicographic ranking",
+  "nonselected_policy_reasons": {
+    "B0": "Qualified JCE-inclusive policies take priority",
+    "B1": "Qualified JCE-inclusive policies take priority",
+    "B2": "Performance Failed",
+    "B3": "Performance Failed",
+    "B4": "Lower lexicographic rank",
+    "B4-G": "Attribution control",
+    "B4-I": "Attribution control",
+    "B5-G": "Attribution control",
+    "B5-I": "Attribution control"
+  },
+  "fixed_domain_classification_objective": "Achieved",
+  "jce_inclusive_classification_objective": "Achieved"
+}
