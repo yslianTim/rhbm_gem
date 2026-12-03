@@ -49,7 +49,7 @@ SimulationCohort LoadStressReplays(const fs::path & dataset, const json::array &
 }
 
 void MultiScaleGeometryStress(const fs::path & original, const fs::path & ledger, const fs::path & frozen_path,
-    const fs::path & cohort, const fs::path & output, int jobs)
+    const fs::path & cohort, const fs::path & output, int jobs, bool missingness = false)
 {
     using Identity = std::tuple<std::string, std::string, std::string, int, Element>;
     const auto identity = [](const ClassificationDataset & data, std::size_t i) -> Identity {
@@ -171,12 +171,14 @@ void MultiScaleGeometryStress(const fs::path & original, const fs::path & ledger
         "geometry_distance_contribution,signal_distance_contribution,scaled_geometry_shift,scaled_signal_shift,"
         "GS_common_training,GS_failure,GS_common_training_failure\n";
     auto preprocessing = Output(output / "geometry_stress_preprocessing.jsonl");
+    std::optional<MissingnessOutputs> missing;
+    if (missingness) missing.emplace(output);
     auto timing = Output(output / "geometry_stress_timings.csv");
     timing << "clean_load,clean_reconstruction,shifted_load,shifted_reconstruction,extraction,fit_query_write\n";
     const auto start = Clock::now();
     for (const std::string_view rep : {"Y2", "Y5", "Y6"})
     {
-        if (rep == "Y6" && (sigma != .025 || seed != 20261201)) continue;
+        if (rep == "Y6" && (missingness || sigma != .025 || seed != 20261201)) continue;
         const auto clean_blocks = TransferBlocks(clean, rep);
         const auto shifted_blocks = TransferBlocks(shifted, rep);
         const auto clean_only = TransferLayout(clean, rep, false);
@@ -199,6 +201,12 @@ void MultiScaleGeometryStress(const fs::path & original, const fs::path & ledger
                     for (const auto & group : (fit_perturbed ? test_groups : clean_groups))
                         if (group.id != c.id) fitting.insert(fitting.end(), group.samples.begin(), group.samples.end());
                     const auto & targets = test_clean ? c.samples : shifted_group->samples;
+                    if (missing)
+                    {
+                        WriteMissingnessFold(*missing,MissingnessContext("real",task,rep,design,
+                            seed,test_clean ? 0. : sigma,c.id),train,test,fitting,targets,classes,jobs);
+                        continue;
+                    }
                     const auto result = PredictGeometryStress(train, test, fitting, targets, classes, jobs);
                     const auto & g = result.fold.blocks[0];
                     const auto & s = result.fold.blocks[2];

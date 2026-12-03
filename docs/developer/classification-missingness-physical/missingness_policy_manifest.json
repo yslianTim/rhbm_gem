@@ -1,0 +1,35 @@
+{
+  "contract": "td0-missingness-development-v1",
+  "classes": ["CNO", "CNOS"],
+  "representations": ["Y2", "Y5"],
+  "k": 15,
+  "kg": 51,
+  "alpha": 0.5,
+  "peeling_weight": 0.0,
+  "signal_weight": 0.1,
+  "target_population": "6074 predeclared CNOS identities across four representative experimental parents",
+  "training_split": "exclude the entire held-out experimental parent and fit every scaler and prior within the training fold",
+  "policies": {
+    "MT-M0": "historical strict fixed geometry candidate set",
+    "MT-M1": "top kg on signal-qualified pool; geometry search/rerank use qualified training fit",
+    "MT-M2": "top kg among signal-qualified rows in the full-training geometry metric; rerank geometry uses that full fit",
+    "G-M1": "geometry on the same qualified training identities",
+    "G-M2": "geometry on the exact MT-M2 candidate identities and full geometry metric"
+  },
+  "signal_priors": "empirical class support from the full eligible training pool",
+  "tie_order": "squared distance then canonical row identity, canonical class on tied decisions",
+  "insufficient_eligible": "requires all 51 candidates, with exact k=15 voting",
+  "partial_candidate_policy": "Not Run",
+  "mask_contract": {
+    "seeds": [20261201, 20261202, 20261203],
+    "percent_rates": [1, 5, 10, 25],
+    "random_generator": "mt19937_64(seed + (query ? 1009 : 0)), modulo 100 in the pinned fold order",
+    "CM0": "no masks",
+    "CM1": "random training only",
+    "CM2": "each non-held-out representative experimental parent once; there is one representative source per parent",
+    "CM3": "random query only",
+    "CM4": "independent random training and query masks",
+    "CM5": "Not Run",
+    "eligibility": "research-only masks applied after qualification, with actual masked atom identities saved"
+  }
+}

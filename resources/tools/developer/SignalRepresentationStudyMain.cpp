@@ -6,6 +6,7 @@
 #include "GeometrySignalStudy.hpp"
 #include "GeometryStudy.hpp"
 #include "GeometryStressStudy.hpp"
+#include "MissingnessStudy.hpp"
 #include "ObservedSignalStudy.hpp"
 #include "core/command/detail/SimulationGeometry.hpp"
 #include "utils/domain/FileFingerprint.hpp"
@@ -2330,6 +2331,7 @@ void ApoferritinGeometryStress(const fs::path & original, const fs::path & ledge
     WriteGeometryStress(original_data, shifted, output, .025, false, jobs);
 }
 
+#include "MissingnessStudy.inl"
 #include "GeometryStressStudy.inl"
 #include "MatchedFitClassification.inl"
 #include "ReliabilitySignalStudy.inl"
@@ -2916,6 +2918,8 @@ int main(int argc, char ** argv)
                 "--apoferritin-integrated AUDITED_COHORT PREVIOUS_POLICY | "
                 "--apoferritin-geometry-stress AUDITED_COHORT PREVIOUS_POLICY PERTURBATION_EVIDENCE | "
                 "--apoferritin-multiscale-stress AUDITED_COHORT PREVIOUS_POLICY REPLAY_COHORT | "
+                "--missingness-controlled AUDITED_COHORT PREVIOUS_POLICY | "
+                "--missingness-stress AUDITED_COHORT PREVIOUS_POLICY REPLAY_COHORT | "
                 "--observed-geometry-stress SHIFTED_SIMULATION | --matched-fit-classification | "
                 "--geometry-reliability-simulation | --geometry-reliability-apoferritin AUDIT FROZEN_V3 | "
                 "--apoferritin-research-freeze AUDITED_COHORT V2_POLICY INTEGRATED_SELECTION BALANCED_RESULTS | "
@@ -2954,6 +2958,10 @@ int main(int argc, char ** argv)
             ApoferritinGeometryStress(argv[1], argv[6], argv[7], argv[8], argv[2], jobs);
         else if (mode == "--apoferritin-multiscale-stress" && argc == 9)
             MultiScaleGeometryStress(argv[1], argv[6], argv[7], argv[8], argv[2], jobs);
+        else if (mode == "--missingness-controlled" && argc == 8)
+            ControlledMissingness(argv[1],argv[6],argv[7],argv[2],jobs);
+        else if (mode == "--missingness-stress" && argc == 9)
+            MultiScaleGeometryStress(argv[1],argv[6],argv[7],argv[8],argv[2],jobs,true);
         else if (mode == "--matched-fit-classification" && argc == 6)
             EvaluateMatchedFit(argv[1],argv[2],jobs);
         else if (mode == "--geometry-reliability-simulation" && argc == 6)

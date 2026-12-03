@@ -1,4 +1,5 @@
 #include "../../../resources/tools/developer/ConditionalKnnStudy.hpp"
+#include "../../../resources/tools/developer/MissingnessStudy.hpp"
 
 #include <gtest/gtest.h>
 
@@ -83,6 +84,46 @@ TEST(ConditionalKnnStudyTest, ThreadCountsPreserveIdentitiesAndMargins)
             EXPECT_EQ(model.Vote(actual[i],1).predicted_class,model.Vote(expected[i],1).predicted_class);
         }
     }
+}
+
+TEST(ConditionalKnnStudyTest, EligibleDirectSearchEqualsCanonicalFilteredFullRanking)
+{
+    FoldTraining full;
+    full.features.assign(kPoints.begin(), kPoints.end());
+    full.sample_indices.assign(kIds.begin(), kIds.end());
+    full.class_counts = {2,2};
+    full.labels.assign(kLabels.begin(), kLabels.end());
+    full.scaler.representation = FeatureRepresentation::F1;
+    full.scaler.columns[0].active = true;
+    full.scaler.dimensions = 1;
+    FoldTraining signal;
+    signal.labels = {0,1};
+    signal.class_counts = {1,1};
+    signal.sample_indices = {2,3};
+    const auto metric = PackedMetric(full.scaler,{});
+    const auto restricted = RestrictGeometry(full,signal,TrainingRowIndex(full,kIds.size()));
+    const auto model = FitBlockKnn(full,metric);
+    const auto eligible = FitBlockKnn(restricted,metric);
+    ASSERT_TRUE(model && eligible);
+    const std::vector<FoldQuery> queries{{0,FeatureVector{},{}},{1,FeatureVector{.2},{}}};
+    for (const int jobs : {1,2,4})
+    {
+        const auto actual = SearchBlockKnn(*eligible,metric,queries,2,jobs);
+        for (std::size_t i = 0; i < queries.size(); ++i)
+        {
+            const auto all = model->Nearest(*queries[i].features,4).rows;
+            auto expected = all;
+            std::erase_if(expected, [&](const auto & n) {
+                return std::ranges::find(signal.sample_indices,n.sample_index) == signal.sample_indices.end();
+            });
+            EXPECT_EQ(actual[i].rows,expected);
+            ASSERT_FALSE(expected.empty());
+            EXPECT_EQ(OriginalGeometryRank(full,metric,*queries[i].features,expected.back()),
+                1u + static_cast<std::size_t>(std::ranges::find(all,expected.back()) - all.begin()));
+        }
+    }
+    EXPECT_EQ(restricted.class_counts,signal.class_counts);
+    EXPECT_EQ(restricted.sample_indices,signal.sample_indices);
 }
 } // namespace
 } // namespace rhbm_gem::core::classifier
