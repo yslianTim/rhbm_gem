@@ -31,7 +31,7 @@ constexpr std::array<std::string_view, 8> kAccessions{
     "6Z6U", "6Z9E", "6Z9F", "7A6A", "7A6B", "7KOD", "7VD8", "8RQB"};
 constexpr std::array<int, 5> kLayout{0, 1, 4, 5, 6};
 constexpr char kModelFile[] = "atom_classification_v1.json";
-constexpr auto kArtifactSize = std::streamoff{2448902};
+constexpr auto kArtifactSize = std::streamoff{2448954};
 
 void Require(bool condition, const char * detail)
 {
@@ -164,12 +164,23 @@ FeatureVector FittedClassificationState::Transform(const std::array<double, 2> &
 {
     if (geometry.size() + signal.size() != dimensions)
         throw std::invalid_argument("Incorrect number of classification features.");
-    FeatureVector packed{};
+    json::array encoded;
+    encoded.reserve(dimensions);
     for (std::size_t i = 0; i < dimensions; ++i)
     {
         const auto raw = i < geometry.size() ? geometry[i] : signal[i - geometry.size()];
-        packed[i] = TransformFrozenMadValue(TransformNonlinearValue(raw, nonlinear[i]).value(), mad[i]);
+        if (!std::isfinite(raw)) throw std::runtime_error("Nonfinite classification feature.");
+        encoded.emplace_back(raw);
     }
+    // The frozen fit consumed a decimal cache through Boost.JSON's imprecise
+    // number decoder. Reproduce that boundary for fresh binary64 features.
+    json::parse_options options;
+    options.numbers = json::number_precision::imprecise;
+    const auto decoded = json::parse(json::serialize(encoded), {}, options);
+    FeatureVector packed{};
+    for (std::size_t i = 0; i < dimensions; ++i)
+        packed[i] = TransformFrozenMadValue(
+            TransformNonlinearValue(decoded.as_array()[i].as_double(), nonlinear[i]).value(), mad[i]);
     return packed;
 }
 
@@ -191,6 +202,7 @@ FittedClassificationModel FittedClassificationModel::Load(const fs::path & path)
         artifact.at("model_version").as_string() == kClassificationModelVersion &&
         artifact.at("feature_contract").as_string() == "F1-Y5-v1" &&
         artifact.at("numeric_encoding").as_string() == "ieee754-binary64-hex-bits" &&
+        artifact.at("query_feature_encoding").as_string() == "boost-json-imprecise-v1" &&
         artifact.at("coordinate_contract").as_string() == "standardized-unweighted",
         "unknown artifact version, feature or coordinate contract");
     const auto & classes = artifact.at("class_order").as_array();

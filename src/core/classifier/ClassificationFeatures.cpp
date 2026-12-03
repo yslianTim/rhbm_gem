@@ -131,6 +131,11 @@ PreparedClassificationFeatures PrepareClassificationFeatures(const ModelObject &
     }
     const auto joint_start = Clock::now();
     const auto & joint = model.GetAnalysisView().GetJointResult();
+    if (!joint && std::ranges::any_of(output, [](const auto & target) {
+            const auto view = AtomLocalPotentialView::For(*target.second);
+            return view.IsAvailable() && view.GetJointStageEstimate().source.method == EstimateMethod::JointComponents;
+        }))
+        throw std::invalid_argument("Stored Joint stage estimates lack their Joint snapshot.");
     const auto run = joint ? PrepareJointSignal(*joint, atoms, output) : AcceptedJointSignal{};
     prepared.joint_run_id = run.run_id;
     prepared.fixed_halo = run.fixed_halos;

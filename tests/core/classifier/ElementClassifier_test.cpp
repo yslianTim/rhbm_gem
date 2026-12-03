@@ -2,6 +2,8 @@
 
 #include <gtest/gtest.h>
 
+#include <bit>
+#include <cstdint>
 #include <limits>
 
 namespace rhbm_gem::core::classifier {
@@ -60,6 +62,42 @@ TEST(ElementClassifier, SeparatesAvailabilityFromNumericalErrors)
     EXPECT_TRUE(AllowsGeometryFallback("missing-training-class"));
     EXPECT_FALSE(AllowsGeometryFallback("nonfinite-query-coordinate"));
     EXPECT_FALSE(AllowsGeometryFallback("squared-distance-bound-overflow"));
+}
+
+TEST(ElementClassifier, ReproducesFrozenDecimalFeatureBoundary)
+{
+    const auto model = FittedClassificationModel::LoadBundled();
+    const auto features = model.Integrated().Transform(
+        {4.0928179957585975, 1.2265276189307805},
+        std::array{0.4301278736790587, 1.0726611183595278, -0.05139071765723284});
+    const std::array<std::uint64_t, 5> frozen{
+        0x3fe59d6b1996329aULL, 0xbfe7e6f494a352d6ULL, 0xc0033baca0f2ea91ULL,
+        0x3fed82f31175d289ULL, 0x3fefc286f4db180eULL};
+    for (std::size_t i = 0; i < frozen.size(); ++i)
+        EXPECT_EQ(std::bit_cast<std::uint64_t>(features[i]), frozen[i]);
+}
+
+TEST(ElementClassifier, KeepsScientificFieldsAndInputOrderAcrossWorkerCounts)
+{
+    const ElementClassifier classifier(FittedClassificationModel::LoadBundled());
+    std::array queries{FrozenQuery(), FrozenQuery(), ClassificationFeatures{.serial = 3}};
+    queries[1].serial = 2;
+    queries[1].own_signal.reset();
+    const auto reference = classifier.Predict(queries, 1);
+    for (const int jobs : {2, 4})
+    {
+        const auto actual = classifier.Predict(queries, jobs);
+        ASSERT_EQ(reference.size(), actual.size());
+        for (std::size_t i = 0; i < actual.size(); ++i)
+        {
+            EXPECT_EQ(actual[i].serial, reference[i].serial);
+            EXPECT_EQ(actual[i].element, reference[i].element);
+            EXPECT_EQ(actual[i].branch, reference[i].branch);
+            EXPECT_EQ(actual[i].failure_reason, reference[i].failure_reason);
+            EXPECT_EQ(actual[i].raw_votes, reference[i].raw_votes);
+            EXPECT_EQ(actual[i].adjusted_scores, reference[i].adjusted_scores);
+        }
+    }
 }
 
 } // namespace

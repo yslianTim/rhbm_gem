@@ -32,7 +32,7 @@ TEST(FittedClassificationModel, RejectsMissingAndUntrustedArtifactBytes)
     const command_test::ScopedTempDir temporary("invalid_fitted_classifier");
     const auto path = temporary.path() / "model.json";
     EXPECT_THROW(FittedClassificationModel::Load(path), std::runtime_error);
-    std::ofstream(path, std::ios::binary) << std::string(2448902, ' ');
+    std::ofstream(path, std::ios::binary) << std::string(2448954, ' ');
     try
     {
         FittedClassificationModel::Load(path);

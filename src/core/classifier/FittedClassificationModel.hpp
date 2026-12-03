@@ -12,7 +12,7 @@ inline constexpr std::size_t kClassificationNeighbors = 15, kClassificationCandi
 inline constexpr double kClassificationPriorAlpha = .5, kClassificationSignalWeight = .1;
 inline constexpr std::string_view kClassificationModelVersion = "atom-classification-v1";
 inline constexpr std::string_view kClassificationArtifactSha256 =
-    "f4a0a43cd8bf1b6b4b2074f062beb647171fc9eac04774932059234e5d7073f6";
+    "0b23cc1b664d70b4aa453f797bf8f0e68e2f609a821226d85322cfecbf958411";
 
 struct ClassificationReferenceIdentity
 {
