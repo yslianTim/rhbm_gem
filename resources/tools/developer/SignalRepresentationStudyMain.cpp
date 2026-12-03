@@ -2901,6 +2901,8 @@ void PredictApoferritinTransfer(const fs::path & manifest, const fs::path & ledg
     }
 }
 
+#include "FixedUnsharpenedSources.inl"
+
 } // namespace
 
 int main(int argc, char ** argv)
@@ -2909,7 +2911,7 @@ int main(int argc, char ** argv)
     {
         if (argc < 5 || argc > 14)
             throw std::invalid_argument("Usage: classification_signal_representation INPUT OUTPUT JOBS REVISION "
-                "[--audit-only | --simulation [EXTRA_SIMULATIONS] | --geometry-pair PERTURBED_MANIFEST | "
+                "[--audit-only | --fixed-targets | --simulation [EXTRA_SIMULATIONS] | --geometry-pair PERTURBED_MANIFEST | "
                 "--apoferritin-baseline AUDITED_COHORT | --apoferritin-relative AUDITED_COHORT | "
                 "--apoferritin-bounded AUDITED_COHORT | --apoferritin-simulation [EXTRA_SIMULATIONS] | "
                 "--apoferritin-scaling AUDITED_COHORT PERTURBATIONS | "
@@ -2944,7 +2946,9 @@ int main(int argc, char ** argv)
         Eigen::setNbThreads(1);
         fs::create_directories(argv[2]);
         const std::string_view mode = argc >= 6 ? argv[5] : "";
-        if (mode == "--apoferritin-freeze" && argc == 7)
+        if (mode == "--fixed-targets" && argc == 6)
+            WriteFixedTargets(argv[1], argv[2]);
+        else if (mode == "--apoferritin-freeze" && argc == 7)
             FreezeApoferritinPolicy(argv[1], argv[6], argv[2], jobs, argv[4]);
         else if (mode == "--apoferritin-close-policy" && argc == 8)
             CloseApoferritinPolicy(argv[1], argv[6], argv[2], argv[7], argv[4]);

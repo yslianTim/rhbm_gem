@@ -1,0 +1,844 @@
+{
+  "contract": "fixed-unsharpened-v1",
+  "training_domain": "TD-U8",
+  "validation_domain": "VD-U3",
+  "training_data_directory": "/Users/yslian/data",
+  "sources": [
+    {
+      "source_id": "8RQB",
+      "pdb_accession": "8RQB",
+      "emdb_accession": "EMD-19436",
+      "source_role": "training",
+      "biological_family_id": "apoferritin",
+      "reconstruction_group_id": "APF-R01",
+      "experimental_parent_id": "APF-G2",
+      "model_path": "/Users/yslian/data/8rqb.cif",
+      "map_path": "/Users/yslian/data/emd_19436_unsharpened.map",
+      "selected_chains": [
+        "A",
+        "CB"
+      ],
+      "resolution_angstrom": 1.09,
+      "map_processing": "user-designated unsharpened",
+      "map_processing_provenance": "User-specified historical apoferritin training manifest",
+      "map_normalization_contract": "Existing production global multiplicative map normalization",
+      "admission_status": "in-scope",
+      "historical_fingerprint_match": true,
+      "model_sha256": "935a76f998d14ce88b220b317fc54866704ca7dbe540913bb7ee6aebe501d778",
+      "map_sha256": "f6291929d941a6c81e6480b809d98fce948c8b21589681224cb9e34519be5a42",
+      "resolution_method": "FSC 0.143 CUT-OFF",
+      "resolution_provenance": [
+        "8rqb.cif",
+        "https://www.ebi.ac.uk/emdb/EMD-19436"
+      ],
+      "grid_dimensions": [
+        496,
+        496,
+        496
+      ],
+      "voxel_spacing_angstrom": [
+        0.30528000862367694,
+        0.30528000862367694,
+        0.30528000862367694
+      ],
+      "axis_order": [
+        1,
+        2,
+        3
+      ],
+      "origin_header_angstrom": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "start_indices_crs": [
+        0,
+        0,
+        0
+      ],
+      "missing_inputs": null,
+      "target_inventory": {
+        "non_hydrogen": 1519,
+        "elements": {
+          "N": 247,
+          "C": 884,
+          "O": 380,
+          "S": 8
+        },
+        "CNOS": 1519,
+        "CNO": 1511,
+        "strata": {
+          "polymer": {
+            "C": 884,
+            "N": 247,
+            "O": 270,
+            "S": 8
+          },
+          "water": {
+            "O": 110
+          }
+        }
+      }
+    },
+    {
+      "source_id": "7A6A",
+      "pdb_accession": "7A6A",
+      "emdb_accession": "EMD-11668",
+      "source_role": "training",
+      "biological_family_id": "apoferritin",
+      "reconstruction_group_id": "APF-R02",
+      "experimental_parent_id": "APF-G1",
+      "model_path": "/Users/yslian/data/7a6a.cif",
+      "map_path": "/Users/yslian/data/emd_11668_unsharpened.map",
+      "selected_chains": [
+        "A",
+        "EB"
+      ],
+      "resolution_angstrom": 1.15,
+      "map_processing": "user-designated unsharpened",
+      "map_processing_provenance": "User-specified historical apoferritin training manifest",
+      "map_normalization_contract": "Existing production global multiplicative map normalization",
+      "admission_status": "in-scope",
+      "historical_fingerprint_match": true,
+      "model_sha256": "9f4b4ec648365dbf09a17e106cd7ee4d5d599683f2fe01d68ffdac4105a26b09",
+      "map_sha256": "ee0df2f0eb7416c269cdf54727faa266dac0265d9c2cc6fc0faf18ccf934f640",
+      "resolution_method": "FSC 0.143 CUT-OFF",
+      "resolution_provenance": [
+        "7a6a.cif",
+        "https://www.ebi.ac.uk/emdb/EMD-11668"
+      ],
+      "grid_dimensions": [
+        480,
+        480,
+        480
+      ],
+      "voxel_spacing_angstrom": [
+        0.49200000762939455,
+        0.49200000762939455,
+        0.49200000762939455
+      ],
+      "axis_order": [
+        1,
+        2,
+        3
+      ],
+      "origin_header_angstrom": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "start_indices_crs": [
+        0,
+        0,
+        0
+      ],
+      "missing_inputs": null,
+      "target_inventory": {
+        "non_hydrogen": 1612,
+        "elements": {
+          "N": 249,
+          "C": 888,
+          "O": 470,
+          "S": 5
+        },
+        "CNOS": 1612,
+        "CNO": 1607,
+        "strata": {
+          "polymer": {
+            "C": 888,
+            "N": 249,
+            "O": 276,
+            "S": 5
+          },
+          "water": {
+            "O": 194
+          }
+        }
+      }
+    },
+    {
+      "source_id": "6Z6U",
+      "pdb_accession": "6Z6U",
+      "emdb_accession": "EMD-11103",
+      "source_role": "training",
+      "biological_family_id": "apoferritin",
+      "reconstruction_group_id": "APF-R03",
+      "experimental_parent_id": "APF-G1",
+      "model_path": "/Users/yslian/data/6z6u.cif",
+      "map_path": "/Users/yslian/data/emd_11103_unsharpened.map",
+      "selected_chains": [
+        "A",
+        "YA"
+      ],
+      "resolution_angstrom": 1.25,
+      "map_processing": "user-designated unsharpened",
+      "map_processing_provenance": "User-specified historical apoferritin training manifest",
+      "map_normalization_contract": "Existing production global multiplicative map normalization",
+      "admission_status": "in-scope",
+      "historical_fingerprint_match": true,
+      "model_sha256": "349ca6da5546b7d8bae53e6edaca9a65985b69f8e6c24316378c4ea04404a4aa",
+      "map_sha256": "fa9a6b15ad86d471130fc83495754cbf0a2e4084adc5327bf09f21d7e5ec60d1",
+      "resolution_method": "FSC 0.143 CUT-OFF",
+      "resolution_provenance": [
+        "6z6u.cif",
+        "https://www.ebi.ac.uk/emdb/EMD-11103"
+      ],
+      "grid_dimensions": [
+        480,
+        480,
+        480
+      ],
+      "voxel_spacing_angstrom": [
+        0.49200000762939455,
+        0.49200000762939455,
+        0.49200000762939455
+      ],
+      "axis_order": [
+        1,
+        2,
+        3
+      ],
+      "origin_header_angstrom": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "start_indices_crs": [
+        0,
+        0,
+        0
+      ],
+      "missing_inputs": null,
+      "target_inventory": {
+        "non_hydrogen": 1557,
+        "elements": {
+          "N": 249,
+          "C": 888,
+          "O": 415,
+          "S": 5
+        },
+        "CNOS": 1557,
+        "CNO": 1552,
+        "strata": {
+          "polymer": {
+            "C": 888,
+            "N": 249,
+            "O": 276,
+            "S": 5
+          },
+          "water": {
+            "O": 139
+          }
+        }
+      }
+    },
+    {
+      "source_id": "7A6B",
+      "pdb_accession": "7A6B",
+      "emdb_accession": "EMD-11669",
+      "source_role": "training",
+      "biological_family_id": "apoferritin",
+      "reconstruction_group_id": "APF-R04",
+      "experimental_parent_id": "APF-G1",
+      "model_path": "/Users/yslian/data/7a6b.cif",
+      "map_path": "/Users/yslian/data/emd_11669_unsharpened.map",
+      "selected_chains": [
+        "A",
+        "EB"
+      ],
+      "resolution_angstrom": 1.33,
+      "map_processing": "user-designated unsharpened",
+      "map_processing_provenance": "User-specified historical apoferritin training manifest",
+      "map_normalization_contract": "Existing production global multiplicative map normalization",
+      "admission_status": "in-scope",
+      "historical_fingerprint_match": true,
+      "model_sha256": "549862563d546c8e31ff25c9dbf407d4e4af2b69679a724723dc8109b7c90a1c",
+      "map_sha256": "9f61080b42092406dbfadeca6f3a3b0e608bac8c4aee3aca9a0c1b2b3e8874d0",
+      "resolution_method": "FSC 0.143 CUT-OFF",
+      "resolution_provenance": [
+        "7a6b.cif",
+        "https://www.ebi.ac.uk/emdb/EMD-11669"
+      ],
+      "grid_dimensions": [
+        480,
+        480,
+        480
+      ],
+      "voxel_spacing_angstrom": [
+        0.49200000762939455,
+        0.49200000762939455,
+        0.49200000762939455
+      ],
+      "axis_order": [
+        1,
+        2,
+        3
+      ],
+      "origin_header_angstrom": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "start_indices_crs": [
+        0,
+        0,
+        0
+      ],
+      "missing_inputs": null,
+      "target_inventory": {
+        "non_hydrogen": 1580,
+        "elements": {
+          "N": 249,
+          "C": 888,
+          "O": 438,
+          "S": 5
+        },
+        "CNOS": 1580,
+        "CNO": 1575,
+        "strata": {
+          "polymer": {
+            "C": 888,
+            "N": 249,
+            "O": 276,
+            "S": 5
+          },
+          "water": {
+            "O": 162
+          }
+        }
+      }
+    },
+    {
+      "source_id": "6Z9E",
+      "pdb_accession": "6Z9E",
+      "emdb_accession": "EMD-11121",
+      "source_role": "training",
+      "biological_family_id": "apoferritin",
+      "reconstruction_group_id": "APF-R05",
+      "experimental_parent_id": "APF-G1",
+      "model_path": "/Users/yslian/data/6z9e.cif",
+      "map_path": "/Users/yslian/data/emd_11121_unsharpened.map",
+      "selected_chains": [
+        "A",
+        "FB"
+      ],
+      "resolution_angstrom": 1.55,
+      "map_processing": "user-designated unsharpened",
+      "map_processing_provenance": "User-specified historical apoferritin training manifest",
+      "map_normalization_contract": "Existing production global multiplicative map normalization",
+      "admission_status": "in-scope",
+      "historical_fingerprint_match": true,
+      "model_sha256": "696fd615f642024d6daebb2aec00253bfe07e96c540955f8116bf1ee655fccf9",
+      "map_sha256": "66523d7b10bedda326949b5eda01fff7ce9da27ea7e41e0d6bdc313a3c6b7234",
+      "resolution_method": "FSC 0.143 CUT-OFF",
+      "resolution_provenance": [
+        "6z9e.cif",
+        "https://www.ebi.ac.uk/emdb/EMD-11121"
+      ],
+      "grid_dimensions": [
+        480,
+        480,
+        480
+      ],
+      "voxel_spacing_angstrom": [
+        0.49200000762939455,
+        0.49200000762939455,
+        0.49200000762939455
+      ],
+      "axis_order": [
+        1,
+        2,
+        3
+      ],
+      "origin_header_angstrom": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "start_indices_crs": [
+        0,
+        0,
+        0
+      ],
+      "missing_inputs": null,
+      "target_inventory": {
+        "non_hydrogen": 1570,
+        "elements": {
+          "N": 249,
+          "C": 888,
+          "O": 428,
+          "S": 5
+        },
+        "CNOS": 1570,
+        "CNO": 1565,
+        "strata": {
+          "polymer": {
+            "C": 888,
+            "N": 249,
+            "O": 276,
+            "S": 5
+          },
+          "water": {
+            "O": 152
+          }
+        }
+      }
+    },
+    {
+      "source_id": "6Z9F",
+      "pdb_accession": "6Z9F",
+      "emdb_accession": "EMD-11122",
+      "source_role": "training",
+      "biological_family_id": "apoferritin",
+      "reconstruction_group_id": "APF-R06",
+      "experimental_parent_id": "APF-G1",
+      "model_path": "/Users/yslian/data/6z9f.cif",
+      "map_path": "/Users/yslian/data/emd_11122_unsharpened.map",
+      "selected_chains": [
+        "A",
+        "EB"
+      ],
+      "resolution_angstrom": 1.56,
+      "map_processing": "user-designated unsharpened",
+      "map_processing_provenance": "User-specified historical apoferritin training manifest",
+      "map_normalization_contract": "Existing production global multiplicative map normalization",
+      "admission_status": "in-scope",
+      "historical_fingerprint_match": true,
+      "model_sha256": "18f69cb2418cad227ff4db9b84e5b80366ec17d3b0c1f0b84fc655a9450edc2b",
+      "map_sha256": "8fa01a6ec88438b5c7e9522453141d09b9fe3fee7ef1fefbd61cd6d21293f71b",
+      "resolution_method": "FSC 0.143 CUT-OFF",
+      "resolution_provenance": [
+        "6z9f.cif",
+        "https://www.ebi.ac.uk/emdb/EMD-11122"
+      ],
+      "grid_dimensions": [
+        480,
+        480,
+        480
+      ],
+      "voxel_spacing_angstrom": [
+        0.49200000762939455,
+        0.49200000762939455,
+        0.49200000762939455
+      ],
+      "axis_order": [
+        1,
+        2,
+        3
+      ],
+      "origin_header_angstrom": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "start_indices_crs": [
+        0,
+        0,
+        0
+      ],
+      "missing_inputs": null,
+      "target_inventory": {
+        "non_hydrogen": 1590,
+        "elements": {
+          "N": 249,
+          "C": 888,
+          "O": 448,
+          "S": 5
+        },
+        "CNOS": 1590,
+        "CNO": 1585,
+        "strata": {
+          "polymer": {
+            "C": 888,
+            "N": 249,
+            "O": 276,
+            "S": 5
+          },
+          "water": {
+            "O": 172
+          }
+        }
+      }
+    },
+    {
+      "source_id": "7KOD",
+      "pdb_accession": "7KOD",
+      "emdb_accession": "EMD-22972",
+      "source_role": "training",
+      "biological_family_id": "apoferritin",
+      "reconstruction_group_id": "APF-R07",
+      "experimental_parent_id": "APF-G3",
+      "model_path": "/Users/yslian/data/7kod.cif",
+      "map_path": "/Users/yslian/data/emd_22972_unsharpened.map",
+      "selected_chains": [
+        "A",
+        "Y"
+      ],
+      "resolution_angstrom": 1.655,
+      "map_processing": "user-designated unsharpened",
+      "map_processing_provenance": "User-specified historical apoferritin training manifest",
+      "map_normalization_contract": "Existing production global multiplicative map normalization",
+      "admission_status": "in-scope",
+      "historical_fingerprint_match": true,
+      "model_sha256": "2c13d8cf4ac1be93e4c670136491eacfff7fd8378bbf64d5faf3d8c4d692c7fa",
+      "map_sha256": "8b5c22f3d413018d790d3fa66581df44bdbbc08fc4c1da0f93bd30648f327c6e",
+      "resolution_method": "FSC 0.143 CUT-OFF",
+      "resolution_provenance": [
+        "7kod.cif",
+        "https://www.ebi.ac.uk/emdb/EMD-22972"
+      ],
+      "grid_dimensions": [
+        512,
+        512,
+        512
+      ],
+      "voxel_spacing_angstrom": [
+        0.4169999957084656,
+        0.4169999957084656,
+        0.4169999957084656
+      ],
+      "axis_order": [
+        1,
+        2,
+        3
+      ],
+      "origin_header_angstrom": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "start_indices_crs": [
+        0,
+        0,
+        0
+      ],
+      "missing_inputs": null,
+      "target_inventory": {
+        "non_hydrogen": 1482,
+        "elements": {
+          "N": 247,
+          "C": 884,
+          "O": 343,
+          "S": 8
+        },
+        "CNOS": 1482,
+        "CNO": 1474,
+        "strata": {
+          "polymer": {
+            "C": 884,
+            "N": 247,
+            "O": 270,
+            "S": 8
+          },
+          "water": {
+            "O": 73
+          }
+        }
+      }
+    },
+    {
+      "source_id": "7VD8",
+      "pdb_accession": "7VD8",
+      "emdb_accession": "EMD-31910",
+      "source_role": "training",
+      "biological_family_id": "apoferritin",
+      "reconstruction_group_id": "APF-R08",
+      "experimental_parent_id": "APF-G4",
+      "model_path": "/Users/yslian/data/7vd8.cif",
+      "map_path": "/Users/yslian/data/emd_31910_unsharpened.map",
+      "selected_chains": [
+        "A",
+        "PM"
+      ],
+      "resolution_angstrom": 1.96,
+      "map_processing": "user-designated unsharpened",
+      "map_processing_provenance": "User-specified historical apoferritin training manifest",
+      "map_normalization_contract": "Existing production global multiplicative map normalization",
+      "admission_status": "in-scope",
+      "historical_fingerprint_match": true,
+      "model_sha256": "b85433290c99128d0ee72a3b492fec6b7b62837c6c7a2632cfba9494d1051c45",
+      "map_sha256": "cd7da6e6b6318b46ed46741f6656d40134383292fafe793cd274b60f2307ff10",
+      "resolution_method": "FSC 0.143 CUT-OFF",
+      "resolution_provenance": [
+        "7vd8.cif",
+        "https://www.ebi.ac.uk/emdb/EMD-31910"
+      ],
+      "grid_dimensions": [
+        480,
+        480,
+        480
+      ],
+      "voxel_spacing_angstrom": [
+        0.5879999796549479,
+        0.5879999796549479,
+        0.5879999796549479
+      ],
+      "axis_order": [
+        1,
+        2,
+        3
+      ],
+      "origin_header_angstrom": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "start_indices_crs": [
+        0,
+        0,
+        0
+      ],
+      "missing_inputs": null,
+      "target_inventory": {
+        "non_hydrogen": 1516,
+        "elements": {
+          "N": 248,
+          "C": 886,
+          "O": 375,
+          "S": 7
+        },
+        "CNOS": 1516,
+        "CNO": 1509,
+        "strata": {
+          "polymer": {
+            "C": 886,
+            "N": 248,
+            "O": 272,
+            "S": 7
+          },
+          "water": {
+            "O": 103
+          }
+        }
+      }
+    },
+    {
+      "source_id": "8DQV",
+      "pdb_accession": "8DQV",
+      "emdb_accession": "EMD-27661",
+      "source_role": "validation",
+      "biological_family_id": "huc-hydrogenase",
+      "reconstruction_group_id": "8DQV",
+      "experimental_parent_id": null,
+      "model_path": "/Users/yslian/data/8dqv.cif",
+      "map_path": "/Users/yslian/data/emd_27661_unsharpened.map",
+      "selected_chains": [
+        "A",
+        "B",
+        "U",
+        "V"
+      ],
+      "resolution_angstrom": 1.52,
+      "map_processing": "user-designated unsharpened",
+      "map_processing_provenance": "User-specified VD-U3 Model/Map paths",
+      "map_normalization_contract": "Existing production global multiplicative map normalization",
+      "admission_status": "in-scope",
+      "historical_fingerprint_match": true,
+      "model_sha256": "78fe57b1bf671b26efc4226d80b844f0b0714c0a70632eccb7766440d07093d7",
+      "map_sha256": "6efd345a180681e99f6e1fc5e55fa825607ce74d6130356816bcc1fc9d5e94a6",
+      "resolution_method": "FSC 0.143 CUT-OFF",
+      "resolution_provenance": [
+        "8dqv.cif",
+        "https://www.ebi.ac.uk/emdb/EMD-27661"
+      ],
+      "grid_dimensions": [
+        576,
+        576,
+        576
+      ],
+      "voxel_spacing_angstrom": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "axis_order": [
+        1,
+        2,
+        3
+      ],
+      "origin_header_angstrom": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "start_indices_crs": [
+        0,
+        0,
+        0
+      ],
+      "missing_inputs": null,
+      "target_inventory": {
+        "non_hydrogen": 6795,
+        "elements": {
+          "N": 1102,
+          "C": 4141,
+          "O": 1513,
+          "S": 39
+        },
+        "CNOS": 6795,
+        "CNO": 6756,
+        "strata": {
+          "polymer": {
+            "C": 4141,
+            "N": 1102,
+            "O": 1214,
+            "S": 39
+          },
+          "water": {
+            "O": 299
+          }
+        }
+      }
+    },
+    {
+      "source_id": "9EVX",
+      "pdb_accession": "9EVX",
+      "emdb_accession": "EMD-50019",
+      "source_role": "validation",
+      "biological_family_id": "photosystem-ii",
+      "reconstruction_group_id": "9EVX",
+      "experimental_parent_id": null,
+      "model_path": "/Users/yslian/data/9evx.cif",
+      "map_path": "/Users/yslian/data/emd_50019_unsharpened.map",
+      "selected_chains": [
+        "A",
+        "B"
+      ],
+      "resolution_angstrom": 1.71,
+      "map_processing": "user-designated unsharpened",
+      "map_processing_provenance": "User-specified VD-U3 Model/Map paths",
+      "map_normalization_contract": "Existing production global multiplicative map normalization",
+      "admission_status": "in-scope",
+      "historical_fingerprint_match": true,
+      "model_sha256": "e5d18a339a910992a29197faa17d4e1fa3b107a2f40ceabe8e0124fbd2c17211",
+      "map_sha256": "29d0a77e23d60b44ea845bc20b34f7f8379d4f28bf25eebf76ce97ca6e83807c",
+      "resolution_method": "FSC 0.143 CUT-OFF",
+      "resolution_provenance": [
+        "9evx.cif",
+        "https://www.ebi.ac.uk/emdb/EMD-50019"
+      ],
+      "grid_dimensions": [
+        720,
+        720,
+        720
+      ],
+      "voxel_spacing_angstrom": [
+        0.573999998304579,
+        0.573999998304579,
+        0.573999998304579
+      ],
+      "axis_order": [
+        1,
+        2,
+        3
+      ],
+      "origin_header_angstrom": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "start_indices_crs": [
+        0,
+        0,
+        0
+      ],
+      "missing_inputs": null,
+      "target_inventory": {
+        "non_hydrogen": 6602,
+        "elements": {
+          "N": 1096,
+          "C": 4328,
+          "O": 1150,
+          "S": 28
+        },
+        "CNOS": 6602,
+        "CNO": 6574,
+        "strata": {
+          "polymer": {
+            "C": 4328,
+            "N": 1096,
+            "O": 1150,
+            "S": 28
+          }
+        }
+      }
+    },
+    {
+      "source_id": "6CVM",
+      "pdb_accession": "6CVM",
+      "emdb_accession": "EMD-7770",
+      "source_role": "validation",
+      "biological_family_id": "beta-galactosidase",
+      "reconstruction_group_id": "6CVM",
+      "experimental_parent_id": null,
+      "model_path": "/Users/yslian/data/6cvm.cif",
+      "map_path": "/Users/yslian/data/emd_7770_unsharpened.map",
+      "selected_chains": [
+        "A",
+        "Y"
+      ],
+      "resolution_angstrom": 1.9,
+      "map_processing": "user-designated unsharpened",
+      "map_processing_provenance": "User-specified VD-U3 Model/Map paths",
+      "map_normalization_contract": "Existing production global multiplicative map normalization",
+      "admission_status": "in-scope",
+      "historical_fingerprint_match": true,
+      "model_sha256": "8483d9096eadd9fb6538ff88b78daf010957f9718779ee613c97764a985d7a1d",
+      "map_sha256": "e4b6e7bf92d0452f14e2f2f8c2dcca0e21818de62ebc3808040f7086ab584da7",
+      "resolution_method": "FSC 0.143 CUT-OFF",
+      "resolution_provenance": [
+        "6cvm.cif",
+        "https://www.ebi.ac.uk/emdb/EMD-7770"
+      ],
+      "grid_dimensions": [
+        338,
+        338,
+        338
+      ],
+      "voxel_spacing_angstrom": [
+        0.6370000444220368,
+        0.6370000444220368,
+        0.6370000444220368
+      ],
+      "axis_order": [
+        1,
+        2,
+        3
+      ],
+      "origin_header_angstrom": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "start_indices_crs": [
+        0,
+        0,
+        0
+      ],
+      "missing_inputs": null,
+      "target_inventory": {
+        "non_hydrogen": 9240,
+        "elements": {
+          "N": 1450,
+          "C": 5184,
+          "O": 2567,
+          "S": 39
+        },
+        "CNOS": 9240,
+        "CNO": 9201,
+        "strata": {
+          "polymer": {
+            "C": 5184,
+            "N": 1450,
+            "O": 1520,
+            "S": 39
+          },
+          "water": {
+            "O": 1047
+          }
+        }
+      }
+    }
+  ],
+  "target_inventory_sha256": "a0639d777d23f18441c7dc29acb41f8e0aaf02216ad5d58c5f84886b3267512b"
+}
