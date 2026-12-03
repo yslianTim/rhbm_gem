@@ -1,0 +1,33 @@
+{
+  "mapping_path": "local/classification-element-identifiability/identifiability/homologous_site_mapping.csv",
+  "mapping_sha256": "6d338c9a57a2600890c71f83bce485d9f081f122f4d9335856e2c0e34544b4f5",
+  "reconciled_training_ids": 12426,
+  "by_element": {
+    "C": {
+      "mapped_polymer_observations": 6784,
+      "unique_polymer_sites": 884,
+      "sites_shared_by_reconstructions": 884,
+      "observations_beyond_one_per_site": 5900
+    },
+    "N": {
+      "mapped_polymer_observations": 1888,
+      "unique_polymer_sites": 247,
+      "sites_shared_by_reconstructions": 247,
+      "observations_beyond_one_per_site": 1641
+    },
+    "O": {
+      "mapped_polymer_observations": 2071,
+      "unique_polymer_sites": 270,
+      "sites_shared_by_reconstructions": 270,
+      "observations_beyond_one_per_site": 1801
+    },
+    "S": {
+      "mapped_polymer_observations": 42,
+      "unique_polymer_sites": 8,
+      "sites_shared_by_reconstructions": 8,
+      "observations_beyond_one_per_site": 34
+    }
+  },
+  "unique_polymer_sites": 1409,
+  "observations_beyond_one_per_site": 9376
+}

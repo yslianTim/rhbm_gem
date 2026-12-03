@@ -2904,6 +2904,7 @@ void PredictApoferritinTransfer(const fs::path & manifest, const fs::path & ledg
 #include "FixedUnsharpenedSources.inl"
 #include "FixedUnsharpenedEvidence.inl"
 #include "FixedUnsharpenedStudy.inl"
+#include "FixedUnsharpenedFolds.inl"
 
 } // namespace
 
@@ -2915,6 +2916,7 @@ int main(int argc, char ** argv)
             throw std::invalid_argument("Usage: classification_signal_representation INPUT OUTPUT JOBS REVISION "
                 "[--audit-only | --fixed-targets | --fixed-evidence JOINT_PLAN | "
                 "--fixed-baseline EVIDENCE HISTORICAL_POLICY [BASELINE_FREEZE] | "
+                "--fixed-folds EVIDENCE HISTORICAL_POLICY BASELINE_FREEZE | "
                 "--simulation [EXTRA_SIMULATIONS] | --geometry-pair PERTURBED_MANIFEST | "
                 "--apoferritin-baseline AUDITED_COHORT | --apoferritin-relative AUDITED_COHORT | "
                 "--apoferritin-bounded AUDITED_COHORT | --apoferritin-simulation [EXTRA_SIMULATIONS] | "
@@ -2956,6 +2958,8 @@ int main(int argc, char ** argv)
             PrepareFixedEvidence(argv[1], argv[6], argv[2]);
         else if (mode == "--fixed-baseline" && (argc == 8 || argc == 9))
             RunFixedBaseline(argv[1],argv[6],argv[7],argv[2],argv[4],jobs,argc == 9 ? fs::path(argv[8]) : fs::path{});
+        else if (mode == "--fixed-folds" && argc == 9)
+            RunFixedFolds(argv[1],argv[6],argv[7],argv[2],argv[8],jobs);
         else if (mode == "--apoferritin-freeze" && argc == 7)
             FreezeApoferritinPolicy(argv[1], argv[6], argv[2], jobs, argv[4]);
         else if (mode == "--apoferritin-close-policy" && argc == 8)

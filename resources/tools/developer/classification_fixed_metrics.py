@@ -156,6 +156,23 @@ def summarize(predictions, inventory, output, name):
                [dict(task=task, fold=fold, policy=policy,
                      **{k: v for k, v in metrics(matrix, task).items() if k != "elements"})
                 for (task, fold, policy), matrix in sorted(by_fold.items())])
+    group_summary = []
+    for task in ("CNO", "CNOS"):
+        for policy in BASELINES:
+            for prefix, count in (("APF-R", 8), ("APF-G", 4)):
+                matrices = [matrix for (t, fold, p), matrix in by_fold.items()
+                            if t == task and p == policy and fold.startswith(prefix)]
+                if not matrices:
+                    continue
+                if len(matrices) != count:
+                    raise ValueError(f"Incomplete {prefix} evaluation for {task}/{policy}")
+                fold_scores = [metrics(matrix, task) for matrix in matrices]
+                pooled = metrics(sum(matrices, Counter()), task)
+                group_summary.append(dict(task=task, policy=policy, grouping=prefix, folds=count,
+                    mean_ba=average(s["ba"] for s in fold_scores), worst_ba=min(s["ba"] for s in fold_scores),
+                    mean_accuracy=average(s["accuracy"] for s in fold_scores), pooled_ba=pooled["ba"],
+                    pooled_coverage=pooled["coverage"]))
+    write_rows(output / f"{name}_grouping_comparison.csv", group_summary)
     if scores:
         write_json(output / f"{name}_acceptance_gate.json",
                    {policy: gate(sources, bool(branch_failures[policy])) for policy, sources in sorted(scores.items())})
