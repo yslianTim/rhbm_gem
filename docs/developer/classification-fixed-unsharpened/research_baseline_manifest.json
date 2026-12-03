@@ -1,0 +1,42 @@
+{
+  "phase": "P5L.0",
+  "branch": "develop",
+  "initial_head": "8d4ff37879f2d16237a2fdb623d801e43fd74071",
+  "initial_remote_develop": "8d4ff37879f2d16237a2fdb623d801e43fd74071",
+  "initial_working_tree": "clean",
+  "worktree": "/Users/yslian/Project/em_map_analysis",
+  "other_worktrees": [
+    {
+      "path": "/Users/yslian/.codex/worktrees/d178/em_map_analysis",
+      "head": "2833e712d276fd5946e9b469ff849167da9f96f9",
+      "detached": true
+    }
+  ],
+  "prior_commits": ["9413fc1c", "8b0cc319", "8caff29c", "fa4b3af1", "e4077ca4", "8d4ff378"],
+  "training_allowlist": ["8RQB", "7A6A", "6Z6U", "7A6B", "6Z9E", "6Z9F", "7KOD", "7VD8"],
+  "experimental_parents": {
+    "APF-G1": ["7A6A", "6Z6U", "7A6B", "6Z9E", "6Z9F"],
+    "APF-G2": ["8RQB"],
+    "APF-G3": ["7KOD"],
+    "APF-G4": ["7VD8"]
+  },
+  "frozen_policy_sha256": "ceb15585357ec19720a02b2108733e6197abcd953aec0098444c6e9131a7613a",
+  "frozen_policy_copies_matched": ["tracked", "local"],
+  "historical_missingness": {
+    "task": "CNOS",
+    "representation": "Y5",
+    "design": "GS-D2",
+    "artifact": "local/classification-missingness-physical/geometry-fallback/fallback_condition_results.csv",
+    "predictions": "local/classification-missingness-physical/geometry-fallback/fallback_query_predictions.csv",
+    "attribution": "local/classification-missingness-physical/geometry-fallback/fallback_ba_attribution.csv",
+    "conditions": [
+      {"sigma": 0.05, "seed": 20261203, "g1_ba": 0.8437014832788298, "mt_m0_ba": 0.0, "mt_m1_ba": 0.6655922107342551, "mt_m2_ba": 0.6660972633005344, "mt_m1_fb_ba": 0.8612394958205463, "final_coverage": 1.0},
+      {"sigma": 0.10, "seed": 20261201, "g1_ba": 0.7292350727797872, "mt_m0_ba": 0.0, "mt_m1_ba": 0.5585567407157577, "mt_m2_ba": 0.5586271235986405, "mt_m1_fb_ba": 0.7305456577491114, "final_coverage": 1.0}
+    ]
+  },
+  "historical_mixed_parity": {
+    "artifact": "local/classification-missingness-physical/baseline-regression/mixed-parity.csv",
+    "matching_entries": 131
+  },
+  "research_scope": "Fixed unsharpened TD-U8 and VD-U3, deposited coordinates, existing JCE and frozen missingness semantics. Prior external cohorts remain regression evidence. This phase uses saved physical simulations."
+}

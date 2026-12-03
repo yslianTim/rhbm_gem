@@ -1,0 +1,23 @@
+{
+  "baseline_revision": "8d4ff37879f2d16237a2fdb623d801e43fd74071",
+  "correction": "The historical report's 12 conditions and 192 qualified maps are counting errors. The saved batch contains 11 conditions, 176 map realizations, and 176 qualified Joint runs.",
+  "saved_batch": "local/classification-missingness-physical/physical-signal/fit-j4",
+  "classification": "local/classification-missingness-physical/physical-signal/results-final/physical_classification_results.csv",
+  "conditions": ["PR0", "PR1", "PR2-blur-045", "PR2-blur-075", "PR3-coarse", "PR3-fine", "PR4-noise5", "PR5-close", "PR6-double", "PR6-normalized", "PR6-normalized-half"],
+  "parents": ["parent-0", "parent-1", "parent-2", "parent-3"],
+  "label_realizations_per_parent_and_condition": [0, 1, 2, 3],
+  "maps_per_condition": 16,
+  "truth_rows_per_map": 24,
+  "saved_map_realizations": 176,
+  "unique_map_sha256": 148,
+  "qualification_passed": 176,
+  "unique_joint_run_ids": 176,
+  "truth_rows": 4224,
+  "classification_rows": 1856,
+  "identical_map_bytes": [
+    {"conditions": ["PR0"], "distinct_fingerprints": 4, "map_realizations": 16, "reason": "All four label permutations per parent use the same carbon response."},
+    {"conditions": ["PR1", "PR6-normalized"], "distinct_fingerprints": 16, "map_realizations": 32, "reason": "The scale-one normalization condition uses the same input maps as PR1 and has its own Joint runs."}
+  ],
+  "verification": "Matched condition names across the generator manifest, fingerprint ledger, and both classification condition fields. Rehashed each map and parent model, joined each realization to 24 truth rows and its qualified persisted Joint record, and verified distinct Joint run IDs.",
+  "interpretation": "Condition-specific classification remains supported for the 11 observed conditions. Repeated input bytes are explicit controls. The historical aggregate claim is corrected by this record."
+}
