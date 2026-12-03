@@ -1,7 +1,7 @@
 #pragma once
 
 #include "core/classifier/ClassificationEvaluation.hpp"
-#include "core/estimator/joint_component/ContributorReconstruction.hpp"
+#include "core/classifier/ClassificationSignal.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -9,32 +9,6 @@
 #include <numeric>
 
 namespace rhbm_gem::core::classifier::study {
-
-enum class RatioStatus { Available, MissingPoint, InvalidNumerator, InvalidDenominator, ZeroDenominator, Overflow, Underflow };
-
-inline std::string_view RatioStatusName(RatioStatus status)
-{
-    constexpr std::array names{"available", "missing-point", "nonfinite-numerator", "invalid-denominator",
-        "zero-denominator", "division-overflow", "nonzero-ratio-underflow"};
-    return names.at(static_cast<std::size_t>(status));
-}
-
-struct Ratio
-{
-    std::optional<double> value;
-    RatioStatus status{RatioStatus::MissingPoint};
-};
-
-inline Ratio SignalRatio(double numerator, double denominator)
-{
-    if (!std::isfinite(numerator)) return {{}, RatioStatus::InvalidNumerator};
-    if (!std::isfinite(denominator) || denominator < 0.) return {{}, RatioStatus::InvalidDenominator};
-    if (denominator == 0.) return {{}, RatioStatus::ZeroDenominator};
-    const double value = numerator / denominator;
-    if (!std::isfinite(value)) return {{}, RatioStatus::Overflow};
-    if (value == 0. && numerator != 0.) return {{}, RatioStatus::Underflow};
-    return {value, RatioStatus::Available};
-}
 
 inline std::optional<double> AcceptedWidthMedian(std::vector<double> widths)
 {
@@ -46,93 +20,27 @@ inline std::optional<double> AcceptedWidthMedian(std::vector<double> widths)
     return std::midpoint(*std::max_element(widths.begin(), middle), *middle);
 }
 
-struct AcceptedSignalPoint
+struct JointSignalRun : AcceptedJointSignal
 {
-    double amplitude, width, charge;
-    FittingRole role;
-    joint_component::WidthBoundaryStatus boundary;
-    std::string conditioning;
-};
-
-struct JointSignalRun
-{
-    std::string run_id;
-    std::size_t outputs{}, buffers{}, fixed_halos{};
-    bool complete{};
-    std::map<int, AcceptedSignalPoint> points;
-    std::optional<double> median, output_median, interior_median, adequate_median, calibration_q50;
+    std::optional<double> output_median, interior_median, adequate_median, calibration_q50;
 };
 
 inline JointSignalRun ExtractJointSignal(const JointAnalysisResult & joint)
 {
-    using Status = JointCheckStatus;
     using Boundary = joint_component::WidthBoundaryStatus;
     JointSignalRun run;
-    if (joint.contributor_reconstruction)
-        run.run_id = joint.contributor_reconstruction->joint_run_id;
-    if (!joint.selection_domain) return run;
-    const auto & domain = *joint.selection_domain;
-    if (!domain.IsValid(joint.atom_ids.size())) return run;
-    run.outputs = domain.output_indices.size();
-    run.buffers = domain.buffer_indices.size();
-    run.fixed_halos = joint.atom_ids.size() - domain.FittingCount();
-    for (const auto & check : joint.evidence)
-        if (check.name == "global-width-calibration" && check.status == Status::Passed)
-            run.calibration_q50 = check.value;
-    if (!IsQualifiedJointAnalysisResult(joint) || !joint.assembled_state || !joint.target_evidence ||
-        joint.target_evidence->contract != JointTargetPointValidationContractVersion ||
-        !domain.MatchesFittingContributors(joint.fitting_to_original_contributors))
-        return run;
-
-    const auto count = domain.FittingCount();
-    if (joint.assembled_state->tau.size() != count) return run;
-    std::vector<const JointAtomPointValidation *> quality(joint.atom_ids.size());
-    for (const auto & point : joint.target_evidence->point_atoms)
+    static_cast<AcceptedJointSignal &>(run) = ExtractAcceptedJointSignal(joint);
+    if (joint.selection_domain && joint.selection_domain->IsValid(joint.atom_ids.size()))
+        for (const auto & check : joint.evidence)
+            if (check.name == "global-width-calibration" && check.status == JointCheckStatus::Passed)
+                run.calibration_q50 = check.value;
+    std::vector<double> output, interior, adequate;
+    for (const auto & [serial, point] : run.points)
     {
-        if (point.atom >= quality.size() || quality[point.atom]) return run;
-        quality[point.atom] = &point;
+        if (point.role == FittingRole::OutputTarget) output.push_back(point.width);
+        if (point.boundary == Boundary::Interior) interior.push_back(point.width);
+        if (point.conditioning == "Adequate") adequate.push_back(point.width);
     }
-
-    const auto bounds = detail::AcceptedWidthBounds(joint);
-    std::vector<double> widths, output, interior, adequate;
-    std::vector<bool> assigned(joint.atom_ids.size());
-    // Publication uses component state. Assembled tau can differ by one ULP
-    // after recomputation even when the accepted component log_tau agrees.
-    for (const auto & component : joint.components)
-    {
-        if (!component.state || component.runtime_convergence != Status::Passed ||
-            component.target_runtime_convergence != Status::Passed) return run;
-        const auto & atoms = component.layout ? component.layout->full_atoms : component.atoms;
-        const auto & state = *component.state;
-        if (state.ac.size() != 2 * atoms.size() || state.tau.size() != atoms.size() ||
-            state.log_tau.size() != atoms.size()) return run;
-        for (std::size_t i = 0; i < atoms.size(); ++i)
-        {
-            const auto atom = atoms[i];
-            if (atom >= assigned.size() || assigned[atom]) return run;
-            assigned[atom] = true;
-            const auto role = domain.RoleOf(atom);
-            if (!IsFittingTarget(role)) return run;
-            const auto * point = quality[atom];
-            const auto boundary = bounds.Classify(state.log_tau[i]);
-            const auto width = state.tau[i];
-            if (!point || point->component_convergence != Status::Passed || point->parameter_validity != Status::Passed ||
-                !std::isfinite(width) || width <= 0. || boundary == Boundary::Unavailable) continue;
-            const auto & identity = joint.atom_ids[atom];
-            const auto serial = std::stoi(identity);
-            if (std::to_string(serial) != identity ||
-                !run.points.emplace(serial, AcceptedSignalPoint{state.ac[2 * i], width, state.ac[2 * i + 1],
-                    role, boundary, point->local_conditioning}).second)
-                return run;
-            widths.push_back(width);
-            if (role == FittingRole::OutputTarget) output.push_back(width);
-            if (boundary == Boundary::Interior) interior.push_back(width);
-            if (point->local_conditioning == "Adequate") adequate.push_back(width);
-        }
-    }
-    // The persisted, certified assembled state must account for the full optimized mapping.
-    run.complete = run.points.size() == count;
-    if (run.complete) run.median = AcceptedWidthMedian(std::move(widths));
     run.output_median = AcceptedWidthMedian(std::move(output));
     run.interior_median = AcceptedWidthMedian(std::move(interior));
     run.adequate_median = AcceptedWidthMedian(std::move(adequate));

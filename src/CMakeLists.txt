@@ -48,6 +48,8 @@ target_sources(rhbm_gem PRIVATE
     core/sampling/MapSampler.cpp
     core/estimator/joint_component/PostJointQScore.cpp
     core/classifier/LocalFittingFeatures.cpp
+    core/classifier/ClassificationFeatures.cpp
+    core/classifier/ClassificationSignal.cpp
     core/classifier/ClassificationDataset.cpp
     core/classifier/FeatureScaler.cpp
     core/classifier/FeatureTransformation.cpp

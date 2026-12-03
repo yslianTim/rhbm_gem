@@ -2,36 +2,9 @@
 
 #include "DerivedSignalStudy.hpp"
 
-#include <boost/multiprecision/cpp_bin_float.hpp>
+#include "core/classifier/ClassificationSignal.hpp"
 
 namespace rhbm_gem::core::classifier::study {
-
-using WideSignal = boost::multiprecision::cpp_bin_float_quad;
-
-inline Ratio NarrowSignal(const WideSignal & value)
-{
-    if (abs(value) > std::numeric_limits<double>::max()) return {{}, RatioStatus::Overflow};
-    const auto narrowed = static_cast<double>(value);
-    if (narrowed == 0. && value != 0.) return {{}, RatioStatus::Underflow};
-    return {narrowed, RatioStatus::Available};
-}
-
-inline bool ValidSignalPoint(const AcceptedSignalPoint & point)
-{
-    return std::isfinite(point.amplitude) && point.amplitude >= 0. &&
-        std::isfinite(point.width) && point.width > 0. && std::isfinite(point.charge);
-}
-
-// As with the accepted width median, average the two middle values for even
-// populations without overflowing. Zero is a legitimate amplitude.
-inline std::optional<double> NonnegativeSignalMedian(std::vector<double> values)
-{
-    if (values.empty()) return {};
-    const auto middle = values.begin() + static_cast<std::ptrdiff_t>(values.size() / 2);
-    std::nth_element(values.begin(), middle, values.end());
-    if (values.size() % 2) return *middle;
-    return std::midpoint(*std::max_element(values.begin(), middle), *middle);
-}
 
 struct JointParameterScale
 {

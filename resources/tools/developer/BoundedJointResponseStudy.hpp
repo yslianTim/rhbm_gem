@@ -8,13 +8,6 @@
 
 namespace rhbm_gem::core::classifier::study {
 
-inline Ratio BoundedSignedFraction(const WideSignal & gaussian, const WideSignal & charge)
-{
-    const WideSignal magnitude = gaussian + abs(charge);
-    if (magnitude == 0.) return {{}, RatioStatus::ZeroDenominator};
-    return NarrowSignal(charge / magnitude);
-}
-
 struct BoundedJointResponse
 {
     Ratio center_fraction, integral_fraction, integrated_magnitude;
@@ -27,20 +20,9 @@ inline BoundedJointResponse JointResponse(const AcceptedSignalPoint & point)
     BoundedJointResponse result;
     result.center_fraction = BoundedSignedFraction(WideSignal{point.amplitude},
         four_pi * point.charge * point.width * point.width);
-    const auto [center, gaussian, charge] = EvaluateJointModelResponseFeatures(
-        GaussianModel3D{point.amplitude, point.width, point.charge});
-    if (!std::isfinite(gaussian) || !std::isfinite(charge) || gaussian < 0.)
-    {
-        result.integral_fraction.status = result.integrated_magnitude.status = RatioStatus::InvalidNumerator;
-        return result;
-    }
-    if ((gaussian == 0. && point.amplitude != 0.) || (charge == 0. && point.charge != 0.))
-    {
-        result.integral_fraction.status = result.integrated_magnitude.status = RatioStatus::Underflow;
-        return result;
-    }
-    result.integral_fraction = BoundedSignedFraction(WideSignal{gaussian}, WideSignal{charge});
-    result.integrated_magnitude = NarrowSignal(WideSignal{gaussian} + std::abs(charge));
+    const auto integrated = IntegrateAcceptedJointSignal(point);
+    result.integral_fraction = integrated.integral_fraction;
+    result.integrated_magnitude = integrated.integrated_magnitude;
     return result;
 }
 
