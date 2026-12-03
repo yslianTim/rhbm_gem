@@ -1291,9 +1291,11 @@ TransferCohort LoadTransferCohort(const fs::path & manifest, const fs::path & le
             const auto pdb = json::value_to<std::string>(row.at("pdb"));
             const auto * missing = row.if_contains("run_unavailable_reason");
             const bool allowed = row.contains("model_only_geometry_allowed") && row.at("model_only_geometry_allowed").as_bool();
-            if (seen.contains(pdb) || !missing || (!allowed &&
-                !missing->as_string().starts_with("Missing persisted Model or Joint result")) ||
-                row.at("admission").as_string() != "in-scope") continue;
+            const bool inventory_only = verify_coordinate_replay && row.at("admission").as_string() == "unavailable" &&
+                !row.contains("replay");
+            const bool model_only_geometry = row.at("admission").as_string() == "in-scope" && missing &&
+                (allowed || missing->as_string().starts_with("Missing persisted Model or Joint result"));
+            if (seen.contains(pdb) || (!inventory_only && !model_only_geometry)) continue;
             const auto root = fs::path(json::value_to<std::string>(ledger.at("data_directory")));
             const auto path = root / json::value_to<std::string>(row.at("model"));
             if (!fs::is_regular_file(path)) continue;
@@ -1339,7 +1341,8 @@ TransferCohort LoadTransferCohort(const fs::path & manifest, const fs::path & le
             result.scopes.push_back(std::move(scope));
             result.tiers.push_back(json::value_to<std::string>(row.at("tier")));
             source_ids.push_back(pdb);
-            geometry.push_back(ComputeGeometry(CaptureGeometry(*model)));
+            if (inventory_only) geometry.emplace_back();
+            else geometry.push_back(ComputeGeometry(CaptureGeometry(*model)));
         }
     }
     if (!training)
@@ -1356,7 +1359,7 @@ TransferCohort LoadTransferCohort(const fs::path & manifest, const fs::path & le
             const bool evaluated = index < targets.size() && targets[index] != 0;
             const auto admission = row.at("admission").as_string();
             json::object outcome{{"pdb",pdb},{"tier",row.at("tier")},{"family",row.at("family")},
-                {"admission",admission},{"status",evaluated ? "Evaluated" :
+                {"admission",admission},{"status",evaluated && admission == "in-scope" ? "Evaluated" :
                     admission == "out-of-scope" ? "Out-of-scope" : "Unavailable"},
                 {"audit_sha256",FileSha256(ledger_path)}};
             if (evaluated)

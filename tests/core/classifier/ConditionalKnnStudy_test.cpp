@@ -125,5 +125,59 @@ TEST(ConditionalKnnStudyTest, EligibleDirectSearchEqualsCanonicalFilteredFullRan
     EXPECT_EQ(restricted.class_counts,signal.class_counts);
     EXPECT_EQ(restricted.sample_indices,signal.sample_indices);
 }
+
+TEST(ConditionalKnnStudyTest, ToleranceRequiresFullCandidateCountAndClassSupport)
+{
+    constexpr std::array classes{Element::CARBON,Element::NITROGEN,Element::OXYGEN};
+    ClassificationDataset data;
+    data.population = ClassificationDataset::Population::ReferenceFeatures;
+    data.sources.emplace_back().validation_group = "fixture-parent";
+    ClassificationDataset::ResearchFeatures geometry;
+    geometry.names = {"sum","closest"};
+    std::vector<std::size_t> training(90);
+    for (std::size_t i = 0; i <= training.size(); ++i)
+    {
+        auto & sample = data.samples.emplace_back();
+        sample.element = classes[i % classes.size()];
+        sample.local_features.serial_id = static_cast<int>(i + 1);
+        geometry.rows.push_back(FeatureVector{1. + .02*static_cast<double>(i),1. + .001*static_cast<double>(i*i)});
+        if (i < training.size()) training[i] = i;
+    }
+    const std::array targets{training.size()};
+    for (const auto eligible : {0u,14u,15u,50u,51u,90u})
+    {
+        GeometrySignalCohort cohort(data,geometry,{},{});
+        auto & features = cohort.without_peeling.research.emplace();
+        features.names = {"sum","closest","peeling-1","peeling-2","signal"};
+        for (std::size_t i = 0; i <= training.size(); ++i)
+        {
+            auto & row = features.rows.emplace_back();
+            if (i < eligible || i == targets.front())
+            {
+                row = geometry.rows[i];
+                (*row)[4] = static_cast<double>(i % 3);
+            }
+        }
+        const auto fold = PrepareGeometrySignalFold(cohort,cohort,training,targets,classes,1,0b0101);
+        const auto result = PredictTolerant(cohort,cohort,fold,targets,classes,1);
+        for (const auto * prediction : {&result.m1[0],&result.m2[0]})
+        {
+            if (eligible >= 51)
+                EXPECT_TRUE(prediction->predicted_class);
+            else
+                EXPECT_EQ(prediction->failure,"insufficient-eligible-geometry-candidates");
+        }
+        if (eligible == 90)
+        {
+            // Remove Oxygen without changing the requested class set or the raw query population.
+            for (std::size_t i = 2; i < training.size(); i += 3) features.rows[i].reset();
+            const auto masked = PrepareGeometrySignalFold(cohort,cohort,training,targets,classes,1,0b0101);
+            const auto missing = PredictTolerant(cohort,cohort,masked,targets,classes,1);
+            EXPECT_EQ(masked.blocks[2].training.class_counts,(std::vector<std::size_t>{30,30,0}));
+            EXPECT_EQ(missing.m1[0].failure,"missing-training-class");
+            EXPECT_EQ(missing.m2[0].failure,"missing-training-class");
+        }
+    }
+}
 } // namespace
 } // namespace rhbm_gem::core::classifier

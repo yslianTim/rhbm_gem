@@ -29,6 +29,8 @@ void EvaluatePhysicalSignal(const fs::path & input, const fs::path & output, int
     auto preprocessing = Output(output/"physical_feature_scaling.jsonl");
     auto predictions = Output(output/"physical_query_predictions.csv");
     predictions << "training_condition,test_condition,representation,scaler,parent,source,serial,element,prediction\n";
+    auto distances = Output(output/"physical_standardized_separation.csv");
+    distances << "condition,representation,scaler,parent,source,serial,element,nearest_same_squared,nearest_other_squared\n";
     for (const std::string_view rep : {"Y0","Y2","Y5","YC","Y6","Y7","Y6-oracle","Y7-oracle"})
         for (const bool floor : {false,true})
         {
@@ -86,6 +88,25 @@ void EvaluatePhysicalSignal(const fs::path & input, const fs::path & output, int
                         const auto held = std::ranges::find(test_groups,parent,&IndependentGroup::id);
                         if (held == test_groups.end()) throw std::runtime_error("Missing physical test parent");
                         const auto pred = PredictKnn(test,held->samples,fit,15,jobs);
+                        if (training == testing && fit.failure.empty())
+                        {
+                            const auto model = KnnClassifier::Fit(fit.features,fit.labels,fit.sample_indices,
+                                fit.scaler.dimensions,kStudyElements.size());
+                            for (const auto & query : PrepareFoldQueries(test,held->samples,fit.scaler,fit.transformation))
+                            {
+                                if (!query.features) continue;
+                                const auto & sample = test.samples[query.sample_index];
+                                const auto truth = ClassIndex(kStudyElements,sample.element);
+                                const auto nearest = model.Nearest(*query.features,1,truth);
+                                distances << training << ',' << rep << ',' << scaler << ',' << parent << ','
+                                    << test.sources[sample.source_index].model_key << ',' << sample.local_features.serial_id
+                                    << ',' << Label(sample.element) << ',';
+                                if (nearest.nearest_same) distances << nearest.nearest_same->squared_distance;
+                                distances << ',';
+                                if (nearest.nearest_different) distances << nearest.nearest_different->squared_distance;
+                                distances << '\n';
+                            }
+                        }
                         const auto obs = EvaluationObservations(test,kStudyElements,held->samples,pred);
                         const auto metric = ComputeClassificationMetrics(obs,kStudyElements.size());
                         scores << training << ',' << testing << ',' << rep << ',' << scaler << ',' << parent << ','
