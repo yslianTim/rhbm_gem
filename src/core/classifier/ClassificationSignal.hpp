@@ -29,7 +29,6 @@ struct AcceptedJointSignal
     std::size_t fixed_halos{};
     bool complete{};
     std::map<int, AcceptedSignalPoint> points;
-    std::optional<double> median;
 };
 
 struct IntegratedJointSignal
@@ -37,10 +36,31 @@ struct IntegratedJointSignal
     Ratio integral_fraction, integrated_magnitude;
 };
 
+struct JointSignalStatistics
+{
+    std::optional<double> median_amplitude, median_width, median_magnitude;
+    std::size_t accepted_output{}, accepted_buffer{}, lower_bound{}, upper_bound{};
+};
+
+struct PreparedJointSignal
+{
+    JointSignalStatistics statistics;
+    std::map<int, IntegratedJointSignal> responses;
+};
+
+struct NormalizedJointSignal
+{
+    Ratio amplitude, width, charge, magnitude, integral_fraction;
+};
+
 std::string_view RatioStatusName(RatioStatus);
 Ratio SignalRatio(double numerator, double denominator);
+Ratio GlobalChargeRatio(double charge, double width_median, double amplitude_median);
 std::optional<double> NonnegativeSignalMedian(std::vector<double> values);
 AcceptedJointSignal ExtractAcceptedJointSignal(const JointAnalysisResult & joint);
 IntegratedJointSignal IntegrateAcceptedJointSignal(const AcceptedSignalPoint & point);
+PreparedJointSignal PrepareJointSignalStatistics(const AcceptedJointSignal & run);
+NormalizedJointSignal NormalizeJointSignal(int serial, const AcceptedJointSignal & run,
+    const PreparedJointSignal & prepared);
 
 } // namespace rhbm_gem::core::classifier

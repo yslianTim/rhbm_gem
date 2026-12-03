@@ -139,36 +139,21 @@ PreparedClassificationFeatures PrepareClassificationFeatures(const ModelObject &
     const auto run = joint ? PrepareJointSignal(*joint, atoms, output) : AcceptedJointSignal{};
     prepared.joint_run_id = run.run_id;
     prepared.fixed_halo = run.fixed_halos;
-    prepared.median_width = run.median;
-    std::map<int, IntegratedJointSignal> responses;
-    std::vector<double> magnitudes;
-    for (const auto & [serial, point] : run.points)
-    {
-        prepared.accepted_output += point.role == FittingRole::OutputTarget;
-        prepared.accepted_buffer += point.role == FittingRole::BufferTarget;
-        prepared.lower_bound += point.boundary == joint_component::WidthBoundaryStatus::LowerBound;
-        prepared.upper_bound += point.boundary == joint_component::WidthBoundaryStatus::UpperBound;
-        const auto response = IntegrateAcceptedJointSignal(point);
-        responses.emplace(serial, response);
-        if (response.integrated_magnitude.value) magnitudes.push_back(*response.integrated_magnitude.value);
-    }
-    if (run.complete && magnitudes.size() == run.points.size())
-        prepared.median_magnitude = NonnegativeSignalMedian(std::move(magnitudes));
+    const auto signals = PrepareJointSignalStatistics(run);
+    const auto & statistics = signals.statistics;
+    prepared.median_width = statistics.median_width;
+    prepared.median_magnitude = statistics.median_magnitude;
+    prepared.accepted_output = statistics.accepted_output;
+    prepared.accepted_buffer = statistics.accepted_buffer;
+    prepared.lower_bound = statistics.lower_bound;
+    prepared.upper_bound = statistics.upper_bound;
     const auto feature_start = Clock::now();
     for (auto & target : prepared.targets)
     {
-        const auto it = responses.find(target.serial);
-        if (it == responses.end())
-        {
-            target.signal_unavailable_reason = "missing-point";
-            continue;
-        }
-        const auto & response = it->second;
-        const auto relative_magnitude = !response.integrated_magnitude.value ? response.integrated_magnitude :
-            prepared.median_magnitude ? SignalRatio(*response.integrated_magnitude.value, *prepared.median_magnitude) :
-            Ratio{};
-        const auto relative_width = run.median ? SignalRatio(run.points.at(target.serial).width, *run.median) : Ratio{};
-        const auto & fraction = response.integral_fraction;
+        const auto signal = NormalizeJointSignal(target.serial, run, signals);
+        const auto & relative_magnitude = signal.magnitude;
+        const auto & relative_width = signal.width;
+        const auto & fraction = signal.integral_fraction;
         if (relative_magnitude.value && relative_width.value && fraction.value)
             target.own_signal = {*relative_magnitude.value, *relative_width.value, *fraction.value};
         else

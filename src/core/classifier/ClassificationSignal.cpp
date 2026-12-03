@@ -57,8 +57,17 @@ Ratio BoundedSignedFraction(const WideSignal & gaussian, const WideSignal & char
 
 } // namespace
 
-// As with the accepted width median, average the two middle values for even
-// populations without overflowing. Zero is a legitimate amplitude.
+Ratio GlobalChargeRatio(double charge, double width_median, double amplitude_median)
+{
+    if (!std::isfinite(charge)) return {{}, RatioStatus::InvalidNumerator};
+    if (!std::isfinite(amplitude_median) || amplitude_median < 0. ||
+        !std::isfinite(width_median) || width_median <= 0.)
+        return {{}, RatioStatus::InvalidDenominator};
+    if (amplitude_median == 0.) return {{}, RatioStatus::ZeroDenominator};
+    return NarrowSignal(WideSignal{charge} * width_median * width_median / amplitude_median);
+}
+
+// Average the two middle values without overflowing. Zero is a legitimate amplitude.
 std::optional<double> NonnegativeSignalMedian(std::vector<double> values)
 {
     if (values.empty()) return {};
@@ -94,7 +103,6 @@ AcceptedJointSignal ExtractAcceptedJointSignal(const JointAnalysisResult & joint
     }
 
     const auto bounds = detail::AcceptedWidthBounds(joint);
-    std::vector<double> widths;
     std::vector<bool> assigned(joint.atom_ids.size());
     // Publication uses component state. Assembled tau can differ by one ULP
     // after recomputation even when the accepted component log_tau agrees.
@@ -116,20 +124,18 @@ AcceptedJointSignal ExtractAcceptedJointSignal(const JointAnalysisResult & joint
             const auto * point = quality[atom];
             const auto boundary = bounds.Classify(state.log_tau[i]);
             const auto width = state.tau[i];
+            const AcceptedSignalPoint accepted{state.ac[2 * i], width, state.ac[2 * i + 1], role, boundary};
             if (!point || point->component_convergence != Status::Passed || point->parameter_validity != Status::Passed ||
-                !std::isfinite(width) || width <= 0. || boundary == Boundary::Unavailable) continue;
+                !ValidSignalPoint(accepted) || boundary == Boundary::Unavailable) continue;
             const auto & identity = joint.atom_ids[atom];
             const auto serial = std::stoi(identity);
             if (std::to_string(serial) != identity ||
-                !run.points.emplace(serial, AcceptedSignalPoint{state.ac[2 * i], width, state.ac[2 * i + 1],
-                    role, boundary}).second)
+                !run.points.emplace(serial, accepted).second)
                 return run;
-            widths.push_back(width);
         }
     }
     // The persisted, certified assembled state must account for the full optimized mapping.
     run.complete = run.points.size() == count;
-    if (run.complete) run.median = NonnegativeSignalMedian(std::move(widths));
     return run;
 }
 
@@ -152,6 +158,55 @@ IntegratedJointSignal IntegrateAcceptedJointSignal(const AcceptedSignalPoint & p
     result.integral_fraction = BoundedSignedFraction(WideSignal{gaussian}, WideSignal{charge});
     result.integrated_magnitude = NarrowSignal(WideSignal{gaussian} + std::abs(charge));
     return result;
+}
+
+PreparedJointSignal PrepareJointSignalStatistics(const AcceptedJointSignal & run)
+{
+    using Boundary = joint_component::WidthBoundaryStatus;
+    PreparedJointSignal prepared;
+    auto & statistics = prepared.statistics;
+    std::vector<double> amplitudes, widths, magnitudes;
+    for (const auto & [serial, point] : run.points)
+    {
+        if (!ValidSignalPoint(point) || !IsFittingTarget(point.role)) continue;
+        statistics.accepted_output += point.role == FittingRole::OutputTarget;
+        statistics.accepted_buffer += point.role == FittingRole::BufferTarget;
+        statistics.lower_bound += point.boundary == Boundary::LowerBound;
+        statistics.upper_bound += point.boundary == Boundary::UpperBound;
+        amplitudes.push_back(point.amplitude);
+        widths.push_back(point.width);
+        const auto response = IntegrateAcceptedJointSignal(point);
+        prepared.responses.emplace(serial, response);
+        if (response.integrated_magnitude.value) magnitudes.push_back(*response.integrated_magnitude.value);
+    }
+    if (run.complete && widths.size() == run.points.size())
+    {
+        statistics.median_amplitude = NonnegativeSignalMedian(std::move(amplitudes));
+        statistics.median_width = NonnegativeSignalMedian(std::move(widths));
+        if (magnitudes.size() == run.points.size())
+            statistics.median_magnitude = NonnegativeSignalMedian(std::move(magnitudes));
+    }
+    return prepared;
+}
+
+NormalizedJointSignal NormalizeJointSignal(int serial, const AcceptedJointSignal & run,
+    const PreparedJointSignal & prepared)
+{
+    const auto it = prepared.responses.find(serial);
+    if (it == prepared.responses.end()) return {};
+    const auto & response = it->second;
+    const auto & point = run.points.at(serial);
+    const auto & a = prepared.statistics.median_amplitude;
+    const auto & width = prepared.statistics.median_width;
+    const auto & magnitude = prepared.statistics.median_magnitude;
+    return {
+        a ? SignalRatio(point.amplitude, *a) : Ratio{},
+        width ? SignalRatio(point.width, *width) : Ratio{},
+        a && width ? GlobalChargeRatio(point.charge, *width, *a) : Ratio{},
+        !response.integrated_magnitude.value ? response.integrated_magnitude :
+            magnitude ? SignalRatio(*response.integrated_magnitude.value, *magnitude) : Ratio{},
+        response.integral_fraction,
+    };
 }
 
 } // namespace rhbm_gem::core::classifier
