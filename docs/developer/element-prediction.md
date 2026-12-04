@@ -83,7 +83,35 @@ Inactive columns contribute zero after scaling. Format v1 remains readable.
 reference labels paired with valid predictions. Coverage and effective
 accuracy use all requested CNOS-labeled atoms as their denominator. The command
 reads the labels only after classification and reports undefined ratios as
-`N/A`. Use an independent labeled snapshot for model qualification.
+`N/A`. During evaluation, training source provenance and reference serials
+identify shared structures and overlapping targets.
+
+## Official training and independent validation inventories
+
+Use the unsharpened experimental maps listed below. The chain selection applies
+when generating each SQLite snapshot with `potential_analysis`. It defines the
+Joint Output population and normalization, which matters when reusing an
+existing snapshot.
+
+| Role | PDB | EMDB | Output chains |
+| --- | --- | --- | --- |
+| Official apoferritin training | 8RQB | EMD-19436 | A, CB |
+| Official apoferritin training | 7A6A | EMD-11668 | A, EB |
+| Official apoferritin training | 6Z6U | EMD-11103 | A, YA |
+| Official apoferritin training | 7A6B | EMD-11669 | A, EB |
+| Official apoferritin training | 6Z9E | EMD-11121 | A, FB |
+| Official apoferritin training | 6Z9F | EMD-11122 | A, EB |
+| Official apoferritin training | 7KOD | EMD-22972 | A, Y |
+| Official apoferritin training | 7VD8 | EMD-31910 | A, PM |
+| Protein validation | 8DQV | EMD-27661 | A, B, U, V |
+| Protein validation | 9EVX | EMD-50019 | A, B |
+| Protein validation | 6CVM | EMD-7770 | A, Y |
+
+Verify saved model and map SHA-256 values and Output chain selections before
+reusing snapshots. Train only on the eight apoferritin sources. Evaluate the
+resulting artifact and bundled model on the three protein snapshots with
+`element_prediction --evaluate-labels`. Record the artifact digest, coverage
+and per-class scores alongside multiclass accuracy and balanced accuracy.
 
 ## Resource layout and correctness checks
 

@@ -13,13 +13,14 @@ struct ClassificationTrainingReport
 {
     std::size_t requested_count{}, qualified_count{};
     std::map<std::string, std::size_t> excluded;
+    std::vector<std::string> warnings;
 };
 
 class ClassificationModelTrainer
 {
 public:
     ClassificationTrainingReport AddDataset(std::string source_id, const ModelObject & model,
-        std::span<const int> serials = {});
+        std::span<const int> serials = {}, std::string_view map_processing = "unknown");
     FittedClassificationModel Fit(std::string model_version, int jobs = 1);
 
 private:

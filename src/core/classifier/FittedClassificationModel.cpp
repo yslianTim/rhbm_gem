@@ -240,6 +240,35 @@ FittedClassificationModel FittedClassificationModel::Load(const fs::path & path)
     return Load(path, false);
 }
 
+void FittedClassificationModel::ValidateGeometryActivity() const
+{
+    for (const auto * state : {&m_full_geometry, &m_qualified_geometry, &m_integrated})
+        Require(state->mad[0].active || state->mad[1].active, "both F1 geometry features are inactive");
+}
+
+std::vector<std::string> FittedClassificationModel::FeatureActivityWarnings() const
+{
+    constexpr std::array<std::string_view, 5> names{
+        "F1 distance sum", "F1 nearest distance", "Y5 relative magnitude", "Y5 relative width", "Y5 charge fraction"};
+    const std::array states{std::pair{"full geometry", &m_full_geometry},
+        std::pair{"qualified geometry", &m_qualified_geometry}, std::pair{"integrated", &m_integrated}};
+    std::vector<std::string> warnings;
+    for (const auto & [name, state] : states)
+    {
+        std::string inactive;
+        for (std::size_t i = 0; i < state->dimensions; ++i)
+            if (!state->mad[i].active)
+            {
+                if (!inactive.empty()) inactive += ", ";
+                inactive += names[i];
+            }
+        if (!inactive.empty()) warnings.push_back("Inactive features in " + std::string(name) + " state: " + inactive + ".");
+    }
+    if (std::ranges::none_of(std::span{m_integrated.mad}.subspan(2), &features::MadColumn::active))
+        warnings.emplace_back("All Y5 signal features are inactive, so integrated reranking uses geometry only.");
+    return warnings;
+}
+
 FittedClassificationModel FittedClassificationModel::Load(const fs::path & path, bool bundled)
 {
     if (!fs::is_regular_file(path))
@@ -299,6 +328,7 @@ FittedClassificationModel FittedClassificationModel::Load(const fs::path & path,
     model.m_qualified_geometry = ReadState(states.at("qualified_geometry").as_object(), 2, version,
         model.m_class_counts, reference_count);
     model.m_integrated = ReadState(states.at("integrated").as_object(), 5, version, model.m_class_counts, reference_count);
+    model.ValidateGeometryActivity();
     return model;
 }
 
@@ -350,6 +380,7 @@ void FittedClassificationModel::Save(const fs::path & path) const
         out.open(staged_file, std::ios::binary);
         out << json::serialize(artifact) << '\n';
         out.close();
+        static_cast<void>(Load(staged_file));
         // Publish the complete file atomically and refuse to replace an existing path.
         fs::create_hard_link(staged_file, path);
     }

@@ -1,6 +1,7 @@
 #include "detail/CommandRunner.hpp"
 #include "detail/ClassificationTargetSerials.hpp"
 #include "core/classifier/ClassificationEvaluation.hpp"
+#include "core/classifier/ClassificationProvenance.hpp"
 #include "core/classifier/ElementClassifier.hpp"
 #include "utils/domain/FileFingerprint.hpp"
 
@@ -316,24 +317,38 @@ CommandResult ExecuteElementPredictionCommand(const ElementPredictionRequest & r
             const auto index_start = Clock::now();
             const ElementClassifier classifier(std::move(fitted));
             const auto preparation_start = Clock::now();
+            json::array warnings;
+            const auto warn = [&](const std::string & message) {
+                warnings.push_back(json::value(message));
+                Logger::Log(LogLevel::Warning, message);
+            };
+            const bool has_bundled_evidence = classifier.Model().ArtifactSha256() == kClassificationArtifactSha256;
+            const auto & joint = model->GetAnalysisView().GetJointResult();
+            if (!joint)
+                warn("No saved Joint result. Only the Geometry fallback is available.");
+            else if (joint->metadata.simulation)
+                warn(has_bundled_evidence ?
+                    "The saved map is a simulation, outside the bundled model's historical experimental domain." :
+                    "The saved query map is a simulation.");
+            if (has_bundled_evidence && model->GetResolution() >= 2.)
+                warn("The stored resolution is outside the bundled model's historical range below 2.0 angstrom.");
+            for (const auto & warning : classifier.Model().FeatureActivityWarnings()) warn(warning);
+
             const auto features = PrepareClassificationFeatures(*model, serials);
             const auto inference_start = Clock::now();
             ClassificationPredictionTimings timing;
             const auto predictions = classifier.Predict(features.targets, options.job_count, &timing);
             const auto inference_seconds = std::chrono::duration<double>(Clock::now() - inference_start).count();
-
-            json::array warnings;
-            const auto warn = [&](const char * message) {
-                warnings.push_back(json::value(message));
-                Logger::Log(LogLevel::Warning, message);
-            };
-            const auto & joint = model->GetAnalysisView().GetJointResult();
-            if (!joint)
-                warn("No saved Joint result. Only the Geometry fallback is available.");
-            else if (joint->metadata.simulation)
-                warn("The saved map is a simulation, outside the validated unsharpened experimental domain.");
-            if (model->GetResolution() >= 2.)
-                warn("The stored resolution is outside the validated range below 2.0 angstrom.");
+            if (options.evaluate_labels)
+            {
+                std::vector<int> evaluated_targets;
+                evaluated_targets.reserve(predictions.size());
+                for (const auto & row : predictions) evaluated_targets.push_back(row.serial);
+                const auto source = ReadClassificationSource(*model, features.joint_run_id);
+                for (const auto & warning : ClassificationIndependenceWarnings(
+                    classifier.Model(), source, evaluated_targets))
+                    warn(warning);
+            }
             WriteClassificationOutput(options, *model, classifier.Model(), features, predictions, timing, start,
                 std::chrono::duration<double>(model_start - start).count(),
                 std::chrono::duration<double>(index_start - model_start).count(),

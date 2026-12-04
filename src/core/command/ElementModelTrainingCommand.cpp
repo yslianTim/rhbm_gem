@@ -4,6 +4,7 @@
 #include "utils/domain/FileFingerprint.hpp"
 
 #include <rhbm_gem/data/io/DataRepository.hpp>
+#include <rhbm_gem/data/object/ModelAnalysisView.hpp>
 #include <rhbm_gem/data/object/ModelObject.hpp>
 
 #include <boost/json.hpp>
@@ -56,7 +57,13 @@ void TrainElementModel(const ElementModelTrainingRequest & request)
             const auto model = repository.LoadModel(key);
             if (model->GetKeyTag() != key)
                 throw std::invalid_argument("Saved Model key does not match the requested identity.");
-            const auto report = trainer.AddDataset(source, *model, serials);
+            if (const auto & joint = model->GetAnalysisView().GetJointResult(); joint && joint->metadata.simulation)
+                Logger::Log(LogLevel::Warning, "Training source " + source + " uses a simulated map.");
+            const auto map_processing = dataset.contains("map_processing") ?
+                NonEmptyString(dataset, "map_processing") : "unknown";
+            const auto report = trainer.AddDataset(source, *model, serials, map_processing);
+            for (const auto & warning : report.warnings)
+                Logger::Log(LogLevel::Warning, "Training source " + source + ": " + warning);
             std::ostringstream log;
             log << "Training source " << source << " qualified " << report.qualified_count << " / "
                 << report.requested_count << " targets";
@@ -70,6 +77,7 @@ void TrainElementModel(const ElementModelTrainingRequest & request)
     }
 
     const auto model = trainer.Fit(version, request.job_count);
+    for (const auto & warning : model.FeatureActivityWarnings()) Logger::Log(LogLevel::Warning, warning);
     const auto path = request.output_dir / "custom_element_model.json";
     model.Save(path);
     std::ostringstream log;

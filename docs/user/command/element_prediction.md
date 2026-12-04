@@ -51,6 +51,9 @@ The command computes performance after prediction and logs the results at
 
 The report counts excluded labels outside CNOS and displays undefined
 statistics as `N/A`. Evaluation leaves the prediction CSV byte-for-byte identical.
+The log and metadata warn when requested targets overlap a training inventory,
+when query and training share a reconstruction or structure, or when available
+provenance cannot establish their independence.
 
 ## Read the results
 

@@ -58,7 +58,8 @@ def main():
         manifest = root / "training.json"
         datasets = [
             {"database": train_b.name, "model_key": "train_b", "source_id": "B"},
-            {"database": train_a.name, "model_key": "train_a", "source_id": "A", "atom_ids": ids.name},
+            {"database": train_a.name, "model_key": "train_a", "source_id": "A", "atom_ids": ids.name,
+             "map_processing": "unsharpened"},
         ]
 
         def train(folder, jobs, inputs, success=True):
@@ -70,11 +71,27 @@ def main():
         model = root / "fit" / "custom_element_model.json"
         model_digest = digest(model)
         assert model_digest in log and "Qualified references: 55" in log, log
+        assert "Declared map processing is unknown" in log, log
+        assert "Inactive features" in log and "F1 distance sum" in log
         train("fit_parallel", 4, datasets[::-1])
         assert (root / "fit_parallel" / model.name).read_bytes() == model.read_bytes()
         train("fit", 2, datasets, success=False)
         assert digest(model) == model_digest
         train("duplicate", 1, [datasets[0], datasets[0]], success=False)
+        copied = root / "copied.sqlite"
+        shutil.copyfile(train_b, copied)
+        duplicate = {**datasets[0], "database": copied.name, "source_id": "B-copy"}
+        assert "Duplicate training atom" in train("duplicate_copy", 1, [datasets[0], duplicate], success=False)
+        assert not (root / "duplicate_copy" / model.name).exists()
+        rerun = root / "rerun.sqlite"
+        run(executable, "potential_analysis", "--select-chain", "A", "-a", root / "train_b.cif",
+            "-m", next((root / "train_b").glob("*.map")), "-d", rerun, "-k", "rerun", "-j", 1, "-v", 0)
+        duplicate = {**duplicate, "database": rerun.name, "model_key": "rerun"}
+        assert "Duplicate training atom" in train("duplicate_rerun", 1, [datasets[0], duplicate], success=False)
+        disjoint_ids = root / "disjoint.txt"
+        disjoint_ids.write_text("28\n")
+        disjoint = {**datasets[1], "source_id": "A-disjoint", "atom_ids": disjoint_ids.name}
+        assert "Qualified references: 56" in train("disjoint", 1, [*datasets, disjoint])
         ids.write_text("".join(f"{i}\n" for i in range(1, 28) if i % 4))
         only_cno = [{**dataset, "atom_ids": ids.name} for dataset in datasets]
         assert "missing a CNOS class" in train("missing_class", 1, only_cno, success=False)
@@ -84,19 +101,24 @@ def main():
         assert artifact["identities"][-1] == ["B", 28, 3]
         assert artifact["provenance"]["class_counts"] == [14, 14, 14, 13]
         assert artifact["provenance"]["training_sources"][0]["target_serials"] == list(range(1, 28))
+        assert artifact["provenance"]["training_sources"][0]["map_processing"] == "unsharpened"
+        assert artifact["provenance"]["training_sources"][0]["resolution_angstrom"] == 2.0
+        assert artifact["provenance"]["training_sources"][0]["simulation"] is False
         assert len({s["map_sha256"] for s in artifact["provenance"]["training_sources"]}) == 2
         assert len({s["joint_run_id"] for s in artifact["provenance"]["training_sources"]}) == 2
         assert artifact["states"]["integrated"]["columns"][0]["active"] is False
 
-        def predict(folder, *options, database=query, success=True):
-            return run(executable, "element_prediction", "-d", database, "-k", "query", "--assume-cnos",
+        def predict(folder, *options, database=query, key="query", success=True):
+            return run(executable, "element_prediction", "-d", database, "-k", key, "--assume-cnos",
                        "-o", root / folder, "-v", 3, *options, success=success)
 
         def csv_path(folder):
             return root / folder / "query_element_prediction.csv"
 
         custom = ("--element-model-file", model)
-        predict("prediction", *custom, "-j", 1)
+        log = predict("prediction", *custom, "-j", 1)
+        assert "Evaluation shares" not in log
+        assert "bundled model's historical" not in log
         original = csv_path("prediction").read_bytes()
         metadata = json.loads((root / "prediction" / "query_element_prediction_metadata.json").read_text())
         assert metadata["model_source"] == "custom"
@@ -107,7 +129,19 @@ def main():
         for jobs in (1, 2, 4):
             log = predict("evaluated", *custom, "--evaluate-labels", "-j", jobs)
             assert "Element Prediction Performance" in log and "28 / 28" in log, log
+            assert "Evaluation shares a structure with training source" in log, log
             assert csv_path("evaluated").read_bytes() == original
+
+        log = predict("overlap", *custom, "--evaluate-labels", database=train_a, key="train_a")
+        assert "Training-set evaluation includes 27 requested atoms from training source A" in log, log
+        log = predict("disjoint_query", *custom, "--evaluate-labels", "--atom-ids", disjoint_ids,
+                      database=train_a, key="train_a")
+        assert "disjoint targets from training reconstruction A" in log and "Training-set evaluation" not in log, log
+        no_provenance = root / "no_provenance.json"
+        no_provenance.write_text(json.dumps({**artifact, "provenance": {}}))
+        log = predict("unknown_sources", "--element-model-file", no_provenance, "--evaluate-labels")
+        assert "independence could not be confirmed" in log, log
+        assert csv_path("unknown_sources").read_bytes() == original
 
         ids.write_text("5\n2\n")
         log = predict("subset", *custom, "--atom-ids", ids, "--evaluate-labels")
@@ -133,11 +167,34 @@ def main():
         predict("absent", "--element-model-file", root / "absent.json", success=False)
         predict("empty_model", "--element-model-file", "", success=False)
         invalid = root / "invalid.json"
-        artifact["states"]["integrated"]["priors"][0] = "3ff0000000000000"
-        invalid.write_text(json.dumps(artifact))
+        invalid_priors = json.loads(model.read_text())
+        invalid_priors["states"]["integrated"]["priors"][0] = "3ff0000000000000"
+        invalid.write_text(json.dumps(invalid_priors))
         log = predict("invalid", "--element-model-file", invalid, success=False)
         assert "invalid empirical class prior" in log, log
         assert all(not csv_path(folder).exists() for folder in ("absent", "empty_model", "invalid"))
+
+        def deactivate(state, index):
+            zero = "0000000000000000"
+            one = "3ff0000000000000"
+            state["columns"][index].update(active=False, exponent=0, lower=zero, upper=zero, half_gap=zero,
+                                           mad_denominator=one, multiplier=one, zero_mad_fallback=False)
+            for row in state["references"]:
+                row[index] = zero
+
+        for index in (2, 3, 4):
+            deactivate(artifact["states"]["integrated"], index)
+        inactive = root / "inactive_signal.json"
+        inactive.write_text(json.dumps(artifact))
+        log = predict("inactive_signal", "--element-model-file", inactive)
+        assert "All Y5 signal features are inactive" in log, log
+        for state in artifact["states"].values():
+            deactivate(state, 1)
+        inactive = root / "inactive_geometry.json"
+        inactive.write_text(json.dumps(artifact))
+        log = predict("inactive_geometry", "--element-model-file", inactive, success=False)
+        assert "both F1 geometry features are inactive" in log, log
+        assert not csv_path("inactive_geometry").exists()
 
         predict("bundled")
         bundled = json.loads((root / "bundled" / "query_element_prediction_metadata.json").read_text())

@@ -47,6 +47,8 @@ public:
 
     const std::string & Version() const { return m_version; }
     const std::string & ArtifactSha256() const { return m_artifact_sha256; }
+    const boost::json::object & Provenance() const { return m_provenance; }
+    std::vector<std::string> FeatureActivityWarnings() const;
     const ClassificationClassCounts & ClassCounts() const { return m_class_counts; }
     const FittedClassificationState & FullGeometry() const { return m_full_geometry; }
     const FittedClassificationState & QualifiedGeometry() const { return m_qualified_geometry; }
@@ -59,6 +61,7 @@ private:
     FittedClassificationModel() = default;
     static FittedClassificationModel Load(const std::filesystem::path & path, bool bundled);
     static ClassificationClassCounts ValidateIdentities(std::span<const ClassificationReferenceIdentity> identities);
+    void ValidateGeometryActivity() const;
 
     std::string m_version, m_artifact_sha256;
     ClassificationClassCounts m_class_counts{};
