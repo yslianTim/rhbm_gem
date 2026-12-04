@@ -47,15 +47,8 @@ ClassificationSourceIdentity ReadClassificationSource(const ModelObject & model,
 
 ClassificationSourceIdentity ReadClassificationSource(const boost::json::object & source)
 {
-    auto run = ReadText(source, "joint_run_id");
-    auto pdb = ReadText(source, "pdb_id");
-    if (source.contains("joint_run"))
-    {
-        // The official v1 provenance used the accession as the source ID.
-        if (run.empty()) run = ReadText(source, "joint_run");
-        if (pdb.empty()) pdb = ReadText(source, "source_id");
-    }
-    return {std::move(run), ReadText(source, "model_sha256"), ReadText(source, "map_sha256"), CanonicalPdbId(std::move(pdb))};
+    return {ReadText(source, "joint_run_id"), ReadText(source, "model_sha256"), ReadText(source, "map_sha256"),
+        CanonicalPdbId(ReadText(source, "pdb_id"))};
 }
 
 bool SameClassificationReconstruction(const ClassificationSourceIdentity & left, const ClassificationSourceIdentity & right)
