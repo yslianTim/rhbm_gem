@@ -76,6 +76,9 @@ void BindPathCliField(
             field.cli_flags,
             [request, member = field.member](const std::string & value)
             {
+                if constexpr (std::is_same_v<Request, ElementPredictionRequest>)
+                    if (member == &ElementPredictionRequest::element_model_file && value.empty())
+                        throw CLI::ValidationError("--element-model-file", "Expected a nonempty model file path.");
                 request->*member = std::filesystem::path{ value };
             },
             field.help)

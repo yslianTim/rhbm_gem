@@ -29,6 +29,29 @@ Every listed atom must belong to the saved non-hydrogen Output selection. The
 complete finite non-hydrogen model still supplies the geometry context and the
 full accepted run supplies the Joint statistics.
 
+Use `--element-model-file ./models/custom_element_model.json` to load a fitted
+model from [element_model_training](/docs/user/command/element_model_training.md).
+If that file is missing or incompatible, the command exits with an error.
+
+## Evaluate known labels
+
+Add `--evaluate-labels` when the saved labels are suitable as ground truth.
+The command computes performance after prediction and logs the results at
+`-v 3`. With `--atom-ids`, it evaluates only the requested serials.
+
+- **Count** is the number of evaluated atoms with that reference element.
+- **Recall, precision, balanced accuracy and accuracy** are computed for each
+  element against the other three. Both integrated and geometry-fallback
+  predictions contribute.
+- **Overall accuracy** is the correct fraction of evaluated predictions.
+  **Overall balanced accuracy** is the mean of the four element recalls.
+- **Coverage** is the fraction of requested CNOS-labeled atoms with a
+  prediction. **Effective accuracy** divides correct predictions by all
+  requested CNOS-labeled atoms, including unavailable predictions.
+
+The report counts excluded labels outside CNOS and displays undefined
+statistics as `N/A`. Evaluation leaves the prediction CSV byte-for-byte identical.
+
 ## Read the results
 
 The command writes `<model-key>_element_prediction.csv` and
@@ -47,8 +70,9 @@ order, with the serial, chain, residue sequence and atom name for identification
 voting proportions. The `score_*` columns are uncalibrated prior-adjusted
 decision scores.
 
-The JSON sidecar records the model version and SHA-256, the saved model and Joint
-run identity, available provenance, result counts, worker count and timing.
+The JSON sidecar records the fitted model version, SHA-256, source and reference
+count, the saved model and Joint run identity, available provenance, result
+counts, worker count and timing.
 It also contains the CSV SHA-256 so the two files can be checked as a pair.
 The command publishes the sidecar last. An invalid model, malformed or
 inconsistent Joint evidence, or a target outside the saved Output selection
@@ -57,7 +81,7 @@ not reread the original map.
 
 ## Scope and limitations
 
-The model was verified on fixed high-resolution experimental cryo-EM
+The bundled model was verified on fixed high-resolution experimental cryo-EM
 reconstructions below 2.0 Å with user-designated unsharpened maps. Map
 processing history may be unavailable at runtime. The evidence establishes
 reproduction on those data. Performance on sharpened maps, lower-resolution
@@ -77,6 +101,8 @@ request = rg.ElementPredictionRequest()
 request.database_path = "analysis.sqlite"
 request.model_key_tag = "example"
 request.assume_cnos = True
+request.element_model_file = "models/custom_element_model.json"
+request.evaluate_labels = True
 request.output_dir = "results"
 request.job_count = 4
 result = rg.RunCommand(request)

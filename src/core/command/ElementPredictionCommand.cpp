@@ -1,4 +1,6 @@
 #include "detail/CommandRunner.hpp"
+#include "detail/ClassificationTargetSerials.hpp"
+#include "core/classifier/ClassificationEvaluation.hpp"
 #include "core/classifier/ElementClassifier.hpp"
 #include "utils/domain/FileFingerprint.hpp"
 
@@ -9,13 +11,13 @@
 
 #include <boost/json.hpp>
 
-#include <charconv>
 #include <chrono>
 #include <cmath>
 #include <fstream>
 #include <iomanip>
 #include <limits>
 #include <locale>
+#include <sstream>
 
 namespace rhbm_gem::core {
 namespace {
@@ -24,27 +26,6 @@ namespace fs = std::filesystem;
 namespace json = boost::json;
 using namespace classifier;
 using Clock = std::chrono::steady_clock;
-
-std::vector<int> ReadTargetSerials(const fs::path & path)
-{
-    if (path.empty()) return {};
-    std::ifstream stream(path);
-    if (!stream) throw std::invalid_argument("Cannot read atom serial inventory: " + path.string());
-    std::vector<int> ids;
-    std::string line;
-    while (std::getline(stream, line))
-    {
-        if (!line.empty() && line.back() == '\r') line.pop_back();
-        int serial{};
-        const auto [end, error] = std::from_chars(line.data(), line.data() + line.size(), serial);
-        if (error != std::errc{} || end != line.data() + line.size() || std::to_string(serial) != line)
-            throw std::invalid_argument("Expected one canonical atom serial per line at line " +
-                std::to_string(ids.size() + 1) + ".");
-        ids.push_back(serial);
-    }
-    if (!stream.eof() || ids.empty()) throw std::invalid_argument("Atom serial inventory is empty or unreadable.");
-    return ids;
-}
 
 std::string OutputStem(std::string_view key)
 {
@@ -88,6 +69,50 @@ std::string_view BranchName(ClassificationBranch branch)
     throw std::logic_error("Unknown classification branch.");
 }
 
+std::string Percent(std::optional<double> value)
+{
+    if (!value) return "N/A";
+    std::ostringstream text;
+    text.imbue(std::locale::classic());
+    text << std::fixed << std::setprecision(2) << *value * 100. << '%';
+    return text.str();
+}
+
+void LogClassificationEvaluation(const ModelObject & model, std::span<const ElementPrediction> predictions,
+    std::string_view model_version)
+{
+    std::vector<ClassificationOutcome> outcomes;
+    outcomes.reserve(predictions.size());
+    for (const auto & row : predictions)
+        outcomes.push_back({ClassificationLabel(model.FindAtomPtr(row.serial)->GetElement()), row.element});
+
+    const auto result = EvaluateClassification(outcomes);
+    if (!result.evaluated_count)
+        Logger::Log(LogLevel::Warning, "No element predictions with usable CNOS reference labels to evaluate.");
+    std::ostringstream log;
+    log.imbue(std::locale::classic());
+    log << "Element Prediction Performance\n" << "Model: " << model_version << '\n'
+        << "Element   Count   Recall  Precision   BA(OvR)  Acc.(OvR)\n";
+    for (std::size_t i = 0; i < result.per_element.size(); ++i)
+    {
+        const auto & metrics = result.per_element[i];
+        log << std::left << std::setw(7) << kClassificationClasses[i] << std::right
+            << std::setw(8) << metrics.support << std::setw(9) << Percent(metrics.recall)
+            << std::setw(11) << Percent(metrics.precision) << std::setw(10) << Percent(metrics.balanced_accuracy)
+            << std::setw(11) << Percent(metrics.accuracy) << '\n';
+    }
+    log << "Overall Accuracy          : " << Percent(result.accuracy) << '\n'
+        << "Overall Balanced Accuracy : " << Percent(result.balanced_accuracy) << '\n'
+        << "Prediction Coverage        : " << Percent(result.coverage) << '\n'
+        << "Effective Accuracy         : " << Percent(result.effective_accuracy) << '\n'
+        << "Evaluated                  : " << result.evaluated_count << " / " << result.labeled_count << '\n'
+        << "Requested                  : " << result.requested_count << '\n'
+        << "Correct predictions        : " << result.correct_count << '\n'
+        << "Unavailable (labeled)      : " << result.unavailable_count << '\n'
+        << "Excluded labels            : " << result.excluded_label_count;
+    Logger::Log(LogLevel::Info, log.str());
+}
+
 class ClassificationPublication
 {
 public:
@@ -107,7 +132,7 @@ public:
     fs::path Csv() const { return m_folder / "new.csv"; }
     fs::path Metadata() const { return m_folder / "new.json"; }
 
-    void Publish(const fs::path & csv, const fs::path & metadata, const fs::path & database)
+    void Publish(const fs::path & csv, const fs::path & metadata, const fs::path & database, const fs::path & model_file)
     {
         const std::array destinations{csv, metadata};
         const std::array originals{m_folder / "previous.csv", m_folder / "previous.json"};
@@ -117,7 +142,8 @@ public:
         {
             const auto status = fs::symlink_status(destinations[i]);
             exists[i] = fs::exists(status);
-            if (exists[i] && (!fs::is_regular_file(status) || fs::equivalent(destinations[i], database)))
+            if (exists[i] && (!fs::is_regular_file(status) || fs::equivalent(destinations[i], database) ||
+                (!model_file.empty() && fs::equivalent(destinations[i], model_file))))
                 throw std::runtime_error("Unsafe classification output destination: " + destinations[i].string());
         }
         try
@@ -156,6 +182,7 @@ private:
 };
 
 void WriteClassificationOutput(const ElementPredictionRequest & request, const ModelObject & model,
+    const FittedClassificationModel & fitted,
     const PreparedClassificationFeatures & features, std::span<const ElementPrediction> predictions,
     const ClassificationPredictionTimings & timing, Clock::time_point start,
     double snapshot_seconds, double artifact_seconds, double index_seconds, double inference_seconds,
@@ -221,8 +248,9 @@ void WriteClassificationOutput(const ElementPredictionRequest & request, const M
 
     const auto csv_sha = FileSha256(publication.Csv());
     json::object metadata{
-        {"output_format_version",1},{"model_version",kClassificationModelVersion},
-        {"artifact_sha256",kClassificationArtifactSha256},{"model_key",request.model_key_tag},
+        {"output_format_version",1},{"model_version",fitted.Version()},
+        {"artifact_sha256",fitted.ArtifactSha256()},{"model_source",request.element_model_file.empty() ? "bundled" : "custom"},
+        {"reference_count",fitted.Identities().size()},{"model_key",request.model_key_tag},
         {"joint_run_id",features.joint_run_id.empty() ? json::value{} : json::value{features.joint_run_id}},
         {"provenance",std::move(provenance)},{"assume_cnos",request.assume_cnos},
         {"target_scope",request.atom_ids_path.empty() ? "stored-non-hydrogen-output" : "explicit-output-serials"},
@@ -253,7 +281,7 @@ void WriteClassificationOutput(const ElementPredictionRequest & request, const M
     sidecar.open(publication.Metadata(), std::ios::binary);
     sidecar << json::serialize(metadata) << '\n';
     sidecar.close();
-    publication.Publish(csv, json_path, request.database_path);
+    publication.Publish(csv, json_path, request.database_path, request.element_model_file);
     Logger::Log(LogLevel::Info, "Saved element predictions to " + csv.string());
 }
 
@@ -268,6 +296,7 @@ CommandResult ExecuteElementPredictionCommand(const ElementPredictionRequest & r
         run.RequireExistingPath(options, &ElementPredictionRequest::database_path);
         run.RequireNonEmptyList(options, &ElementPredictionRequest::model_key_tag);
         run.RequireOptionalExistingPath(options, &ElementPredictionRequest::atom_ids_path);
+        run.RequireOptionalExistingPath(options, &ElementPredictionRequest::element_model_file);
         if (!options.assume_cnos)
             run.AddFieldValidationError(&ElementPredictionRequest::assume_cnos, "Explicit CNOS scope is required.");
     }, [&](const auto & options) {
@@ -282,7 +311,8 @@ CommandResult ExecuteElementPredictionCommand(const ElementPredictionRequest & r
             if (model->GetKeyTag() != options.model_key_tag)
                 throw std::invalid_argument("Saved Model key does not match the requested identity.");
             const auto model_start = Clock::now();
-            auto fitted = FittedClassificationModel::LoadBundled();
+            auto fitted = options.element_model_file.empty() ? FittedClassificationModel::LoadBundled() :
+                FittedClassificationModel::Load(options.element_model_file);
             const auto index_start = Clock::now();
             const ElementClassifier classifier(std::move(fitted));
             const auto preparation_start = Clock::now();
@@ -304,10 +334,11 @@ CommandResult ExecuteElementPredictionCommand(const ElementPredictionRequest & r
                 warn("The saved map is a simulation, outside the validated unsharpened experimental domain.");
             if (model->GetResolution() >= 2.)
                 warn("The stored resolution is outside the validated range below 2.0 angstrom.");
-            WriteClassificationOutput(options, *model, features, predictions, timing, start,
+            WriteClassificationOutput(options, *model, classifier.Model(), features, predictions, timing, start,
                 std::chrono::duration<double>(model_start - start).count(),
                 std::chrono::duration<double>(index_start - model_start).count(),
                 std::chrono::duration<double>(preparation_start - index_start).count(), inference_seconds, warnings);
+            if (options.evaluate_labels) LogClassificationEvaluation(*model, predictions, classifier.Model().Version());
             return true;
         }
         catch (const std::exception & error)

@@ -1,5 +1,7 @@
 #pragma once
 
+#include <rhbm_gem/utils/domain/GlobalEnumClass.hpp>
+
 #include <array>
 #include <cstddef>
 #include <optional>
@@ -11,6 +13,8 @@ namespace rhbm_gem {
 class ModelObject;
 
 namespace core::classifier {
+
+std::optional<std::size_t> ClassificationLabel(Element element);
 
 struct ClassificationFeatures
 {

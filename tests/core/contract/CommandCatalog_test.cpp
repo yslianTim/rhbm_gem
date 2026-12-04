@@ -168,6 +168,7 @@ std::vector<std::string> BuildExpectedCommandNames()
         "map_simulation",
         "rhbm_test",
         "element_prediction",
+        "element_model_training",
     };
 #ifdef RHBM_GEM_ENABLE_UMAP
     expected.emplace_back("atom_feature_embedding");

@@ -3,6 +3,8 @@
 #include "core/features/FeatureScaler.hpp"
 #include "core/classifier/FeatureTransformation.hpp"
 
+#include <boost/json/object.hpp>
+
 #include <filesystem>
 #include <vector>
 
@@ -22,6 +24,8 @@ struct ClassificationReferenceIdentity
     std::size_t label{};
 };
 
+using ClassificationClassCounts = std::array<std::size_t, kClassificationClasses.size()>;
+
 struct FittedClassificationState
 {
     std::size_t dimensions{};
@@ -39,14 +43,26 @@ class FittedClassificationModel
 public:
     static FittedClassificationModel Load(const std::filesystem::path & path);
     static FittedClassificationModel LoadBundled();
+    void Save(const std::filesystem::path & path) const;
 
+    const std::string & Version() const { return m_version; }
+    const std::string & ArtifactSha256() const { return m_artifact_sha256; }
+    const ClassificationClassCounts & ClassCounts() const { return m_class_counts; }
     const FittedClassificationState & FullGeometry() const { return m_full_geometry; }
     const FittedClassificationState & QualifiedGeometry() const { return m_qualified_geometry; }
     const FittedClassificationState & Integrated() const { return m_integrated; }
     std::span<const ClassificationReferenceIdentity> Identities() const { return m_identities; }
 
 private:
+    friend class ClassificationModelTrainer;
+
     FittedClassificationModel() = default;
+    static FittedClassificationModel Load(const std::filesystem::path & path, bool bundled);
+    static ClassificationClassCounts ValidateIdentities(std::span<const ClassificationReferenceIdentity> identities);
+
+    std::string m_version, m_artifact_sha256;
+    ClassificationClassCounts m_class_counts{};
+    boost::json::object m_provenance;
     FittedClassificationState m_full_geometry, m_qualified_geometry, m_integrated;
     std::vector<ClassificationReferenceIdentity> m_identities;
 };

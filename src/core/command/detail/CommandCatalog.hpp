@@ -205,7 +205,24 @@ struct RequestFieldCatalog<ElementPredictionRequest>
             RequestField{"model_key_tag", "-k,--model-key", "Saved Model key", &Self::model_key_tag},
             RequestField{"assume_cnos", "--assume-cnos", "Authorize C, N, O, S closed-set prediction", &Self::assume_cnos},
             RequestField{"atom_ids_path", "--atom-ids", "Optional file with one canonical Output serial per line",
-                &Self::atom_ids_path});
+                &Self::atom_ids_path},
+            RequestField{"evaluate_labels", "--evaluate-labels", "Evaluate predictions against stored CNOS labels",
+                &Self::evaluate_labels},
+            RequestField{"element_model_file", "--element-model-file", "Custom fitted element model JSON",
+                &Self::element_model_file});
+    }
+};
+
+template <>
+struct RequestFieldCatalog<ElementModelTrainingRequest>
+{
+    template <typename Visitor>
+    static void Visit(Visitor && visitor)
+    {
+        using Self = ElementModelTrainingRequest;
+        VisitFieldList(visitor,
+            RequestField{"training_manifest", "--training-manifest", "JSON manifest of labeled analysis snapshots",
+                &Self::training_manifest});
     }
 };
 
@@ -303,6 +320,7 @@ CommandResult ExecuteResultDumpCommand(const ResultDumpRequest & request);
 CommandResult ExecuteMapSimulationCommand(const MapSimulationRequest & request);
 CommandResult ExecuteRHBMTestCommand(const RHBMTestRequest & request);
 CommandResult ExecuteElementPredictionCommand(const ElementPredictionRequest & request);
+CommandResult ExecuteElementModelTrainingCommand(const ElementModelTrainingRequest & request);
 #ifdef RHBM_GEM_ENABLE_UMAP
 CommandResult ExecuteAtomFeatureEmbeddingCommand(const AtomFeatureEmbeddingRequest & request);
 #endif
@@ -359,6 +377,12 @@ inline constexpr auto kStableCommands = std::tuple{
         "Predict C, N, O, S elements from stored Joint signal and geometry",
         "ElementPredictionRequest",
         ExecuteElementPredictionCommand
+    },
+    CommandEntry<ElementModelTrainingRequest>{
+        "element_model_training",
+        "Fit the CNOS element model from labeled Joint analysis snapshots",
+        "ElementModelTrainingRequest",
+        ExecuteElementModelTrainingCommand
     },
 #ifdef RHBM_GEM_ENABLE_UMAP
     CommandEntry<AtomFeatureEmbeddingRequest>{

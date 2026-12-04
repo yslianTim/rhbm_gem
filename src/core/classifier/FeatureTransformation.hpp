@@ -2,11 +2,14 @@
 
 #include <array>
 #include <optional>
+#include <span>
 #include <stdexcept>
 
 namespace rhbm_gem::core::classifier {
 
 using FeatureVector = std::array<double, 5>;
+
+FeatureVector DecodeClassificationFeatures(const std::array<double, 2> & geometry, std::span<const double> signal);
 
 class FeatureTransformationError : public std::runtime_error
 {

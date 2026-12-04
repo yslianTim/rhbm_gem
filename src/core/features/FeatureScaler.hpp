@@ -28,6 +28,7 @@ struct MadColumn
 };
 
 MadColumn FitMadColumn(std::span<long double> scratch);
+MadColumn FitFrozenMadColumn(std::span<double> scratch);
 double TransformMadValue(double value, const MadColumn & column);
 double TransformFrozenMadValue(double value, const MadColumn & column);
 

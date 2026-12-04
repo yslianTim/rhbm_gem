@@ -1,7 +1,7 @@
 # Element prediction
 
 `element_prediction` predicts the closed classes C, N, O and S from a read-only
-SQLite v28 snapshot. It uses a fixed fitted model with 12,426 references from
+SQLite v28 snapshot. The default fitted model has 12,426 references from
 eight Apoferritin reconstructions. The caller explicitly authorizes the class
 scope. The existing non-hydrogen mask and persisted Output identities define
 eligible targets. Atom names and residues are carried into result identifiers.
@@ -29,10 +29,12 @@ finite-value, zero-denominator, midpoint and underflow behavior are preserved.
 
 ## Model and inference
 
-`FittedClassificationModel` loads the bundled versioned JSON. The compiled
-SHA-256 identifies the expected artifact before the loader parses it. Model
-metadata, class order, priors, active dimensions, preprocessing and canonical
-reference identities are validated. There are distinct full Geometry, qualified
+`FittedClassificationModel` validates the versioned JSON contract for both
+bundled and custom files. The bundled loader verifies the compiled SHA-256
+before parsing and checks the official inventory and class counts. The custom
+loader checks the inventory, derives class counts and verifies empirical priors.
+The SHA-256 in prediction metadata identifies the exact bytes parsed.
+There are distinct full Geometry, qualified
 Geometry and integrated states. Each has its own scaler, priors and matrix.
 All three matrices map to the same strictly ordered accession and serial
 inventory. The active integrated layout is the compact projection of
@@ -64,6 +66,24 @@ Parallel prediction partitions query rows while preserving canonical order.
 The immutable reference data is shared and each row has its own candidate
 workspace. Timings for concurrent inference stages sum worker time. CSV and
 JSON are staged together, with the checksum-bearing sidecar published last.
+
+## Training and evaluation
+
+`ClassificationModelTrainer` prepares features separately for each SQLite
+snapshot and pools only labeled Output atoms with both F1 and Y5. It orders the
+reference population by source ID and serial. It fits the magnitude asinh
+anchor from the median relative magnitude, then fits MAD scalers in binary64
+and estimates empirical class priors. The three states share the qualified
+reference inventory. The artifact stores the source selection, Joint run
+identity, available model and map fingerprints, and qualification counts.
+Format v2 adds an explicit MAD activity bit for constant training columns.
+Inactive columns contribute zero after scaling. Format v1 remains readable.
+
+`ClassificationEvaluation` builds its confusion matrix only from valid CNOS
+reference labels paired with valid predictions. Coverage and effective
+accuracy use all requested CNOS-labeled atoms as their denominator. The command
+reads the labels only after classification and reports undefined ratios as
+`N/A`. Use an independent labeled snapshot for model qualification.
 
 ## Resource layout and correctness checks
 

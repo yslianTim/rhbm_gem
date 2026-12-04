@@ -142,6 +142,13 @@ struct ElementPredictionRequest : public CommandRequestBase
     std::string model_key_tag{};
     bool assume_cnos{false};
     std::filesystem::path atom_ids_path{};
+    bool evaluate_labels{false};
+    std::filesystem::path element_model_file{};
+};
+
+struct ElementModelTrainingRequest : public CommandRequestBase
+{
+    std::filesystem::path training_manifest{};
 };
 
 #ifdef RHBM_GEM_ENABLE_UMAP

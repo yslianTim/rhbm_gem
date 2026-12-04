@@ -92,6 +92,18 @@ features::AcceptedJointSignal PrepareJointSignal(const JointAnalysisResult & joi
 
 } // namespace
 
+std::optional<std::size_t> ClassificationLabel(Element element)
+{
+    switch (element)
+    {
+    case Element::CARBON: return 0;
+    case Element::NITROGEN: return 1;
+    case Element::OXYGEN: return 2;
+    case Element::SULFUR: return 3;
+    default: return {};
+    }
+}
+
 PreparedClassificationFeatures PrepareClassificationFeatures(const ModelObject & model, std::span<const int> serials)
 {
     const auto start = Clock::now();

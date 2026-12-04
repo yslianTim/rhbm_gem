@@ -9,6 +9,7 @@ set(RHBM_GEM_COMMAND_SOURCES
     core/command/detail/SimulationManifest.cpp
     core/command/PotentialAnalysisCommand.cpp
     core/command/ElementPredictionCommand.cpp
+    core/command/ElementModelTrainingCommand.cpp
     core/command/PotentialDisplayCommand.cpp
     core/command/ResultDumpCommand.cpp
 )
@@ -50,6 +51,8 @@ target_sources(rhbm_gem PRIVATE
     core/estimator/joint_component/PostJointQScore.cpp
     core/features/JointModelResponse.cpp
     core/classifier/ClassificationFeatures.cpp
+    core/classifier/ClassificationEvaluation.cpp
+    core/classifier/ClassificationModelTrainer.cpp
     core/features/JointSignalFeatures.cpp
     core/classifier/FittedClassificationModel.cpp
     core/classifier/ElementClassifier.cpp

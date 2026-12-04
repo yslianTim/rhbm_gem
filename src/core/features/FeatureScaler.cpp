@@ -10,7 +10,8 @@
 namespace rhbm_gem::core::features {
 namespace {
 
-auto FindMiddleValues(std::span<long double> values)
+template<class Real>
+auto FindMiddleValues(std::span<Real> values)
 {
     const auto middle = values.begin() + static_cast<std::ptrdiff_t>(values.size() / 2);
     std::nth_element(values.begin(), middle, values.end());
@@ -55,9 +56,8 @@ double TransformMad(double raw, const MadColumn & column)
     return value;
 }
 
-} // namespace
-
-MadColumn FitMadColumn(std::span<long double> scratch)
+template<class Real>
+MadColumn FitMad(std::span<Real> scratch)
 {
     if (scratch.empty()) throw MadScalingError("empty training column");
     for (std::size_t i = 0; i < scratch.size(); ++i)
@@ -73,30 +73,50 @@ MadColumn FitMadColumn(std::span<long double> scratch)
     // Normalize the exponent before subtracting. Retain both median endpoints
     // to preserve half-ULP offsets that would round away in a single midpoint.
     column.exponent = std::ilogb(std::max(std::abs(*minimum), std::abs(*maximum)));
-    column.multiplier = -column.exponent < std::numeric_limits<long double>::max_exponent ?
-        std::scalbn(1.0L, -column.exponent) : 0.0L;
+    column.multiplier = -column.exponent < std::numeric_limits<Real>::max_exponent ?
+        std::scalbn(Real{1}, -column.exponent) : Real{0};
     for (std::size_t i = 0; i < scratch.size(); ++i)
     {
         try { scratch[i] = ScaleExponent(scratch[i], column); }
         catch (const MadScalingError & error) { throw MadScalingError(error.what(), i); }
     }
-    std::tie(column.lower, column.upper) = FindMiddleValues(scratch);
-    const auto gap = column.upper - column.lower;
-    column.half_gap = gap * 0.5L;
-    if (column.half_gap * 2 != gap)
+    const auto [lower, upper] = FindMiddleValues(scratch);
+    column.lower = lower;
+    column.upper = upper;
+    const auto gap = upper - lower;
+    const auto half_gap = gap * Real{0.5};
+    column.half_gap = half_gap;
+    if (half_gap * 2 != gap)
         throw MadScalingError("median midpoint underflows in scaled coordinates");
     for (auto & value : scratch) value = std::abs(Center(value, column));
     auto [mad_lower, mad_upper] = FindMiddleValues(scratch);
     column.zero_mad_fallback = mad_upper == 0;
     if (column.zero_mad_fallback)
     {
-        const auto positive_end = std::remove(scratch.begin(), scratch.end(), 0.0L);
+        const auto positive_end = std::remove(scratch.begin(), scratch.end(), Real{0});
         std::tie(mad_lower, mad_upper) = FindMiddleValues(std::span{scratch.begin(), positive_end});
     }
     const auto mad = std::midpoint(mad_lower, mad_upper);
-    if (mad < std::numeric_limits<long double>::min())
+    if (mad < std::numeric_limits<Real>::min())
         throw MadScalingError("MAD scale underflows in scaled coordinates");
     column.denominator = kMadNormalConsistencyFactor * mad;
+    return column;
+}
+
+} // namespace
+
+MadColumn FitMadColumn(std::span<long double> scratch)
+{
+    return FitMad(scratch);
+}
+
+MadColumn FitFrozenMadColumn(std::span<double> scratch)
+{
+    auto column = FitMad(scratch);
+    if (!column.active)
+        column.multiplier = column.denominator = 1.;
+    else if (column.exponent < -1023 || column.exponent > 1023)
+        throw MadScalingError("column exponent exceeds the binary64 artifact range");
     return column;
 }
 

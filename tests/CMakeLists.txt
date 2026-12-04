@@ -218,6 +218,7 @@ set(INTEGRATION_COMMAND_TEST_SOURCES
 )
 
 set(CLASSIFICATION_TEST_SOURCES
+    core/classifier/ClassificationEvaluation_test.cpp
     core/classifier/ClassificationFeatures_test.cpp
     core/classifier/FittedClassificationModel_test.cpp
     core/classifier/ElementClassifier_test.cpp
@@ -477,6 +478,12 @@ if(DEFINED Python_EXECUTABLE AND NOT Python_EXECUTABLE STREQUAL "")
             $<TARGET_FILE:rhbm_gem_cli>)
     set_tests_properties(joint_workflow_cli_smoke_test
         PROPERTIES LABELS "core;domain:integration;intent:command;joint:workflow" TIMEOUT 300
+        ENVIRONMENT "OMP_NUM_THREADS=1")
+    add_test(NAME element_model_training_cli_smoke_test
+        COMMAND ${Python_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tests/integration/element_model_training_cli_smoke.py
+            $<TARGET_FILE:rhbm_gem_cli>)
+    set_tests_properties(element_model_training_cli_smoke_test
+        PROPERTIES LABELS "core;domain:integration;intent:command" TIMEOUT 300
         ENVIRONMENT "OMP_NUM_THREADS=1")
     add_test(
         NAME command_scaffold_smoke_test

@@ -1,9 +1,34 @@
 #include "core/classifier/FeatureTransformation.hpp"
 
+#include <boost/json.hpp>
+
 #include <cmath>
 #include <limits>
 
 namespace rhbm_gem::core::classifier {
+
+FeatureVector DecodeClassificationFeatures(const std::array<double, 2> & geometry, std::span<const double> signal)
+{
+    const auto dimensions = geometry.size() + signal.size();
+    if (dimensions > FeatureVector{}.size())
+        throw std::invalid_argument("Incorrect number of classification features.");
+    boost::json::array encoded;
+    encoded.reserve(dimensions);
+    for (std::size_t i = 0; i < dimensions; ++i)
+    {
+        const auto raw = i < geometry.size() ? geometry[i] : signal[i - geometry.size()];
+        if (!std::isfinite(raw)) throw std::runtime_error("Nonfinite classification feature.");
+        encoded.emplace_back(raw);
+    }
+    // The frozen fit consumed a decimal cache through Boost.JSON's imprecise
+    // number decoder. Reproduce that boundary for fresh binary64 features.
+    boost::json::parse_options options;
+    options.numbers = boost::json::number_precision::imprecise;
+    const auto decoded = boost::json::parse(boost::json::serialize(encoded), {}, options);
+    FeatureVector packed{};
+    for (std::size_t i = 0; i < dimensions; ++i) packed[i] = decoded.as_array()[i].as_double();
+    return packed;
+}
 
 double TransformNonlinearValue(double raw, std::optional<double> asinh_anchor)
 {

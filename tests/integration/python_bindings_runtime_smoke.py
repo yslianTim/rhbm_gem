@@ -37,6 +37,7 @@ def assert_module_surface() -> None:
     assert hasattr(m.CommandOutcome, "JOINT_NOT_CONVERGED")
     assert hasattr(m, "RunCommand")
     assert hasattr(m, "ElementPredictionRequest")
+    assert hasattr(m, "ElementModelTrainingRequest")
     assert not hasattr(m, "AtomClassificationRequest")
     assert not hasattr(m, "UmapEmbeddingRequest")
     assert hasattr(m, "PainterType")
@@ -77,6 +78,7 @@ def assert_module_surface() -> None:
 def assert_request_objects_are_usable() -> None:
     request_types = [
         m.ElementPredictionRequest,
+        m.ElementModelTrainingRequest,
         m.PotentialAnalysisRequest,
         m.PotentialDisplayRequest,
         m.ResultDumpRequest,
@@ -101,6 +103,17 @@ def assert_request_objects_are_usable() -> None:
         assert has_database_path == (request_type.__name__ in DATABASE_REQUEST_TYPES), (
             f"{request_type.__name__} database_path presence mismatch"
         )
+
+    prediction = m.ElementPredictionRequest()
+    assert prediction.evaluate_labels is False
+    prediction.evaluate_labels = True
+    prediction.element_model_file = "model.json"
+    assert prediction.evaluate_labels is True
+    assert Path(prediction.element_model_file).name == "model.json"
+    training = m.ElementModelTrainingRequest()
+    training.training_manifest = "training.json"
+    assert Path(training.training_manifest).name == "training.json"
+    assert not m.RunCommand(training).succeeded
 
     simulation = m.MapSimulationRequest()
     simulation.model_file_path = str(PROJECT_ROOT / "tests" / "fixtures" / "test_model.cif")
