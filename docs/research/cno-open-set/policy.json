@@ -1,0 +1,53 @@
+{
+  "m": 1,
+  "alpha": 0.1,
+  "method": "conformal",
+  "development": [
+    "8DQV",
+    "6CVM"
+  ],
+  "regression": [
+    "8DQV",
+    "9EVX",
+    "6CVM"
+  ],
+  "declared_final": [
+    "8TO5",
+    "9GHE"
+  ],
+  "reference": "B3",
+  "calibration_sources": {
+    "I": "7N8O",
+    "G": "6V21"
+  },
+  "calibration_input_sha256": {
+    "7N8O": "9525f69f443a9d09d08e3e5a787e9e830093cb8e7a62108e990c1b58c46029a4",
+    "6V21": "ab7aa42be170777110586b2ed6a383ac56b7658ed2f50c3eec650b0391b50ff6"
+  },
+  "calibration_sample_sha256": "2ea9394831cf5681cad0f46680644a0bcc6b0355b7216a26d8207f91714336ea",
+  "calibrated_support": {
+    "I": {
+      "C": 4288,
+      "N": 1087,
+      "O": 1156
+    },
+    "G": {
+      "C": 887,
+      "N": 248,
+      "O": 347
+    }
+  },
+  "empirical_thresholds": {
+    "I": {
+      "C": 1.6028579483879681,
+      "N": 1.9188963240998373,
+      "O": 2.938824680631982
+    },
+    "G": {
+      "C": 7.241784978002619e-06,
+      "N": 2.217971586953684e-06,
+      "O": 5.138623749896625e-06
+    }
+  },
+  "selection": "Prefer satisfying all known-element targets on pooled development, maximize Other recall, then known effective accuracy, then m=3 or smaller m, empirical quantile, and lower alpha"
+}

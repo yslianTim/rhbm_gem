@@ -6,7 +6,7 @@
 
 現行命令以 `--assume-cnos` 授權四類預測。使用完整有限非氫模型當作幾何上下文，在已儲存的 Output 內預測。F1 的兩欄是 2 Å 內距離總和及最近距離。Y5 的三欄是相對 Own Signal 積分量、相對 width 及 signed charge fraction，沿用 accepted Output/Buffer 中位數。模型含三個 reference states，以 Geometry top-51 搜尋後，用 Geometry 權重 1、Signal 權重 0.1 的 squared distance 重排 top-15，以 empirical prior 指數 0.5 修正投票。合法缺失 Signal 時用 full Geometry；無有效 Geometry 時回傳 unavailable。完整欄位及 C++／Python 契約見 [developer guide](../../developer/element-prediction.md) 和 [user guide](../../user/command/element_prediction.md)。
 
-凍結 artifact 的 model version 為 `atom-classification-v1`，format v1，12,426 個參考點。類別 C/N/O/S 的數量分別為 7,094／1,987／3,297／48。artifact digest、三個 frozen scaler 与 priors、逐組預測 SHA-256、側車 metadata 與各階段耗時收錄於 [b0.json](b0.json)。現行 training CLI 另重建出 format v2 artifact，且四類 inventory 數量吻合。研究比較的 B0 固定使用內建 v1 bytes。
+凍結 artifact 的 model version 為 `atom-classification-v1`，format v1，12,426 個參考點。類別 C/N/O/S 的數量分別為 7,094／1,987／3,297／48。artifact digest、三個 frozen scaler 與 priors、逐組預測 SHA-256、側車 metadata 與各階段耗時收錄於 [b0.json](b0.json)。現行 training CLI 另重建出 format v2 artifact，且四類 inventory 數量吻合。研究比較的 B0 固定使用內建 v1 bytes。
 
 | Reconstruction | Output | Accuracy | Macro recall | Wall 秒 | Peak RSS GiB |
 |---|---:|---:|---:|---:|---:|
@@ -18,7 +18,7 @@
 
 ## 分割與來源
 
-[分割清單](../../../resources/tools/cno-open-set/split.tsv) 固定八個 reference reconstructions 和三組歷史基準的所有既存 Output chains。6Z9E 與 6Z9F 應使用 EMD-11121 和 EMD-11122。實際 SHA-256 分別與內建 provenance 及原始檔吻合。六個 human/mouse apoferritin reconstruction 群成員可能有接近的序列與形態；八組均屬 apoferritin family，包括同研究的 nested data subsets。統計推論應以 reconstruction 或家族為單位。 [EMD-11121](https://www.ebi.ac.uk/emdb/EMD-11121) [EMD-11122](https://www.ebi.ac.uk/emdb/EMD-11122)
+[分割清單](../../../resources/tools/cno-open-set/split.tsv) 固定八個 reference reconstructions 和三組歷史基準的所有既存 Output chains。6Z9E 與 6Z9F 應使用 EMD-11121 和 EMD-11122。實際 SHA-256 分別與內建 provenance 及原始檔吻合。八組均屬 apoferritin family（六組人類、兩組小鼠），有接近的序列與形態，包括同研究的 nested data subsets。統計推論應以 reconstruction 或家族為單位。 [EMD-11121](https://www.ebi.ac.uk/emdb/EMD-11121) [EMD-11122](https://www.ebi.ac.uk/emdb/EMD-11122)
 
 7N8O 的新合格 PSII 快照提供 Integrated 校準，6V21 的既有 apoferritin 快照提供真實 Signal-unavailable 校準。6V21 與 reference 有同家族依賴；7N8O 和歷史 9EVX 同屬 PSII。政策開發預先只用歷史 8DQV（醛縮酶）與 6CVM（β-半乳糖苷酶），9EVX 保留作歷史回歸。這兩個開發資料與歷史 regression 有明示的用途重疊。完整同分布或跨家族的 exchangeability 未建立。最終保留 8TO5（phycobilisome）既存 Output chains A,B,M,N，凍結政策前只盤點 accession、解析度及 selection。 [7N8O](https://www.ebi.ac.uk/emdb/EMD-24239) [6V21](https://www.ebi.ac.uk/emdb/EMD-21024) [8TO5](https://www.ebi.ac.uk/emdb/EMD-41435)
 
