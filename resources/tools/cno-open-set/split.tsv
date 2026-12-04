@@ -1,0 +1,15 @@
+role	pdb	emdb	chains	database	model	map
+reference	6Z6U	11103	A,YA	shared	6z6u.cif	emd_11103_unsharpened.map
+reference	6Z9E	11121	A,FB	previous/6z9e.sqlite	6z9e.cif	emd_11121_unsharpened.map
+reference	6Z9F	11122	A,EB	previous/6z9f.sqlite	6z9f.cif	emd_11122_unsharpened.map
+reference	7A6A	11668	A,EB	previous/7a6a.sqlite	7a6a.cif	emd_11668_unsharpened.map
+reference	7A6B	11669	A,EB	previous/7a6b.sqlite	7a6b.cif	emd_11669_unsharpened.map
+reference	7KOD	22972	A,Y	shared	7kod.cif	emd_22972_unsharpened.map
+reference	7VD8	31910	A,PM	shared	7vd8.cif	emd_31910_unsharpened.map
+reference	8RQB	19436	A,CB	shared	8rqb.cif	emd_19436_unsharpened.map
+regression	8DQV	27661	A,B,U,V	shared	8dqv.cif	emd_27661_unsharpened.map
+regression	9EVX	50019	A,B	previous/9evx.sqlite	9evx.cif	emd_50019_unsharpened.map
+regression	6CVM	7770	A,Y	shared	6cvm.cif	emd_7770_unsharpened.map
+fallback-calibration	6V21	21024	A,Y	shared	6v21.cif	emd_21024_unsharpened.map
+integrated-calibration	7N8O	24239	A,B	new/7n8o.sqlite	7n8o.cif	emd_24239_unsharpened.map
+test	8TO5	41435	A,B,M,N	shared	8to5.cif	emd_41435_unsharpened.map
