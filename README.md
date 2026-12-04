@@ -41,7 +41,7 @@ and Adequate Local Conditioning qualify those points to donate to Halo reconstru
 ```sh
 RHBM-GEM potential_analysis -a model.cif -m map.mrc -d joint.sqlite -k example
 RHBM-GEM result_dump --printer joint -d joint.sqlite -k example -o results
-RHBM-GEM element_prediction -d joint.sqlite -k example --assume-cnos -o results
+RHBM-GEM element_prediction -d joint.sqlite -k example -o results
 ```
 
 Joint output contains A/tau/C, component availability and runtime convergence.

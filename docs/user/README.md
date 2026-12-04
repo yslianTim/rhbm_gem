@@ -9,7 +9,7 @@ Start here if you want to set up your environment, install RHBM-GEM, and run it 
 3. Run [`resources/examples/python/00_quickstart.py`](/resources/examples/python/00_quickstart.py) for a short Python quickstart example after installation.
 4. Run [`resources/examples/python/01_end_to_end_from_three_examples.py`](/resources/examples/python/01_end_to_end_from_three_examples.py) for the full example workflow with three downloaded example inputs through the Python bindings.
 5. Use [`element_prediction`](/docs/user/command/element_prediction.md) to predict C, N, O or S from a saved Joint analysis.
-6. Use [`element_model_training`](/docs/user/command/element_model_training.md) to fit a custom CNOS model from labeled Joint analyses.
+6. Use [`element_model_training`](/docs/user/command/element_model_training.md) to fit a custom CNO open-set model from labeled reference and calibration snapshots.
 7. Use [`atom_feature_embedding`](/docs/user/command/atom_feature_embedding.md) to compute a two-dimensional representation of atomic features from a saved Joint analysis.
 
 If you need to change project internals, extend commands, or understand the repository architecture, switch to [`docs/developer/README.md`](/docs/developer/README.md).
