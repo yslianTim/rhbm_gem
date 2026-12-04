@@ -6,30 +6,22 @@
 
 namespace rhbm_gem::core::classifier {
 
-enum class ClassificationBranch { Integrated, GeometryFallback, Unavailable };
-
 struct ElementPrediction
 {
     int serial{};
-    std::optional<std::size_t> element;
-    ClassificationBranch branch{ClassificationBranch::Unavailable};
+    std::optional<std::size_t> candidate, element;
+    PredictionStatus status{PredictionStatus::Unavailable};
     bool geometry_available{}, signal_available{};
     std::string failure_reason;
-    std::array<double, 4> raw_votes{}, adjusted_scores{};
-};
-
-struct ClassificationTrace
-{
-    std::optional<FeatureVector> qualified_geometry, integrated, full_geometry;
-    std::vector<KnnNeighbor> candidates, neighbors;
+    ClassValues raw_votes{}, adjusted_scores{};
+    RejectionScores nonconformity;
+    RejectionDecision rejection;
 };
 
 struct ClassificationPredictionTimings
 {
-    double candidate_search{}, reranking{}, voting{}, fallback{};
+    double transformation{}, candidate_search{}, reranking{}, voting{}, rejection{};
 };
-
-bool AllowsGeometryFallback(std::string_view failure);
 
 class ElementClassifier
 {
@@ -37,14 +29,14 @@ public:
     explicit ElementClassifier(FittedClassificationModel model);
     const FittedClassificationModel & Model() const { return m_model; }
 
-    ElementPrediction Predict(const ClassificationFeatures & features, ClassificationTrace * trace = nullptr,
-        ClassificationPredictionTimings * timing = nullptr) const;
+    ElementPrediction Predict(const ClassificationFeatures & features, ClassificationPredictionTimings * timing = nullptr) const;
     std::vector<ElementPrediction> Predict(std::span<const ClassificationFeatures> features, int jobs,
         ClassificationPredictionTimings * timing = nullptr) const;
 
 private:
     FittedClassificationModel m_model;
-    KnnClassifier m_full_geometry, m_qualified_geometry;
+    std::vector<std::size_t> m_labels;
+    KnnClassifier m_geometry;
 };
 
 } // namespace rhbm_gem::core::classifier

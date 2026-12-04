@@ -38,10 +38,13 @@ void TrainElementModel(const ElementModelTrainingRequest & request)
     const auto version = NonEmptyString(manifest, "model_version");
     const auto & datasets = manifest.at("datasets").as_array();
     if (datasets.empty()) throw std::invalid_argument("Training manifest must contain at least one dataset.");
+    const auto * calibration = manifest.if_contains("calibration");
+    if (!calibration || !calibration->is_object())
+        throw std::invalid_argument("Training manifest requires Integrated and Geometry calibration datasets.");
 
     const auto base = request.training_manifest.parent_path();
     ClassificationModelTrainer trainer;
-    for (const auto & value : datasets)
+    const auto read_dataset = [&](const json::value & value, std::optional<RejectionView> view)
     {
         const auto & dataset = value.as_object();
         const auto database = base / NonEmptyString(dataset, "database");
@@ -61,19 +64,29 @@ void TrainElementModel(const ElementModelTrainingRequest & request)
                 Logger::Log(LogLevel::Warning, "Training source " + source + " uses a simulated map.");
             const auto map_processing = dataset.contains("map_processing") ?
                 NonEmptyString(dataset, "map_processing") : "unknown";
-            const auto report = trainer.AddDataset(source, *model, serials, map_processing);
+            const auto report = view ? trainer.AddCalibrationDataset(*view, source, *model, serials, map_processing) :
+                trainer.AddDataset(source, *model, serials, map_processing);
             for (const auto & warning : report.warnings)
                 Logger::Log(LogLevel::Warning, "Training source " + source + ": " + warning);
             std::ostringstream log;
-            log << "Training source " << source << " qualified " << report.qualified_count << " / "
+            log << (view ? "Calibration source " : "Training source ") << source << " qualified " << report.qualified_count << " / "
                 << report.requested_count << " targets";
             for (const auto & [reason, count] : report.excluded) log << '\n' << "  Excluded " << reason << ": " << count;
             Logger::Log(LogLevel::Info, log.str());
         }
         catch (const std::exception & error)
         {
-            throw std::runtime_error("Training source " + source + ": " + error.what());
+            throw std::runtime_error(std::string(view ? "Calibration source " : "Training source ") + source + ": " + error.what());
         }
+    };
+    for (const auto & dataset : datasets) read_dataset(dataset, {});
+    for (const auto & [name, view] : {std::pair{"integrated", RejectionView::Integrated},
+                                     std::pair{"geometry", RejectionView::Geometry}})
+    {
+        const auto * sources = calibration->as_object().if_contains(name);
+        if (!sources || !sources->is_array() || sources->as_array().empty())
+            throw std::invalid_argument(std::string("Training manifest requires a nonempty calibration array for ") + name + ".");
+        for (const auto & source : sources->as_array()) read_dataset(source, view);
     }
 
     const auto model = trainer.Fit(version, request.job_count);

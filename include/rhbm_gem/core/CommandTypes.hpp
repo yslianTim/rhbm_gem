@@ -140,7 +140,6 @@ struct ElementPredictionRequest : public CommandRequestBase
 {
     std::filesystem::path database_path{};
     std::string model_key_tag{};
-    bool assume_cnos{false};
     std::filesystem::path atom_ids_path{};
     bool evaluate_labels{false};
     std::filesystem::path element_model_file{};

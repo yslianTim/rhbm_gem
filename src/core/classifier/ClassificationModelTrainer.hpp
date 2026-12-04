@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/classifier/FittedClassificationModel.hpp"
+#include "core/classifier/ClassificationFeatures.hpp"
 
 #include <map>
 
@@ -21,6 +22,8 @@ class ClassificationModelTrainer
 public:
     ClassificationTrainingReport AddDataset(std::string source_id, const ModelObject & model,
         std::span<const int> serials = {}, std::string_view map_processing = "unknown");
+    ClassificationTrainingReport AddCalibrationDataset(RejectionView view, std::string source_id,
+        const ModelObject & model, std::span<const int> serials = {}, std::string_view map_processing = "unknown");
     FittedClassificationModel Fit(std::string model_version, int jobs = 1);
 
 private:
@@ -32,6 +35,13 @@ private:
 
     std::vector<Reference> m_references;
     std::map<std::string, boost::json::object> m_sources;
+    struct CalibrationObservation
+    {
+        std::size_t label{};
+        ClassificationFeatures features;
+    };
+    std::array<std::map<std::string, boost::json::object>, 2> m_calibration_sources;
+    std::array<std::vector<CalibrationObservation>, 2> m_calibration;
 };
 
 } // namespace core::classifier

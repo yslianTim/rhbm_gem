@@ -32,7 +32,7 @@ void SaveClassificationFixture(const fs::path & path, const std::string & key)
     DataRepository(path).SaveModel(model, key);
 }
 
-TEST(ElementPredictionCommand, CliRequiresExplicitScopeAndWritesVerifiedReadOnlyResults)
+TEST(ElementPredictionCommand, CliDefaultsToOpenSetAndWritesVerifiedReadOnlyResults)
 {
     const command_test::ScopedTempDir sandbox("element_prediction");
     const auto database = sandbox.path() / "input.sqlite";
@@ -52,9 +52,6 @@ TEST(ElementPredictionCommand, CliRequiresExplicitScopeAndWritesVerifiedReadOnly
         for (auto & arg : args) argv.push_back(arg.data());
         return RunCommandCLI(static_cast<int>(argv.size()), argv.data());
     };
-    EXPECT_NE(run(), 0);
-    EXPECT_FALSE(fs::exists(results));
-    args.emplace_back("--assume-cnos");
     ASSERT_EQ(run(), 0);
     const auto csv = results / "query_element_prediction.csv";
     ASSERT_TRUE(fs::is_regular_file(csv));
@@ -62,7 +59,7 @@ TEST(ElementPredictionCommand, CliRequiresExplicitScopeAndWritesVerifiedReadOnly
     const auto metadata = json::parse(sidecar).as_object();
     EXPECT_EQ(metadata.at("target_scope").as_string(), "explicit-output-serials");
     EXPECT_EQ(metadata.at("target_count").to_number<int>(), 1);
-    EXPECT_EQ(metadata.at("fallback_count").to_number<int>(), 1);
+    EXPECT_EQ(metadata.at("status_counts").as_object().at("unavailable").to_number<int>(), 1);
     EXPECT_EQ(metadata.at("csv_sha256").as_string(), FileSha256(csv));
     EXPECT_EQ(FileSha256(database), before);
     EXPECT_EQ(fs::last_write_time(database), state);
@@ -80,7 +77,6 @@ TEST(ElementPredictionCommand, RejectsOutOfScopeAndPreservesResultsOnPublication
     ElementPredictionRequest request;
     request.database_path = sandbox.path() / "input.sqlite";
     request.model_key_tag = "../query";
-    request.assume_cnos = true;
     request.output_dir = sandbox.path();
     request.atom_ids_path = sandbox.path() / "ids.txt";
     SaveClassificationFixture(request.database_path, request.model_key_tag);

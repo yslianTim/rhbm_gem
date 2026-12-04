@@ -203,10 +203,9 @@ struct RequestFieldCatalog<ElementPredictionRequest>
         VisitFieldList(visitor,
             RequestField{"database_path", "-d,--database", "Saved analysis SQLite database", &Self::database_path},
             RequestField{"model_key_tag", "-k,--model-key", "Saved Model key", &Self::model_key_tag},
-            RequestField{"assume_cnos", "--assume-cnos", "Authorize C, N, O, S closed-set prediction", &Self::assume_cnos},
             RequestField{"atom_ids_path", "--atom-ids", "Optional file with one canonical Output serial per line",
                 &Self::atom_ids_path},
-            RequestField{"evaluate_labels", "--evaluate-labels", "Evaluate predictions against stored CNOS labels",
+            RequestField{"evaluate_labels", "--evaluate-labels", "Evaluate C, N, O and Other against stored labels",
                 &Self::evaluate_labels},
             RequestField{"element_model_file", "--element-model-file", "Custom fitted element model JSON",
                 &Self::element_model_file});
@@ -221,7 +220,7 @@ struct RequestFieldCatalog<ElementModelTrainingRequest>
     {
         using Self = ElementModelTrainingRequest;
         VisitFieldList(visitor,
-            RequestField{"training_manifest", "--training-manifest", "JSON manifest of labeled analysis snapshots",
+            RequestField{"training_manifest", "--training-manifest", "JSON manifest of reference and calibration snapshots",
                 &Self::training_manifest});
     }
 };
@@ -374,13 +373,13 @@ inline constexpr auto kStableCommands = std::tuple{
     },
     CommandEntry<ElementPredictionRequest>{
         "element_prediction",
-        "Predict C, N, O, S elements from stored Joint signal and geometry",
+        "Predict C, N, O or abstain using stored Joint signal and geometry",
         "ElementPredictionRequest",
         ExecuteElementPredictionCommand
     },
     CommandEntry<ElementModelTrainingRequest>{
         "element_model_training",
-        "Fit the CNOS element model from labeled Joint analysis snapshots",
+        "Fit a CNO open-set element model with separate calibration snapshots",
         "ElementModelTrainingRequest",
         ExecuteElementModelTrainingCommand
     },

@@ -59,15 +59,16 @@ void CsvString(std::ostream & out, std::string_view value)
     out << '"';
 }
 
-std::string_view BranchName(ClassificationBranch branch)
+std::string_view StatusName(PredictionStatus status)
 {
-    switch (branch)
+    switch (status)
     {
-    case ClassificationBranch::Integrated: return "integrated";
-    case ClassificationBranch::GeometryFallback: return "geometry-fallback";
-    case ClassificationBranch::Unavailable: return "unavailable";
+    case PredictionStatus::Predicted: return "predicted";
+    case PredictionStatus::Unknown: return "unknown";
+    case PredictionStatus::Ambiguous: return "ambiguous";
+    case PredictionStatus::Unavailable: return "unavailable";
     }
-    throw std::logic_error("Unknown classification branch.");
+    throw std::logic_error("Unknown prediction status.");
 }
 
 std::string Percent(std::optional<double> value)
@@ -85,32 +86,35 @@ void LogClassificationEvaluation(const ModelObject & model, std::span<const Elem
     std::vector<ClassificationOutcome> outcomes;
     outcomes.reserve(predictions.size());
     for (const auto & row : predictions)
-        outcomes.push_back({ClassificationLabel(model.FindAtomPtr(row.serial)->GetElement()), row.element});
+        outcomes.push_back({model.FindAtomPtr(row.serial)->GetElement(), row.element, row.status});
 
     const auto result = EvaluateClassification(outcomes);
-    if (!result.evaluated_count)
-        Logger::Log(LogLevel::Warning, "No element predictions with usable CNOS reference labels to evaluate.");
+    if (!result.labeled_count)
+        Logger::Log(LogLevel::Warning, "No usable non-hydrogen labels to evaluate.");
     std::ostringstream log;
     log.imbue(std::locale::classic());
     log << "Element Prediction Performance\n" << "Model: " << model_version << '\n'
-        << "Element   Count   Recall  Precision   BA(OvR)  Acc.(OvR)\n";
+        << "Element Support   Recall  Precision   BA(OvR)  Acc.(OvR)\n";
     for (std::size_t i = 0; i < result.per_element.size(); ++i)
     {
         const auto & metrics = result.per_element[i];
-        log << std::left << std::setw(7) << kClassificationClasses[i] << std::right
+        log << std::left << std::setw(7) << (i < kClassificationClasses.size() ? kClassificationClasses[i] : "Other") << std::right
             << std::setw(8) << metrics.support << std::setw(9) << Percent(metrics.recall)
             << std::setw(11) << Percent(metrics.precision) << std::setw(10) << Percent(metrics.balanced_accuracy)
             << std::setw(11) << Percent(metrics.accuracy) << '\n';
     }
-    log << "Overall Accuracy          : " << Percent(result.accuracy) << '\n'
-        << "Overall Balanced Accuracy : " << Percent(result.balanced_accuracy) << '\n'
-        << "Prediction Coverage        : " << Percent(result.coverage) << '\n'
-        << "Effective Accuracy         : " << Percent(result.effective_accuracy) << '\n'
-        << "Evaluated                  : " << result.evaluated_count << " / " << result.labeled_count << '\n'
-        << "Requested                  : " << result.requested_count << '\n'
-        << "Correct predictions        : " << result.correct_count << '\n'
-        << "Unavailable (labeled)      : " << result.unavailable_count << '\n'
-        << "Excluded labels            : " << result.excluded_label_count;
+    log << "Known Coverage              : " << Percent(result.known_coverage) << '\n'
+        << "Known Effective Accuracy    : " << Percent(result.known_effective_accuracy) << '\n'
+        << "Known False Rejection Rate  : " << Percent(result.known_false_rejection) << '\n'
+        << "Known Abstention Rate       : " << Percent(result.known_abstention) << '\n'
+        << "Unknown Recall              : " << Percent(result.unknown_recall) << '\n'
+        << "Unknown Precision           : " << Percent(result.unknown_precision) << '\n'
+        << "Unknown False Acceptance    : " << Percent(result.unknown_false_acceptance) << '\n'
+        << "Ambiguous Count             : " << result.ambiguous_count << '\n'
+        << "Unavailable Count           : " << result.unavailable_count << '\n'
+        << "Evaluated                   : " << result.labeled_count << " / " << predictions.size() << '\n'
+        << "Excluded labels             : " << result.excluded_label_count;
+    if (result.sulfur_unknown_recall) log << "\nS Unknown Recall            : " << Percent(result.sulfur_unknown_recall);
     Logger::Log(LogLevel::Info, log.str());
 }
 
@@ -198,11 +202,13 @@ void WriteClassificationOutput(const ElementPredictionRequest & request, const M
     out.exceptions(std::ios::badbit | std::ios::failbit);
     out.imbue(std::locale::classic());
     out.open(publication.Csv(), std::ios::binary);
-    out << "atom_serial_id,chain_id,residue_id,atom_name,predicted_element,prediction_status,prediction_branch,"
-        "geometry_available,signal_available,failure_reason,signal_unavailable_reason,"
-        "vote_C,vote_N,vote_O,vote_S,score_C,score_N,score_O,score_S\n";
+    out << "atom_serial_id,chain_id,residue_id,atom_name,candidate_element,predicted_element,prediction_status,prediction_branch,"
+        "geometry_available,signal_available,rejection_reason,signal_unavailable_reason,compatible_elements,"
+        "compatibility_C,compatibility_N,compatibility_O,integrated_nonconformity_C,integrated_nonconformity_N,integrated_nonconformity_O,"
+        "geometry_nonconformity_C,geometry_nonconformity_N,geometry_nonconformity_O,vote_C,vote_N,vote_O,score_C,score_N,score_O\n";
     out << std::setprecision(std::numeric_limits<double>::max_digits10);
-    std::size_t integrated{}, fallback{}, unavailable{};
+    ClassSupport element_counts{};
+    std::array<std::size_t, 4> status_counts{};
     for (std::size_t i = 0; i < predictions.size(); ++i)
     {
         const auto & prediction = predictions[i];
@@ -211,21 +217,32 @@ void WriteClassificationOutput(const ElementPredictionRequest & request, const M
         CsvString(out, atom->GetChainID());
         out << ',' << atom->GetSequenceID() << ',';
         CsvString(out, atom->GetAtomID());
-        out << ',' << (prediction.element ? kClassificationClasses[*prediction.element] : "") << ','
-            << (prediction.element ? "predicted" : "unavailable") << ',' << BranchName(prediction.branch)
+        out << ',' << (prediction.candidate ? kClassificationClasses[*prediction.candidate] : "")
+            << ',' << (prediction.element ? kClassificationClasses[*prediction.element] : "")
+            << ',' << StatusName(prediction.status) << ',' << (prediction.candidate ? "integrated" : "unavailable")
             << ',' << (prediction.geometry_available ? "true" : "false")
             << ',' << (prediction.signal_available ? "true" : "false") << ',' << prediction.failure_reason
-            << ',' << features.targets[i].signal_unavailable_reason;
-        if (prediction.element)
+            << ',' << features.targets[i].signal_unavailable_reason << ',';
+        if (prediction.candidate)
         {
+            std::string compatible;
+            for (std::size_t label = 0; label < kClassificationClasses.size(); ++label)
+            {
+                if (!prediction.rejection.compatible[label]) continue;
+                if (!compatible.empty()) compatible += ',';
+                compatible += kClassificationClasses[label];
+            }
+            CsvString(out, compatible);
+            for (const auto value : prediction.rejection.compatibility) out << ',' << value;
+            for (const auto value : prediction.nonconformity.integrated) out << ',' << value;
+            for (const auto value : prediction.nonconformity.geometry) out << ',' << value;
             for (const auto vote : prediction.raw_votes) out << ',' << vote;
             for (const auto score : prediction.adjusted_scores) out << ',' << score;
         }
-        else out << ",,,,,,,,";
+        else out << ",,,,,,,,,,,,,,,";
         out << '\n';
-        integrated += prediction.branch == ClassificationBranch::Integrated;
-        fallback += prediction.branch == ClassificationBranch::GeometryFallback;
-        unavailable += prediction.branch == ClassificationBranch::Unavailable;
+        ++status_counts[static_cast<std::size_t>(prediction.status)];
+        if (prediction.element) ++element_counts[*prediction.element];
     }
     out.close();
 
@@ -248,15 +265,23 @@ void WriteClassificationOutput(const ElementPredictionRequest & request, const M
     provenance["map_bytes_reread"] = false;
 
     const auto csv_sha = FileSha256(publication.Csv());
+    json::object element_totals, status_totals;
+    for (std::size_t label = 0; label < kClassificationClasses.size(); ++label)
+        element_totals[kClassificationClasses[label]] = element_counts[label];
+    for (std::size_t i = 0; i < status_counts.size(); ++i)
+        status_totals[StatusName(static_cast<PredictionStatus>(i))] = status_counts[i];
+    const auto unavailable = status_counts[static_cast<std::size_t>(PredictionStatus::Unavailable)];
     json::object metadata{
-        {"output_format_version",1},{"model_version",fitted.Version()},
+        {"output_format_version",2},{"model_version",fitted.Version()},{"model_format_version",kClassificationFormatVersion},
+        {"feature_contract",kClassificationFeatureContract},
         {"artifact_sha256",fitted.ArtifactSha256()},{"model_source",request.element_model_file.empty() ? "bundled" : "custom"},
         {"reference_count",fitted.Identities().size()},{"model_key",request.model_key_tag},
         {"joint_run_id",features.joint_run_id.empty() ? json::value{} : json::value{features.joint_run_id}},
-        {"provenance",std::move(provenance)},{"assume_cnos",request.assume_cnos},
+        {"provenance",std::move(provenance)},{"rejection",fitted.RejectionMetadata()},
         {"target_scope",request.atom_ids_path.empty() ? "stored-non-hydrogen-output" : "explicit-output-serials"},
-        {"target_count",predictions.size()},{"integrated_count",integrated},{"fallback_count",fallback},
-        {"unavailable_count",unavailable},{"integrity_status","passed"},{"warnings",warnings},
+        {"target_count",predictions.size()},{"integrated_count",predictions.size() - unavailable},
+        {"status_counts",std::move(status_totals)},{"predicted_element_counts",std::move(element_totals)},
+        {"integrity_status","passed"},{"warnings",warnings},
         {"csv_file",csv.filename().string()},{"csv_sha256",csv_sha},
         {"workers",request.job_count},
         {"joint_population",json::object{
@@ -265,16 +290,18 @@ void WriteClassificationOutput(const ElementPredictionRequest & request, const M
             {"upper_width_bound",features.upper_bound},{"median_width_angstrom",json::value_from(features.median_width)},
             {"median_integrated_magnitude",json::value_from(features.median_magnitude)}}},
         {"classifier",json::object{{"classes",json::value_from(kClassificationClasses)},
-            {"geometry","F1"},{"signal","Y5"},{"geometry_candidates",kClassificationCandidates},
+            {"geometry","F1N"},{"signal","Y5"},{"neighbor_radius_angstrom",kClassificationNeighborRadius},
+            {"geometry_candidates",kClassificationCandidates},
             {"voting_neighbors",kClassificationNeighbors},{"prior_alpha",kClassificationPriorAlpha},
-            {"signal_weight",kClassificationSignalWeight},{"geometry_weight",1.},{"peeling_weight",0.}}},
-        {"score_semantics","prior-adjusted decision scores; uncalibrated"},
+            {"signal_weight",1.},{"geometry_weight",1.}}},
+        {"score_semantics","prior-adjusted vote scores and cutoff-relative compatibility; neither is a probability"},
         {"seconds",json::object{{"snapshot_load",snapshot_seconds},{"artifact_load",artifact_seconds},
             {"reference_index_build",index_seconds},
             {"geometry",features.geometry_seconds},{"joint_statistics",features.joint_statistics_seconds},
             {"features",features.feature_seconds},{"inference_wall",inference_seconds},
+            {"transformation_worker_sum",timing.transformation},
             {"candidate_worker_sum",timing.candidate_search},{"rerank_worker_sum",timing.reranking},
-            {"voting_worker_sum",timing.voting},{"fallback_worker_sum",timing.fallback},
+            {"voting_worker_sum",timing.voting},{"rejection_worker_sum",timing.rejection},
             {"csv_and_checksum",std::chrono::duration<double>(Clock::now() - write_start).count()},
             {"total_to_metadata",std::chrono::duration<double>(Clock::now() - start).count()}}}};
     std::ofstream sidecar;
@@ -283,6 +310,8 @@ void WriteClassificationOutput(const ElementPredictionRequest & request, const M
     sidecar << json::serialize(metadata) << '\n';
     sidecar.close();
     publication.Publish(csv, json_path, request.database_path, request.element_model_file);
+    Logger::Log(LogLevel::Debug, "Element publication seconds: " +
+        std::to_string(std::chrono::duration<double>(Clock::now() - write_start).count()));
     Logger::Log(LogLevel::Info, "Saved element predictions to " + csv.string());
 }
 
@@ -298,8 +327,6 @@ CommandResult ExecuteElementPredictionCommand(const ElementPredictionRequest & r
         run.RequireNonEmptyList(options, &ElementPredictionRequest::model_key_tag);
         run.RequireOptionalExistingPath(options, &ElementPredictionRequest::atom_ids_path);
         run.RequireOptionalExistingPath(options, &ElementPredictionRequest::element_model_file);
-        if (!options.assume_cnos)
-            run.AddFieldValidationError(&ElementPredictionRequest::assume_cnos, "Explicit CNOS scope is required.");
     }, [&](const auto & options) {
         try
         {
@@ -325,7 +352,7 @@ CommandResult ExecuteElementPredictionCommand(const ElementPredictionRequest & r
             const bool has_bundled_evidence = classifier.Model().ArtifactSha256() == kClassificationArtifactSha256;
             const auto & joint = model->GetAnalysisView().GetJointResult();
             if (!joint)
-                warn("No saved Joint result. Only the Geometry fallback is available.");
+                warn("No saved Joint result. Prediction requires JCE Own Signal.");
             else if (joint->metadata.simulation)
                 warn(has_bundled_evidence ?
                     "The saved map is a simulation, outside the bundled model's historical experimental domain." :

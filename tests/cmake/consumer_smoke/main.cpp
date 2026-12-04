@@ -28,11 +28,11 @@ int main()
 
     ElementPredictionRequest prediction;
     prediction.database_path = "consumer-analysis.sqlite";
-    const auto missing_scope = RunCommand(prediction);
-    bool requires_scope = false;
-    for (const auto & issue : missing_scope.issues)
-        requires_scope |= issue.option_name == "--assume-cnos";
-    if (missing_scope.succeeded || !requires_scope) return 8;
+    const auto missing_inputs = RunCommand(prediction);
+    bool requires_key = false;
+    for (const auto & issue : missing_inputs.issues)
+        requires_key |= issue.option_name == "-k,--model-key" || issue.option_name == "--model-key";
+    if (missing_inputs.succeeded || !requires_key) return 8;
 
     JointAnalysisResult result;
     result.atom_ids = {"1"};

@@ -10,102 +10,67 @@ namespace {
 
 using Clock = std::chrono::steady_clock;
 
-KnnClassifier LoadGeometryIndex(const FittedClassificationState & state,
-    std::span<const ClassificationReferenceIdentity> identities)
-{
-    std::vector<std::size_t> order(identities.size()), labels;
-    std::iota(order.begin(), order.end(), 0u);
-    labels.reserve(identities.size());
-    for (const auto & id : identities) labels.push_back(id.label);
-    return KnnClassifier::Fit(state.references, labels, order, state.dimensions,
-        kClassificationClasses.size());
-}
-
 } // namespace
 
-bool AllowsGeometryFallback(std::string_view failure)
+ElementClassifier::ElementClassifier(FittedClassificationModel model) : m_model(std::move(model))
 {
-    return failure == "query-signal-unavailable" || failure == "missing-geometry-candidate" ||
-        failure == "insufficient-eligible-geometry-candidates" || failure == "missing-training-class";
+    const auto identities = m_model.Identities();
+    std::vector<std::size_t> order(identities.size());
+    std::iota(order.begin(), order.end(), 0u);
+    m_labels.reserve(identities.size());
+    for (const auto & identity : identities) m_labels.push_back(identity.label);
+    m_geometry = KnnClassifier::Fit(m_model.Integrated().references, m_labels, order, 2, kClassificationClasses.size());
 }
 
-ElementClassifier::ElementClassifier(FittedClassificationModel model) :
-    m_model(std::move(model)),
-    m_full_geometry(LoadGeometryIndex(m_model.FullGeometry(), m_model.Identities())),
-    m_qualified_geometry(LoadGeometryIndex(m_model.QualifiedGeometry(), m_model.Identities()))
+ElementPrediction ElementClassifier::Predict(const ClassificationFeatures & features, ClassificationPredictionTimings * timing) const
 {
-}
-
-ElementPrediction ElementClassifier::Predict(const ClassificationFeatures & features,
-    ClassificationTrace * trace, ClassificationPredictionTimings * timing) const
-{
-    if (trace) *trace = {};
     ElementPrediction result{.serial = features.serial, .geometry_available = features.geometry.has_value(),
         .signal_available = features.own_signal.has_value()};
-    if (!features.geometry)
+    if (!features.geometry || !features.own_signal)
     {
-        result.failure_reason = "query-geometry-unavailable";
+        result.failure_reason = features.geometry ? "query-signal-unavailable" : "query-geometry-unavailable";
         return result;
     }
 
-    const auto & geometry = *features.geometry;
     const auto & integrated = m_model.Integrated();
-    const auto & full = m_model.FullGeometry();
-    const auto & qualified = m_model.QualifiedGeometry();
-    const auto * index = &m_qualified_geometry;
-    const auto * state = &qualified;
-    KnnNeighbors neighbors;
-    if (features.own_signal)
-    {
-        const auto start = Clock::now();
-        const auto scaled_geometry = qualified.Transform(geometry);
-        auto candidates = index->Nearest(scaled_geometry, kClassificationCandidates);
-        if (!candidates.failure.empty())
-            throw std::runtime_error("Classification Geometry candidate search failed: " + candidates.failure);
-        const auto rerank_start = Clock::now();
-        const auto scoped = integrated.Transform(geometry, *features.own_signal);
-        neighbors = RerankKnnCandidates(candidates.rows, kClassificationNeighbors, scoped, integrated.references,
-            integrated.metric_scales);
-        if (timing)
-        {
-            timing->candidate_search += std::chrono::duration<double>(rerank_start - start).count();
-            timing->reranking += std::chrono::duration<double>(Clock::now() - rerank_start).count();
-        }
-        if (trace)
-        {
-            trace->qualified_geometry = scaled_geometry;
-            trace->integrated = scoped;
-            trace->candidates = std::move(candidates.rows);
-        }
-    }
-    else neighbors.failure = "query-signal-unavailable";
+    const auto transform_start = Clock::now();
+    const auto coordinates = integrated.Transform(*features.geometry, *features.own_signal);
+    const auto search_start = Clock::now();
+    const auto candidates = m_geometry.Nearest(coordinates, kClassificationCandidates);
+    if (!candidates.failure.empty())
+        throw std::runtime_error("Classification Geometry candidate search failed: " + candidates.failure);
 
-    if (neighbors.failure.empty()) result.branch = ClassificationBranch::Integrated;
-    else
-    {
-        if (!AllowsGeometryFallback(neighbors.failure))
-            throw std::runtime_error("Classification Signal reranking failed: " + neighbors.failure);
-        const auto start = Clock::now();
-        result.failure_reason = neighbors.failure;
-        result.branch = ClassificationBranch::GeometryFallback;
-        index = &m_full_geometry;
-        state = &full;
-        const auto scoped = full.Transform(geometry);
-        neighbors = index->Nearest(scoped, kClassificationNeighbors);
-        if (timing) timing->fallback += std::chrono::duration<double>(Clock::now() - start).count();
-        if (trace) trace->full_geometry = scoped;
-    }
+    const auto rerank_start = Clock::now();
+    const auto neighbors = RerankKnnCandidates(candidates.rows, kClassificationNeighbors, coordinates,
+        integrated.references, integrated.metric_scales);
+    if (!neighbors.failure.empty())
+        throw std::runtime_error("Classification Integrated reranking failed: " + neighbors.failure);
 
     const auto vote_start = Clock::now();
-    const auto votes = index->Vote(neighbors, kClassificationNeighbors);
+    const auto votes = m_geometry.Vote(neighbors, kClassificationNeighbors);
     if (!votes.predicted_class) throw std::runtime_error("Classification voting failed: " + votes.failure);
     std::ranges::copy(votes.proportions, result.raw_votes.begin());
     result.adjusted_scores = result.raw_votes;
-    AdjustKnnPriors(result.adjusted_scores, state->priors, kClassificationPriorAlpha);
-    result.element = static_cast<std::size_t>(
-        std::ranges::max_element(result.adjusted_scores) - result.adjusted_scores.begin());
-    if (timing) timing->voting += std::chrono::duration<double>(Clock::now() - vote_start).count();
-    if (trace) trace->neighbors = std::move(neighbors.rows);
+    AdjustKnnPriors(result.adjusted_scores, integrated.priors, kClassificationPriorAlpha);
+    result.candidate = static_cast<std::size_t>(std::ranges::max_element(result.adjusted_scores) - result.adjusted_scores.begin());
+
+    const auto rejection_start = Clock::now();
+    result.nonconformity = ScoreOpenSet(coordinates, integrated.references, m_labels);
+    result.rejection = DecideOpenSet(result.nonconformity, *result.candidate, m_model.IntegratedCalibration(),
+        m_model.GeometryCalibration());
+    result.status = result.rejection.status;
+    if (result.status == PredictionStatus::Predicted) result.element = result.candidate;
+    else if (result.status == PredictionStatus::Unknown) result.failure_reason = "no-compatible-class";
+    else result.failure_reason = "candidate-not-compatible";
+
+    if (timing)
+    {
+        timing->transformation += std::chrono::duration<double>(search_start - transform_start).count();
+        timing->candidate_search += std::chrono::duration<double>(rerank_start - search_start).count();
+        timing->reranking += std::chrono::duration<double>(vote_start - rerank_start).count();
+        timing->voting += std::chrono::duration<double>(rejection_start - vote_start).count();
+        timing->rejection += std::chrono::duration<double>(Clock::now() - rejection_start).count();
+    }
     return result;
 }
 
@@ -121,7 +86,7 @@ std::vector<ElementPrediction> ElementClassifier::Predict(std::span<const Classi
 #endif
     for (std::size_t i = 0; i < results.size(); ++i)
     {
-        try { results[i] = Predict(features[i], nullptr, timing ? &timings[i] : nullptr); }
+        try { results[i] = Predict(features[i], timing ? &timings[i] : nullptr); }
         catch (...) { errors[i] = std::current_exception(); }
     }
     for (const auto & error : errors)
@@ -131,9 +96,10 @@ std::vector<ElementPrediction> ElementClassifier::Predict(std::span<const Classi
         *timing = {};
         for (const auto & row : timings)
         {
+            timing->transformation += row.transformation;
             timing->candidate_search += row.candidate_search;
             timing->reranking += row.reranking;
-            timing->fallback += row.fallback;
+            timing->rejection += row.rejection;
             timing->voting += row.voting;
         }
     }

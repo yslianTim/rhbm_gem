@@ -2,8 +2,7 @@
 
 #include <gtest/gtest.h>
 
-#include <bit>
-#include <cstdint>
+#include <cmath>
 #include <limits>
 
 namespace rhbm_gem::core::classifier {
@@ -11,70 +10,46 @@ namespace {
 
 ClassificationFeatures FrozenQuery()
 {
-    return {.serial = 1, .geometry = std::array{1.457175692907336, 1.457175692907336},
-        .own_signal = std::array{0.22146439756221714, 1.001938950761154, 1.0}};
+    return {.serial = 1, .geometry = std::array{1.4562475751052688, 1.4562475751052688},
+        .own_signal = std::array{0.047026892058417959, 3.903771290291195, 1.0}};
 }
 
-TEST(ElementClassifier, PreservesFrozenIntegratedAndFullGeometryDecisions)
+TEST(ElementClassifier, PreservesTheFrozenCandidateAndRequiresBothFeatureViews)
 {
     const ElementClassifier classifier(FittedClassificationModel::LoadBundled());
-    const auto check_first = [&](const KnnNeighbor & neighbor, int serial, double distance) {
-        const auto & reference = classifier.Model().Identities()[neighbor.sample_index];
-        EXPECT_EQ(reference.accession, "6Z9E");
-        EXPECT_EQ(reference.serial, serial);
-        EXPECT_DOUBLE_EQ(neighbor.squared_distance, distance);
-    };
     auto features = FrozenQuery();
-    ClassificationTrace trace;
-    const auto integrated = classifier.Predict(features, &trace);
-    EXPECT_EQ(integrated.branch, ClassificationBranch::Integrated);
-    EXPECT_EQ(integrated.element, 1u);
-    EXPECT_EQ(integrated.raw_votes, (std::array{1. / 15., 13. / 15., 1. / 15., 0.}));
-    EXPECT_DOUBLE_EQ(integrated.adjusted_scores[1], 0.9087376783601756);
-    ASSERT_EQ(trace.candidates.size(), 51u);
-    ASSERT_EQ(trace.neighbors.size(), 15u);
-    check_first(trace.candidates.front(), 1257, 4.833044391376157e-05);
-    check_first(trace.neighbors.front(), 939, 6.451629516637361);
+    const auto prediction = classifier.Predict(features);
+    EXPECT_EQ(prediction.candidate, 1u);
+    EXPECT_DOUBLE_EQ(prediction.adjusted_scores[1], 0.85215917895135485);
+    EXPECT_DOUBLE_EQ(prediction.nonconformity.geometry[1], 0.0055736578099878191);
 
     features.own_signal.reset();
-    const auto fallback = classifier.Predict(features, &trace);
-    EXPECT_EQ(fallback.branch, ClassificationBranch::GeometryFallback);
-    EXPECT_EQ(fallback.failure_reason, "query-signal-unavailable");
-    EXPECT_EQ(fallback.element, 1u);
-    EXPECT_EQ(fallback.raw_votes, (std::array{7. / 15., 8. / 15., 0., 0.}));
-    EXPECT_DOUBLE_EQ(fallback.adjusted_scores[1], 0.6834869497619324);
-    ASSERT_EQ(trace.neighbors.size(), 15u);
-    check_first(trace.neighbors.front(), 1257, 4.833044391376157e-05);
+    const auto unavailable = classifier.Predict(features);
+    EXPECT_EQ(unavailable.status, PredictionStatus::Unavailable);
+    EXPECT_EQ(unavailable.failure_reason, "query-signal-unavailable");
+    EXPECT_FALSE(unavailable.element);
+    EXPECT_FALSE(unavailable.candidate);
 }
 
 TEST(ElementClassifier, SeparatesAvailabilityFromNumericalErrors)
 {
     const ElementClassifier classifier(FittedClassificationModel::LoadBundled());
     const auto unavailable = classifier.Predict(ClassificationFeatures{.serial = 2});
-    EXPECT_EQ(unavailable.branch, ClassificationBranch::Unavailable);
+    EXPECT_EQ(unavailable.status, PredictionStatus::Unavailable);
     EXPECT_FALSE(unavailable.element);
     EXPECT_EQ(unavailable.failure_reason, "query-geometry-unavailable");
     auto invalid = FrozenQuery();
     invalid.geometry->front() = std::numeric_limits<double>::infinity();
     EXPECT_THROW(classifier.Predict(invalid), std::runtime_error);
-    EXPECT_TRUE(AllowsGeometryFallback("missing-geometry-candidate"));
-    EXPECT_TRUE(AllowsGeometryFallback("insufficient-eligible-geometry-candidates"));
-    EXPECT_TRUE(AllowsGeometryFallback("missing-training-class"));
-    EXPECT_FALSE(AllowsGeometryFallback("nonfinite-query-coordinate"));
-    EXPECT_FALSE(AllowsGeometryFallback("squared-distance-bound-overflow"));
 }
 
 TEST(ElementClassifier, ReproducesFrozenDecimalFeatureBoundary)
 {
-    const auto model = FittedClassificationModel::LoadBundled();
-    const auto features = model.Integrated().Transform(
-        {4.0928179957585975, 1.2265276189307805},
-        std::array{0.4301278736790587, 1.0726611183595278, -0.05139071765723284});
-    const std::array<std::uint64_t, 5> frozen{
-        0x3fe59d6b1996329aULL, 0xbfe7e6f494a352d6ULL, 0xc0033baca0f2ea91ULL,
-        0x3fed82f31175d289ULL, 0x3fefc286f4db180eULL};
-    for (std::size_t i = 0; i < frozen.size(); ++i)
-        EXPECT_EQ(std::bit_cast<std::uint64_t>(features[i]), frozen[i]);
+    const std::array geometry{4.0928179957585975, 1.2265276189307805};
+    const std::array signal{0.4301278736790587, 1.0726611183595278, -0.05139071765723284};
+    auto expected = DecodeClassificationFeatures(geometry, signal);
+    expected[0] /= 2.;
+    EXPECT_EQ(DecodeElementFeatures(geometry, signal), expected);
 }
 
 TEST(ElementClassifier, KeepsScientificFieldsAndInputOrderAcrossWorkerCounts)
@@ -92,12 +67,59 @@ TEST(ElementClassifier, KeepsScientificFieldsAndInputOrderAcrossWorkerCounts)
         {
             EXPECT_EQ(actual[i].serial, reference[i].serial);
             EXPECT_EQ(actual[i].element, reference[i].element);
-            EXPECT_EQ(actual[i].branch, reference[i].branch);
+            EXPECT_EQ(actual[i].status, reference[i].status);
+            EXPECT_EQ(actual[i].candidate, reference[i].candidate);
+            EXPECT_EQ(actual[i].rejection.compatibility, reference[i].rejection.compatibility);
+            EXPECT_EQ(actual[i].nonconformity.geometry, reference[i].nonconformity.geometry);
+            EXPECT_EQ(actual[i].nonconformity.integrated, reference[i].nonconformity.integrated);
             EXPECT_EQ(actual[i].failure_reason, reference[i].failure_reason);
             EXPECT_EQ(actual[i].raw_votes, reference[i].raw_votes);
             EXPECT_EQ(actual[i].adjusted_scores, reference[i].adjusted_scores);
         }
     }
+}
+
+TEST(OpenSetRejection, UsesTheCompleteClassPopulationAndKeepsExactCutoffTies)
+{
+    std::vector<FeatureVector> references;
+    std::vector<std::size_t> labels;
+    for (std::size_t label = 0; label < 3; ++label)
+        for (std::size_t i = 0; i < 15; ++i)
+        {
+            references.push_back({static_cast<double>(label), 0., static_cast<double>(i), 0., 0.});
+            labels.push_back(label);
+        }
+    const auto scores = ScoreOpenSet({}, references, labels);
+    EXPECT_EQ(scores.integrated, (ClassValues{0., 1., 4.}));
+    EXPECT_EQ(scores.geometry, scores.integrated);
+    const RejectionCalibration cutoffs{.cutoffs = {0., .5, 3.}};
+    const auto accepted = DecideOpenSet(scores, 0, cutoffs, cutoffs);
+    EXPECT_EQ(accepted.status, PredictionStatus::Predicted);
+    EXPECT_EQ(accepted.compatibility[0], .5);
+    EXPECT_EQ(DecideOpenSet(scores, 1, cutoffs, cutoffs).status, PredictionStatus::Ambiguous);
+    auto outside = scores;
+    outside.geometry[0] = std::nextafter(0., 1.);
+    EXPECT_EQ(DecideOpenSet(outside, 0, cutoffs, cutoffs).status, PredictionStatus::Unknown);
+    EXPECT_THROW(ScoreOpenSet({1.e200}, references, labels), std::runtime_error);
+    EXPECT_THROW(ScoreOpenSet({1.e-200}, references, labels), std::runtime_error);
+    EXPECT_THROW(ScoreOpenSet({}, std::span(references).first(44), std::span(labels).first(44)), std::invalid_argument);
+}
+
+TEST(OpenSetRejection, FitsTheEmpiricalOrderStatisticAndValidatesClassCalibration)
+{
+    std::array<std::vector<double>, 3> samples;
+    for (auto & group : samples)
+    {
+        group.resize(100, 4.);
+        group[0] = 8.;
+        group[1] = 7.;
+    }
+    EXPECT_EQ(FitRejectionCalibration(samples, RejectionView::Integrated).cutoffs, (ClassValues{4., 4., 4.}));
+    EXPECT_EQ(FitRejectionCalibration(samples, RejectionView::Geometry).cutoffs, (ClassValues{7., 7., 7.}));
+    samples[0].clear();
+    EXPECT_THROW(FitRejectionCalibration(samples, RejectionView::Geometry), std::invalid_argument);
+    samples[0].push_back(std::numeric_limits<double>::infinity());
+    EXPECT_THROW(FitRejectionCalibration(samples, RejectionView::Geometry), std::invalid_argument);
 }
 
 } // namespace

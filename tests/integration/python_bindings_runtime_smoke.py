@@ -105,6 +105,7 @@ def assert_request_objects_are_usable() -> None:
         )
 
     prediction = m.ElementPredictionRequest()
+    assert not hasattr(prediction, "assume_cnos")
     assert prediction.evaluate_labels is False
     prediction.evaluate_labels = True
     prediction.element_model_file = "model.json"

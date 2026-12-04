@@ -1,12 +1,15 @@
 #pragma once
 
-#include "core/classifier/FittedClassificationModel.hpp"
+#include "core/classifier/ClassificationFeatures.hpp"
+#include "core/classifier/OpenSetRejection.hpp"
 
 namespace rhbm_gem::core::classifier {
 
 struct ClassificationOutcome
 {
-    std::optional<std::size_t> label, prediction;
+    Element truth;
+    std::optional<std::size_t> prediction;
+    PredictionStatus status;
 };
 
 struct ElementClassificationMetrics
@@ -18,11 +21,11 @@ struct ElementClassificationMetrics
 
 struct ClassificationEvaluationResult
 {
-    std::array<std::array<std::size_t, kClassificationClasses.size()>, kClassificationClasses.size()> confusion{};
-    std::array<ElementClassificationMetrics, kClassificationClasses.size()> per_element{};
-    std::optional<double> accuracy, balanced_accuracy, coverage, effective_accuracy;
-    std::size_t requested_count{}, labeled_count{}, evaluated_count{}, correct_count{};
-    std::size_t unavailable_count{}, excluded_label_count{};
+    std::array<std::array<std::size_t, 6>, 4> confusion{};
+    std::array<ElementClassificationMetrics, 4> per_element{};
+    std::optional<double> known_coverage, known_effective_accuracy, known_false_rejection, known_abstention;
+    std::optional<double> unknown_recall, unknown_precision, unknown_false_acceptance, sulfur_unknown_recall;
+    std::size_t labeled_count{}, excluded_label_count{}, ambiguous_count{}, unavailable_count{};
 };
 
 ClassificationEvaluationResult EvaluateClassification(std::span<const ClassificationOutcome> outcomes);

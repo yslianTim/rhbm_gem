@@ -25,14 +25,12 @@ namespace {
 namespace fs = std::filesystem;
 namespace json = boost::json;
 
-constexpr std::size_t kReferenceCount = 12426;
-constexpr std::array<std::size_t, 4> kClassCounts{7094, 1987, 3297, 48};
+constexpr std::size_t kReferenceCount = 12378;
+constexpr ClassificationClassCounts kClassCounts{7094, 1987, 3297};
 constexpr std::array<std::string_view, 8> kAccessions{
     "6Z6U", "6Z9E", "6Z9F", "7A6A", "7A6B", "7KOD", "7VD8", "8RQB"};
 constexpr std::array<int, 5> kLayout{0, 1, 4, 5, 6};
-constexpr int kCurrentFormatVersion = 2;
-constexpr char kModelFile[] = "element_prediction_v1.json";
-constexpr auto kArtifactSize = std::streamoff{2448954};
+constexpr char kModelFile[] = "element_prediction_v3.json";
 
 void Require(bool condition, const char * detail)
 {
@@ -57,6 +55,39 @@ std::string WriteBinary64(double value)
     char buffer[16];
     const auto end = std::to_chars(buffer, buffer + sizeof(buffer), std::bit_cast<std::uint64_t>(value), 16).ptr;
     return std::string(sizeof(buffer) - static_cast<std::size_t>(end - buffer), '0').append(buffer, end);
+}
+
+std::string Digest(std::string_view bytes)
+{
+    boost::hash2::sha2_256 hash;
+    hash.update(bytes.data(), bytes.size());
+    return boost::hash2::to_string(hash.result());
+}
+
+json::object WriteCalibration(const RejectionCalibration & calibration, std::size_t neighbors, double alpha)
+{
+    json::array cutoffs;
+    for (const auto cutoff : calibration.cutoffs) cutoffs.emplace_back(WriteBinary64(cutoff));
+    return {{"neighbors", neighbors}, {"alpha", WriteBinary64(alpha)},
+        {"cutoffs", std::move(cutoffs)}, {"support", json::value_from(calibration.support)}};
+}
+
+RejectionCalibration ReadCalibration(const json::object & view, std::size_t neighbors, double alpha)
+{
+    Require(view.at("neighbors").to_number<std::size_t>() == neighbors && ReadBinary64(view.at("alpha")) == alpha,
+        "incompatible rejection parameters");
+    const auto & cutoffs = view.at("cutoffs").as_array();
+    const auto & support = view.at("support").as_array();
+    RejectionCalibration result;
+    Require(cutoffs.size() == result.cutoffs.size() && support.size() == result.support.size(),
+        "invalid calibration class support");
+    for (std::size_t i = 0; i < cutoffs.size(); ++i)
+    {
+        result.cutoffs[i] = ReadBinary64(cutoffs[i]);
+        result.support[i] = support[i].to_number<std::size_t>();
+        Require(result.cutoffs[i] >= 0. && result.support[i] > 0, "invalid calibration cutoff or class support");
+    }
+    return result;
 }
 
 json::object WriteState(const FittedClassificationState & state)
@@ -88,7 +119,7 @@ json::object WriteState(const FittedClassificationState & state)
         {"metric_scales", std::move(metric)}, {"priors", std::move(priors)}, {"references", std::move(references)}};
 }
 
-FittedClassificationState ReadState(const json::object & state, std::size_t dimensions, std::int64_t version,
+FittedClassificationState ReadState(const json::object & state, std::size_t dimensions,
     const ClassificationClassCounts & counts, std::size_t reference_count)
 {
     const auto & columns = state.at("columns").as_array();
@@ -106,7 +137,7 @@ FittedClassificationState ReadState(const json::object & state, std::size_t dime
         Require(layout[i].as_int64() == kLayout[i], "incompatible active layout");
         const auto & source = columns[i].as_object();
         auto & mad = result.mad[i];
-        mad.active = version == 1 || source.at("active").as_bool();
+        mad.active = source.at("active").as_bool();
         const auto exponent = source.at("exponent").as_int64();
         Require(exponent >= -1023 && exponent <= 1023, "invalid frozen MAD exponent");
         mad.exponent = static_cast<int>(exponent);
@@ -132,8 +163,7 @@ FittedClassificationState ReadState(const json::object & state, std::size_t dime
         }
         else Require(function == "identity" && anchor.is_null(), "invalid identity transformation");
         result.metric_scales[i] = ReadBinary64(metric[i]);
-        Require(result.metric_scales[i] == (i < 2 ? 1. : std::sqrt(kClassificationSignalWeight)),
-            "invalid packed metric scale");
+        Require(result.metric_scales[i] == 1., "invalid packed metric scale");
     }
     for (std::size_t i = 0; i < priors.size(); ++i)
     {
@@ -218,18 +248,26 @@ ClassificationClassCounts FittedClassificationModel::ValidateIdentities(
             std::tie(id.accession, id.serial), "duplicate or out-of-order reference identities");
         ++counts[id.label];
     }
-    Require(std::ranges::all_of(counts, [](auto count) { return count > 0; }), "reference population is missing a CNOS class");
+    Require(std::ranges::all_of(counts, [](auto count) { return count >= kGeometryRejectionNeighbors; }),
+        "reference population must support 15 neighbors in each CNO class");
     Require(identities.size() >= kClassificationCandidates, "reference population must support 51 Geometry candidates");
     return counts;
+}
+
+FeatureVector DecodeElementFeatures(const std::array<double, 2> & geometry, std::span<const double> signal)
+{
+    auto encoded = DecodeClassificationFeatures(geometry, signal);
+    encoded[0] /= kClassificationNeighborRadius;
+    return encoded;
 }
 
 FeatureVector FittedClassificationState::Transform(const std::array<double, 2> & geometry,
     std::span<const double> signal) const
 {
-    if (geometry.size() + signal.size() != dimensions)
+    if (!signal.empty() && geometry.size() + signal.size() != dimensions)
         throw std::invalid_argument("Incorrect number of classification features.");
-    auto packed = DecodeClassificationFeatures(geometry, signal);
-    for (std::size_t i = 0; i < dimensions; ++i)
+    auto packed = DecodeElementFeatures(geometry, signal);
+    for (std::size_t i = 0; i < geometry.size() + signal.size(); ++i)
         packed[i] = features::TransformFrozenMadValue(
             TransformNonlinearValue(packed[i], asinh_anchors[i]), mad[i]);
     return packed;
@@ -242,28 +280,22 @@ FittedClassificationModel FittedClassificationModel::Load(const fs::path & path)
 
 void FittedClassificationModel::ValidateGeometryActivity() const
 {
-    for (const auto * state : {&m_full_geometry, &m_qualified_geometry, &m_integrated})
-        Require(state->mad[0].active || state->mad[1].active, "both F1 geometry features are inactive");
+    Require(m_integrated.mad[0].active || m_integrated.mad[1].active, "both F1N geometry features are inactive");
 }
 
 std::vector<std::string> FittedClassificationModel::FeatureActivityWarnings() const
 {
     constexpr std::array<std::string_view, 5> names{
-        "F1 distance sum", "F1 nearest distance", "Y5 relative magnitude", "Y5 relative width", "Y5 charge fraction"};
-    const std::array states{std::pair{"full geometry", &m_full_geometry},
-        std::pair{"qualified geometry", &m_qualified_geometry}, std::pair{"integrated", &m_integrated}};
+        "F1N distance sum", "F1N nearest distance", "Y5 relative magnitude", "Y5 relative width", "Y5 charge fraction"};
     std::vector<std::string> warnings;
-    for (const auto & [name, state] : states)
+    std::string inactive;
+    for (std::size_t i = 0; i < m_integrated.dimensions; ++i)
     {
-        std::string inactive;
-        for (std::size_t i = 0; i < state->dimensions; ++i)
-            if (!state->mad[i].active)
-            {
-                if (!inactive.empty()) inactive += ", ";
-                inactive += names[i];
-            }
-        if (!inactive.empty()) warnings.push_back("Inactive features in " + std::string(name) + " state: " + inactive + ".");
+        if (m_integrated.mad[i].active) continue;
+        if (!inactive.empty()) inactive += ", ";
+        inactive += names[i];
     }
+    if (!inactive.empty()) warnings.push_back("Inactive features in integrated state: " + inactive + ".");
     if (std::ranges::none_of(std::span{m_integrated.mad}.subspan(2), &features::MadColumn::active))
         warnings.emplace_back("All Y5 signal features are inactive, so integrated reranking uses geometry only.");
     return warnings;
@@ -276,27 +308,25 @@ FittedClassificationModel FittedClassificationModel::Load(const fs::path & path,
     std::ifstream in(path, std::ios::binary | std::ios::ate);
     if (!in) throw std::runtime_error("Cannot open fitted classification model: " + path.string());
     const auto size = static_cast<std::streamoff>(in.tellg());
-    Require(size > 0 && (!bundled || size == kArtifactSize), "artifact size mismatch");
+    Require(size > 0, "artifact size mismatch");
     std::string bytes(static_cast<std::size_t>(size), '\0');
     in.seekg(0);
     Require(static_cast<bool>(in.read(bytes.data(), size)) && in.peek() == std::char_traits<char>::eof() && !in.bad(),
         "cannot read complete artifact");
-    boost::hash2::sha2_256 hash;
-    hash.update(bytes.data(), bytes.size());
-    const auto digest = boost::hash2::to_string(hash.result());
+    const auto digest = Digest(bytes);
     Require(!bundled || digest == kClassificationArtifactSha256, "artifact SHA-256 mismatch");
 
-    const auto document = json::parse(bytes);
-    const auto & artifact = document.as_object();
+    auto document = json::parse(bytes, {}, {.numbers = json::number_precision::precise});
+    auto & artifact = document.as_object();
     const auto version = artifact.at("format_version").as_int64();
     const auto & model_version = artifact.at("model_version").as_string();
-    Require((version == 1 || version == kCurrentFormatVersion) && !model_version.empty() &&
-        (!bundled || (version == 1 && model_version == kClassificationModelVersion)) &&
-        artifact.at("feature_contract").as_string() == "F1-Y5-v1" &&
+    Require(version == kClassificationFormatVersion, "incompatible artifact format version (requires CNO open-set v3)");
+    Require(!model_version.empty() && (!bundled || model_version == kClassificationModelVersion), "invalid model identity");
+    Require(artifact.at("feature_contract").as_string() == kClassificationFeatureContract &&
         artifact.at("numeric_encoding").as_string() == "ieee754-binary64-hex-bits" &&
         artifact.at("query_feature_encoding").as_string() == "boost-json-imprecise-v1" &&
         artifact.at("coordinate_contract").as_string() == "standardized-unweighted",
-        "unknown artifact version, feature or coordinate contract");
+        "incompatible feature or coordinate contract");
     const auto & classes = artifact.at("class_order").as_array();
     Require(classes.size() == kClassificationClasses.size(), "invalid class count");
     for (std::size_t i = 0; i < classes.size(); ++i)
@@ -305,31 +335,50 @@ FittedClassificationModel FittedClassificationModel::Load(const fs::path & path,
     Require(config.at("neighbors").as_int64() == kClassificationNeighbors &&
         config.at("geometry_candidates").as_int64() == kClassificationCandidates &&
         ReadBinary64(config.at("prior_alpha")) == kClassificationPriorAlpha &&
-        ReadBinary64(config.at("geometry_weight")) == 1. && ReadBinary64(config.at("peeling_weight")) == 0. &&
-        ReadBinary64(config.at("signal_weight")) == kClassificationSignalWeight &&
+        ReadBinary64(config.at("geometry_weight")) == 1. && ReadBinary64(config.at("signal_weight")) == 1. &&
         config.at("candidate_pool").as_string() == "signal-qualified-geometry" &&
         config.at("search").as_string() == "exact-squared-distance" &&
         config.at("ties").as_string() == "accession-serial-and-class-order" &&
-        config.at("fallback").as_string() == "full-geometry-same-k-and-alpha", "invalid inference configuration");
+        config.at("missing_signal").as_string() == "unavailable", "invalid inference configuration");
 
     FittedClassificationModel model;
     model.m_version = model_version;
     model.m_artifact_sha256 = digest;
-    if (const auto * provenance = artifact.if_contains("provenance"))
-        model.m_provenance = provenance->as_object();
+    model.m_provenance = artifact.at("provenance").as_object();
     model.m_identities = ReadIdentities(artifact.at("identities").as_array());
     model.m_class_counts = ValidateIdentities(model.m_identities);
     const auto reference_count = model.m_identities.size();
     Require(!bundled || (reference_count == kReferenceCount && model.m_class_counts == kClassCounts &&
         IsBundledInventory(model.m_identities)), "incorrect bundled reference source or class support");
     const auto & states = artifact.at("states").as_object();
-    model.m_full_geometry = ReadState(states.at("full_geometry_fallback").as_object(), 2, version,
-        model.m_class_counts, reference_count);
-    model.m_qualified_geometry = ReadState(states.at("qualified_geometry").as_object(), 2, version,
-        model.m_class_counts, reference_count);
-    model.m_integrated = ReadState(states.at("integrated").as_object(), 5, version, model.m_class_counts, reference_count);
+    model.m_integrated = ReadState(states.at("integrated").as_object(), 5, model.m_class_counts, reference_count);
+    const auto * rejection = artifact.if_contains("rejection");
+    Require(rejection && rejection->is_object(), "missing rejection calibration");
+    const auto & calibration = rejection->as_object();
+    Require(calibration.at("method").as_string() == kRejectionMethod, "incompatible rejection method");
+    model.m_integrated_calibration = ReadCalibration(calibration.at("integrated").as_object(),
+        kIntegratedRejectionNeighbors, kIntegratedRejectionAlpha);
+    model.m_geometry_calibration = ReadCalibration(calibration.at("geometry").as_object(),
+        kGeometryRejectionNeighbors, kGeometryRejectionAlpha);
+    model.m_calibration_provenance = calibration.at("provenance").as_object();
+    for (const auto view : {"integrated", "geometry"})
+        Require(!model.m_calibration_provenance.at(view).as_array().empty(), "missing calibration provenance");
     model.ValidateGeometryActivity();
+    const auto * checksum = artifact.if_contains("payload_sha256");
+    Require(checksum && checksum->is_string(), "missing artifact integrity digest");
+    const auto expected = std::string(checksum->as_string());
+    artifact.erase("payload_sha256");
+    Require(Digest(json::serialize(artifact)) == expected, "artifact payload SHA-256 mismatch");
     return model;
+}
+
+json::object FittedClassificationModel::RejectionMetadata() const
+{
+    return {{"method", kRejectionMethod}, {"provenance", m_calibration_provenance},
+        {"integrated", json::object{{"neighbors", kIntegratedRejectionNeighbors}, {"alpha", kIntegratedRejectionAlpha},
+            {"support", json::value_from(m_integrated_calibration.support)}, {"cutoffs", json::value_from(m_integrated_calibration.cutoffs)}}},
+        {"geometry", json::object{{"neighbors", kGeometryRejectionNeighbors}, {"alpha", kGeometryRejectionAlpha},
+            {"support", json::value_from(m_geometry_calibration.support)}, {"cutoffs", json::value_from(m_geometry_calibration.cutoffs)}}}};
 }
 
 FittedClassificationModel FittedClassificationModel::LoadBundled()
@@ -355,19 +404,22 @@ void FittedClassificationModel::Save(const fs::path & path) const
     identities.reserve(m_identities.size());
     for (const auto & identity : m_identities)
         identities.emplace_back(json::array{identity.accession, identity.serial, identity.label});
-    const json::object artifact{
-        {"format_version", kCurrentFormatVersion}, {"model_version", m_version}, {"feature_contract", "F1-Y5-v1"},
+    json::object artifact{
+        {"format_version", kClassificationFormatVersion}, {"model_version", m_version}, {"feature_contract", kClassificationFeatureContract},
         {"class_order", json::value_from(kClassificationClasses)}, {"numeric_encoding", "ieee754-binary64-hex-bits"},
         {"coordinate_contract", "standardized-unweighted"}, {"query_feature_encoding", "boost-json-imprecise-v1"},
         {"configuration", json::object{
             {"neighbors", kClassificationNeighbors}, {"geometry_candidates", kClassificationCandidates},
             {"prior_alpha", WriteBinary64(kClassificationPriorAlpha)}, {"geometry_weight", WriteBinary64(1.)},
-            {"signal_weight", WriteBinary64(kClassificationSignalWeight)}, {"peeling_weight", WriteBinary64(0.)},
+            {"signal_weight", WriteBinary64(1.)},
             {"candidate_pool", "signal-qualified-geometry"}, {"search", "exact-squared-distance"},
-            {"ties", "accession-serial-and-class-order"}, {"fallback", "full-geometry-same-k-and-alpha"}}},
+            {"ties", "accession-serial-and-class-order"}, {"missing_signal", "unavailable"}}},
         {"provenance", m_provenance}, {"identities", std::move(identities)},
-        {"states", json::object{{"full_geometry_fallback", WriteState(m_full_geometry)},
-            {"qualified_geometry", WriteState(m_qualified_geometry)}, {"integrated", WriteState(m_integrated)}}}};
+        {"states", json::object{{"integrated", WriteState(m_integrated)}}},
+        {"rejection", json::object{{"method", kRejectionMethod}, {"provenance", m_calibration_provenance},
+            {"integrated", WriteCalibration(m_integrated_calibration, kIntegratedRejectionNeighbors, kIntegratedRejectionAlpha)},
+            {"geometry", WriteCalibration(m_geometry_calibration, kGeometryRejectionNeighbors, kGeometryRejectionAlpha)}}}};
+    artifact["payload_sha256"] = Digest(json::serialize(artifact));
 
     const auto staging = path.parent_path() / ("." + path.filename().string() + ".pending");
     if (!fs::create_directory(staging))

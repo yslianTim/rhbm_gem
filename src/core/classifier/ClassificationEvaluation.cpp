@@ -16,24 +16,25 @@ std::optional<double> Ratio(std::size_t numerator, std::size_t denominator)
 ClassificationEvaluationResult EvaluateClassification(std::span<const ClassificationOutcome> outcomes)
 {
     ClassificationEvaluationResult result;
-    result.requested_count = outcomes.size();
-    for (const auto & [label, prediction] : outcomes)
+    constexpr auto known = kClassificationClasses.size();
+    std::size_t sulfur{}, sulfur_rejected{};
+    for (const auto & [truth, prediction, status] : outcomes)
     {
-        if (!label || *label >= result.confusion.size()) continue;
+        if (truth < Element::HELIUM || truth > Element::THORIUM) continue;
+        const auto actual = ClassificationLabel(truth).value_or(known);
+        const auto column = status == PredictionStatus::Predicted ? prediction.value() :
+            (status == PredictionStatus::Unknown ? known : status == PredictionStatus::Ambiguous ? known + 1 : known + 2);
+        ++result.confusion.at(actual).at(column);
         ++result.labeled_count;
-        if (!prediction || *prediction >= result.confusion.size()) continue;
-        ++result.evaluated_count;
-        ++result.confusion[*label][*prediction];
-        result.correct_count += *label == *prediction;
+        if (truth == Element::SULFUR)
+        {
+            ++sulfur;
+            sulfur_rejected += status == PredictionStatus::Unknown;
+        }
     }
-    result.excluded_label_count = result.requested_count - result.labeled_count;
-    result.unavailable_count = result.labeled_count - result.evaluated_count;
-    result.coverage = Ratio(result.evaluated_count, result.labeled_count);
-    result.effective_accuracy = Ratio(result.correct_count, result.labeled_count);
-    result.accuracy = Ratio(result.correct_count, result.evaluated_count);
+    result.excluded_label_count = outcomes.size() - result.labeled_count;
 
-    double recall_sum{};
-    std::size_t defined_recalls{};
+    std::size_t known_support{}, known_predicted{}, known_correct{}, known_rejected{};
     for (std::size_t i = 0; i < result.confusion.size(); ++i)
     {
         auto & metrics = result.per_element[i];
@@ -44,20 +45,36 @@ ClassificationEvaluationResult EvaluateClassification(std::span<const Classifica
         metrics.true_positive = row[i];
         metrics.false_positive = predicted_count - row[i];
         metrics.false_negative = metrics.support - row[i];
-        metrics.true_negative = result.evaluated_count - metrics.support - metrics.false_positive;
-        metrics.recall = Ratio(row[i], metrics.support);
-        metrics.precision = Ratio(row[i], predicted_count);
-        metrics.accuracy = Ratio(row[i] + metrics.true_negative, result.evaluated_count);
-        const auto specificity = Ratio(metrics.true_negative, result.evaluated_count - metrics.support);
-        if (metrics.recall)
+        metrics.true_negative = result.labeled_count - metrics.support - metrics.false_positive;
+        if (metrics.support)
         {
-            recall_sum += *metrics.recall;
-            ++defined_recalls;
+            metrics.recall = Ratio(row[i], metrics.support);
+            metrics.precision = Ratio(row[i], predicted_count);
+            metrics.accuracy = Ratio(row[i] + metrics.true_negative, result.labeled_count);
+            const auto specificity = Ratio(metrics.true_negative, result.labeled_count - metrics.support);
             if (specificity) metrics.balanced_accuracy = (*metrics.recall + *specificity) / 2.;
         }
+        if (i < known)
+        {
+            known_support += metrics.support;
+            known_predicted += std::accumulate(row.begin(), row.begin() + known, std::size_t{});
+            known_correct += row[i];
+            known_rejected += row[known];
+        }
+        result.ambiguous_count += row[known + 1];
+        result.unavailable_count += row[known + 2];
     }
-    if (defined_recalls == result.confusion.size())
-        result.balanced_accuracy = recall_sum / static_cast<double>(defined_recalls);
+    const auto & other = result.confusion[known];
+    const auto & other_metrics = result.per_element[known];
+    result.known_coverage = Ratio(known_predicted, known_support);
+    result.known_effective_accuracy = Ratio(known_correct, known_support);
+    result.known_false_rejection = Ratio(known_rejected, known_support);
+    result.known_abstention = Ratio(known_support - known_predicted, known_support);
+    result.unknown_recall = other_metrics.recall;
+    result.unknown_precision = Ratio(other[known], known_rejected + other[known]);
+    result.unknown_false_acceptance = Ratio(std::accumulate(other.begin(), other.begin() + known, std::size_t{}),
+        other_metrics.support);
+    result.sulfur_unknown_recall = Ratio(sulfur_rejected, sulfur);
     return result;
 }
 
