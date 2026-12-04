@@ -254,7 +254,8 @@ ReferenceTargets LoadReferences(const fs::path & folder, std::span<const Classif
 
 void ScoreTargets(const Fit & fit, const KnnClassifier & global, std::span<const FeatureVector> rejection_references,
     std::span<const std::size_t> labels,
-    std::span<const Target> targets, const fs::path & output, [[maybe_unused]] int jobs)
+    std::span<const Target> targets, const fs::path & output, [[maybe_unused]] int jobs,
+    std::span<const cno_research::LocalScale> density = {})
 {
     const auto start = Clock::now();
     std::vector<std::string> results(targets.size());
@@ -275,7 +276,8 @@ void ScoreTargets(const Fit & fit, const KnnClassifier & global, std::span<const
         const auto fallback = row.own_signal ? Classify(fit, geometry_only) : b3;
         const auto second = Clock::now();
         cno_research::Nonconformities scores;
-        if (row.geometry) scores = cno_research::Score(b3.coordinates, rejection_references, labels, row.own_signal.has_value());
+        if (row.geometry) scores = cno_research::Score(b3.coordinates, rejection_references, labels,
+            row.own_signal.has_value(), !density.empty());
         const auto third = Clock::now();
         auto votes = b3.scores;
         std::ranges::sort(votes, std::greater<>{});
@@ -300,6 +302,21 @@ void ScoreTargets(const Fit & fit, const KnnClassifier & global, std::span<const
                     out << '\t';
                     if (row.geometry && (branch == &scores.geometry || row.own_signal)) out << score;
                 }
+        if (!density.empty())
+            for (const auto scale_index : {2u, 4u})
+                for (const auto with_signal : {false, true})
+                    for (std::size_t cls = 0; cls < 3; ++cls)
+                    {
+                        const auto & values = with_signal ? scores.integrated[cls] : scores.geometry[cls];
+                        const auto nearest = with_signal ? scores.nearest_integrated[cls] : scores.nearest_geometry[cls];
+                        const auto & scales = with_signal ? density[nearest].integrated : density[nearest].geometry;
+                        for (const auto value : values)
+                        {
+                            out << '\t';
+                            if (row.geometry && (!with_signal || row.own_signal))
+                                out << cno_research::RelativeScore(value, scales[scale_index]);
+                        }
+                    }
         out << '\n';
         results[q] = std::move(out).str();
         times[q] = {std::chrono::duration<double>(second - first).count(),
@@ -315,6 +332,12 @@ void ScoreTargets(const Fit & fit, const KnnClassifier & global, std::span<const
         for (const auto label : {"C", "N", "O"})
             for (const auto m : cno_research::kRejectionNeighbors)
                 rows << '\t' << branch << '_' << label << '_' << m;
+    if (!density.empty())
+        for (const auto local_k : {5u, 15u})
+            for (const auto branch : {'G', 'I'})
+                for (char element : std::string_view("CNO"))
+                    for (auto m : cno_research::kRejectionNeighbors)
+                        rows << '\t' << branch << local_k << '_' << element << '_' << m;
     rows << '\n';
     for (const auto & result : results) rows << result;
     rows.flush();
@@ -332,7 +355,7 @@ void ScoreTargets(const Fit & fit, const KnnClassifier & global, std::span<const
 int main(int argc, char ** argv)
 try
 {
-    if (argc < 6) throw std::invalid_argument("Usage: compare B0_ARTIFACT FEATURES_DIR OUTPUT_DIR JOBS [--scores|--half-reference-scores] PDB ...");
+    if (argc < 6) throw std::invalid_argument("Usage: compare B0_ARTIFACT FEATURES_DIR OUTPUT_DIR JOBS [--scores|--half-reference-scores|--local-density-scores] PDB ...");
     const auto start = Clock::now();
     const ElementClassifier b0(FittedClassificationModel::Load(argv[1]));
     const auto after_load = Clock::now();
@@ -361,7 +384,24 @@ try
     std::ofstream(output / "fit.json") << json::serialize(metadata) << '\n';
     const auto mode = std::string_view(argv[5]);
     const bool thinning = mode == "--half-reference-scores";
-    const bool score_only = thinning || mode == "--scores";
+    const bool local = mode == "--local-density-scores";
+    const bool score_only = thinning || local || mode == "--scores";
+    if (jobs < 1 || jobs > 4 || (score_only && argc < 7)) throw std::invalid_argument("Expected 1–4 jobs and at least one PDB ID");
+    std::vector<cno_research::LocalScale> density;
+    if (local)
+    {
+        density.resize(labels.size());
+        std::vector<std::exception_ptr> errors(labels.size());
+#ifdef USE_OPENMP
+        #pragma omp parallel for num_threads(jobs) schedule(static)
+#endif
+        for (std::size_t i = 0; i < labels.size(); ++i)
+        {
+            try { density[i] = cno_research::ReferenceScale(b3.state.references, labels, i); }
+            catch (...) { errors[i] = std::current_exception(); }
+        }
+        for (const auto & error : errors) if (error) std::rethrow_exception(error);
+    }
     std::vector<FeatureVector> half_references;
     std::vector<std::size_t> half_labels;
     if (thinning)
@@ -374,7 +414,6 @@ try
                 half_labels.push_back(labels[i]);
             }
     }
-    if (jobs < 1 || jobs > 4 || (score_only && argc < 7)) throw std::invalid_argument("Expected 1–4 jobs and at least one PDB ID");
     for (int arg = score_only ? 6 : 5; arg < argc; ++arg)
     {
         const auto targets = LoadTargets(data / (std::string(argv[arg]) + ".tsv"));
@@ -382,7 +421,7 @@ try
         {
             const auto rejection_references = thinning ? std::span(half_references) : std::span(b3.state.references);
             const auto rejection_labels = thinning ? std::span(half_labels) : std::span(labels);
-            ScoreTargets(b3, global, rejection_references, rejection_labels, targets, output / argv[arg], jobs);
+            ScoreTargets(b3, global, rejection_references, rejection_labels, targets, output / argv[arg], jobs, density);
             std::cout << argv[arg] << ' ' << targets.size() << " score rows\n";
             continue;
         }
