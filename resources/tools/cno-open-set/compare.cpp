@@ -1,3 +1,4 @@
+#include "RejectionScores.hpp"
 #include "core/classifier/ElementClassifier.hpp"
 #include "core/features/JointSignalFeatures.hpp"
 
@@ -251,12 +252,86 @@ ReferenceTargets LoadReferences(const fs::path & folder, std::span<const Classif
     return targets;
 }
 
+void ScoreTargets(const Fit & fit, const KnnClassifier & global, std::span<const std::size_t> labels,
+    std::span<const Target> targets, const fs::path & output, [[maybe_unused]] int jobs)
+{
+    const auto start = Clock::now();
+    std::vector<std::string> results(targets.size());
+    std::vector<std::exception_ptr> errors(targets.size());
+    std::vector<std::array<double, 2>> times(targets.size());
+#ifdef USE_OPENMP
+    #pragma omp parallel for num_threads(jobs) schedule(static)
+#endif
+    for (std::size_t q = 0; q < targets.size(); ++q)
+    try
+    {
+        const auto & target = targets[q];
+        const auto & row = target.features;
+        const auto first = Clock::now();
+        const auto b3 = Classify(fit, row);
+        auto geometry_only = row;
+        geometry_only.own_signal.reset();
+        const auto fallback = row.own_signal ? Classify(fit, geometry_only) : b3;
+        const auto second = Clock::now();
+        cno_research::Nonconformities scores;
+        if (row.geometry) scores = cno_research::Score(b3.coordinates, fit.state.references, labels, row.own_signal.has_value());
+        const auto third = Clock::now();
+        auto votes = b3.scores;
+        std::ranges::sort(votes, std::greater<>{});
+        double global_distance{};
+        if (row.geometry)
+        {
+            const auto nearest = row.own_signal ? global.Nearest(b3.coordinates, kClassificationNeighbors) : b3.neighbors;
+            if (!nearest.failure.empty()) throw std::runtime_error(nearest.failure);
+            for (const auto & neighbor : nearest.rows) global_distance += neighbor.squared_distance;
+            global_distance /= static_cast<double>(nearest.rows.size());
+        }
+        std::ostringstream out;
+        out << std::setprecision(17) << row.serial << '\t' << target.element << '\t' << target.component << '\t'
+            << target.boundary << '\t' << (row.geometry ? (row.own_signal ? "integrated" : "fallback") : "unavailable")
+            << '\t' << b3.element << '\t' << fallback.element << '\t';
+        if (!votes.empty()) out << votes[0] << '\t' << votes[0] - votes[1] << '\t' << global_distance;
+        else out << "\t\t";
+        for (const auto * branch : {&scores.geometry, &scores.signal, &scores.integrated})
+            for (const auto & cls : *branch)
+                for (const auto score : cls)
+                {
+                    out << '\t';
+                    if (row.geometry && (branch == &scores.geometry || row.own_signal)) out << score;
+                }
+        out << '\n';
+        results[q] = std::move(out).str();
+        times[q] = {std::chrono::duration<double>(second - first).count(),
+            std::chrono::duration<double>(third - second).count()};
+    }
+    catch (...) { errors[q] = std::current_exception(); }
+    for (const auto & error : errors) if (error) std::rethrow_exception(error);
+    const auto finish = Clock::now();
+    std::ofstream rows(output.string() + ".tsv");
+    rows.exceptions(std::ios::badbit | std::ios::failbit);
+    rows << "serial\ttruth\tcomponent\tboundary\tbranch\tB3\tmasked_B3\tmax_score\tmargin\tglobal_distance";
+    for (const auto branch : {"G", "S", "I"})
+        for (const auto label : {"C", "N", "O"})
+            for (const auto m : cno_research::kRejectionNeighbors)
+                rows << '\t' << branch << '_' << label << '_' << m;
+    rows << '\n';
+    for (const auto & result : results) rows << result;
+    rows.flush();
+    std::array<double, 2> totals{};
+    for (const auto & row : times)
+        for (std::size_t i = 0; i < row.size(); ++i) totals[i] += row[i];
+    std::ofstream(output.string() + ".time.json") << json::serialize(json::object{
+        {"worker_seconds_conditional_and_masked", totals[0]}, {"worker_seconds_rejection_all_diagnostics", totals[1]},
+        {"combined_wall_seconds", std::chrono::duration<double>(finish - start).count()},
+        {"publication_seconds", std::chrono::duration<double>(Clock::now() - finish).count()}}) << '\n';
+}
+
 } // namespace
 
 int main(int argc, char ** argv)
 try
 {
-    if (argc < 6) throw std::invalid_argument("Usage: compare B0_ARTIFACT FEATURES_DIR OUTPUT_DIR JOBS PDB ...");
+    if (argc < 6) throw std::invalid_argument("Usage: compare B0_ARTIFACT FEATURES_DIR OUTPUT_DIR JOBS [--scores] PDB ...");
     const auto start = Clock::now();
     const ElementClassifier b0(FittedClassificationModel::Load(argv[1]));
     const auto after_load = Clock::now();
@@ -283,10 +358,17 @@ try
         {"load_seconds", std::chrono::duration<double>(after_load - start).count()},
         {"fit_seconds", std::chrono::duration<double>(Clock::now() - after_load).count()}};
     std::ofstream(output / "fit.json") << json::serialize(metadata) << '\n';
-    if (jobs < 1 || jobs > 4) throw std::invalid_argument("Expected 1–4 jobs");
-    for (int arg = 5; arg < argc; ++arg)
+    const bool score_only = std::string_view(argv[5]) == "--scores";
+    if (jobs < 1 || jobs > 4 || (score_only && argc < 7)) throw std::invalid_argument("Expected 1–4 jobs and at least one PDB ID");
+    for (int arg = score_only ? 6 : 5; arg < argc; ++arg)
     {
         const auto targets = LoadTargets(data / (std::string(argv[arg]) + ".tsv"));
+        if (score_only)
+        {
+            ScoreTargets(b3, global, labels, targets, output / argv[arg], jobs);
+            std::cout << argv[arg] << ' ' << targets.size() << " score rows\n";
+            continue;
+        }
         std::vector<std::string> results(targets.size());
         std::vector<std::exception_ptr> errors(targets.size());
         std::vector<std::array<double, 4>> times(targets.size());
