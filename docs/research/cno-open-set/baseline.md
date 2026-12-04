@@ -20,7 +20,7 @@
 
 [分割清單](../../../resources/tools/cno-open-set/split.tsv) 固定八個 reference reconstructions 和三組歷史基準的所有既存 Output chains。6Z9E 與 6Z9F 應使用 EMD-11121 和 EMD-11122。實際 SHA-256 分別與內建 provenance 及原始檔吻合。八組均屬 apoferritin family（六組人類、兩組小鼠），有接近的序列與形態，包括同研究的 nested data subsets。統計推論應以 reconstruction 或家族為單位。 [EMD-11121](https://www.ebi.ac.uk/emdb/EMD-11121) [EMD-11122](https://www.ebi.ac.uk/emdb/EMD-11122)
 
-7N8O 的新合格 PSII 快照提供 Integrated 校準，6V21 的既有 apoferritin 快照提供真實 Signal-unavailable 校準。6V21 與 reference 有同家族依賴；7N8O 和歷史 9EVX 同屬 PSII。政策開發預先只用歷史 8DQV（醛縮酶）與 6CVM（β-半乳糖苷酶），9EVX 保留作歷史回歸。這兩個開發資料與歷史 regression 有明示的用途重疊。完整同分布或跨家族的 exchangeability 未建立。最終保留 8TO5（phycobilisome）既存 Output chains A,B,M,N，凍結政策前只盤點 accession、解析度及 selection。 [7N8O](https://www.ebi.ac.uk/emdb/EMD-24239) [6V21](https://www.ebi.ac.uk/emdb/EMD-21024) [8TO5](https://www.ebi.ac.uk/emdb/EMD-41435)
+7N8O 的新合格 PSII 快照提供 Integrated 校準，6V21 的既有 apoferritin 快照提供真實 Signal-unavailable 校準。6V21 與 reference 有同家族依賴；7N8O 和歷史 9EVX 同屬 PSII。政策開發預先只用歷史 8DQV（[NiFe] hydrogenase Huc）與 6CVM（β-半乳糖苷酶），9EVX 保留作歷史回歸。這兩個開發資料與歷史 regression 有明示的用途重疊。完整同分布或跨家族的 exchangeability 未建立。最終保留 8TO5（phycobilisome）既存 Output chains A,B,M,N，凍結政策前只盤點 accession、解析度及 selection。 [7N8O](https://www.ebi.ac.uk/emdb/EMD-24239) [6V21](https://www.ebi.ac.uk/emdb/EMD-21024) [8TO5](https://www.ebi.ac.uk/emdb/EMD-41435)
 
 [inventory.json](inventory.json) 保存快照 PDB/EMDB、解析度、Input hashes、run identity、各元素與 signal availability、width-bound 與 Joint 母群。Map processing 根據本機 unsharpened 檔案名稱及既有 provenance 聲明，快照 fingerprint 已與本機檔案比對。原始 map processing 歷史未獨立重建。5K12 的本機 map/model 配對在現行 Q-score 投影時出現取樣超出邊界，未納入。資料清單若和凍結 provenance 不符，以凍結 artifact 與可驗證的檔案為準。
 

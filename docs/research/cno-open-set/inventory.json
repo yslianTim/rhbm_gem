@@ -71,7 +71,8 @@
     "median_magnitude": null,
     "role": "fallback-calibration",
     "map_processing": "local unsharpened designation, fingerprint matched",
-    "original_B0_joint_run": null
+    "original_B0_joint_run": null,
+    "diagnostic_joint_json_sha256": "ddcf24fec75f7e1a1bdafecffd599338086cb3079ff92841e9e86ec93bc8a001"
   },
   {
     "pdb_id": "6Z6U",
@@ -470,5 +471,82 @@
     "role": "regression",
     "map_processing": "local unsharpened designation, fingerprint matched",
     "original_B0_joint_run": null
+  },
+  {
+    "pdb_id": "8TO5",
+    "emdb_id": "EMD-41435",
+    "model_key": "8to5_unsharpened",
+    "resolution_angstrom": 1.87,
+    "model_sha256": "4fa6496b80c71a765638d25b6faf619d4e021115cd14d6492f8a3d04d41ac7fc",
+    "map_sha256": "90c5f817ed112644816614adc4322cdcb859d70d0d95767f8085d819ed063a1c",
+    "joint_run_id": "6a413752-6ed9-40f4-9944-caf5e2afcc7e",
+    "simulation": false,
+    "selected_chains": [
+      "A",
+      "B",
+      "M",
+      "N"
+    ],
+    "target_count": 4822,
+    "elements": {
+      "C": 2998,
+      "N": 863,
+      "O": 946,
+      "S": 15
+    },
+    "geometry_available": 4822,
+    "own_signal_available": 4822,
+    "missing_signal": {},
+    "accepted_output": 4822,
+    "accepted_buffer": 1,
+    "fixed_halo": 1778,
+    "output_width_lower": 3,
+    "output_width_upper": 8,
+    "accepted_width_lower": 3,
+    "accepted_width_upper": 8,
+    "median_width": 0.8143913497772033,
+    "median_magnitude": 60.19996526667792,
+    "role": "test",
+    "map_processing": "local unsharpened designation, fingerprint matched",
+    "original_B0_joint_run": null
+  },
+  {
+    "pdb_id": "9GHE",
+    "emdb_id": "EMD-51354",
+    "model_key": "9ghe_unsharpened",
+    "resolution_angstrom": 1.87,
+    "model_sha256": "91c6c076238919b614bf0b898a888c10a615b3ad4bc3acc6a61e39dafdf3bee4",
+    "map_sha256": "e48ea96365de4d40a04f56296282169b5eaab0da0f5b5b19aa4ff279bb9f43fb",
+    "joint_run_id": "",
+    "simulation": false,
+    "selected_chains": [
+      "A",
+      "CA"
+    ],
+    "target_count": 2036,
+    "elements": {
+      "C": 990,
+      "N": 369,
+      "O": 601,
+      "P": 76
+    },
+    "geometry_available": 2036,
+    "own_signal_available": 0,
+    "missing_signal": {
+      "missing-point": 2036
+    },
+    "accepted_output": 0,
+    "accepted_buffer": 0,
+    "fixed_halo": 470,
+    "output_width_lower": 0,
+    "output_width_upper": 0,
+    "accepted_width_lower": 0,
+    "accepted_width_upper": 0,
+    "median_width": null,
+    "median_magnitude": null,
+    "role": "test",
+    "map_processing": "local unsharpened designation, fingerprint matched",
+    "original_B0_joint_run": null,
+    "diagnostic_joint_json_sha256": "61da066cf4cddaa8ae0e06980473afe76370cf0c75b2449ace2308f3e033baf1"
   }
 ]
