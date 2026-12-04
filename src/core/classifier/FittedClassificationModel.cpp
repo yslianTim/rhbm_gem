@@ -179,7 +179,7 @@ FeatureVector FittedClassificationState::Transform(const std::array<double, 2> &
     const auto decoded = json::parse(json::serialize(encoded), {}, options);
     FeatureVector packed{};
     for (std::size_t i = 0; i < dimensions; ++i)
-        packed[i] = TransformFrozenMadValue(
+        packed[i] = features::TransformFrozenMadValue(
             TransformNonlinearValue(decoded.as_array()[i].as_double(), asinh_anchors[i]), mad[i]);
     return packed;
 }

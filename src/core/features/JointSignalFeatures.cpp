@@ -1,5 +1,5 @@
-#include "core/classifier/ClassificationSignal.hpp"
-#include "core/classifier/JointModelResponse.hpp"
+#include "core/features/JointSignalFeatures.hpp"
+#include "core/features/JointModelResponse.hpp"
 #include "core/estimator/joint_component/ContributorReconstruction.hpp"
 
 #include <rhbm_gem/utils/math/GaussianModel3D.hpp>
@@ -10,7 +10,7 @@
 #include <cmath>
 #include <numeric>
 
-namespace rhbm_gem::core::classifier {
+namespace rhbm_gem::core::features {
 
 std::string_view RatioStatusName(RatioStatus status)
 {
@@ -211,4 +211,4 @@ NormalizedJointSignal NormalizeJointSignal(int serial, const AcceptedJointSignal
     };
 }
 
-} // namespace rhbm_gem::core::classifier
+} // namespace rhbm_gem::core::features

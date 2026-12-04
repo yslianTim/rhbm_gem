@@ -1,8 +1,8 @@
 #include "detail/CommandRunner.hpp"
-#include "core/classifier/UmapEmbeddingAlgorithm.hpp"
-#include "core/classifier/AtomEmbeddingFeatures.hpp"
-#include "core/classifier/AtomEmbeddingOutput.hpp"
-#include "core/classifier/AtomEmbeddingPlot.hpp"
+#include "core/embedding/UmapEmbeddingAlgorithm.hpp"
+#include "core/embedding/AtomEmbeddingFeatures.hpp"
+#include "core/embedding/AtomEmbeddingOutput.hpp"
+#include "core/embedding/AtomEmbeddingPlot.hpp"
 
 #include <rhbm_gem/data/io/DataRepository.hpp>
 #include <rhbm_gem/data/object/ModelObject.hpp>
@@ -22,8 +22,8 @@ namespace rhbm_gem::core {
 
 namespace {
 
-using classifier::PreparedAtomEmbeddingInput;
-using classifier::AtomEmbeddingResult;
+using embedding::PreparedAtomEmbeddingInput;
+using embedding::AtomEmbeddingResult;
 
 std::string JoinFeatureNames(const std::vector<std::string_view> & names)
 {
@@ -109,7 +109,7 @@ void ValidatePreparedRequest(
     std::string preparation_error;
     try
     {
-        prepared_input = classifier::BuildAtomEmbeddingInput(
+        prepared_input = embedding::BuildAtomEmbeddingInput(
             *model_object, request.model_key_tag, request.num_neighbors, preparation_error);
     }
     catch (const std::exception & error)
@@ -128,7 +128,7 @@ void ValidatePreparedRequest(
         return;
     }
 
-    output_path = classifier::GetEmbeddingOutputPath(request.output_dir, request.model_key_tag);
+    output_path = embedding::GetEmbeddingOutputPath(request.output_dir, request.model_key_tag);
 
     if (!prepared_input->constant_features.empty())
     {
@@ -157,7 +157,7 @@ bool ExecutePreparedRequest(
     AtomEmbeddingResult result;
     try
     {
-        result.coordinates = classifier::RunUmap(prepared.features, prepared.effective_neighbors,
+        result.coordinates = embedding::RunUmap(prepared.features, prepared.effective_neighbors,
             request.min_dist, request.num_epochs, request.random_seed, request.job_count);
     }
     catch (const std::exception & error)
@@ -169,7 +169,7 @@ bool ExecutePreparedRequest(
         return false;
     }
 
-    if (!classifier::HasFiniteCoordinates(result.coordinates))
+    if (!embedding::HasFiniteCoordinates(result.coordinates))
     {
         runner.RequirePrepareCondition(false,
             "UMAP produced a non-finite embedding coordinate for model key '"
@@ -178,10 +178,10 @@ bool ExecutePreparedRequest(
         return false;
     }
 
-    classifier::UmapSpatialScale scale;
+    embedding::UmapSpatialScale scale;
     try
     {
-        auto shifted{ classifier::RunUmapMeanShift(result.coordinates, prepared.feature_rows, request.job_count) };
+        auto shifted{ embedding::RunUmapMeanShift(result.coordinates, prepared.feature_rows, request.job_count) };
         result.mean_shift_coordinates = std::move(shifted.coordinates);
         scale = shifted.scale;
     }
@@ -193,7 +193,7 @@ bool ExecutePreparedRequest(
                 + "': " + error.what());
         return false;
     }
-    if (!classifier::HasFiniteCoordinates(result.mean_shift_coordinates))
+    if (!embedding::HasFiniteCoordinates(result.mean_shift_coordinates))
     {
         runner.RequirePrepareCondition(false,
             "UMAP mean shift produced a non-finite coordinate for model key '"
@@ -204,9 +204,9 @@ bool ExecutePreparedRequest(
 
     try
     {
-        result.binning = classifier::BinMeanShiftEmbedding(
+        result.binning = embedding::BinMeanShiftEmbedding(
             prepared.feature_rows, result.mean_shift_coordinates, scale);
-        classifier::PopulateBinFeatureMedians(prepared.feature_rows, result.binning);
+        embedding::PopulateBinFeatureMedians(prepared.feature_rows, result.binning);
     }
     catch (const std::exception & error)
     {
@@ -217,8 +217,8 @@ bool ExecutePreparedRequest(
     }
 
     std::string write_error;
-    if (!classifier::WriteEmbeddingOutputs(output_path, prepared, result, request, write_error)
-        || !classifier::WriteEmbeddingPlots(output_path, prepared, result, write_error))
+    if (!embedding::WriteEmbeddingOutputs(output_path, prepared, result, request, write_error)
+        || !embedding::WriteEmbeddingPlots(output_path, prepared, result, write_error))
     {
         runner.AddFieldValidationError(&CommandRequestBase::output_dir, write_error);
         return false;

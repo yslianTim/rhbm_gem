@@ -1,6 +1,6 @@
 #include <gtest/gtest.h>
 
-#include "core/classifier/UmapEmbeddingAlgorithm.hpp"
+#include "core/embedding/UmapEmbeddingAlgorithm.hpp"
 
 #include <array>
 #include <cmath>
@@ -9,7 +9,7 @@
 #include <utility>
 #include <vector>
 
-namespace rhbm_gem::core::classifier {
+namespace rhbm_gem::core::embedding {
 
 TEST(UmapEmbeddingAlgorithmTest, HandlesEmptyIdenticalAndIsolatedPoints)
 {
@@ -250,4 +250,4 @@ TEST(UmapEmbeddingAlgorithmTest, DetectsNonFiniteCoordinatesAndOutOfRangeBinIndi
     EXPECT_THROW(BinMeanShiftEmbedding(rows, { 0.0 }, scale), std::invalid_argument);
 }
 
-} // namespace rhbm_gem::core::classifier
+} // namespace rhbm_gem::core::embedding

@@ -19,7 +19,7 @@ coordinates, including unselected chains and elements outside CNOS.
 The Joint adapter checks selection and contributor roles, normalization and
 solver provenance, qualification evidence and run identity. For accepted
 Output targets it cross-checks the published points against the accepted
-components. `ClassificationSignal` uses the accepted component state and
+components. `JointSignalFeatures` uses the accepted component state and
 the canonical 1 Å sphere integration. The Gaussian and signed charge integrals
 are `I_G` and `I_C`. With `M = I_G + abs(I_C)`, Y5 has the order
 `M / median(M)`, `τ / median(τ)`, `I_C / M`. The complete accepted Output
@@ -76,8 +76,8 @@ training chains and input fingerprints. Cite the original depositors when
 using results from these data. [wwPDB usage policy](https://www.wwpdb.org/about/usage-policies)
 [EMDB data usage](https://www.ebi.ac.uk/emdb/faq)
 
-The correctness tests cover F1 and signed Joint integration, artifact
-validation, the frozen input encoding, exact distances and tie handling,
+The classifier and shared feature tests cover F1 and signed Joint integration,
+artifact validation, the frozen input encoding, exact distances and tie handling,
 the integrated and full Geometry branches, worker consistency, scope
 authorization, database read-only behavior and result publication. The
 production migration matched 22,637 previously fixed CNOS predictions on

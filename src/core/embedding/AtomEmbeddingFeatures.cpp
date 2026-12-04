@@ -1,7 +1,7 @@
-#include "core/classifier/AtomEmbeddingFeatures.hpp"
-#include "core/classifier/FeatureScaler.hpp"
-#include "core/classifier/LocalGeometry.hpp"
-#include "core/classifier/UmapSpotCategories.hpp"
+#include "core/embedding/AtomEmbeddingFeatures.hpp"
+#include "core/features/FeatureScaler.hpp"
+#include "core/features/LocalGeometry.hpp"
+#include "core/embedding/UmapSpotCategories.hpp"
 
 #include <rhbm_gem/data/object/AtomLocalPotentialView.hpp>
 #include <rhbm_gem/data/object/AtomObject.hpp>
@@ -18,7 +18,7 @@
 #include <stdexcept>
 #include <utility>
 
-namespace rhbm_gem::core::classifier {
+namespace rhbm_gem::core::embedding {
 
 namespace {
 
@@ -89,9 +89,9 @@ public:
         } };
 
         for (std::size_t row = 0; row < rows_.size(); ++row) scratch_[row] = input_at(row);
-        MadColumn fitted;
-        try { fitted = FitMadColumn(scratch_); }
-        catch (const MadScalingError & error) { throw error_at(error.row, error.what()); }
+        features::MadColumn fitted;
+        try { fitted = features::FitMadColumn(scratch_); }
+        catch (const features::MadScalingError & error) { throw error_at(error.row, error.what()); }
         if (!fitted.active)
         {
             for (std::size_t row = 0; row < rows_.size(); ++row) output_at(row) = 0.0;
@@ -108,8 +108,8 @@ public:
         for (std::size_t row = 0; row < rows_.size(); ++row)
         {
             double value;
-            try { value = TransformMadValue(input_at(row), fitted); }
-            catch (const MadScalingError & error) { throw error_at(row, error.what()); }
+            try { value = features::TransformMadValue(input_at(row), fitted); }
+            catch (const features::MadScalingError & error) { throw error_at(row, error.what()); }
             output_at(row) = value;
             smallest = std::min(smallest, value);
             largest = std::max(largest, value);
@@ -213,7 +213,7 @@ std::optional<PreparedAtomEmbeddingInput> BuildAtomEmbeddingInput(
         }
     }
 
-    auto run = joint ? ExtractAcceptedJointSignal(*joint) : AcceptedJointSignal{};
+    auto run = joint ? features::ExtractAcceptedJointSignal(*joint) : features::AcceptedJointSignal{};
     const bool qualified = joint && IsQualifiedJointAnalysisResult(*joint);
     if (qualified && !run.structurally_valid)
         throw std::invalid_argument("Inconsistent qualified Joint fitting component or evidence mapping.");
@@ -240,7 +240,7 @@ std::optional<PreparedAtomEmbeddingInput> BuildAtomEmbeddingInput(
             throw std::invalid_argument("Original-grid peeling provenance disagrees with the Joint run.");
     }
 
-    const auto signals = PrepareJointSignalStatistics(run);
+    const auto signals = features::PrepareJointSignalStatistics(run);
     const auto tree = KDTreeAlgorithm<AtomObject>::BuildKDTree(neighbors);
     auto selected = model.GetSelectedAtoms();
     std::ranges::sort(selected, {}, &AtomObject::GetSerialID);
@@ -267,7 +267,7 @@ std::optional<PreparedAtomEmbeddingInput> BuildAtomEmbeddingInput(
         const auto view = AtomLocalPotentialView::For(*atom);
         if (view.IsAvailable())
         {
-            const auto geometry = FindLocalGeometry(tree.get(), atom, neighbors.size());
+            const auto geometry = features::FindLocalGeometry(tree.get(), atom, neighbors.size());
             row.features[FeatureIndex(AtomEmbeddingFeature::NeighborDistanceSum)] = geometry.sum;
             row.features[FeatureIndex(AtomEmbeddingFeature::ClosestNeighborDistance)] = geometry.distance;
             const auto signal = view.AssessLocalFittingPeelingRatio(PeelingRegion::Signal);
@@ -282,11 +282,11 @@ std::optional<PreparedAtomEmbeddingInput> BuildAtomEmbeddingInput(
                 set(feature, {}, "missing-local-analysis");
         }
 
-        const auto normalized = NormalizeJointSignal(serial, run, signals);
-        const auto set_ratio = [&](AtomEmbeddingFeature feature, const Ratio & ratio)
+        const auto normalized = features::NormalizeJointSignal(serial, run, signals);
+        const auto set_ratio = [&](AtomEmbeddingFeature feature, const features::Ratio & ratio)
         {
-            auto reason = RatioStatusName(ratio.status);
-            if (ratio.status == RatioStatus::MissingPoint)
+            auto reason = features::RatioStatusName(ratio.status);
+            if (ratio.status == features::RatioStatus::MissingPoint)
             {
                 if (!joint) reason = "missing-joint-snapshot";
                 else if (!qualified) reason = "unqualified-joint-run";
@@ -445,4 +445,4 @@ void PopulateBinFeatureMedians(
     }
 }
 
-} // namespace rhbm_gem::core::classifier
+} // namespace rhbm_gem::core::embedding

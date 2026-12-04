@@ -2,7 +2,7 @@
 
 namespace rhbm_gem { class GaussianModel3D; }
 
-namespace rhbm_gem::core::classifier {
+namespace rhbm_gem::core::features {
 
 struct JointModelResponseFeatures
 {
@@ -13,4 +13,4 @@ struct JointModelResponseFeatures
 
 JointModelResponseFeatures EvaluateJointModelResponseFeatures(const GaussianModel3D & point);
 
-} // namespace rhbm_gem::core::classifier
+} // namespace rhbm_gem::core::features

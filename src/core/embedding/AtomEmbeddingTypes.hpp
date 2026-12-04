@@ -9,7 +9,7 @@
 #include <string_view>
 #include <vector>
 
-namespace rhbm_gem::core::classifier {
+namespace rhbm_gem::core::embedding {
 
 inline constexpr std::size_t kOutputDimensionCount{ 2 };
 inline constexpr double kUmapBinWidthRatio{ 0.5 };
@@ -81,4 +81,4 @@ struct AtomEmbeddingResult
     UmapBinning binning;
 };
 
-} // namespace rhbm_gem::core::classifier
+} // namespace rhbm_gem::core::embedding

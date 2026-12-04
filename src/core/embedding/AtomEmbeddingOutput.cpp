@@ -1,7 +1,7 @@
-#include "core/classifier/AtomEmbeddingOutput.hpp"
-#include "core/classifier/AtomEmbeddingFeatures.hpp"
-#include "core/classifier/FeatureScaler.hpp"
-#include "core/classifier/UmapSpotCategories.hpp"
+#include "core/embedding/AtomEmbeddingOutput.hpp"
+#include "core/embedding/AtomEmbeddingFeatures.hpp"
+#include "core/features/FeatureScaler.hpp"
+#include "core/embedding/UmapSpotCategories.hpp"
 #include "data/io/detail/PersistenceSchema.hpp"
 #include <rhbm_gem/core/CommandTypes.hpp>
 
@@ -19,7 +19,7 @@
 #include <system_error>
 #include <utility>
 
-namespace rhbm_gem::core::classifier {
+namespace rhbm_gem::core::embedding {
 
 namespace {
 
@@ -166,7 +166,7 @@ bool WriteEmbedding(
         { "standardization_parameters", boost::json::object{
             { "center", "median" },
             { "scale", "normalized-mad" },
-            { "normal_consistency_factor", kMadNormalConsistencyFactor },
+            { "normal_consistency_factor", features::kMadNormalConsistencyFactor },
             { "zero_mad_policy", "nonzero-deviation-median" },
             { "constant_feature_policy", "zero" } } },
         { "constant_features", boost::json::value_from(prepared.constant_features) },
@@ -310,4 +310,4 @@ bool WriteEmbeddingOutputs(
     return true;
 }
 
-} // namespace rhbm_gem::core::classifier
+} // namespace rhbm_gem::core::embedding

@@ -6,7 +6,7 @@
 #include <limits>
 #include <vector>
 
-namespace rhbm_gem::core::classifier {
+namespace rhbm_gem::core::features {
 
 struct LocalGeometry
 {
@@ -42,4 +42,4 @@ LocalGeometry FindLocalGeometry(const KDNode<Atom> * tree, const Atom * atom, st
     return result;
 }
 
-} // namespace rhbm_gem::core::classifier
+} // namespace rhbm_gem::core::features

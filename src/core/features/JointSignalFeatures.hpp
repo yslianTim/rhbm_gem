@@ -6,7 +6,7 @@
 
 #include <map>
 
-namespace rhbm_gem::core::classifier {
+namespace rhbm_gem::core::features {
 
 enum class RatioStatus { Available, MissingPoint, InvalidNumerator, InvalidDenominator, ZeroDenominator, Overflow, Underflow };
 
@@ -63,4 +63,4 @@ PreparedJointSignal PrepareJointSignalStatistics(const AcceptedJointSignal & run
 NormalizedJointSignal NormalizeJointSignal(int serial, const AcceptedJointSignal & run,
     const PreparedJointSignal & prepared);
 
-} // namespace rhbm_gem::core::classifier
+} // namespace rhbm_gem::core::features

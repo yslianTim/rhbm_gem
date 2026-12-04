@@ -1,15 +1,15 @@
 #include <gtest/gtest.h>
 
-#include "core/classifier/UmapEmbeddingAlgorithm.hpp"
-#include "core/classifier/AtomEmbeddingFeatures.hpp"
-#include "core/classifier/AtomEmbeddingOutput.hpp"
+#include "core/embedding/UmapEmbeddingAlgorithm.hpp"
+#include "core/embedding/AtomEmbeddingFeatures.hpp"
+#include "core/embedding/AtomEmbeddingOutput.hpp"
 #include "support/CommandTestHelpers.hpp"
 
 #include <algorithm>
 #include <fstream>
 #include <limits>
 
-namespace rhbm_gem::core::classifier {
+namespace rhbm_gem::core::embedding {
 
 TEST(AtomEmbeddingOutputTest, WritesEmptyUnavailableValuesAndLeavesPreviousArtifactsInPlace)
 {
@@ -77,4 +77,4 @@ TEST(AtomEmbeddingOutputTest, WritesEmptyUnavailableValuesAndLeavesPreviousArtif
     EXPECT_FALSE(std::getline(bins, line));
 }
 
-} // namespace rhbm_gem::core::classifier
+} // namespace rhbm_gem::core::embedding

@@ -1,6 +1,6 @@
 #pragma once
 
-#include "core/classifier/FeatureScaler.hpp"
+#include "core/features/FeatureScaler.hpp"
 #include "core/classifier/FeatureTransformation.hpp"
 
 #include <filesystem>
@@ -25,7 +25,7 @@ struct ClassificationReferenceIdentity
 struct FittedClassificationState
 {
     std::size_t dimensions{};
-    std::array<MadColumn, 5> mad;
+    std::array<features::MadColumn, 5> mad;
     std::array<std::optional<double>, 5> asinh_anchors;
     std::array<double, 5> metric_scales{};
     std::array<double, 4> priors{};

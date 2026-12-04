@@ -87,10 +87,10 @@ if(RHBM_GEM_ENABLE_UMAP)
     list(APPEND RHBM_GEM_CORE_COMMAND_TEST_SOURCES
         core/command/AtomFeatureEmbeddingCommand_test.cpp
     )
-    set(CORE_CLASSIFIER_TEST_SOURCES
-        core/classifier/AtomEmbeddingFeatures_test.cpp
-        core/classifier/UmapEmbeddingAlgorithm_test.cpp
-        core/classifier/AtomEmbeddingOutput_test.cpp
+    set(CORE_EMBEDDING_TEST_SOURCES
+        core/embedding/AtomEmbeddingFeatures_test.cpp
+        core/embedding/UmapEmbeddingAlgorithm_test.cpp
+        core/embedding/AtomEmbeddingOutput_test.cpp
     )
 endif()
 
@@ -219,16 +219,21 @@ set(INTEGRATION_COMMAND_TEST_SOURCES
 
 set(CLASSIFICATION_TEST_SOURCES
     core/classifier/ClassificationFeatures_test.cpp
-    core/classifier/JointModelResponse_test.cpp
     core/classifier/FittedClassificationModel_test.cpp
     core/classifier/ElementClassifier_test.cpp
     core/classifier/KnnClassifier_test.cpp
 )
 
+set(CORE_FEATURES_TEST_SOURCES
+    core/features/JointModelResponse_test.cpp
+    core/features/JointSignalFeatures_test.cpp
+)
+
 set(RHBM_GEM_ALL_GTEST_SOURCES
     ${CORE_COMMAND_TEST_SOURCES}
-    ${CORE_CLASSIFIER_TEST_SOURCES}
+    ${CORE_EMBEDDING_TEST_SOURCES}
     ${CLASSIFICATION_TEST_SOURCES}
+    ${CORE_FEATURES_TEST_SOURCES}
     ${CORE_ESTIMATOR_TEST_SOURCES}
     ${CORE_QSCORE_TEST_SOURCES}
     ${CORE_SAMPLER_TEST_SOURCES}
@@ -359,15 +364,18 @@ add_rhbm_gtest_group(rhbm_tests_core_command
 )
 
 if(RHBM_GEM_ENABLE_UMAP)
-    add_rhbm_gtest_group(rhbm_tests_core_classifier
+    add_rhbm_gtest_group(rhbm_tests_core_embedding
         DOMAIN core
         INTENTS algorithm contract
-        SOURCES ${CORE_CLASSIFIER_TEST_SOURCES}
+        SOURCES ${CORE_EMBEDDING_TEST_SOURCES}
     )
 endif()
 
 add_rhbm_gtest_group(rhbm_tests_classification
     DOMAIN core INTENTS algorithm contract SOURCES ${CLASSIFICATION_TEST_SOURCES})
+
+add_rhbm_gtest_group(rhbm_tests_core_features
+    DOMAIN core INTENTS algorithm contract SOURCES ${CORE_FEATURES_TEST_SOURCES})
 
 add_rhbm_gtest_group(rhbm_tests_core_sampler
     DOMAIN core

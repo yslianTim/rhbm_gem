@@ -48,12 +48,12 @@ target_sources(rhbm_gem PRIVATE
     core/estimator/gaussian_fit/PreparedLocalGaussianFit.cpp
     core/sampling/MapSampler.cpp
     core/estimator/joint_component/PostJointQScore.cpp
-    core/classifier/JointModelResponse.cpp
+    core/features/JointModelResponse.cpp
     core/classifier/ClassificationFeatures.cpp
-    core/classifier/ClassificationSignal.cpp
+    core/features/JointSignalFeatures.cpp
     core/classifier/FittedClassificationModel.cpp
     core/classifier/ElementClassifier.cpp
-    core/classifier/FeatureScaler.cpp
+    core/features/FeatureScaler.cpp
     core/classifier/FeatureTransformation.cpp
     core/classifier/KnnClassifier.cpp
     core/QScoreHelper.cpp
@@ -127,10 +127,10 @@ endif()
 if(RHBM_GEM_ENABLE_UMAP)
     target_sources(rhbm_gem PRIVATE
         core/command/AtomFeatureEmbeddingCommand.cpp
-        core/classifier/AtomEmbeddingFeatures.cpp
-        core/classifier/UmapEmbeddingAlgorithm.cpp
-        core/classifier/AtomEmbeddingOutput.cpp
-        core/classifier/AtomEmbeddingPlot.cpp
+        core/embedding/AtomEmbeddingFeatures.cpp
+        core/embedding/UmapEmbeddingAlgorithm.cpp
+        core/embedding/AtomEmbeddingOutput.cpp
+        core/embedding/AtomEmbeddingPlot.cpp
     )
 endif()
 

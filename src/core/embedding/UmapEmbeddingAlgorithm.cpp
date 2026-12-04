@@ -1,4 +1,4 @@
-#include "core/classifier/UmapEmbeddingAlgorithm.hpp"
+#include "core/embedding/UmapEmbeddingAlgorithm.hpp"
 
 #include <rhbm_gem/utils/algorithm/KDTreeAlgorithm.hpp>
 #include <rhbm_gem/utils/domain/Logger.hpp>
@@ -14,7 +14,7 @@
 #include <stdexcept>
 #include <utility>
 
-namespace rhbm_gem::core::classifier {
+namespace rhbm_gem::core::embedding {
 
 namespace {
 
@@ -307,4 +307,4 @@ bool HasFiniteCoordinates(std::span<const double> coordinates)
         [](double coordinate) { return std::isfinite(coordinate); });
 }
 
-} // namespace rhbm_gem::core::classifier
+} // namespace rhbm_gem::core::embedding

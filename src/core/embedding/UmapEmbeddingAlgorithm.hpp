@@ -1,10 +1,10 @@
 #pragma once
 
-#include "core/classifier/AtomEmbeddingTypes.hpp"
+#include "core/embedding/AtomEmbeddingTypes.hpp"
 
 #include <span>
 
-namespace rhbm_gem::core::classifier {
+namespace rhbm_gem::core::embedding {
 
 std::vector<double> RunUmap(
     const AtomEmbeddingFeatureMatrix & features,
@@ -35,4 +35,4 @@ UmapBinning BinMeanShiftEmbedding(
 
 bool HasFiniteCoordinates(std::span<const double> coordinates);
 
-} // namespace rhbm_gem::core::classifier
+} // namespace rhbm_gem::core::embedding

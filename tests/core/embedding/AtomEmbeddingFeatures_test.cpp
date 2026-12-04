@@ -1,6 +1,6 @@
 #include <gtest/gtest.h>
 
-#include "core/classifier/AtomEmbeddingFeatures.hpp"
+#include "core/embedding/AtomEmbeddingFeatures.hpp"
 
 #include <rhbm_gem/data/object/AtomObject.hpp>
 #include <rhbm_gem/data/object/ModelObject.hpp>
@@ -18,7 +18,7 @@
 #include <utility>
 #include <vector>
 
-namespace rhbm_gem::core::classifier {
+namespace rhbm_gem::core::embedding {
 
 namespace {
 
@@ -413,4 +413,4 @@ TEST(AtomEmbeddingFeaturesTest, RejectsUnsafeDistancesInSignalColumns)
         std::string::npos);
 }
 
-} // namespace rhbm_gem::core::classifier
+} // namespace rhbm_gem::core::embedding

@@ -1,4 +1,4 @@
-#include "core/classifier/FeatureScaler.hpp"
+#include "core/features/FeatureScaler.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -7,7 +7,7 @@
 #include <tuple>
 #include <vector>
 
-namespace rhbm_gem::core::classifier {
+namespace rhbm_gem::core::features {
 namespace {
 
 auto FindMiddleValues(std::span<long double> values)
@@ -111,4 +111,4 @@ double TransformFrozenMadValue(double raw, const MadColumn & column)
     return TransformMad<double>(raw, column);
 }
 
-} // namespace rhbm_gem::core::classifier
+} // namespace rhbm_gem::core::features

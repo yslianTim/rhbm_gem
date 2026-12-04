@@ -1,6 +1,6 @@
 #include "core/classifier/ClassificationFeatures.hpp"
-#include "core/classifier/ClassificationSignal.hpp"
-#include "core/classifier/LocalGeometry.hpp"
+#include "core/features/JointSignalFeatures.hpp"
+#include "core/features/LocalGeometry.hpp"
 
 #include <rhbm_gem/data/object/AtomLocalPotentialView.hpp>
 #include <rhbm_gem/data/object/AtomObject.hpp>
@@ -20,7 +20,7 @@ namespace {
 using Clock = std::chrono::steady_clock;
 using AtomInventory = std::map<int, const AtomObject *>;
 
-AcceptedJointSignal PrepareJointSignal(const JointAnalysisResult & joint,
+features::AcceptedJointSignal PrepareJointSignal(const JointAnalysisResult & joint,
     const AtomInventory & atoms, const AtomInventory & output)
 {
     const auto & metadata = joint.metadata;
@@ -57,7 +57,7 @@ AcceptedJointSignal PrepareJointSignal(const JointAnalysisResult & joint,
     }
     if (output_count != output.size())
         throw std::invalid_argument("Joint Output identities differ from the Model selection.");
-    auto run = ExtractAcceptedJointSignal(joint);
+    auto run = features::ExtractAcceptedJointSignal(joint);
     if (!IsQualifiedJointAnalysisResult(joint)) return run;
 
     const auto & reconstruction = joint.contributor_reconstruction;
@@ -124,7 +124,7 @@ PreparedClassificationFeatures PrepareClassificationFeatures(const ModelObject &
         const auto * atom = output.at(serial);
         if (std::ranges::all_of(atom->GetPositionRef(), [](double x) { return std::isfinite(x); }))
         {
-            const auto g = FindLocalGeometry<const AtomObject>(tree.get(), atom, context.size());
+            const auto g = features::FindLocalGeometry<const AtomObject>(tree.get(), atom, context.size());
             if (std::isfinite(g.sum) && std::isfinite(g.distance)) row.geometry = {g.sum, g.distance};
         }
         prepared.targets.push_back(std::move(row));
@@ -136,10 +136,10 @@ PreparedClassificationFeatures PrepareClassificationFeatures(const ModelObject &
             return view.IsAvailable() && view.GetJointStageEstimate().source.method == EstimateMethod::JointComponents;
         }))
         throw std::invalid_argument("Stored Joint stage estimates lack their Joint snapshot.");
-    const auto run = joint ? PrepareJointSignal(*joint, atoms, output) : AcceptedJointSignal{};
+    const auto run = joint ? PrepareJointSignal(*joint, atoms, output) : features::AcceptedJointSignal{};
     prepared.joint_run_id = run.run_id;
     prepared.fixed_halo = run.fixed_halos;
-    const auto signals = PrepareJointSignalStatistics(run);
+    const auto signals = features::PrepareJointSignalStatistics(run);
     const auto & statistics = signals.statistics;
     prepared.median_width = statistics.median_width;
     prepared.median_magnitude = statistics.median_magnitude;
@@ -150,14 +150,14 @@ PreparedClassificationFeatures PrepareClassificationFeatures(const ModelObject &
     const auto feature_start = Clock::now();
     for (auto & target : prepared.targets)
     {
-        const auto signal = NormalizeJointSignal(target.serial, run, signals);
+        const auto signal = features::NormalizeJointSignal(target.serial, run, signals);
         const auto & relative_magnitude = signal.magnitude;
         const auto & relative_width = signal.width;
         const auto & fraction = signal.integral_fraction;
         if (relative_magnitude.value && relative_width.value && fraction.value)
             target.own_signal = {*relative_magnitude.value, *relative_width.value, *fraction.value};
         else
-            target.signal_unavailable_reason = RatioStatusName(!relative_magnitude.value ? relative_magnitude.status :
+            target.signal_unavailable_reason = features::RatioStatusName(!relative_magnitude.value ? relative_magnitude.status :
                 !relative_width.value ? relative_width.status : fraction.status);
     }
     prepared.geometry_seconds = std::chrono::duration<double>(joint_start - start).count();

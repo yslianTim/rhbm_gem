@@ -49,7 +49,7 @@ result = rgm.RunCommand(request)
 
 All nine features are enabled by default in this order. To change the input
 columns, edit the `include_in_umap` flags in `kFeatureDefinitions` in
-`src/core/classifier/AtomEmbeddingFeatures.cpp` and rebuild with at least one
+`src/core/embedding/AtomEmbeddingFeatures.cpp` and rebuild with at least one
 column enabled. The per-atom CSV always has the nine raw feature columns, in
 registry order.
 

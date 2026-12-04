@@ -1,4 +1,4 @@
-#include "core/classifier/JointModelResponse.hpp"
+#include "core/features/JointModelResponse.hpp"
 
 #include <rhbm_gem/utils/hrl/GaussianEstimationTypes.hpp>
 #include <rhbm_gem/utils/math/GaussianModel3D.hpp>
@@ -9,7 +9,7 @@
 #include <cmath>
 #include <limits>
 
-namespace rhbm_gem::core::classifier {
+namespace rhbm_gem::core::features {
 
 namespace {
 
@@ -87,4 +87,4 @@ JointModelResponseFeatures EvaluateJointModelResponseFeatures(const GaussianMode
     };
 }
 
-} // namespace rhbm_gem::core::classifier
+} // namespace rhbm_gem::core::features

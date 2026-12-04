@@ -18,10 +18,10 @@
 #include <rhbm_gem/data/object/MapObject.hpp>
 #include "core/estimator/joint_component/ContributorReconstruction.hpp"
 #include "support/JointPostprocessingTestHelpers.hpp"
-#include "core/classifier/JointModelResponse.hpp"
-#include "core/classifier/AtomEmbeddingFeatures.hpp"
+#include "core/features/JointModelResponse.hpp"
+#include "core/embedding/AtomEmbeddingFeatures.hpp"
 #include <rhbm_gem/data/object/ModelAnalysisView.hpp>
-#include "core/classifier/UmapEmbeddingAlgorithm.hpp"
+#include "core/embedding/UmapEmbeddingAlgorithm.hpp"
 #include "io/sqlite/SQLiteWrapper.hpp"
 #include "support/CommandTestHelpers.hpp"
 
@@ -48,9 +48,9 @@ namespace {
 
 namespace rg = rhbm_gem;
 
-namespace classifier = rg::core::classifier;
+namespace embedding = rg::core::embedding;
 
-constexpr std::size_t kUmapCoordinateColumn{ 3 + classifier::kAtomEmbeddingFeatureCount };
+constexpr std::size_t kUmapCoordinateColumn{ 3 + embedding::kAtomEmbeddingFeatureCount };
 constexpr std::size_t kOutputColumnCount{ kUmapCoordinateColumn + 5 };
 constexpr std::size_t kBinNumberColumn{ kUmapCoordinateColumn + 4 };
 constexpr std::string_view kOutputHeader{
@@ -529,7 +529,7 @@ TEST(AtomFeatureEmbeddingCommandTest, LoadsSavedAnalysisWithoutLocalFittingCsv)
     EXPECT_DOUBLE_EQ(std::stod(first_fields[8]), expected_point.GetWidth() / median_width);
     EXPECT_DOUBLE_EQ(std::stod(first_fields[9]),
         expected_point.GetOffset() * median_width * median_width / median_amplitude);
-    const auto response = classifier::EvaluateJointModelResponseFeatures(expected_point);
+    const auto response = rg::core::features::EvaluateJointModelResponseFeatures(expected_point);
     const double magnitude = response.gaussian_integral + std::abs(response.charge_integral);
     EXPECT_DOUBLE_EQ(std::stod(first_fields[10]), magnitude / joint.at("median_integrated_magnitude").as_double());
     EXPECT_DOUBLE_EQ(std::stod(first_fields[11]), response.charge_integral / magnitude);
@@ -553,7 +553,7 @@ TEST(AtomFeatureEmbeddingCommandTest, LoadsSavedAnalysisWithoutLocalFittingCsv)
         return atom.GetSerialID() == 1 || atom.GetSerialID() == 6 || atom.GetSerialID() == 7;
     });
     std::string error;
-    const auto geometry = classifier::BuildAtomEmbeddingInput(*geometry_model, "geometry", 4, error);
+    const auto geometry = embedding::BuildAtomEmbeddingInput(*geometry_model, "geometry", 4, error);
     ASSERT_TRUE(geometry) << error;
     const auto & geometry_rows = geometry->feature_rows;
     ASSERT_EQ(geometry_rows.size(), 3u);
@@ -570,7 +570,7 @@ TEST(AtomFeatureEmbeddingCommandTest, LoadsSavedAnalysisWithoutLocalFittingCsv)
     {
         return atom.GetSerialID() == 1 || atom.GetSerialID() == 6 || atom.GetSerialID() == 7;
     });
-    const auto without_hydrogen = classifier::BuildAtomEmbeddingInput(*hydrogen_model, "geometry", 4, error);
+    const auto without_hydrogen = embedding::BuildAtomEmbeddingInput(*hydrogen_model, "geometry", 4, error);
     ASSERT_TRUE(without_hydrogen) << error;
     const auto & hydrogen_rows = without_hydrogen->feature_rows;
     ASSERT_EQ(hydrogen_rows.size(), geometry_rows.size());
@@ -581,9 +581,9 @@ TEST(AtomFeatureEmbeddingCommandTest, LoadsSavedAnalysisWithoutLocalFittingCsv)
         EXPECT_EQ(hydrogen_rows[row].serial_id, geometry_rows[row].serial_id);
         EXPECT_EQ(hydrogen_rows[row].residue, geometry_rows[row].residue);
         EXPECT_EQ(hydrogen_rows[row].spot, geometry_rows[row].spot);
-        for (const auto feature : {classifier::AtomEmbeddingFeature::SignalPeelingRatio, classifier::AtomEmbeddingFeature::TailPeelingRatio})
-            EXPECT_DOUBLE_EQ(hydrogen_rows[row].features[classifier::FeatureIndex(feature)],
-                geometry_rows[row].features[classifier::FeatureIndex(feature)]);
+        for (const auto feature : {embedding::AtomEmbeddingFeature::SignalPeelingRatio, embedding::AtomEmbeddingFeature::TailPeelingRatio})
+            EXPECT_DOUBLE_EQ(hydrogen_rows[row].features[embedding::FeatureIndex(feature)],
+                geometry_rows[row].features[embedding::FeatureIndex(feature)]);
     }
 
 #ifdef HAVE_ROOT
@@ -711,7 +711,7 @@ TEST(AtomFeatureEmbeddingCommandTest, ClassifiesUnconfiguredSpotsAsOtherInRootPl
             EXPECT_EQ(std::stoll(fields[1]), key[0]);
             EXPECT_EQ(std::stoll(fields[2]), key[1]);
             EXPECT_EQ(std::stoull(fields[3]), points.size());
-            for (std::size_t feature = 0; feature < classifier::kAtomEmbeddingFeatureCount; ++feature)
+            for (std::size_t feature = 0; feature < embedding::kAtomEmbeddingFeatureCount; ++feature)
             {
                 std::vector<double> values;
                 for (const auto point : points)
@@ -1045,8 +1045,8 @@ TEST(AtomFeatureEmbeddingCommandTest, RadiusMeanShiftMatchesBruteForceAcrossThre
         for (const auto & position : original)
             embedding.insert(embedding.end(), position.begin(), position.end());
 
-        const std::vector<classifier::AtomEmbeddingFeatureRow> rows(original.size());
-        const auto serial{ rg::core::classifier::RunUmapMeanShift(embedding, rows, 1).coordinates };
+        const std::vector<rg::core::embedding::AtomEmbeddingFeatureRow> rows(original.size());
+        const auto serial{ rg::core::embedding::RunUmapMeanShift(embedding, rows, 1).coordinates };
         ASSERT_EQ(serial.size(), embedding.size());
         for (std::size_t point = 0; point < original.size(); ++point)
         {
@@ -1054,7 +1054,7 @@ TEST(AtomFeatureEmbeddingCommandTest, RadiusMeanShiftMatchesBruteForceAcrossThre
             EXPECT_NEAR(serial[2 * point + 1], expected[point][1], 1e-10);
         }
         for (const int threads : { 2, 4 })
-            EXPECT_EQ(rg::core::classifier::RunUmapMeanShift(embedding, rows, threads).coordinates, serial);
+            EXPECT_EQ(rg::core::embedding::RunUmapMeanShift(embedding, rows, threads).coordinates, serial);
     }
 }
 
@@ -1089,10 +1089,10 @@ TEST(AtomFeatureEmbeddingCommandTest, SelectionSubsetsUseTheSameJointStatistics)
     options.vary_joint_widths = true;
     auto model = BuildFeatureModel(options);
     std::string error;
-    const auto full = classifier::BuildAtomEmbeddingInput(*model, "full", 4, error);
+    const auto full = embedding::BuildAtomEmbeddingInput(*model, "full", 4, error);
     ASSERT_TRUE(full) << error;
     model->SelectAtoms([](const rg::AtomObject & atom) { return atom.GetSerialID() <= 5; });
-    const auto subset = classifier::BuildAtomEmbeddingInput(*model, "subset", 4, error);
+    const auto subset = embedding::BuildAtomEmbeddingInput(*model, "subset", 4, error);
     ASSERT_TRUE(subset) << error;
     ASSERT_EQ(subset->feature_rows.size(), 5u);
     EXPECT_EQ(full->joint_statistics.accepted_output, 20u);

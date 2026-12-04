@@ -1,4 +1,4 @@
-#include "core/classifier/JointModelResponse.hpp"
+#include "core/features/JointModelResponse.hpp"
 
 #include <rhbm_gem/utils/math/GaussianModel3D.hpp>
 
@@ -11,7 +11,7 @@
 #include <numbers>
 #include <utility>
 
-namespace rhbm_gem::core::classifier {
+namespace rhbm_gem::core::features {
 
 TEST(JointModelResponseTest, MatchesCenterAndIndependentSphericalQuadrature)
 {
@@ -123,4 +123,4 @@ TEST(JointModelResponseTest, RejectsInvalidJointParameters)
     }
 }
 
-} // namespace rhbm_gem::core::classifier
+} // namespace rhbm_gem::core::features

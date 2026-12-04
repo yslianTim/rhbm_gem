@@ -8,7 +8,7 @@
 #include <string>
 #include <string_view>
 
-namespace rhbm_gem::core::classifier {
+namespace rhbm_gem::core::embedding {
 
 struct ConfiguredUmapSpot
 {
@@ -55,4 +55,4 @@ inline std::string GetOtherUmapSpotLabel(Element element)
         : "Side-Chain " + std::string(ChemicalDataHelper::GetLabel(element));
 }
 
-} // namespace rhbm_gem::core::classifier
+} // namespace rhbm_gem::core::embedding

@@ -1,7 +1,7 @@
 #pragma once
 
-#include "core/classifier/ClassificationSignal.hpp"
-#include "core/classifier/AtomEmbeddingTypes.hpp"
+#include "core/features/JointSignalFeatures.hpp"
+#include "core/embedding/AtomEmbeddingTypes.hpp"
 
 #include <rhbm_gem/utils/domain/GlobalEnumClass.hpp>
 
@@ -9,7 +9,7 @@
 
 namespace rhbm_gem { class ModelObject; }
 
-namespace rhbm_gem::core::classifier {
+namespace rhbm_gem::core::embedding {
 
 struct AtomEmbeddingFeatureDefinition
 {
@@ -35,7 +35,7 @@ struct PreparedAtomEmbeddingInput
     std::optional<JointMapNormalization> map_normalization;
     std::string reconstruction_contract, reconstruction_donor_policy;
     std::size_t reconstruction_donors{}, reconstructed_halos{};
-    JointSignalStatistics joint_statistics;
+    features::JointSignalStatistics joint_statistics;
     std::string joint_run_id;
     std::size_t fixed_halo{}, excluded_rows{};
     bool accepted_population_complete{};
@@ -53,4 +53,4 @@ void PopulateBinFeatureMedians(const std::vector<AtomEmbeddingFeatureRow> & rows
 std::span<const AtomEmbeddingFeatureDefinition, kAtomEmbeddingFeatureCount> GetAtomEmbeddingFeatureDefinitions();
 std::vector<std::string_view> GetAtomEmbeddingFeatureNames();
 
-} // namespace rhbm_gem::core::classifier
+} // namespace rhbm_gem::core::embedding

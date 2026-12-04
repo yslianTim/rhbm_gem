@@ -5,7 +5,7 @@
 #include <span>
 #include <stdexcept>
 
-namespace rhbm_gem::core::classifier {
+namespace rhbm_gem::core::features {
 
 inline constexpr double kMadNormalConsistencyFactor{1.482602218505602};
 
@@ -31,4 +31,4 @@ MadColumn FitMadColumn(std::span<long double> scratch);
 double TransformMadValue(double value, const MadColumn & column);
 double TransformFrozenMadValue(double value, const MadColumn & column);
 
-} // namespace rhbm_gem::core::classifier
+} // namespace rhbm_gem::core::features

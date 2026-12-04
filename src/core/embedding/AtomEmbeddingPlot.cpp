@@ -1,10 +1,10 @@
-#include "core/classifier/AtomEmbeddingPlot.hpp"
+#include "core/embedding/AtomEmbeddingPlot.hpp"
 
 #include <rhbm_gem/utils/domain/Logger.hpp>
 
 #ifdef HAVE_ROOT
-#include "core/classifier/AtomEmbeddingFeatures.hpp"
-#include "core/classifier/UmapSpotCategories.hpp"
+#include "core/embedding/AtomEmbeddingFeatures.hpp"
+#include "core/embedding/UmapSpotCategories.hpp"
 
 #include <rhbm_gem/utils/domain/ROOTHelper.hpp>
 #include <rhbm_gem/utils/math/ArrayHelper.hpp>
@@ -27,7 +27,7 @@
 #include <vector>
 #endif
 
-namespace rhbm_gem::core::classifier {
+namespace rhbm_gem::core::embedding {
 
 #ifdef HAVE_ROOT
 namespace {
@@ -333,4 +333,4 @@ bool WriteEmbeddingPlots(
 #endif
 }
 
-} // namespace rhbm_gem::core::classifier
+} // namespace rhbm_gem::core::embedding
