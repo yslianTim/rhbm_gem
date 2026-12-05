@@ -272,7 +272,7 @@ void WriteClassificationOutput(const ElementPredictionRequest & request, const M
         status_totals[StatusName(static_cast<PredictionStatus>(i))] = status_counts[i];
     const auto unavailable = status_counts[static_cast<std::size_t>(PredictionStatus::Unavailable)];
     json::object metadata{
-        {"output_format_version",2},{"model_version",fitted.Version()},{"model_format_version",kClassificationFormatVersion},
+        {"output_format_version",3},{"model_version",fitted.Version()},{"model_format_version",kClassificationFormatVersion},
         {"feature_contract",kClassificationFeatureContract},
         {"artifact_sha256",fitted.ArtifactSha256()},{"model_source",request.element_model_file.empty() ? "bundled" : "custom"},
         {"reference_count",fitted.Identities().size()},{"model_key",request.model_key_tag},
@@ -290,7 +290,10 @@ void WriteClassificationOutput(const ElementPredictionRequest & request, const M
             {"upper_width_bound",features.upper_bound},{"median_width_angstrom",json::value_from(features.median_width)},
             {"median_integrated_magnitude",json::value_from(features.median_magnitude)}}},
         {"classifier",json::object{{"classes",json::value_from(kClassificationClasses)},
-            {"geometry","F1N"},{"signal","Y5"},{"neighbor_radius_angstrom",kClassificationNeighborRadius},
+            {"geometry","local-geometry-with-normalized-distance-sum"},{"signal","integrated-jce-own-signal"},
+            {"feature_names",json::array{"normalized_neighbor_distance_sum","closest_neighbor_distance",
+                "relative_integrated_magnitude","relative_width","signed_integrated_charge_fraction"}},
+            {"neighbor_radius_angstrom",kClassificationNeighborRadius},
             {"geometry_candidates",kClassificationCandidates},
             {"voting_neighbors",kClassificationNeighbors},{"prior_alpha",kClassificationPriorAlpha},
             {"signal_weight",1.},{"geometry_weight",1.}}},

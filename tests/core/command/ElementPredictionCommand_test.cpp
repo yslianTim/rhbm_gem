@@ -57,6 +57,15 @@ TEST(ElementPredictionCommand, CliDefaultsToOpenSetAndWritesVerifiedReadOnlyResu
     ASSERT_TRUE(fs::is_regular_file(csv));
     std::ifstream sidecar(results / "query_element_prediction_metadata.json");
     const auto metadata = json::parse(sidecar).as_object();
+    EXPECT_EQ(metadata.at("output_format_version").to_number<int>(), 3);
+    EXPECT_EQ(metadata.at("model_format_version").to_number<int>(), 3);
+    EXPECT_EQ(metadata.at("feature_contract").as_string(), "F1N-Y5-v1");
+    const auto & classifier = metadata.at("classifier").as_object();
+    EXPECT_EQ(classifier.at("geometry").as_string(), "local-geometry-with-normalized-distance-sum");
+    EXPECT_EQ(classifier.at("signal").as_string(), "integrated-jce-own-signal");
+    const json::array feature_names{"normalized_neighbor_distance_sum", "closest_neighbor_distance",
+        "relative_integrated_magnitude", "relative_width", "signed_integrated_charge_fraction"};
+    EXPECT_EQ(classifier.at("feature_names").as_array(), feature_names);
     EXPECT_EQ(metadata.at("target_scope").as_string(), "explicit-output-serials");
     EXPECT_EQ(metadata.at("target_count").to_number<int>(), 1);
     EXPECT_EQ(metadata.at("status_counts").as_object().at("unavailable").to_number<int>(), 1);

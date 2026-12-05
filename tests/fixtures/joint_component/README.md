@@ -1,6 +1,8 @@
 # Production InitialStage regression
 
-`initial_stage.json` records the 24-target coarse-phase-0 F0 + MDPDE baseline.
+`initial_stage.json` records the 24-target baseline with deterministic
+Fibonacci-shell sampling and MDPDE initialization. Its `scenario` field
+preserves the original study label from commit `503a6607`.
 It covers atom identity, alpha, InitialStage OLS/MDPDE, qualified donor count and
 coverage, the donor median `q50`, and the global upper bound `4 × q50`. It also
 covers final Joint A/C/Width, objective, gradient and certification evidence.

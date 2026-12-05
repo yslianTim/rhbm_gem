@@ -281,22 +281,22 @@ TEST(JointBcdSearchTest, IncrementalObjectiveMatchesIndependentFullReplay)
     n::BcdSearchPolicy policy; policy.core_atoms=2; policy.maximum_sweeps=40;
     policy.convergence_criteria=n::PracticalJointConvergenceCriteria;
     policy.width_bounds.upper=std::log(2.2);
-    IncrementalObjectiveAudit e1_audit;
+    IncrementalObjectiveAudit audit;
     policy.candidate_observer=[&](const n::BcdCandidateEvent & event) {
-        AuditIncrementalCandidate(*data.input,data.layout,data.y,data.context.scale,event,e1_audit);
+        AuditIncrementalCandidate(*data.input,data.layout,data.y,data.context.scale,event,audit);
     };
     std::vector<n::BcdSweepRecord> sweeps;
-    const auto e1=joint_component_test::SearchBcdFixture(problem,eta,policy,&sweeps);
+    const auto result=joint_component_test::SearchBcdFixture(problem,eta,policy,&sweeps);
 
-    ASSERT_TRUE(e1.search_converged)<<e1.reason;
-    ASSERT_TRUE(e1.certification)<<e1.reason;
-    ASSERT_TRUE(e1.certification->verified())<<e1.certification->trust.reason;
-    EXPECT_TRUE(e1.certification->assessment.independent_replay.passed);
-    EXPECT_GT(e1_audit.candidates,0u);
-    EXPECT_EQ(e1_audit.decision_disagreements,0u);
-    EXPECT_EQ(e1.work.incremental_objective_evaluations,e1_audit.candidates);
-    EXPECT_EQ(e1.work.objective_reconciliations,e1.sweep_count);
-    EXPECT_EQ(e1.work.full_candidate_replays,0u);
+    ASSERT_TRUE(result.search_converged)<<result.reason;
+    ASSERT_TRUE(result.certification)<<result.reason;
+    ASSERT_TRUE(result.certification->verified())<<result.certification->trust.reason;
+    EXPECT_TRUE(result.certification->assessment.independent_replay.passed);
+    EXPECT_GT(audit.candidates,0u);
+    EXPECT_EQ(audit.decision_disagreements,0u);
+    EXPECT_EQ(result.work.incremental_objective_evaluations,audit.candidates);
+    EXPECT_EQ(result.work.objective_reconciliations,result.sweep_count);
+    EXPECT_EQ(result.work.full_candidate_replays,0u);
     EXPECT_TRUE(std::all_of(sweeps.begin(),sweeps.end(),
         [](const auto & sweep){return sweep.objective_cache_refreshed;}));
 }
@@ -309,19 +309,19 @@ TEST(JointBcdSearchTest, IncrementalObjectiveQualifiesAtActiveWidthUpperBound)
     policy.convergence_criteria=n::PracticalJointConvergenceCriteria;
     policy.width_bounds.upper=std::log(.5);
     std::vector<n::BcdSweepRecord> sweeps;
-    const auto e1=joint_component_test::SearchBcdFixture(problem,initial_eta,policy,&sweeps);
-    ASSERT_TRUE(e1.search_converged)<<e1.reason;
-    ASSERT_TRUE(e1.certification)<<e1.reason;
-    ASSERT_TRUE(e1.certification->verified())<<e1.certification->trust.reason;
-    EXPECT_TRUE(e1.certification->assessment.independent_replay.passed);
-    ASSERT_TRUE(e1.final_sweep);
-    EXPECT_TRUE(e1.final_sweep->width_bound_applied);
-    EXPECT_GT(e1.final_sweep->active_width_bound_count,0u);
-    EXPECT_LE(e1.final_sweep->maximum_width_bound_violation,0.0);
-    EXPECT_LE(e1.final_sweep->projected_eta_gradient_inf_norm,
+    const auto result=joint_component_test::SearchBcdFixture(problem,initial_eta,policy,&sweeps);
+    ASSERT_TRUE(result.search_converged)<<result.reason;
+    ASSERT_TRUE(result.certification)<<result.reason;
+    ASSERT_TRUE(result.certification->verified())<<result.certification->trust.reason;
+    EXPECT_TRUE(result.certification->assessment.independent_replay.passed);
+    ASSERT_TRUE(result.final_sweep);
+    EXPECT_TRUE(result.final_sweep->width_bound_applied);
+    EXPECT_GT(result.final_sweep->active_width_bound_count,0u);
+    EXPECT_LE(result.final_sweep->maximum_width_bound_violation,0.0);
+    EXPECT_LE(result.final_sweep->projected_eta_gradient_inf_norm,
         n::PracticalJointConvergenceCriteria.global_eta_gradient);
-    EXPECT_EQ(e1.work.objective_reconciliations,e1.sweep_count);
-    EXPECT_GT(e1.work.incremental_objective_evaluations,0u);
+    EXPECT_EQ(result.work.objective_reconciliations,result.sweep_count);
+    EXPECT_GT(result.work.incremental_objective_evaluations,0u);
     EXPECT_TRUE(std::all_of(sweeps.begin(),sweeps.end(),
         [](const auto & sweep){return sweep.objective_cache_refreshed;}));
 }

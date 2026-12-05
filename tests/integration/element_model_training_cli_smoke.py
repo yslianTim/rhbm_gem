@@ -83,7 +83,7 @@ def main():
         model_digest = digest(model)
         assert model_digest in log and "Qualified references: 59" in log, log
         assert "Declared map processing is unknown" in log, log
-        assert "Inactive features" in log and "F1N distance sum" in log
+        assert "Inactive features" in log and "Normalized neighbor distance sum" in log
         train("fit_parallel", 4, datasets[::-1])
         assert (root / "fit_parallel" / model.name).read_bytes() == model.read_bytes()
         train("fit", 2, datasets, success=False)
@@ -108,6 +108,8 @@ def main():
         assert "15 neighbors in each CNO class" in train("missing_class", 1, missing_oxygen, success=False)
         assert not (root / "missing_class" / model.name).exists()
         artifact = json.loads(model.read_text())
+        assert artifact["format_version"] == 3
+        assert artifact["feature_contract"] == "F1N-Y5-v1"
         assert artifact["identities"][0] == ["A", 1, 0]
         assert artifact["identities"][-1] == ["B", 39, 2]
         assert artifact["provenance"]["class_counts"] == [20, 20, 19]
@@ -202,7 +204,7 @@ def main():
         inactive = root / "inactive_geometry.json"
         inactive.write_text(json.dumps(artifact))
         log = predict("inactive_geometry", "--element-model-file", inactive, success=False)
-        assert "both F1N geometry features are inactive" in log, log
+        assert "both local geometry features are inactive" in log, log
         assert not csv_path("inactive_geometry").exists()
 
         predict("bundled")

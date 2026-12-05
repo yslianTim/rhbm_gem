@@ -300,6 +300,25 @@ def assert_joint_workflow() -> None:
         assert calibration["status"] == "passed"
         assert "global-initial-stage-q50-k4" in calibration["reason"]
 
+        prediction = m.ElementPredictionRequest()
+        prediction.database_path = analysis.database_path
+        prediction.model_key_tag = analysis.saved_key_tag
+        prediction.output_dir = root
+        prediction.verbosity = 0
+        assert m.RunCommand(prediction).succeeded
+        metadata = json.loads((root / "model_element_prediction_metadata.json").read_text())
+        assert metadata["output_format_version"] == 3
+        assert metadata["model_format_version"] == 3
+        assert metadata["classifier"]["geometry"] == "local-geometry-with-normalized-distance-sum"
+        assert metadata["classifier"]["signal"] == "integrated-jce-own-signal"
+        assert metadata["classifier"]["feature_names"] == [
+            "normalized_neighbor_distance_sum",
+            "closest_neighbor_distance",
+            "relative_integrated_magnitude",
+            "relative_width",
+            "signed_integrated_charge_fraction",
+        ]
+
 
 def main() -> int:
     assert_module_surface()

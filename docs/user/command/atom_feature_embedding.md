@@ -69,6 +69,8 @@ Geometry uses the full model's non-hydrogen neighbor context, including
 unselected atoms. The query atom is excluded by identity. Distinct atoms at
 the same position remain distinct neighbors. Output rows are ordered by atom
 serial. Residue, spot and element labels support identification and plotting.
+The two Local Geometry Features in the embedding CSV are in Å, including
+the raw distance sum. Element Prediction divides its decoded sum by 2 Å.
 
 For each peeling region, use the Original-grid pairs of raw observations `y`
 and peeled responses `p`. The ratio is
@@ -94,12 +96,16 @@ unrepresentable ratio makes the corresponding column unavailable. For
 example, `A = 0` is valid when `median(A) > 0`, and `I_C = 0` is valid when
 `M > 0`.
 
-The shared signal calculation supplies the B4/Y2 features `A / median(A)`,
-`τ / median(τ)` and `C × median(τ)² / median(A)`, and the B5/Y5 features
-`M / median(M)`, `τ / median(τ)` and `I_C / M`. Use
-[`element_prediction`](/docs/user/command/element_prediction.md) for element
-predictions. Its fitted artifact, frozen metric and class priors are used
-by the classifier. The embedding uses its own run-local input scaling.
+| Feature group | Features |
+| --- | --- |
+| Relative Joint Parameter Features | Relative Gaussian Amplitude (`A / median(A)`), Relative Width (`τ / median(τ)`), Normalized Charge-kernel Coefficient (`C × median(τ)² / median(A)`) |
+| Integrated Own Signal Features | Relative Integrated Magnitude (`M / median(M)`), Relative Width (`τ / median(τ)`), Signed Integrated Charge Fraction (`I_C / M`) |
+
+The two groups share Relative Width, giving five distinct normalized signal
+columns. Embedding selects features through its own flags and fits MAD scaling
+on retained rows. The classifier uses a fixed five-dimensional representation
+with frozen transformations fitted on reference atoms. See
+[`element_prediction`](/docs/user/command/element_prediction.md).
 
 ## Row retention and scaling
 

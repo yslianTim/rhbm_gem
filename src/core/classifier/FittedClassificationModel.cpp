@@ -280,13 +280,14 @@ FittedClassificationModel FittedClassificationModel::Load(const fs::path & path)
 
 void FittedClassificationModel::ValidateGeometryActivity() const
 {
-    Require(m_integrated.mad[0].active || m_integrated.mad[1].active, "both F1N geometry features are inactive");
+    Require(m_integrated.mad[0].active || m_integrated.mad[1].active, "both local geometry features are inactive");
 }
 
 std::vector<std::string> FittedClassificationModel::FeatureActivityWarnings() const
 {
     constexpr std::array<std::string_view, 5> names{
-        "F1N distance sum", "F1N nearest distance", "Y5 relative magnitude", "Y5 relative width", "Y5 charge fraction"};
+        "Normalized neighbor distance sum", "Closest neighbor distance", "Relative integrated magnitude",
+        "Relative width", "Signed integrated charge fraction"};
     std::vector<std::string> warnings;
     std::string inactive;
     for (std::size_t i = 0; i < m_integrated.dimensions; ++i)
@@ -297,7 +298,7 @@ std::vector<std::string> FittedClassificationModel::FeatureActivityWarnings() co
     }
     if (!inactive.empty()) warnings.push_back("Inactive features in integrated state: " + inactive + ".");
     if (std::ranges::none_of(std::span{m_integrated.mad}.subspan(2), &features::MadColumn::active))
-        warnings.emplace_back("All Y5 signal features are inactive, so integrated reranking uses geometry only.");
+        warnings.emplace_back("All integrated own-signal features are inactive, so integrated reranking uses geometry only.");
     return warnings;
 }
 

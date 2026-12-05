@@ -1,13 +1,23 @@
 # Element Prediction
 
-`element_prediction` predicts carbon, nitrogen or oxygen from the Geometry and Joint Component Estimator (JCE) Own Signal features saved in a SQLite v28 analysis snapshot. The default model is `atom-cno-open-set-v1`. The command reads the analysis database in read-only mode.
+`element_prediction` predicts carbon, nitrogen or oxygen from Local Geometry Features and Integrated Own Signal Features computed from a SQLite v28 analysis snapshot. The default model is `atom-cno-open-set-v1`. The command reads the analysis database in read-only mode.
 
 ```sh
 RHBM-GEM element_prediction -d joint.sqlite -k example \
     --evaluate-labels -o results -j 4
 ```
 
-The default target scope is all stored non-hydrogen Output atoms. Pass `--atom-ids FILE` to select targets by canonical atom serial, one per line. Geometry and Joint normalization use the full context saved in the snapshot. Pass `--element-model-file FILE` to use a compatible v3 model from [element_model_training](element_model_training.md).
+The default target scope is all stored non-hydrogen Output atoms. Pass `--atom-ids FILE` to select targets by canonical atom serial, one per line. Geometry uses the full finite non-hydrogen model. Signal normalization uses the accepted Output and Buffer points from the Joint Component Estimator (JCE). Pass `--element-model-file FILE` to use a compatible v3 model from [element_model_training](element_model_training.md).
+
+| Feature group | Feature | Definition |
+|---|---|---|
+| Local Geometry | Normalized Neighbor Distance Sum | Decoded sum of distances to other atoms within 2 Å, divided by 2 Å. |
+| Local Geometry | Closest Neighbor Distance | Distance to the closest other atom, in Å. |
+| Integrated Own Signal | Relative Integrated Magnitude | Own-signal magnitude divided by the Joint run median. |
+| Integrated Own Signal | Relative Width | Fitted width divided by the Joint run median. |
+| Integrated Own Signal | Signed Integrated Charge Fraction | Signed charge-kernel integral divided by own-signal magnitude. |
+
+The own-signal magnitude is the Gaussian integral plus the absolute signed charge-kernel integral within a 1 Å sphere centered on the atom.
 
 | Status | Meaning |
 |---|---|
@@ -22,7 +32,7 @@ The default target scope is all stored non-hydrogen Output atoms. Pass `--atom-i
 
 The command writes `<model-key>_element_prediction.csv` and `<model-key>_element_prediction_metadata.json`. The CSV includes the atom serial, chain, residue and atom name, the original candidate, the final element when predicted, the status, and the compatible class set. A comma-separated set is CSV-quoted and follows C, N, O order. Nonconformity, compatibility, vote proportions and prior-adjusted scores are present for Integrated rows. Compatibility values describe distance relative to the fitted cutoffs.
 
-The sidecar records model and input identity, the rejection policy and calibration provenance, class and status totals, timings, and the CSV SHA-256. Output publication verifies paths and stages both files before replacement.
+The JSON sidecar uses output metadata format 3. It records model and input identity, the rejection policy and calibration provenance, class and status totals, timings, and the CSV SHA-256. In `classifier`, `geometry` is `local-geometry-with-normalized-distance-sum`, `signal` is `integrated-jce-own-signal`, and `feature_names` lists the machine-readable feature identifiers in the table order. Output publication verifies paths and stages both files before replacement.
 
 ## C++ and Python
 

@@ -1,6 +1,6 @@
 # Element Model Training
 
-`element_model_training` fits a CNO open-set artifact from labeled SQLite v28 snapshots. References require valid Geometry and JCE Own Signal. Each CNO class must have at least 15 references and the total reference population must have at least 51.
+`element_model_training` fits a CNO open-set artifact from labeled SQLite v28 snapshots. The Geometry View uses the two Local Geometry Features. The Integrated View combines them with the three Integrated Own Signal Features into a five-dimensional vector. References require a complete Integrated View. Each CNO class must have at least 15 references and the total reference population must have at least 51.
 
 ```json
 {
@@ -19,7 +19,7 @@
 }
 ```
 
-Paths are relative to the manifest. Each entry can declare `atom_ids` and `map_processing`. A calibration reconstruction must be distinct from every reference reconstruction and may appear at most once per view. Integrated calibration requires both feature views. Geometry calibration requires Geometry. Both views need finite calibration scores and positive support for each CNO class. A small calibration population can place an empirical cutoff at the maximum observed score.
+Paths are relative to the manifest. Each entry can declare `atom_ids` and `map_processing`. A calibration reconstruction must be distinct from every reference reconstruction and may appear at most once per view. Geometry calibration requires valid Local Geometry Features. Integrated calibration and production prediction both require valid Local Geometry Features and Integrated Own Signal Features. Both calibration views need finite scores and positive support for each CNO class. A small calibration population can place an empirical cutoff at the maximum observed score.
 
 ```sh
 RHBM-GEM element_model_training --training-manifest model.json -o fitted -j 4

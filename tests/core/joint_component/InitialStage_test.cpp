@@ -208,7 +208,7 @@ TEST(InitialStageTest, ExactRawSamplingAcrossWorkersAndCrowdedSelection)
                 const double error=init.atoms[i].mdpde[1]-(.35+.005*static_cast<double>(i));
                 square+=error*error;
             }
-            EXPECT_LT(std::sqrt(square/24.),.03); // Original crowded F0 truth contract.
+            EXPECT_LT(std::sqrt(square/24.),.03); // Crowded Fibonacci-shell sampling truth contract.
         }
         for(std::size_t i=0;i<serial.size();++i)
         {
@@ -298,7 +298,7 @@ TEST(InitialStageTest, RawSamplingPersistenceAndGridInvalidationIndependence)
     const auto retained=original.GetPostJointLocalResult()->effective_sample_count;
     command_test::ScopedTempDir directory("joint-initial-stage");
     DataRepository repository(directory.path()/"samples.sqlite");
-    repository.SaveModel(*model,"F0"); auto restored=repository.LoadModel("F0");
+    repository.SaveModel(*model,"initial-stage"); auto restored=repository.LoadModel("initial-stage");
     EXPECT_EQ(stage_result_io::Encode(*restored),stage_result_io::Encode(*model));
     const auto view=AtomLocalPotentialView::For(*restored->FindAtomPtr(1));
     const LocalPotentialSampleList saved=view.GetSamplingEntriesView();
