@@ -11,13 +11,13 @@
 
 namespace rhbm_gem::core::classifier {
 
-inline constexpr std::size_t kClassificationNeighbors = 15, kClassificationCandidates = 51;
+inline constexpr std::size_t kClassificationNeighbors = 15, kClassificationCandidates = 30;
 inline constexpr double kClassificationPriorAlpha = .5;
 inline constexpr int kClassificationFormatVersion = 4;
 inline constexpr std::string_view kClassificationFeatureContract = "local-geometry-integrated-own-signal-mad-v1";
-inline constexpr std::string_view kClassificationModelVersion = "atom-cno-open-set-v2";
+inline constexpr std::string_view kClassificationModelVersion = "atom-cno-open-set-v3";
 inline constexpr std::string_view kClassificationArtifactSha256 =
-    "0eff33b401dbe6531252cfef622aef8f6c521c9f59f05bdb3b026367d27a3e66";
+    "5266218c2e5ed88c83a01a81d06f943d84ca76d963c47a53bec9d7403af57178";
 
 struct ClassificationReferenceIdentity
 {

@@ -32,9 +32,9 @@ constexpr std::array<std::string_view, 8> kAccessions{
 constexpr std::array<int, 5> kLayout{0, 1, 4, 5, 6};
 constexpr char kModelFile[] = "element_prediction_v4.json";
 
-void Require(bool condition, const char * detail)
+void Require(bool condition, std::string_view detail)
 {
-    if (!condition) throw std::invalid_argument(std::string("Invalid fitted classification model: ") + detail);
+    if (!condition) throw std::invalid_argument(std::string("Invalid fitted classification model: ").append(detail));
 }
 
 double ReadBinary64(const json::value & value)
@@ -239,7 +239,9 @@ ClassificationClassCounts FittedClassificationModel::ValidateIdentities(
     }
     Require(std::ranges::all_of(counts, [](auto count) { return count >= kGeometryRejectionNeighbors; }),
         "reference population must support 15 neighbors in each CNO class");
-    Require(identities.size() >= kClassificationCandidates, "reference population must support 51 Geometry candidates");
+    constexpr auto minimum = std::max(kClassificationCandidates, kClassificationClasses.size() * kGeometryRejectionNeighbors);
+    Require(identities.size() >= minimum, "reference population must contain at least " +
+        std::to_string(minimum) + " references");
     return counts;
 }
 
@@ -315,8 +317,11 @@ FittedClassificationModel FittedClassificationModel::Load(const fs::path & path,
     for (std::size_t i = 0; i < classes.size(); ++i)
         Require(classes[i].as_string() == kClassificationClasses[i], "invalid class order");
     const auto & config = artifact.at("configuration").as_object();
+    const auto candidates = config.at("geometry_candidates").as_int64();
+    Require(candidates == static_cast<std::int64_t>(kClassificationCandidates),
+        "incompatible geometry_candidates (found " + std::to_string(candidates) + ", requires " +
+        std::to_string(kClassificationCandidates) + "). Retrain using element_model_training.");
     Require(config.at("neighbors").as_int64() == kClassificationNeighbors &&
-        config.at("geometry_candidates").as_int64() == kClassificationCandidates &&
         ReadBinary64(config.at("prior_alpha")) == kClassificationPriorAlpha &&
         ReadBinary64(config.at("geometry_weight")) == 1. && ReadBinary64(config.at("signal_weight")) == 1. &&
         config.at("candidate_pool").as_string() == "signal-qualified-geometry" &&

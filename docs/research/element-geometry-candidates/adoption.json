@@ -1,0 +1,26 @@
+{
+  "file": "resources/models/element_prediction_v4.json",
+  "model_version": "atom-cno-open-set-v3",
+  "artifact_sha256": "5266218c2e5ed88c83a01a81d06f943d84ca76d963c47a53bec9d7403af57178",
+  "payload_sha256": "65e9ace2e8a7a7b575f40ec83b125bde413458b40858555293289c6b5e2e6661",
+  "artifact_format": 4,
+  "feature_contract": "local-geometry-integrated-own-signal-mad-v1",
+  "geometry_candidates": 30,
+  "voting_neighbors": 15,
+  "minimum_total_references": 45,
+  "minimum_references_per_class": 15,
+  "reference_count": 12378,
+  "frozen_scientific_state_equal": true,
+  "reference_matrix_sha256": "2cf05037482597fa5d546784dd6e43de3cc50f6716e429765910c1d30d4e60f9",
+  "reference_and_rejection_provenance_changes": {},
+  "scientific_fields_checked": [
+    "five frozen MAD columns",
+    "reference coordinate binary64 bits",
+    "reference identities",
+    "reference labels",
+    "class priors",
+    "calibration support",
+    "six rejection cutoffs",
+    "metric scales"
+  ]
+}
