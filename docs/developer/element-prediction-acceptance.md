@@ -8,6 +8,12 @@
 
 8TO5 依此政策獨立評估。跨家族性能的結果另行記錄。資料、數值、模型完整性及正式實作一致性仍須通過各自驗收。下方為 v3 的歷史驗收證據。 [機器可讀政策](element-prediction-acceptance.json)
 
+### 8TO5 跨家族驗證
+
+兩個凍結模型使用同一份通過 JCE 認證的 8TO5／EMD-41435 SQLite v28 快照。A、B、M、N 鏈共 4,822 個 targets，包含 4,807 個 CNO 及 15 個 S。兩個模型均通過 11 項正式分類門檻。MAD-only 的 Known Effective Accuracy 為 4,742/4,807，原版為 4,733/4,807。兩者皆成功拒絕 15/15 個 S，Unavailability 為零。
+
+8TO5 是與 apoferritin references 不同家族的 phycobilisome。此 reconstruction 曾用於早期 B4 凍結後評估。它未用於這次兩個模型的擬合、校準或調參，結果獨立於三組 regression pooled。單一 reconstruction 和 15 顆 S 支持本次個案驗收，跨更多家族的泛化仍需更多重建。 [8TO5 存檔](https://www.ebi.ac.uk/emdb/EMD-41435) · [完整指標及整數計數](element-prediction-acceptance.json)
+
 ## Acceptance Scope
 
 CNO Open-set Element Prediction 在三組固定 Protein benchmark 及 pooled 結果均通過原驗收的 11 項門檻。正式 CLI 的 22,637 筆原始候選、狀態、元素、相容集合與分數重現凍結研究，混淆矩陣亦一致。本報告彙整原驗收結果。歷史比較設定、各階段 commits 和原始檔案索引見附錄。

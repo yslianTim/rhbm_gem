@@ -1,4 +1,877 @@
 {
+  "cross_family_8to5": {
+    "summary": {
+      "v3": {
+        "ground_truth": [
+          "C",
+          "N",
+          "O",
+          "Other"
+        ],
+        "predictions": [
+          "C",
+          "N",
+          "O",
+          "Unknown",
+          "Ambiguous",
+          "Unavailable"
+        ],
+        "matrix": [
+          [
+            2962,
+            2,
+            0,
+            33,
+            1,
+            0
+          ],
+          [
+            8,
+            831,
+            0,
+            13,
+            11,
+            0
+          ],
+          [
+            0,
+            0,
+            940,
+            6,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            15,
+            0,
+            0
+          ]
+        ],
+        "per_class": {
+          "C": {
+            "support": 2998,
+            "recall": 0.9879919946631087,
+            "precision": 0.9973063973063973,
+            "balanced_accuracy": 0.991803014875414,
+            "accuracy": 0.9908751555371216
+          },
+          "N": {
+            "support": 863,
+            "recall": 0.9629200463499421,
+            "precision": 0.9975990396158463,
+            "balanced_accuracy": 0.9812074341373354,
+            "accuracy": 0.9929489838241393
+          },
+          "O": {
+            "support": 946,
+            "recall": 0.9936575052854123,
+            "precision": 1.0,
+            "balanced_accuracy": 0.9968287526427062,
+            "accuracy": 0.9987557030277893
+          },
+          "Other": {
+            "support": 15,
+            "recall": 1.0,
+            "precision": 0.22388059701492538,
+            "balanced_accuracy": 0.9945912211358436,
+            "accuracy": 0.9892160929075072
+          }
+        },
+        "excluded": 0,
+        "known": 4807,
+        "other": 15,
+        "known_coverage": 0.9866860827959226,
+        "known_effective_accuracy": 0.9846057832327855,
+        "known_balanced_accuracy": 0.9815231820994876,
+        "known_false_rejection": 0.010817557728312877,
+        "unknown_recall": 1.0,
+        "unknown_precision": 0.22388059701492538,
+        "unknown_false_acceptance": 0.0,
+        "overall_effective_accuracy": 0.984653670676068,
+        "overall_balanced_accuracy": 0.9861423865746157,
+        "accepted_only_accuracy": 0.9978916297701876,
+        "ambiguous_rate": 0.002488593944421402,
+        "unavailable_rate": 0.0,
+        "exact": {
+          "closed_accuracy": {
+            "ratio": [
+              435,
+              437
+            ],
+            "value": 0.9954233409610984
+          },
+          "closed_balanced_accuracy": {
+            "ratio": [
+              3852203,
+              3880911
+            ],
+            "value": 0.9926027677522108
+          },
+          "known_coverage": {
+            "ratio": [
+              4743,
+              4807
+            ],
+            "value": 0.9866860827959226
+          },
+          "known_effective_accuracy": {
+            "ratio": [
+              4733,
+              4807
+            ],
+            "value": 0.9846057832327855
+          },
+          "known_false_rejection": {
+            "ratio": [
+              52,
+              4807
+            ],
+            "value": 0.010817557728312877
+          },
+          "known_abstention": {
+            "ratio": [
+              64,
+              4807
+            ],
+            "value": 0.013313917204077387
+          },
+          "other_unknown_recall": {
+            "ratio": [
+              1,
+              1
+            ],
+            "value": 1.0
+          },
+          "S_unknown_recall": {
+            "ratio": [
+              1,
+              1
+            ],
+            "value": 1.0
+          },
+          "unknown_false_acceptance": {
+            "ratio": [
+              0,
+              1
+            ],
+            "value": 0.0
+          },
+          "unknown_precision": {
+            "ratio": [
+              15,
+              67
+            ],
+            "value": 0.22388059701492538
+          },
+          "ambiguous_rate": {
+            "ratio": [
+              6,
+              2411
+            ],
+            "value": 0.002488593944421402
+          },
+          "unavailable_rate": {
+            "ratio": [
+              0,
+              1
+            ],
+            "value": 0.0
+          },
+          "C_recall": {
+            "ratio": [
+              1481,
+              1499
+            ],
+            "value": 0.9879919946631087
+          },
+          "N_recall": {
+            "ratio": [
+              831,
+              863
+            ],
+            "value": 0.9629200463499421
+          },
+          "O_recall": {
+            "ratio": [
+              470,
+              473
+            ],
+            "value": 0.9936575052854123
+          },
+          "auroc": {
+            "ratio": [
+              4806,
+              4807
+            ],
+            "value": 0.9997919700436863
+          },
+          "oscr": {
+            "ratio": [
+              71762,
+              72105
+            ],
+            "value": 0.9952430483322932
+          }
+        },
+        "other_accepted": 0,
+        "elements": {
+          "N": 863,
+          "C": 2998,
+          "O": 946,
+          "S": 15
+        },
+        "other_by_element": {
+          "S": {
+            "Unknown": 15
+          }
+        }
+      },
+      "research_mad_only": {
+        "ground_truth": [
+          "C",
+          "N",
+          "O",
+          "Other"
+        ],
+        "predictions": [
+          "C",
+          "N",
+          "O",
+          "Unknown",
+          "Ambiguous",
+          "Unavailable"
+        ],
+        "matrix": [
+          [
+            2968,
+            1,
+            0,
+            28,
+            1,
+            0
+          ],
+          [
+            9,
+            834,
+            0,
+            9,
+            11,
+            0
+          ],
+          [
+            0,
+            0,
+            940,
+            6,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            15,
+            0,
+            0
+          ]
+        ],
+        "per_class": {
+          "C": {
+            "support": 2998,
+            "recall": 0.989993328885924,
+            "precision": 0.9969768223043333,
+            "balanced_accuracy": 0.992529559179804,
+            "accuracy": 0.9919120696806304
+          },
+          "N": {
+            "support": 863,
+            "recall": 0.966396292004635,
+            "precision": 0.9988023952095808,
+            "balanced_accuracy": 0.9830718514834995,
+            "accuracy": 0.9937785151389465
+          },
+          "O": {
+            "support": 946,
+            "recall": 0.9936575052854123,
+            "precision": 1.0,
+            "balanced_accuracy": 0.9968287526427062,
+            "accuracy": 0.9987557030277893
+          },
+          "Other": {
+            "support": 15,
+            "recall": 1.0,
+            "precision": 0.25862068965517243,
+            "balanced_accuracy": 0.9955273559392552,
+            "accuracy": 0.9910825383658233
+          }
+        },
+        "excluded": 0,
+        "known": 4807,
+        "other": 15,
+        "known_coverage": 0.988558352402746,
+        "known_effective_accuracy": 0.9864780528396089,
+        "known_balanced_accuracy": 0.983349042058657,
+        "known_false_rejection": 0.008945288121489495,
+        "unknown_recall": 1.0,
+        "unknown_precision": 0.25862068965517243,
+        "unknown_false_acceptance": 0.0,
+        "overall_effective_accuracy": 0.9865201161343841,
+        "overall_balanced_accuracy": 0.9875117815439928,
+        "accepted_only_accuracy": 0.997895622895623,
+        "ambiguous_rate": 0.002488593944421402,
+        "unavailable_rate": 0.0,
+        "exact": {
+          "closed_accuracy": {
+            "ratio": [
+              435,
+              437
+            ],
+            "value": 0.9954233409610984
+          },
+          "closed_balanced_accuracy": {
+            "ratio": [
+              7702271,
+              7761822
+            ],
+            "value": 0.9923277034696235
+          },
+          "known_coverage": {
+            "ratio": [
+              432,
+              437
+            ],
+            "value": 0.988558352402746
+          },
+          "known_effective_accuracy": {
+            "ratio": [
+              4742,
+              4807
+            ],
+            "value": 0.9864780528396089
+          },
+          "known_false_rejection": {
+            "ratio": [
+              43,
+              4807
+            ],
+            "value": 0.008945288121489495
+          },
+          "known_abstention": {
+            "ratio": [
+              5,
+              437
+            ],
+            "value": 0.011441647597254004
+          },
+          "other_unknown_recall": {
+            "ratio": [
+              1,
+              1
+            ],
+            "value": 1.0
+          },
+          "S_unknown_recall": {
+            "ratio": [
+              1,
+              1
+            ],
+            "value": 1.0
+          },
+          "unknown_false_acceptance": {
+            "ratio": [
+              0,
+              1
+            ],
+            "value": 0.0
+          },
+          "unknown_precision": {
+            "ratio": [
+              15,
+              58
+            ],
+            "value": 0.25862068965517243
+          },
+          "ambiguous_rate": {
+            "ratio": [
+              6,
+              2411
+            ],
+            "value": 0.002488593944421402
+          },
+          "unavailable_rate": {
+            "ratio": [
+              0,
+              1
+            ],
+            "value": 0.0
+          },
+          "C_recall": {
+            "ratio": [
+              1484,
+              1499
+            ],
+            "value": 0.989993328885924
+          },
+          "N_recall": {
+            "ratio": [
+              834,
+              863
+            ],
+            "value": 0.966396292004635
+          },
+          "O_recall": {
+            "ratio": [
+              470,
+              473
+            ],
+            "value": 0.9936575052854123
+          },
+          "auroc": {
+            "ratio": [
+              72091,
+              72105
+            ],
+            "value": 0.9998058387074406
+          },
+          "oscr": {
+            "ratio": [
+              1259,
+              1265
+            ],
+            "value": 0.9952569169960475
+          }
+        },
+        "other_accepted": 0,
+        "elements": {
+          "N": 863,
+          "C": 2998,
+          "O": 946,
+          "S": 15
+        },
+        "other_by_element": {
+          "S": {
+            "Unknown": 15
+          }
+        }
+      }
+    },
+    "paired": {
+      "geometry_score_changes": 0,
+      "false_accepts_added": 0,
+      "false_accepts_recovered": 0,
+      "transitions": [
+        [
+          "C",
+          "Ambiguous",
+          "Ambiguous",
+          1
+        ],
+        [
+          "C",
+          "C",
+          "C",
+          2962
+        ],
+        [
+          "C",
+          "N",
+          "C",
+          1
+        ],
+        [
+          "C",
+          "N",
+          "N",
+          1
+        ],
+        [
+          "C",
+          "Unknown",
+          "C",
+          5
+        ],
+        [
+          "C",
+          "Unknown",
+          "Unknown",
+          28
+        ],
+        [
+          "N",
+          "Ambiguous",
+          "Ambiguous",
+          11
+        ],
+        [
+          "N",
+          "C",
+          "C",
+          8
+        ],
+        [
+          "N",
+          "N",
+          "C",
+          1
+        ],
+        [
+          "N",
+          "N",
+          "N",
+          829
+        ],
+        [
+          "N",
+          "N",
+          "Unknown",
+          1
+        ],
+        [
+          "N",
+          "Unknown",
+          "N",
+          5
+        ],
+        [
+          "N",
+          "Unknown",
+          "Unknown",
+          8
+        ],
+        [
+          "O",
+          "O",
+          "O",
+          940
+        ],
+        [
+          "O",
+          "Unknown",
+          "Unknown",
+          6
+        ],
+        [
+          "S",
+          "Unknown",
+          "Unknown",
+          15
+        ]
+      ],
+      "strata": {
+        "width-code 0": {
+          "(True, True)": 4744,
+          "(False, False)": 54,
+          "(True, False)": 2,
+          "(False, True)": 11
+        },
+        "magnitude < 0.5": {
+          "(True, True)": 510,
+          "(True, False)": 1,
+          "(False, False)": 22,
+          "(False, True)": 2
+        },
+        "magnitude 0.5\u20131": {
+          "(True, True)": 1851,
+          "(False, False)": 17,
+          "(False, True)": 7
+        },
+        "magnitude 1\u20132": {
+          "(True, True)": 2378,
+          "(False, False)": 21,
+          "(False, True)": 2
+        },
+        "width-code 2": {
+          "(False, False)": 8
+        },
+        "magnitude \u2265 2": {
+          "(True, True)": 7,
+          "(False, False)": 3,
+          "(True, False)": 1
+        },
+        "width-code 1": {
+          "(True, True)": 2,
+          "(False, False)": 1
+        }
+      }
+    },
+    "gates": {
+      "v3": {
+        "closed_accuracy": {
+          "threshold": 0.9,
+          "direction": "minimum",
+          "value": {
+            "ratio": [
+              435,
+              437
+            ],
+            "value": 0.9954233409610984
+          },
+          "pass": true
+        },
+        "closed_balanced_accuracy": {
+          "threshold": 0.9,
+          "direction": "minimum",
+          "value": {
+            "ratio": [
+              3852203,
+              3880911
+            ],
+            "value": 0.9926027677522108
+          },
+          "pass": true
+        },
+        "known_coverage": {
+          "threshold": 0.9,
+          "direction": "minimum",
+          "value": {
+            "ratio": [
+              4743,
+              4807
+            ],
+            "value": 0.9866860827959226
+          },
+          "pass": true
+        },
+        "known_effective_accuracy": {
+          "threshold": 0.9,
+          "direction": "minimum",
+          "value": {
+            "ratio": [
+              4733,
+              4807
+            ],
+            "value": 0.9846057832327855
+          },
+          "pass": true
+        },
+        "C_recall": {
+          "threshold": 0.9,
+          "direction": "minimum",
+          "value": {
+            "ratio": [
+              1481,
+              1499
+            ],
+            "value": 0.9879919946631087
+          },
+          "pass": true
+        },
+        "N_recall": {
+          "threshold": 0.9,
+          "direction": "minimum",
+          "value": {
+            "ratio": [
+              831,
+              863
+            ],
+            "value": 0.9629200463499421
+          },
+          "pass": true
+        },
+        "O_recall": {
+          "threshold": 0.9,
+          "direction": "minimum",
+          "value": {
+            "ratio": [
+              470,
+              473
+            ],
+            "value": 0.9936575052854123
+          },
+          "pass": true
+        },
+        "S_unknown_recall": {
+          "threshold": 0.85,
+          "direction": "minimum",
+          "value": {
+            "ratio": [
+              1,
+              1
+            ],
+            "value": 1.0
+          },
+          "pass": true
+        },
+        "other_unknown_recall": {
+          "threshold": 0.85,
+          "direction": "minimum",
+          "value": {
+            "ratio": [
+              1,
+              1
+            ],
+            "value": 1.0
+          },
+          "pass": true
+        },
+        "unknown_false_acceptance": {
+          "threshold": 0.15,
+          "direction": "maximum",
+          "value": {
+            "ratio": [
+              0,
+              1
+            ],
+            "value": 0.0
+          },
+          "pass": true
+        },
+        "known_false_rejection": {
+          "threshold": 0.05,
+          "direction": "maximum",
+          "value": {
+            "ratio": [
+              52,
+              4807
+            ],
+            "value": 0.010817557728312877
+          },
+          "pass": true
+        }
+      },
+      "research_mad_only": {
+        "closed_accuracy": {
+          "threshold": 0.9,
+          "direction": "minimum",
+          "value": {
+            "ratio": [
+              435,
+              437
+            ],
+            "value": 0.9954233409610984
+          },
+          "pass": true
+        },
+        "closed_balanced_accuracy": {
+          "threshold": 0.9,
+          "direction": "minimum",
+          "value": {
+            "ratio": [
+              7702271,
+              7761822
+            ],
+            "value": 0.9923277034696235
+          },
+          "pass": true
+        },
+        "known_coverage": {
+          "threshold": 0.9,
+          "direction": "minimum",
+          "value": {
+            "ratio": [
+              432,
+              437
+            ],
+            "value": 0.988558352402746
+          },
+          "pass": true
+        },
+        "known_effective_accuracy": {
+          "threshold": 0.9,
+          "direction": "minimum",
+          "value": {
+            "ratio": [
+              4742,
+              4807
+            ],
+            "value": 0.9864780528396089
+          },
+          "pass": true
+        },
+        "C_recall": {
+          "threshold": 0.9,
+          "direction": "minimum",
+          "value": {
+            "ratio": [
+              1484,
+              1499
+            ],
+            "value": 0.989993328885924
+          },
+          "pass": true
+        },
+        "N_recall": {
+          "threshold": 0.9,
+          "direction": "minimum",
+          "value": {
+            "ratio": [
+              834,
+              863
+            ],
+            "value": 0.966396292004635
+          },
+          "pass": true
+        },
+        "O_recall": {
+          "threshold": 0.9,
+          "direction": "minimum",
+          "value": {
+            "ratio": [
+              470,
+              473
+            ],
+            "value": 0.9936575052854123
+          },
+          "pass": true
+        },
+        "S_unknown_recall": {
+          "threshold": 0.85,
+          "direction": "minimum",
+          "value": {
+            "ratio": [
+              1,
+              1
+            ],
+            "value": 1.0
+          },
+          "pass": true
+        },
+        "other_unknown_recall": {
+          "threshold": 0.85,
+          "direction": "minimum",
+          "value": {
+            "ratio": [
+              1,
+              1
+            ],
+            "value": 1.0
+          },
+          "pass": true
+        },
+        "unknown_false_acceptance": {
+          "threshold": 0.15,
+          "direction": "maximum",
+          "value": {
+            "ratio": [
+              0,
+              1
+            ],
+            "value": 0.0
+          },
+          "pass": true
+        },
+        "known_false_rejection": {
+          "threshold": 0.05,
+          "direction": "maximum",
+          "value": {
+            "ratio": [
+              43,
+              4807
+            ],
+            "value": 0.008945288121489495
+          },
+          "pass": true
+        }
+      }
+    },
+    "csv_sha256": {
+      "v3": "333e584e4dfc3ae7faa2b3aa395360d2e2e70246cd60f074cc2488129ea5fd75",
+      "research_mad_only": "b224e1c051617ba01042c29c19cb5efa5a892bebca81808edb63bb9ceff27f25"
+    }
+  },
   "acceptance_policy": {
     "minimum": {
       "closed_accuracy": 0.9,
