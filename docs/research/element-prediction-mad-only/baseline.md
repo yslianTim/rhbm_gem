@@ -32,7 +32,7 @@ The Release CLI reproduced all 22,637 regression rows byte-for-byte, with zero U
 | 9EVX | 6,477 | 109 | 16 | 0 | `2628eb3cee7cb35af1804b0c208c2f65eede2c586db946f6bcacc89e8c083d9f` |
 | 6CVM | 8,821 | 378 | 41 | 0 | `1692e710289d8c14fe9b5b30fc22a9f39123ae4c4e38d31fe1031ddba873c2d7` |
 
-## 9WAL holdout qualification
+## Superseded 9WAL holdout qualification
 
 9WAL and EMD-65822 are a 1.67 Å mouse apoferritin reconstruction. The authors report a CRYO ARM 300/K3 acquisition for the PASR-on-ASR dataset. The frozen classifier provenance and reviewed study history do not include this reconstruction. The local shared database already contains JCE records for 9WAL. The intended scope is reconstruction-level transfer within apoferritin. Raw particle independence from every reference dataset remains unverified. [9WAL deposit](https://www.rcsb.org/structure/9WAL), [EMD-65822](https://www.ebi.ac.uk/emdb/EMD-65822), [Acquisition and processing study](https://journals.iucr.org/m/issues/2026/05/00/rq5016/)
 
@@ -44,7 +44,25 @@ The specified `emd_65822_unsharpened.map` matches the official primary deposit b
 | Specified local map / decompressed official primary map | `b1f7a5f5c783b6405b1fe80fd5a25fdc50dfa7dc34426fef2a10742e540cdf2e` |
 | EMDB VA raw full map | `d609cf3e96a2d1ae26c2a752fc5169ec97f06db9e0603bf76ac49158c66f9c02` |
 
-P0 remains **BLOCKED** until an eligible replacement full map is authorized, used by the production JCE command and numerically certified. 9WAL classification and P1–P6 remain **NOT RUN**.
+9WAL classification was not run. The user selected 8TO5 as the replacement holdout before either model was evaluated for this study.
+
+## 8TO5 holdout qualification
+
+8TO5 / EMD-41435 is a 1.87 Å local C1 refinement of a cyanobacterial phycobilisome central rod disk, with raw micrographs archived under EMPIAR-11644. It provides a transfer case outside the apoferritin reference family. The identified acquisition is separate from the reference and calibration acquisitions. The local map header matches the archive's additional refined map, whose grid and statistics distinguish it from the primary sharpened deposit. Its file SHA-256 also matches the historical input. [EMDB metadata](https://ftp.ebi.ac.uk/pub/databases/emdb/structures/EMD-41435/header/emd-41435-v30.xml) · [PDB](https://www.rcsb.org/structure/8TO5) · [Acquisition and processing](https://pmc.ncbi.nlm.nih.gov/articles/PMC10997198/)
+
+The exact 8TO5 chain scope was previously evaluated under the legacy B4 policy after it was frozen at `7d0d6361`. The current policy was selected against the three fixed regression datasets at `5acb2ef6`. The frozen v3 training and calibration provenance exclude 8TO5. 8TO5 is a reused external reconstruction with a known prior evaluation, and its scores for this comparison remain sealed at P0.
+
+On the specified A, B, M and N chains, the production `potential_analysis` command completed at four workers and passed global, component and target convergence. SQLite v28 passed `PRAGMA quick_check`. All 4,822 Output targets have Geometry and Own Signal. Their element counts are C 2,998, N 863, O 946, S 15. The run has one accepted Buffer, 1,778 Fixed Halo atoms, and 3 lower / 8 upper width-bound targets. The run-local median width is 0.8143913497772033 Å and median integrated magnitude is 60.19996526667792.
+
+| Input or evidence | Fingerprint |
+|---|---|
+| Model SHA-256 | `4fa6496b80c71a765638d25b6faf619d4e021115cd14d6492f8a3d04d41ac7fc` |
+| Unsharpened map SHA-256 | `90c5f817ed112644816614adc4322cdcb859d70d0d95767f8085d819ed063a1c` |
+| SQLite SHA-256 | `51a06bde8ed5c0dc16b1cef860ef71c8e014c26ff632a4615fa4fe08d4b9c692` |
+| Raw feature TSV SHA-256 | `6726b06e34698856de7534897996c819ad7c50d7f3fc134f9b5275f1fe35f46e` |
+| Joint run ID | `a1269299-5a50-4500-a11d-add8c5a4262e` |
+
+P0 **PASS** with the authorized 8TO5 scope and the previously frozen acceptance thresholds.
 
 ## Implementation inventory
 

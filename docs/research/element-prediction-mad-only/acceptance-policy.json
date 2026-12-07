@@ -40,11 +40,13 @@
     }
   },
   "holdout": {
-    "pdb": "9WAL",
-    "emdb": "EMD-65822",
-    "chains": ["A"],
+    "pdb": "8TO5",
+    "emdb": "EMD-41435",
+    "chains": ["A", "B", "M", "N"],
+    "replaces": "9WAL / EMD-65822, whose specified map failed qualification",
     "required_map_processing": "unsharpened",
     "required_prior_use": "No training, calibration or policy selection.",
+    "prior_evaluation": "The exact 8TO5 scope was used for post-freeze evaluation of the legacy B4 policy. The record of current v3 policy selection uses the three fixed regressions. Interpret 8TO5 as a reused external reconstruction and protein-family transfer case.",
     "known_element_gates": "Apply the fixed regression absolute and engineering non-degradation gates for known elements. Baseline failure of a known-element gate is a transfer limitation and precludes a full holdout pass.",
     "open_set_minimum_support": 20,
     "open_set_at_zero_support": "Mark recall and false-acceptance rates N/A for the unsupported population.",
