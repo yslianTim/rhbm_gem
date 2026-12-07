@@ -1,7 +1,6 @@
 #include "core/classifier/ClassificationModelTrainer.hpp"
 #include "core/classifier/ClassificationFeatures.hpp"
 #include "core/classifier/ClassificationProvenance.hpp"
-#include "core/features/JointSignalFeatures.hpp"
 
 #include <rhbm_gem/data/object/AtomObject.hpp>
 #include <rhbm_gem/data/object/ModelAnalysisView.hpp>
@@ -159,10 +158,6 @@ FittedClassificationModel ClassificationModelTrainer::Fit(std::string model_vers
     integrated.references.resize(m_references.size());
     for (std::size_t i = 0; i < integrated.priors.size(); ++i)
         integrated.priors[i] = static_cast<double>(model.m_class_counts[i]) / static_cast<double>(m_references.size());
-    std::vector<double> magnitudes;
-    magnitudes.reserve(m_references.size());
-    for (const auto & reference : m_references) magnitudes.push_back(reference.decoded_features[2]);
-    integrated.asinh_anchors[2] = features::NonnegativeSignalMedian(std::move(magnitudes));
 
     std::array<std::exception_ptr, FeatureVector{}.size()> errors;
 #ifdef USE_OPENMP
@@ -172,11 +167,10 @@ FittedClassificationModel ClassificationModelTrainer::Fit(std::string model_vers
     {
         try
         {
-            const auto anchor = integrated.asinh_anchors[i];
             std::vector<double> column, scratch;
             column.reserve(m_references.size());
             for (const auto & reference : m_references)
-                column.push_back(TransformNonlinearValue(reference.decoded_features[i], anchor));
+                column.push_back(reference.decoded_features[i]);
             scratch = column;
             integrated.mad[i] = features::FitFrozenMadColumn(scratch);
             integrated.metric_scales[i] = 1.;

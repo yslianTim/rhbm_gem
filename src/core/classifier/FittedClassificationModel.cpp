@@ -30,7 +30,7 @@ constexpr ClassificationClassCounts kClassCounts{7094, 1987, 3297};
 constexpr std::array<std::string_view, 8> kAccessions{
     "6Z6U", "6Z9E", "6Z9F", "7A6A", "7A6B", "7KOD", "7VD8", "8RQB"};
 constexpr std::array<int, 5> kLayout{0, 1, 4, 5, 6};
-constexpr char kModelFile[] = "element_prediction_v3.json";
+constexpr char kModelFile[] = "element_prediction_v4.json";
 
 void Require(bool condition, const char * detail)
 {
@@ -96,15 +96,13 @@ json::object WriteState(const FittedClassificationState & state)
     for (std::size_t i = 0; i < state.dimensions; ++i)
     {
         const auto & mad = state.mad[i];
-        const auto & anchor = state.asinh_anchors[i];
         layout.emplace_back(kLayout[i]);
         metric.emplace_back(WriteBinary64(state.metric_scales[i]));
         columns.emplace_back(json::object{
             {"active", mad.active}, {"exponent", mad.exponent}, {"lower", WriteBinary64(static_cast<double>(mad.lower))},
             {"upper", WriteBinary64(static_cast<double>(mad.upper))}, {"half_gap", WriteBinary64(static_cast<double>(mad.half_gap))},
             {"mad_denominator", WriteBinary64(static_cast<double>(mad.denominator))},
-            {"multiplier", WriteBinary64(static_cast<double>(mad.multiplier))}, {"zero_mad_fallback", mad.zero_mad_fallback},
-            {"function", anchor ? "asinh" : "identity"}, {"anchor", anchor ? json::value(WriteBinary64(*anchor)) : json::value{}}});
+            {"multiplier", WriteBinary64(static_cast<double>(mad.multiplier))}, {"zero_mad_fallback", mad.zero_mad_fallback}});
     }
     for (const auto prior : state.priors) priors.emplace_back(WriteBinary64(prior));
     references.reserve(state.references.size());
@@ -136,6 +134,7 @@ FittedClassificationState ReadState(const json::object & state, std::size_t dime
     {
         Require(layout[i].as_int64() == kLayout[i], "incompatible active layout");
         const auto & source = columns[i].as_object();
+        Require(source.size() == 8, "incorrect frozen MAD fields");
         auto & mad = result.mad[i];
         mad.active = source.at("active").as_bool();
         const auto exponent = source.at("exponent").as_int64();
@@ -152,16 +151,6 @@ FittedClassificationState ReadState(const json::object & state, std::size_t dime
             mad.multiplier == std::scalbn(1., -mad.exponent), "invalid frozen MAD state");
         Require(mad.active || (mad.exponent == 0 && mad.lower == mad.upper && mad.denominator == 1. &&
             !mad.zero_mad_fallback), "invalid inactive MAD state");
-        const auto & function = source.at("function").as_string();
-        const auto & anchor = source.at("anchor");
-        if (kLayout[i] == 4)
-        {
-            Require(function == "asinh", "invalid magnitude transformation");
-            const auto scale = ReadBinary64(anchor);
-            Require(scale > 0., "invalid asinh anchor");
-            result.asinh_anchors[i] = scale;
-        }
-        else Require(function == "identity" && anchor.is_null(), "invalid identity transformation");
         result.metric_scales[i] = ReadBinary64(metric[i]);
         Require(result.metric_scales[i] == 1., "invalid packed metric scale");
     }
@@ -254,13 +243,6 @@ ClassificationClassCounts FittedClassificationModel::ValidateIdentities(
     return counts;
 }
 
-FeatureVector DecodeElementFeatures(const std::array<double, 2> & geometry, std::span<const double> signal)
-{
-    auto encoded = DecodeClassificationFeatures(geometry, signal);
-    encoded[0] /= kClassificationNeighborRadius;
-    return encoded;
-}
-
 FeatureVector FittedClassificationState::Transform(const std::array<double, 2> & geometry,
     std::span<const double> signal) const
 {
@@ -268,8 +250,7 @@ FeatureVector FittedClassificationState::Transform(const std::array<double, 2> &
         throw std::invalid_argument("Incorrect number of classification features.");
     auto packed = DecodeElementFeatures(geometry, signal);
     for (std::size_t i = 0; i < geometry.size() + signal.size(); ++i)
-        packed[i] = features::TransformFrozenMadValue(
-            TransformNonlinearValue(packed[i], asinh_anchors[i]), mad[i]);
+        packed[i] = features::TransformFrozenMadValue(packed[i], mad[i]);
     return packed;
 }
 
@@ -321,7 +302,8 @@ FittedClassificationModel FittedClassificationModel::Load(const fs::path & path,
     auto & artifact = document.as_object();
     const auto version = artifact.at("format_version").as_int64();
     const auto & model_version = artifact.at("model_version").as_string();
-    Require(version == kClassificationFormatVersion, "incompatible artifact format version (requires CNO open-set v3)");
+    Require(version == kClassificationFormatVersion,
+        "incompatible artifact format version (requires v4). Retrain using element_model_training.");
     Require(!model_version.empty() && (!bundled || model_version == kClassificationModelVersion), "invalid model identity");
     Require(artifact.at("feature_contract").as_string() == kClassificationFeatureContract &&
         artifact.at("numeric_encoding").as_string() == "ieee754-binary64-hex-bits" &&

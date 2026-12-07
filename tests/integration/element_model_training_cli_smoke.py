@@ -108,8 +108,11 @@ def main():
         assert "15 neighbors in each CNO class" in train("missing_class", 1, missing_oxygen, success=False)
         assert not (root / "missing_class" / model.name).exists()
         artifact = json.loads(model.read_text())
-        assert artifact["format_version"] == 3
-        assert artifact["feature_contract"] == "F1N-Y5-v1"
+        assert artifact["format_version"] == 4
+        assert artifact["feature_contract"] == "local-geometry-integrated-own-signal-mad-v1"
+        for column in artifact["states"]["integrated"]["columns"]:
+            assert set(column) == {"active", "exponent", "lower", "upper", "half_gap",
+                                   "mad_denominator", "multiplier", "zero_mad_fallback"}
         assert artifact["identities"][0] == ["A", 1, 0]
         assert artifact["identities"][-1] == ["B", 39, 2]
         assert artifact["provenance"]["class_counts"] == [20, 20, 19]
@@ -195,9 +198,13 @@ def main():
         missing = root / "missing_rejection.json"
         missing.write_text(json.dumps({key: value for key, value in artifact.items() if key != "rejection"}))
         assert "missing rejection calibration" in predict("missing", "--element-model-file", missing, success=False)
-        legacy = root / "legacy.json"
-        legacy.write_text(json.dumps({"format_version": 2, "model_version": "old"}))
-        assert "incompatible artifact format version" in predict("legacy", "--element-model-file", legacy, success=False)
+        for version in (1, 2, 3):
+            name = f"legacy_v{version}"
+            legacy = root / f"{name}.json"
+            legacy.write_text(json.dumps({"format_version": version, "model_version": "old"}))
+            log = predict(name, "--element-model-file", legacy, success=False)
+            assert "incompatible artifact format version" in log and "element_model_training" in log, log
+            assert not csv_path(name).exists()
 
         for state in artifact["states"].values():
             deactivate(state, 1)

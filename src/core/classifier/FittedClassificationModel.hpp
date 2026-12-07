@@ -1,7 +1,7 @@
 #pragma once
 
 #include "core/features/FeatureScaler.hpp"
-#include "core/classifier/FeatureTransformation.hpp"
+#include "core/classifier/ClassificationFeatures.hpp"
 #include "core/classifier/OpenSetRejection.hpp"
 
 #include <boost/json/object.hpp>
@@ -13,12 +13,11 @@ namespace rhbm_gem::core::classifier {
 
 inline constexpr std::size_t kClassificationNeighbors = 15, kClassificationCandidates = 51;
 inline constexpr double kClassificationPriorAlpha = .5;
-inline constexpr double kClassificationNeighborRadius = 2.;
-inline constexpr int kClassificationFormatVersion = 3;
-inline constexpr std::string_view kClassificationFeatureContract = "F1N-Y5-v1";
-inline constexpr std::string_view kClassificationModelVersion = "atom-cno-open-set-v1";
+inline constexpr int kClassificationFormatVersion = 4;
+inline constexpr std::string_view kClassificationFeatureContract = "local-geometry-integrated-own-signal-mad-v1";
+inline constexpr std::string_view kClassificationModelVersion = "atom-cno-open-set-v2";
 inline constexpr std::string_view kClassificationArtifactSha256 =
-    "084dce15e7bec5cdc2e9db742d9b4982b144f3e0b7b6b21d97f61e9108706165";
+    "0eff33b401dbe6531252cfef622aef8f6c521c9f59f05bdb3b026367d27a3e66";
 
 struct ClassificationReferenceIdentity
 {
@@ -29,13 +28,10 @@ struct ClassificationReferenceIdentity
 
 using ClassificationClassCounts = ClassSupport;
 
-FeatureVector DecodeElementFeatures(const std::array<double, 2> & geometry, std::span<const double> signal);
-
 struct FittedClassificationState
 {
     std::size_t dimensions{};
     std::array<features::MadColumn, 5> mad;
-    std::array<std::optional<double>, 5> asinh_anchors;
     std::array<double, 5> metric_scales{};
     ClassValues priors{};
     std::vector<FeatureVector> references;

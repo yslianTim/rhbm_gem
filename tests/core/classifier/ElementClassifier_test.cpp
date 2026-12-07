@@ -22,6 +22,7 @@ TEST(ElementClassifier, PreservesTheFrozenCandidateAndRequiresBothFeatureViews)
     EXPECT_EQ(prediction.candidate, 1u);
     EXPECT_DOUBLE_EQ(prediction.adjusted_scores[1], 0.85215917895135485);
     EXPECT_DOUBLE_EQ(prediction.nonconformity.geometry[1], 0.0055736578099878191);
+    EXPECT_DOUBLE_EQ(prediction.nonconformity.integrated[1], 1.5842635843093413);
 
     features.own_signal.reset();
     const auto unavailable = classifier.Predict(features);
