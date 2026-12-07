@@ -1,0 +1,132 @@
+{
+  "scope": "Production atom-cno-open-set-v3",
+  "training": {
+    "2": {
+      "wall_seconds": 12.867696875706315,
+      "peak_rss_bytes": 2799042560,
+      "user_seconds": 10.561689,
+      "system_seconds": 1.816241,
+      "artifact_sha256": "5266218c2e5ed88c83a01a81d06f943d84ca76d963c47a53bec9d7403af57178"
+    },
+    "4": {
+      "wall_seconds": 12.550637292675674,
+      "peak_rss_bytes": 2939863040,
+      "user_seconds": 10.548238,
+      "system_seconds": 1.643414,
+      "artifact_sha256": "5266218c2e5ed88c83a01a81d06f943d84ca76d963c47a53bec9d7403af57178"
+    },
+    "1": {
+      "wall_seconds": 13.362837250344455,
+      "peak_rss_bytes": 2792177664,
+      "user_seconds": 10.574738,
+      "system_seconds": 1.91208,
+      "artifact_sha256": "5266218c2e5ed88c83a01a81d06f943d84ca76d963c47a53bec9d7403af57178"
+    }
+  },
+  "previous_configuration_with_51_rejected": true,
+  "installed_consumer_passed": true,
+  "installed_8to5_csv_sha256": "4cfa53c9aceb47172e2bbe57160f6c7000999c7415716b7becdadb44dfa9d258",
+  "ctest_before_cleanup_tests": 28,
+  "ctest_before_cleanup_failed": 0,
+  "ctest_before_cleanup_skipped": 0,
+  "compiler": "Apple Clang 21.0.0 (clang-2100.3.34.2), arm64-apple-darwin25.6.0",
+  "configuration": "Ninja Release with OpenMP 5.1, ROOT, UMAP, Python 3.15.2 bindings and BUILD_TESTING; IPO off to bound link parallelism",
+  "maximum_compute_workers": 4,
+  "ctest_parallel_level": 1,
+  "ctest": {
+    "clean_release": {
+      "passed": 28,
+      "failed": 0,
+      "skipped": 0,
+      "wall_seconds": 55.85,
+      "log_sha256": "c715d854838382a18eef1f54a2fb96856f185f4bb943093b60f29515416a6023"
+    },
+    "after_cleanup": {
+      "passed": 28,
+      "failed": 0,
+      "skipped": 0,
+      "wall_seconds": 55.78,
+      "log_sha256": "65a4fbd3ed97e84b7a1f3b98a6a46a04a9dcc925bb767e022851c3052f045690"
+    }
+  },
+  "commands": [
+    "cmake --build build/geometry-release --clean-first --parallel 4",
+    "ctest --test-dir build/geometry-release -j 1 --output-on-failure",
+    "cmake --build build/geometry-release --parallel 4",
+    "cmake --build build/geometry-release --target lint_install_smoke --parallel 4"
+  ],
+  "replay_after_cleanup": {
+    "8DQV": {
+      "csv_sha256": "0bc3346965cbe4ad4c70e2fe62f78f4d10a0e77cdea9d3205d1b16cb403d77d2",
+      "targets": 6795,
+      "status_counts": {
+        "predicted": 6640,
+        "unknown": 136,
+        "ambiguous": 19,
+        "unavailable": 0
+      },
+      "joint_run_id": "2f3d36a4-8c4a-4b0a-804c-65006e4468f9"
+    },
+    "9EVX": {
+      "csv_sha256": "f65e12e08e02ba05b1be2ca3b93ee80ae93d2e0aa49f1a708fa05a3184af17ea",
+      "targets": 6602,
+      "status_counts": {
+        "predicted": 6484,
+        "unknown": 104,
+        "ambiguous": 14,
+        "unavailable": 0
+      },
+      "joint_run_id": "49ecc73a-7b9b-439a-826e-b31bf40db85d"
+    },
+    "6CVM": {
+      "csv_sha256": "ea936e2a22fe2ce2b92cac272703b5405081143204827097f7f66c7e91d7167a",
+      "targets": 9240,
+      "status_counts": {
+        "predicted": 8807,
+        "unknown": 397,
+        "ambiguous": 36,
+        "unavailable": 0
+      },
+      "joint_run_id": "013e3d5a-73d4-4884-9637-1b692c316b77"
+    },
+    "8TO5": {
+      "csv_sha256": "4cfa53c9aceb47172e2bbe57160f6c7000999c7415716b7becdadb44dfa9d258",
+      "targets": 4822,
+      "status_counts": {
+        "predicted": 4759,
+        "unknown": 58,
+        "ambiguous": 5,
+        "unavailable": 0
+      },
+      "joint_run_id": "6a413752-6ed9-40f4-9944-caf5e2afcc7e"
+    }
+  },
+  "installed_artifact_sha256": "5266218c2e5ed88c83a01a81d06f943d84ca76d963c47a53bec9d7403af57178",
+  "installed_artifact_files": [
+    "element_prediction_v4.json"
+  ],
+  "read_only_sqlite_inputs_verified_sha256": {
+    "9evx.sqlite": "8542ae35ed44506100778546a85223346d1a93980cf13c1aaffa5a6c774102cb",
+    "6z9e.sqlite": "479129b21ba4f393b334640a947f20a24f157e8cfe8607a5e2037e6ca09df3c3",
+    "6z9f.sqlite": "cb9a2d348887560ade911f2b912ecd63912a341ac7d9f8c9a135bfaf8feca48f",
+    "7a6a.sqlite": "107774e66064bde8c5eb30804a29a1eb0992f4307f7003c87a9b6c75ce1347d5",
+    "7a6b.sqlite": "561638098151c03551fa8acdd16a192032191d40574505e915f4a1089128d1bd",
+    "7n8o.sqlite": "e950f65eebc24f2eef052861b81ba2ce7148eb06781627a8f67939de74bf5be3",
+    "certified-shared.sqlite": "13246fccab473780743c1ecdaead4fa560457ba2871d7c5684f66469df5f605f"
+  },
+  "source_model_and_map_fingerprints_verified_in_snapshot_metadata": true,
+  "worker_consistency": {
+    "production_training": [
+      1,
+      2,
+      4
+    ],
+    "all_four_production_reconstructions": [
+      1,
+      2,
+      4
+    ]
+  },
+  "temporary_research_sources_removed": true,
+  "fixed_query_vote_fixture_adjusted_for_new_candidate_policy": true
+}

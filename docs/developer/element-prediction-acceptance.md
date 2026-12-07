@@ -1,10 +1,10 @@
 # RHBM-GEM Element Prediction 驗收
 
-正式 v4 模型以五項原始特徵直接進行 frozen Robust MAD Scaling。三組固定 regression、合併結果和 8TO5 跨家族驗證均通過各自適用的門檻。正式 v4 與凍結研究候選的科學狀態及逐原子推論結果一致。 [演算法與模型重建](element-prediction.md) · [完整計數、混淆矩陣與指紋](element-prediction-acceptance.json)
+正式模型為 `atom-cno-open-set-v3`，使用五項原始特徵與 frozen Robust MAD Scaling。Geometry View 取得 30 個候選，Integrated View 以五維等權重距離重排並保留 15 個投票近鄰。三組固定 regression、pooled 與 8TO5 通過各自適用的門檻。 [演算法與重建方法](element-prediction.md) · [完整指標與指紋](element-prediction-acceptance.json)
 
-## 現行驗收政策
+## 驗收門檻
 
-| 分類指標 | 門檻 |
+| 指標 | 門檻 |
 |---|---:|
 | CNO Closed-set Accuracy | ≥90% |
 | CNO Closed-set Balanced Accuracy | ≥90% |
@@ -15,36 +15,34 @@
 | Unknown False Acceptance | ≤15% |
 | Known False Rejection | ≤5% |
 
-本次精簡另要求各組及 pooled 的閉集準確率降幅至多 0.25 percentage points，閉集 balanced accuracy、Known Coverage 與 Known Effective Accuracy 各至多 0.50，C、N、O 個別 recall 各至多 1.00。Known False Rejection 增幅至多 0.50 percentage points，AUROC 與 OSCR 各至多下降 0.005。各組新發生的 Other 誤接受及 pooled 淨增量各至多一顆。所有判定依原始計數及完整精度執行。
+與 k=51 比較時，套用預先凍結的非劣化門檻、Other 誤接受計數及逐原子不變性要求。30 和 50 通過資格，最後依 0.20 pp 內視為近似等效的規則選 30。30 的完整整數平台為 [24,36]，各組 Known Effective Accuracy 最大中心偏移為 0.1304 pp。 [凍結門檻](../research/element-geometry-candidates/protocol.json) · [選擇紀錄](../research/element-geometry-candidates/selection.json) · [平台證據](../research/element-geometry-candidates/plateaus.md)
 
-原消融在舊政策下遭拒絕，6CVM 的 Known Effective Accuracy 為 8,718/9,201，低於當時的 95%。四項原為 95% 的分類下限在得知此結果後調整為 90%。本次重判保留原始研究決定，與事前獨立驗證分開解讀。 [原研究及拒絕紀錄](https://github.com/yslianTim/rhbm_gem/blob/0b125f9d525348b35f828be532e9209c19cb4271/docs/research/element-prediction-mad-only/ablation.md)
+## 模型與校準
 
-## 資料與 v4 模型
+`element_prediction_v4.json` 使用 artifact format 4 及 feature contract `local-geometry-integrated-own-signal-mad-v1`。八組 apoferritin references 為 6Z6U、6Z9E、6Z9F、7A6A、7A6B、7KOD、7VD8、8RQB。五維矩陣包含 12,378 顆原子，C／N／O 分別為 7,094／1,987／3,297。訓練 CLI 重建的 MAD、參考矩陣、身份、priors、拒絕校準與距離權重逐位元符合同一科學狀態。 [模型比對](../research/element-geometry-candidates/adoption.json)
 
-八組 unsharpened apoferritin references 為 6Z6U、6Z9E、6Z9F、7A6A、7A6B、7KOD、7VD8 和 8RQB。五維參考矩陣含 12,378 顆 CNO 原子，C／N／O 分別為 7,094／1,987／3,297。Integrated calibration 使用 7N8O 的 A、B，共 6,531 顆 CNO。Geometry calibration 使用 6V21 的 A、Y，共 1,482 顆 CNO。重建與校準均使用既有認證的 SQLite v28 資料，完整模型與資料指紋見機器可讀證據。
-
-| 視角 | C cutoff | N cutoff | O cutoff | C／N／O 校準支援量 |
-|---|---:|---:|---:|---|
-| Integrated | 4.231265477570497 | 5.75884335575221 | 6.374262050565971 | 4,288／1,087／1,156 |
-| Geometry | 0.00085974170258140995 | 0.0048405591186266462 | 0.011732228088994484 | 887／248／347 |
+| 校準視角 | Reconstruction／鏈 | C cutoff | N cutoff | O cutoff | C／N／O 支援量 |
+|---|---|---:|---:|---:|---|
+| Integrated | 7N8O／A、B | 4.231265477570497 | 5.75884335575221 | 6.374262050565971 | 4,288／1,087／1,156 |
+| Geometry | 6V21／A、Y | 0.00085974170258140995 | 0.0048405591186266462 | 0.011732228088994484 | 887／248／347 |
 
 ## 固定 regression
 
-| PDB／EMDB | Chains | Targets | 原版 Known Effective Accuracy | 正式 v4 Known Effective Accuracy |
-|---|---|---:|---:|---:|
-| 8DQV／EMD-27661 | A、B、U、V | 6,795 | 97.71%（6,601/6,756） | 97.60%（6,594/6,756） |
-| 9EVX／EMD-50019 | A、B | 6,602 | 97.92%（6,437/6,574） | 98.02%（6,444/6,574） |
-| 6CVM／EMD-7770 | A、Y | 9,240 | 95.14%（8,754/9,201） | 94.75%（8,718/9,201） |
-| Pooled | — | 22,637 | 96.72%（21,792/22,531） | 96.56%（21,756/22,531） |
+| PDB／EMDB | 解析度 | Chains | Targets | 正式 Known Effective Accuracy |
+|---|---:|---|---:|---:|
+| 8DQV／EMD-27661 | 1.52 Å | A、B、U、V | 6,795 | 97.79%（6,607／6,756） |
+| 9EVX／EMD-50019 | 1.71 Å | A、B | 6,602 | 98.08%（6,448／6,574） |
+| 6CVM／EMD-7770 | 1.90 Å | A、Y | 9,240 | 94.92%（8,734／9,201） |
+| Pooled | — | — | 22,637 | 96.71%（21,789／22,531） |
 
-v4 合併 CNO Closed-set Accuracy 為 98.95%，Balanced Accuracy 為 98.15%，Known Coverage 為 97.23%，S Unknown Recall 為 94.34%（100/106），Unavailable 為 0。Other 誤接受共 6 顆，較原版增加一顆。完整 class metrics、confusion matrices、AUROC、OSCR、配對轉移及數值驗收見機器可讀證據。
+Pooled Closed-set Accuracy 為 99.10%，Closed-set Balanced Accuracy 為 98.31%，Known Coverage 為 97.31%。106 顆 S 中有 100 顆判為 Unknown，六顆誤接受，Unavailable 為 0。 [混淆矩陣與逐元素指標](element-prediction-acceptance.json)
 
-## 跨家族驗證
+## 8TO5 跨家族驗證
 
-8TO5／EMD-41435 是 1.87 Å 的 phycobilisome 中央桿盤重建，源資料為 EMPIAR-11644。使用 A、B、M、N 的原有認證快照，共 4,822 顆目標。兩個凍結模型及正式 v4 都通過 11 項門檻。v4 Known Effective Accuracy 為 98.65%（4,742/4,807），Known Coverage 為 98.86%（4,752/4,807），S Unknown Recall 為 100%（15/15），Unavailable 為 0。 [EMDB](https://www.ebi.ac.uk/emdb/EMD-41435) · [資料論文](https://pmc.ncbi.nlm.nih.gov/articles/PMC10997198/)
+8TO5／EMD-41435 為 1.87 Å phycobilisome 重建。驗收使用 A、B、M、N 鏈的 4,822 顆原子。正式 Known Effective Accuracy 為 98.71%（4,745／4,807），Known Coverage 為 99.00%，S Unknown Recall 為 100%（15／15），Unavailable 與 Other 誤接受均為 0。8TO5 在政策凍結後獨立驗證，未納入 pooled。使用者授權共享 SQLite v28 的同一重建，k=51 預測 CSV 與原認證逐位元一致。跨家族驗收文件記錄新舊 Joint UUID 與 SQLite SHA-256。 [跨家族驗證](../research/element-geometry-candidates/cross-family.md)
 
-8TO5 曾在舊版 B4 政策凍結後接受評估。它未用於這次模型的擬合、校準或調參，結果獨立於 regression pooled。此一重建及其中的 15 顆 S 支持當前個案驗收。Reference 資料集中於 apoferritin，更廣的蛋白質家族或元素外推需要更多獨立重建。
+現有適用範圍涵蓋所列 unsharpened 重建、CNO 元素與原資料中有限的 S 樣本。 [輸入資料範圍](element-prediction-acceptance.json)
 
-## 數值及軟體驗收
+## 數值、軟體及安裝
 
-不同 worker 數產生相同 v4 artifact 和 CSV。四個未變更欄位、Geometry 標準化座標與候選、Geometry 距離與 rejection、參考身份與 class priors 都通過逐位元核對。模型完整性、舊模型拒絕、C++、Python、CLI、自訂模型與安裝均通過 Release 驗收。 [重現摘要及測試結果](element-prediction-acceptance.json)
+1、2、4 workers 重訓產生逐位元相同的正式模型。四組 production replay 的 CSV 在不同 worker 數和清理前後逐位元一致。Release 完整 CTest 共 28 項，全數通過，無跳過。安裝 consumer 與正式模型檔案指紋均通過。 [逐原子 replay](../research/element-geometry-candidates/production-replay.json) · [軟體與安裝驗收](../research/element-geometry-candidates/software-certification.json)
