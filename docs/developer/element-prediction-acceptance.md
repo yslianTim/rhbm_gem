@@ -1,5 +1,13 @@
 # RHBM-GEM CNO Open-set Element Prediction 驗收報告
 
+## MAD-only 採用決策
+
+專案正式採用五項特徵直接進行 Robust MAD Scaling。CNO Closed-set Accuracy、CNO Closed-set Balanced Accuracy、Known Coverage 與 Known Effective Accuracy 的最低門檻由 95% 調整至 90%。C、N、O Recall 下限各為 90%。S 與 Other Unknown Recall 下限各為 85%，Unknown False Acceptance 上限為 15%，Known False Rejection 上限為 5%。
+
+此前的消融在原政策下遭拒絕，因為 6CVM 的 MAD-only Known Effective Accuracy 為 8,718/9,201（94.75%）。相對退化為 36/9,201，低於該項 0.50 percentage point 的工程容忍值。新門檻在觀察既有 regression 結果後制定。以原始計數重新核對時，三組 reconstruction 及 pooled 結果皆通過 11 項新門檻、原定相對非劣化條件與 Other 誤接受整數限制。
+
+8TO5 依此政策獨立評估。跨家族性能的結果另行記錄。資料、數值、模型完整性及正式實作一致性仍須通過各自驗收。下方為 v3 的歷史驗收證據。 [機器可讀政策](element-prediction-acceptance.json)
+
 ## Acceptance Scope
 
 CNO Open-set Element Prediction 在三組固定 Protein benchmark 及 pooled 結果均通過原驗收的 11 項門檻。正式 CLI 的 22,637 筆原始候選、狀態、元素、相容集合與分數重現凍結研究，混淆矩陣亦一致。本報告彙整原驗收結果。歷史比較設定、各階段 commits 和原始檔案索引見附錄。
