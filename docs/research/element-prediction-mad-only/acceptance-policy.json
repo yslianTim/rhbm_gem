@@ -1,0 +1,67 @@
+{
+  "baseline_commit": "51bd1abe012f4f1da804c18cd1702744e228cd35",
+  "baseline_artifact_sha256": "084dce15e7bec5cdc2e9db742d9b4982b144f3e0b7b6b21d97f61e9108706165",
+  "comparison": "Only Relative Integrated Magnitude preprocessing changes. Fit Robust MAD directly on the decoded magnitude, keeping the same populations, labels, remaining features and policies.",
+  "references": ["8RQB", "7A6A", "6Z6U", "7A6B", "6Z9E", "6Z9F", "7KOD", "7VD8"],
+  "reference_class_counts": {"C": 7094, "N": 1987, "O": 3297},
+  "calibration": {
+    "integrated": {"pdb": "7N8O", "chains": ["A", "B"], "support": 6531, "neighbors": 1, "alpha": 0.035},
+    "geometry": {"pdb": "6V21", "chains": ["A", "Y"], "support": 1482, "neighbors": 15, "alpha": 0.01}
+  },
+  "inference": {
+    "geometry_candidates": 51,
+    "voting_neighbors": 15,
+    "prior_exponent": 0.5,
+    "distance_weights": [1, 1, 1, 1, 1],
+    "geometry_radius_angstrom": 2,
+    "signal_radius_angstrom": 1,
+    "known_elements": ["C", "N", "O"]
+  },
+  "regression": {
+    "targets": {"8DQV": 6795, "9EVX": 6602, "6CVM": 9240, "pooled": 22637},
+    "minimum": {
+      "closed_accuracy": 0.95, "closed_balanced_accuracy": 0.95,
+      "known_coverage": 0.95, "known_effective_accuracy": 0.95,
+      "C_recall": 0.90, "N_recall": 0.90, "O_recall": 0.90,
+      "S_unknown_recall": 0.85, "other_unknown_recall": 0.85
+    },
+    "maximum": {"unknown_false_acceptance": 0.15, "known_false_rejection": 0.05},
+    "maximum_drop": {
+      "closed_accuracy": 0.0025, "closed_balanced_accuracy": 0.005,
+      "known_effective_accuracy": 0.005, "known_coverage": 0.005,
+      "C_recall": 0.01, "N_recall": 0.01, "O_recall": 0.01,
+      "auroc": 0.005, "oscr": 0.005
+    },
+    "maximum_increase": {"known_false_rejection": 0.005},
+    "other_false_acceptance": {
+      "maximum_newly_accepted_per_reconstruction": 1,
+      "maximum_pooled_net_increase": 1,
+      "report_all_failed_rejection_transitions": true
+    }
+  },
+  "holdout": {
+    "pdb": "9WAL",
+    "emdb": "EMD-65822",
+    "chains": ["A"],
+    "required_map_processing": "unsharpened",
+    "required_prior_use": "No training, calibration or policy selection.",
+    "known_element_gates": "Apply the fixed regression absolute and engineering non-degradation gates for known elements. Baseline failure of a known-element gate is a transfer limitation and precludes a full holdout pass.",
+    "open_set_minimum_support": 20,
+    "open_set_at_zero_support": "Mark recall and false-acceptance rates N/A for the unsupported population.",
+    "open_set_below_minimum_support": "Report exact counts and descriptive rates, including AUROC and OSCR when defined. For both S and Other, neither the number not rejected as Unknown nor the number accepted as CNO may increase.",
+    "open_set_at_or_above_minimum_support": "Apply the fixed open-set absolute gates and applicable AUROC/OSCR engineering gates. Neither failed rejection nor acceptance as CNO may increase for either S or Other.",
+    "freeze_before_inference": ["baseline and candidate artifact digests", "reference and calibration populations and digests", "feature contract", "hyperparameters", "dataset qualification", "acceptance and numerical failure rules"],
+    "pool_with_regression": false
+  },
+  "numerical_and_software_requirements": [
+    "Compare rates using original counts or full precision. The engineering tolerances are acceptance criteria and carry no statistical significance claim.",
+    "Keep all five raw features, frozen decimal decoding, Output/Buffer/Halo eligibility, target selection and frozen binary64 MAD behavior.",
+    "Verify bitwise identity of all four unaffected MAD states and reference columns, Geometry query coordinates, candidate identities/order/distances, Geometry rejection scores and cutoffs, and class priors. Check identical reference identities, labels, class counts and calibration support.",
+    "Recompute only the affected MAD state, standardized reference column and Integrated cutoffs. Check raw MAD independently and verify exact artifact round-trip and repeated builds of its scientific state.",
+    "Exercise the actual maximum magnitude, extreme finite doubles, overflow, underflow, tiny gaps, nonfinite input, zero-MAD fallback and constant columns. Require explicit failure for unrepresentable operations and no new unexpected Unavailable results or prediction failures.",
+    "Require exact production/candidate agreement on all four fixed reconstructions for candidates, predictions, statuses, compatible classes, votes, adjusted scores and both nonconformities and compatibility.",
+    "Verify bundled and custom training/loading, legacy and invalid artifact and checksum rejection, target selection, evaluation-label isolation, C++ and Python API, CSV, metadata, logger, installation and provenance.",
+    "Verify 1/2/4 worker scientific determinism for training and inference. Record wall and stage times, RSS and artifact size. Diagnose material resource regression.",
+    "Require 100% of full-feature Release CTest both before and after cleanup and repeat reconstruction replay, checksums, reproducibility and residual audit after cleanup."
+  ]
+}
