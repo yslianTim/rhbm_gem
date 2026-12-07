@@ -12,6 +12,10 @@ Ownership rules:
 - User execution templates live under [`resources/tools/user/`](/resources/tools/user/).
 - Developer workflow automation lives under [`resources/tools/developer/`](/resources/tools/developer/).
 
+## Built-in Element Prediction Model
+
+The build and install rules publish `element_prediction_v4.json` under `share/RHBM_GEM/models`. See the [model contract and reproduction guide](/docs/developer/element-prediction.md).
+
 ## User Examples
 
 - [`resources/examples/cli/00_quickstart.sh`](/resources/examples/cli/00_quickstart.sh): CLI quickstart with executable auto-discovery for macOS/Linux.

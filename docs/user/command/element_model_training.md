@@ -1,6 +1,6 @@
 # Element Model Training
 
-`element_model_training` fits a CNO open-set artifact from labeled SQLite v28 snapshots. The Geometry View uses the two Local Geometry Features. The Integrated View combines them with the three Integrated Own Signal Features into a five-dimensional vector. References require a complete Integrated View. Each CNO class must have at least 15 references and the total reference population must have at least 51.
+`element_model_training` fits a format 4 CNO open-set artifact from labeled SQLite v28 snapshots. The Geometry View uses the two Local Geometry Features. The Integrated View combines them with the three Integrated Own Signal Features into a five-dimensional vector. Training fits frozen Robust MAD scalers directly on all five reference features and uses them to calibrate both rejection views. References require a complete Integrated View. Each CNO class must have at least 15 references and the total reference population must have at least 51.
 
 ```json
 {
@@ -27,4 +27,4 @@ RHBM-GEM element_prediction -d query.sqlite -k query \
     --element-model-file fitted/custom_element_model.json --evaluate-labels -o results
 ```
 
-Training reads the inputs in read-only mode. Publication creates `custom_element_model.json` once per output directory. Its fitted preprocessing, references, priors and cutoffs are all derived from the manifest inputs. The same command is available through `RunCommand(ElementModelTrainingRequest)` in both C++ and Python, using the same manifest.
+Training reads the inputs in read-only mode. Publication creates `custom_element_model.json` once per output directory. Its fitted preprocessing, references, priors and cutoffs are all derived from the manifest inputs. Retrain with the current command to use a custom model created under an earlier artifact format. The same command is available through `RunCommand(ElementModelTrainingRequest)` in both C++ and Python, using the same manifest.

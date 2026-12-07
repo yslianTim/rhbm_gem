@@ -13,7 +13,7 @@ For the full documentation map, start at [`docs/README.md`](/docs/README.md).
 - Set up your environment and install RHBM-GEM.
 - Verify the Python bindings.
 - Run the supported example workflows.
-- Predict atom elements in a saved analysis with [`element_prediction`](/docs/user/command/element_prediction.md).
+- Predict C, N or O in a saved analysis with [`element_prediction`](/docs/user/command/element_prediction.md) and the bundled Robust MAD model.
 - Embed atomic features from a saved analysis with [`atom_feature_embedding`](/docs/user/command/atom_feature_embedding.md).
 - Start with [`docs/user/README.md`](/docs/user/README.md) and [`docs/user/getting-started.md`](/docs/user/getting-started.md).
 

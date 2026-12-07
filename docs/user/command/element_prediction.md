@@ -1,13 +1,13 @@
 # Element Prediction
 
-`element_prediction` predicts carbon, nitrogen or oxygen from Local Geometry Features and Integrated Own Signal Features computed from a SQLite v28 analysis snapshot. The default model is `atom-cno-open-set-v1`. The command reads the analysis database in read-only mode.
+`element_prediction` predicts carbon, nitrogen or oxygen from Local Geometry Features and Integrated Own Signal Features computed from a SQLite v28 analysis snapshot. The default model is `atom-cno-open-set-v2`. The command reads the analysis database in read-only mode.
 
 ```sh
 RHBM-GEM element_prediction -d joint.sqlite -k example \
     --evaluate-labels -o results -j 4
 ```
 
-The default target scope is all stored non-hydrogen Output atoms. Pass `--atom-ids FILE` to select targets by canonical atom serial, one per line. Geometry uses the full finite non-hydrogen model. Signal normalization uses the accepted Output and Buffer points from the Joint Component Estimator (JCE). Pass `--element-model-file FILE` to use a compatible v3 model from [element_model_training](element_model_training.md).
+The default target scope is all stored non-hydrogen Output atoms. Pass `--atom-ids FILE` to select targets by canonical atom serial, one per line. Geometry uses the full finite non-hydrogen model. Signal normalization uses the accepted Output and Buffer points from the Joint Component Estimator (JCE). Pass `--element-model-file FILE` to use a compatible v4 model from [element_model_training](element_model_training.md).
 
 | Feature group | Feature | Definition |
 |---|---|---|
@@ -17,7 +17,7 @@ The default target scope is all stored non-hydrogen Output atoms. Pass `--atom-i
 | Integrated Own Signal | Relative Width | Fitted width divided by the Joint run median. |
 | Integrated Own Signal | Signed Integrated Charge Fraction | Signed charge-kernel integral divided by own-signal magnitude. |
 
-The own-signal magnitude is the Gaussian integral plus the absolute signed charge-kernel integral within a 1 Å sphere centered on the atom.
+The own-signal magnitude is the Gaussian integral plus the absolute signed charge-kernel integral within a 1 Å sphere centered on the atom. The fitted model applies frozen Robust MAD Scaling directly to each of the five features. The Geometry View selects candidates and the five-dimensional Integrated View reranks them before voting.
 
 | Status | Meaning |
 |---|---|
