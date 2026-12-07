@@ -1,0 +1,177 @@
+{
+  "baseline_head": "a8d7d1f4f2acb77621c047f8271f777495d316ec",
+  "upstream_develop_head": "a8d7d1f4f2acb77621c047f8271f777495d316ec",
+  "baseline_model": {
+    "file": "resources/models/element_prediction_v4.json",
+    "sha256": "0eff33b401dbe6531252cfef622aef8f6c521c9f59f05bdb3b026367d27a3e66",
+    "payload_sha256": "70b59b4d6048fd351eccafdb2159fcfe7e4596240a8bb2a5b8c9dda55a71c16f",
+    "version": "atom-cno-open-set-v2",
+    "format": 4,
+    "feature_contract": "local-geometry-integrated-own-signal-mad-v1",
+    "bytes": 1400886,
+    "reference_count": 12378,
+    "class_order": [
+      "C",
+      "N",
+      "O"
+    ],
+    "scientific_state_matches_research": true,
+    "reference_matrix_sha256": "2cf05037482597fa5d546784dd6e43de3cc50f6716e429765910c1d30d4e60f9"
+  },
+  "baseline_geometry_candidates": 51,
+  "voting_neighbors": 15,
+  "baseline_effective_correct_and_known": {
+    "8DQV": [
+      6594,
+      6756
+    ],
+    "9EVX": [
+      6444,
+      6574
+    ],
+    "6CVM": [
+      8718,
+      9201
+    ],
+    "pooled": [
+      21756,
+      22531
+    ]
+  },
+  "data_roles": {
+    "selection": [
+      "8DQV",
+      "9EVX",
+      "6CVM"
+    ],
+    "post_freeze_validation": "8TO5",
+    "aggregate_for_gates_only": "pooled"
+  },
+  "formal_candidates": [
+    30,
+    50,
+    100
+  ],
+  "absolute_minimum": {
+    "closed_accuracy": 0.9,
+    "closed_balanced_accuracy": 0.9,
+    "known_coverage": 0.9,
+    "known_effective_accuracy": 0.9,
+    "C_recall": 0.9,
+    "N_recall": 0.9,
+    "O_recall": 0.9,
+    "S_unknown_recall": 0.85,
+    "other_unknown_recall": 0.85
+  },
+  "absolute_maximum": {
+    "unknown_false_acceptance": 0.15,
+    "known_false_rejection": 0.05
+  },
+  "undefined_metrics": "A gate with zero supporting observations is not applicable.",
+  "maximum_loss_from_baseline": {
+    "closed_accuracy": "0.0025",
+    "closed_balanced_accuracy": "0.005",
+    "known_effective_accuracy": "0.005",
+    "known_coverage": "0.005",
+    "C_recall": "0.01",
+    "N_recall": "0.01",
+    "O_recall": "0.01",
+    "oscr": "0.005"
+  },
+  "maximum_new_other_acceptances_per_reconstruction": 1,
+  "maximum_pooled_other_acceptance_net_increase": 1,
+  "baseline_and_local_exact_invariants": [
+    "known_false_rejection",
+    "S_unknown_recall",
+    "other_unknown_recall",
+    "unknown_precision",
+    "auroc",
+    "unknown_membership",
+    "unavailable_membership",
+    "standardized_coordinates",
+    "integrated_nonconformity",
+    "geometry_nonconformity",
+    "diagnostic_compatibility",
+    "compatible_classes"
+  ],
+  "probes_and_inclusive_integer_intervals": {
+    "30": {
+      "probes": [
+        24,
+        27,
+        30,
+        33,
+        36
+      ],
+      "interval": [
+        24,
+        36
+      ]
+    },
+    "50": {
+      "probes": [
+        40,
+        45,
+        50,
+        51,
+        55,
+        60
+      ],
+      "interval": [
+        40,
+        60
+      ]
+    },
+    "100": {
+      "probes": [
+        80,
+        90,
+        100,
+        110,
+        120
+      ],
+      "interval": [
+        80,
+        120
+      ]
+    }
+  },
+  "maximum_local_absolute_deviation": {
+    "closed_accuracy": "0.0025",
+    "closed_balanced_accuracy": "0.005",
+    "known_effective_accuracy": "0.005",
+    "known_coverage": "0.005",
+    "C_recall": "0.01",
+    "N_recall": "0.01",
+    "O_recall": "0.01",
+    "oscr": "0.005",
+    "other_accepted": "1"
+  },
+  "selection_order": [
+    "maximize_minimum_reconstruction_effective_accuracy",
+    "maximize_mean_reconstruction_effective_accuracy",
+    "maximize_mean_reconstruction_closed_balanced_accuracy",
+    "minimize_geometry_candidates"
+  ],
+  "selection_equivalence_margin": "0.002",
+  "diagnostic_strata": {
+    "relative_integrated_magnitude_cutpoints": [
+      0.5,
+      1,
+      2
+    ],
+    "geometry_boundary_utilization_cutpoints": [
+      0.5,
+      0.75,
+      0.9
+    ],
+    "width_boundary": [
+      "interior",
+      "lower",
+      "upper",
+      "unavailable"
+    ]
+  },
+  "adoption_rule": "Retain 51 if the qualifying set is empty or the frozen candidate fails 8TO5. Do not rerank candidates after 8TO5.",
+  "worker_limit": 4
+}
