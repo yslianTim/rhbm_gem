@@ -20,7 +20,8 @@ TEST(ElementClassifier, PreservesTheFrozenCandidateAndRequiresBothFeatureViews)
     auto features = FrozenQuery();
     const auto prediction = classifier.Predict(features);
     EXPECT_EQ(prediction.candidate, 1u);
-    EXPECT_DOUBLE_EQ(prediction.adjusted_scores[1], 0.85215917895135485);
+    EXPECT_EQ(prediction.raw_votes, (ClassValues{3. / 15., 10. / 15., 2. / 15.}));
+    EXPECT_DOUBLE_EQ(prediction.adjusted_scores[1], 0.76101428602152066);
     EXPECT_DOUBLE_EQ(prediction.nonconformity.geometry[1], 0.0055736578099878191);
     EXPECT_DOUBLE_EQ(prediction.nonconformity.integrated[1], 1.5842635843093413);
 

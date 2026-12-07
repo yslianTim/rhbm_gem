@@ -1,0 +1,134 @@
+{
+  "8DQV": {
+    "workers": [
+      1,
+      2,
+      4
+    ],
+    "prediction_csv_sha256": "0bc3346965cbe4ad4c70e2fe62f78f4d10a0e77cdea9d3205d1b16cb403d77d2",
+    "target_count": 6795,
+    "identical_to_frozen_research_predictions": true,
+    "integrated_top_15_verified": true,
+    "integrated_top_15_with_votes_and_scores_sha256": "f4bba10a580daa8ccc403313bb51a9cb1ce98fdca144e29ffabb08331e03a9f9",
+    "query_features_sha256": "fe275310f1b352d88bb43e536f64dc9fedc789468fc91ecaffe5e1286d8aaa1b",
+    "timings": {
+      "1": {
+        "wall_seconds": 5.501749834045768,
+        "peak_rss_bytes": 2310881280,
+        "user_seconds": 4.003683,
+        "system_seconds": 1.117676
+      },
+      "2": {
+        "wall_seconds": 5.279126833193004,
+        "peak_rss_bytes": 2450587648,
+        "user_seconds": 4.05627,
+        "system_seconds": 1.254947
+      },
+      "4": {
+        "wall_seconds": 5.693744333460927,
+        "peak_rss_bytes": 2529312768,
+        "user_seconds": 4.116292,
+        "system_seconds": 1.422495
+      }
+    }
+  },
+  "9EVX": {
+    "workers": [
+      1,
+      2,
+      4
+    ],
+    "prediction_csv_sha256": "f65e12e08e02ba05b1be2ca3b93ee80ae93d2e0aa49f1a708fa05a3184af17ea",
+    "target_count": 6602,
+    "identical_to_frozen_research_predictions": true,
+    "integrated_top_15_verified": true,
+    "integrated_top_15_with_votes_and_scores_sha256": "87441fc8821319b21baa281b9173cc0ef1fb4b7ae66e9158c6dd5673ebeb4c6b",
+    "query_features_sha256": "bef86918a150ef20d8c9a0539add2210f0159b872af3f8cbae996a83fa9eeab5",
+    "timings": {
+      "1": {
+        "wall_seconds": 3.717740041203797,
+        "peak_rss_bytes": 2826567680,
+        "user_seconds": 3.285231,
+        "system_seconds": 0.38680899999999996
+      },
+      "2": {
+        "wall_seconds": 4.310108374804258,
+        "peak_rss_bytes": 2538340352,
+        "user_seconds": 3.4811,
+        "system_seconds": 0.907049
+      },
+      "4": {
+        "wall_seconds": 4.022622125223279,
+        "peak_rss_bytes": 2457944064,
+        "user_seconds": 3.403324,
+        "system_seconds": 0.866481
+      }
+    }
+  },
+  "6CVM": {
+    "workers": [
+      1,
+      2,
+      4
+    ],
+    "prediction_csv_sha256": "ea936e2a22fe2ce2b92cac272703b5405081143204827097f7f66c7e91d7167a",
+    "target_count": 9240,
+    "identical_to_frozen_research_predictions": true,
+    "integrated_top_15_verified": true,
+    "integrated_top_15_with_votes_and_scores_sha256": "87454972df4c85b9fec9dd6d8c81adbe1f908490c55a9a20c722e0997b9c1fd1",
+    "query_features_sha256": "1183559e3b048f91423f1b4f29807fe8c5fc47e72bea7a788addb388a1a35414",
+    "timings": {
+      "1": {
+        "wall_seconds": 5.3265217915177345,
+        "peak_rss_bytes": 2344108032,
+        "user_seconds": 3.88069,
+        "system_seconds": 1.173504
+      },
+      "2": {
+        "wall_seconds": 4.813091792166233,
+        "peak_rss_bytes": 2266021888,
+        "user_seconds": 3.891088,
+        "system_seconds": 1.077424
+      },
+      "4": {
+        "wall_seconds": 4.638042208738625,
+        "peak_rss_bytes": 2395717632,
+        "user_seconds": 3.9273379999999998,
+        "system_seconds": 1.179239
+      }
+    }
+  },
+  "8TO5": {
+    "workers": [
+      1,
+      2,
+      4
+    ],
+    "prediction_csv_sha256": "4cfa53c9aceb47172e2bbe57160f6c7000999c7415716b7becdadb44dfa9d258",
+    "target_count": 4822,
+    "identical_to_frozen_research_predictions": true,
+    "integrated_top_15_verified": true,
+    "integrated_top_15_with_votes_and_scores_sha256": "b74976e5b53022b624f697a43249f03d39d483aeb32b6c1ce52f1768ec5aefb0",
+    "query_features_sha256": "6726b06e34698856de7534897996c819ad7c50d7f3fc134f9b5275f1fe35f46e",
+    "timings": {
+      "1": {
+        "wall_seconds": 2.3070500008761883,
+        "peak_rss_bytes": 1452457984,
+        "user_seconds": 1.792421,
+        "system_seconds": 0.24795499999999998
+      },
+      "2": {
+        "wall_seconds": 2.249284124933183,
+        "peak_rss_bytes": 1452195840,
+        "user_seconds": 1.863765,
+        "system_seconds": 0.262282
+      },
+      "4": {
+        "wall_seconds": 1.9281483748927712,
+        "peak_rss_bytes": 1450082304,
+        "user_seconds": 1.83906,
+        "system_seconds": 0.24716
+      }
+    }
+  }
+}

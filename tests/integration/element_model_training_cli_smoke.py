@@ -107,8 +107,17 @@ def main():
         missing_oxygen = [{**dataset, "atom_ids": ids.name} for dataset in datasets]
         assert "15 neighbors in each CNO class" in train("missing_class", 1, missing_oxygen, success=False)
         assert not (root / "missing_class" / model.name).exists()
+        minimum_ids = root / "minimum_ids.txt"
+        minimum = [datasets[0], {**datasets[1], "atom_ids": minimum_ids.name}]
+        minimum_ids.write_text("".join(f"{i}\n" for i in range(1, 21)))
+        assert "Qualified references: 45" in train("minimum_population", 1, minimum)
+        minimum_ids.write_text("".join(f"{i}\n" for i in range(1, 21) if i != 19))
+        assert "15 neighbors in each CNO class" in train("below_minimum", 1, minimum, success=False)
+        assert not (root / "below_minimum" / model.name).exists()
         artifact = json.loads(model.read_text())
         assert artifact["format_version"] == 4
+        assert artifact["configuration"]["geometry_candidates"] == 30
+        assert artifact["configuration"]["neighbors"] == 15
         assert artifact["feature_contract"] == "local-geometry-integrated-own-signal-mad-v1"
         for column in artifact["states"]["integrated"]["columns"]:
             assert set(column) == {"active", "exponent", "lower", "upper", "half_gap",
@@ -142,6 +151,7 @@ def main():
         assert metadata["reference_count"] == 59
         assert metadata["artifact_sha256"] == model_digest
         assert metadata["integrated_count"] == 40
+        assert metadata["classifier"]["geometry_candidates"] == 30
         for jobs in (1, 2, 4):
             log = predict("evaluated", *custom, "--evaluate-labels", "-j", jobs)
             assert "Element Prediction Performance" in log and "40 / 40" in log, log
@@ -205,6 +215,12 @@ def main():
             log = predict(name, "--element-model-file", legacy, success=False)
             assert "incompatible artifact format version" in log and "element_model_training" in log, log
             assert not csv_path(name).exists()
+
+        stale = root / "stale_geometry_candidates.json"
+        stale.write_text(json.dumps({**artifact, "configuration": {**artifact["configuration"], "geometry_candidates": 51}}))
+        log = predict("stale_geometry_candidates", "--element-model-file", stale, success=False)
+        assert "incompatible geometry_candidates (found 51, requires 30)" in log and "element_model_training" in log, log
+        assert not csv_path("stale_geometry_candidates").exists()
 
         for state in artifact["states"].values():
             deactivate(state, 1)
