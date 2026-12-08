@@ -32,6 +32,8 @@ The published compatibility for each class is the smaller view value \(t/(t+a)\)
 
 To reproduce the model, run `element_model_training` with `model_version` set to `atom-cno-open-set-v3`. Use the eight reference reconstructions and separate calibration snapshots in the acceptance evidence. Use each listed accession as `source_id`, its matching saved model key, the full stored eligible Output scope and `map_processing: unsharpened` for every entry. Use 7N8O for Integrated calibration and 6V21 for Geometry calibration. The evidence records the Model, Map and SQLite fingerprints and run or reconstruction identities. [Acceptance evidence](element-prediction-acceptance.json) · [Training manifest](../user/command/element_model_training.md)
 
+The manifest labels above reproduce the historical artifact. The archive metadata leaves the processing of the historical Additional Maps for 8RQB, 7A6B and 7VD8 unspecified. Apply the documented selection policy to new training inputs. [Unsharpened Map Selection Policy](commands/potential_analysis.md#unsharpened-map-selection-policy)
+
 ## Reporting and acceptance
 
 `ClassificationEvaluation` uses a 4 × 6 confusion matrix with ground truth C, N, O, Other and output C, N, O, Unknown, Ambiguous, Unavailable. The logger includes every legal ground-truth label in its denominator. The production CLI, public C++ request and Python binding all call the same command and classifier.

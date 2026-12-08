@@ -21,6 +21,31 @@ Concrete implementation:
 - [`src/core/command/PotentialAnalysisCommand.cpp`](/src/core/command/PotentialAnalysisCommand.cpp)
 - [`src/core/sampling/MapSampler.cpp`](/src/core/sampling/MapSampler.cpp)
 
+## Unsharpened Map Selection Policy
+
+Use a depositor map explicitly documented as unsharpened, including a primary
+map documented as raw and unsharpened. When that source is unavailable, use the
+EMDB Volume Analysis (VA) Raw Map. Verify the archive accession, processing
+description, file fingerprint and map–model alignment before fitting. An
+Additional Map with unspecified processing can be used to reproduce a historical
+baseline. New training sources require documented processing.
+
+Run Initial Stage and Width Calibration on the selected input. If the VA Raw
+Map qualifies, proceed with that input. If it fails and local and half-map
+diagnostics support high-frequency noise as the cause, evaluate a
+resolution-matched low-pass derivative. Prepare it externally, retain the raw
+file and record both SHA-256 fingerprints, the grid geometry and the full
+frequency response. Before adopting the derivative, reapply the same JCE
+certification, local fit quality and Element Prediction acceptance checks.
+
+For 8RQB, the validated alternative is a radial raised-cosine response on the
+native Fourier grid. Use the reported resolution of 1.09 Å and set
+`s_c = 1/1.09` cycles/Å. The response is 1 through `0.9 s_c`, tapers as
+`0.5 + 0.5 cos(π (s − 0.9 s_c) / (0.2 s_c))` over the transition band and
+is 0 from `1.1 s_c` onward. The transform preserves the DC component and grid
+geometry. Supply the derivative through the usual map input for
+`potential_analysis`. [EMDB map record](https://www.ebi.ac.uk/emdb/EMD-19436)
+
 ## Request Surface
 
 `PotentialAnalysisRequest` is a plain DTO that inherits shared fields from `CommandRequestBase`.
