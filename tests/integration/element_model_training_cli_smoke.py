@@ -232,7 +232,7 @@ def main():
 
         predict("bundled")
         bundled = json.loads((root / "bundled" / "query_element_prediction_metadata.json").read_text())
-        assert bundled["model_source"] == "bundled" and bundled["reference_count"] == 12378
+        assert bundled["model_source"] == "bundled" and bundled["reference_count"] == 10485
 
 
 if __name__ == "__main__":

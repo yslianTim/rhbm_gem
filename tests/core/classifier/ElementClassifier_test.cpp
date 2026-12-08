@@ -10,8 +10,8 @@ namespace {
 
 ClassificationFeatures FrozenQuery()
 {
-    return {.serial = 1, .geometry = std::array{1.4562475751052688, 1.4562475751052688},
-        .own_signal = std::array{0.047026892058417959, 3.903771290291195, 1.0}};
+    return {.serial = 1, .geometry = std::array{1.4872477937452058, 1.4872477937452058},
+        .own_signal = std::array{0.64341026692534786, 1.0071813368848008, -0.38759531490198401}};
 }
 
 TEST(ElementClassifier, PreservesTheFrozenCandidateAndRequiresBothFeatureViews)
@@ -20,10 +20,10 @@ TEST(ElementClassifier, PreservesTheFrozenCandidateAndRequiresBothFeatureViews)
     auto features = FrozenQuery();
     const auto prediction = classifier.Predict(features);
     EXPECT_EQ(prediction.candidate, 1u);
-    EXPECT_EQ(prediction.raw_votes, (ClassValues{3. / 15., 10. / 15., 2. / 15.}));
-    EXPECT_DOUBLE_EQ(prediction.adjusted_scores[1], 0.76101428602152066);
-    EXPECT_DOUBLE_EQ(prediction.nonconformity.geometry[1], 0.0055736578099878191);
-    EXPECT_DOUBLE_EQ(prediction.nonconformity.integrated[1], 1.5842635843093413);
+    EXPECT_EQ(prediction.raw_votes, (ClassValues{8. / 15., 7. / 15., 0.}));
+    EXPECT_DOUBLE_EQ(prediction.adjusted_scores[1], 0.62314995637636517);
+    EXPECT_DOUBLE_EQ(prediction.nonconformity.geometry[1], 1.7779096626180246e-05);
+    EXPECT_DOUBLE_EQ(prediction.nonconformity.integrated[1], 1.0143516195468854);
 
     features.own_signal.reset();
     const auto unavailable = classifier.Predict(features);

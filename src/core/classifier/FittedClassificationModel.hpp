@@ -15,9 +15,9 @@ inline constexpr std::size_t kClassificationNeighbors = 15, kClassificationCandi
 inline constexpr double kClassificationPriorAlpha = .5;
 inline constexpr int kClassificationFormatVersion = 4;
 inline constexpr std::string_view kClassificationFeatureContract = "local-geometry-integrated-own-signal-mad-v1";
-inline constexpr std::string_view kClassificationModelVersion = "atom-cno-open-set-v3";
+inline constexpr std::string_view kClassificationModelVersion = "atom-cno-open-set-v4";
 inline constexpr std::string_view kClassificationArtifactSha256 =
-    "5266218c2e5ed88c83a01a81d06f943d84ca76d963c47a53bec9d7403af57178";
+    "24e9790ad848b97b1ba3c839560e13338062dab4336d3533c7da3834c21dc615";
 
 struct ClassificationReferenceIdentity
 {

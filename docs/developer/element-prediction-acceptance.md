@@ -1,6 +1,6 @@
 # RHBM-GEM Element Prediction 驗收
 
-正式模型為 `atom-cno-open-set-v3`，使用五項原始特徵與 frozen Robust MAD Scaling。Geometry View 取得 30 個候選，Integrated View 以五維等權重距離重排並保留 15 個投票近鄰。三組固定 regression、pooled 與 8TO5 通過各自適用的門檻。 [演算法與重建方法](element-prediction.md) · [完整指標與指紋](element-prediction-acceptance.json)
+正式模型為 `atom-cno-open-set-v4`。Geometry View 取 30 個候選，Integrated View 以五維等權重距離重排並保留 15 個投票近鄰。三組固定 regression、pooled 與 8TO5 均通過適用門檻。 [演算法與重現方式](element-prediction.md) · [完整指標與指紋](element-prediction-acceptance.json)
 
 ## 驗收門檻
 
@@ -15,34 +15,29 @@
 | Unknown False Acceptance | ≤15% |
 | Known False Rejection | ≤5% |
 
-與 k=51 比較時，套用預先凍結的非劣化門檻、Other 誤接受計數及逐原子不變性要求。30 和 50 通過資格，最後依 0.20 pp 內視為近似等效的規則選 30。30 的完整整數平台為 [24,36]，各組 Known Effective Accuracy 最大中心偏移為 0.1304 pp。 [驗收門檻與穩定區間](element-prediction-acceptance.json)
-
 ## 模型與校準
 
-`element_prediction_v4.json` 使用 artifact format 4 及 feature contract `local-geometry-integrated-own-signal-mad-v1`。八組 apoferritin references 為 6Z6U、6Z9E、6Z9F、7A6A、7A6B、7KOD、7VD8、8RQB。五維矩陣包含 12,378 顆原子，C／N／O 分別為 7,094／1,987／3,297。訓練 CLI 重建的 MAD、參考矩陣、身份、priors、拒絕校準與距離權重逐位元符合同一科學狀態。
+`element_prediction_v4.json` 使用 artifact format 4 與 `local-geometry-integrated-own-signal-mad-v1`。七組 Apoferritin 的 EMDB VA Raw Maps 通過完整 JCE 認證。解析度範圍為 1.19–1.76 Å。五維矩陣包含 10,485 筆 references，C／N／O 為 6,157／1,724／2,604。 [訓練 manifest](../../resources/models/element_prediction_training.json) · [各來源與資料指紋](element-prediction-acceptance.json)
 
 | 校準視角 | Reconstruction／鏈 | C cutoff | N cutoff | O cutoff | C／N／O 支援量 |
-|---|---|---:|---:|---:|---|
-| Integrated | 7N8O／A、B | 4.231265477570497 | 5.75884335575221 | 6.374262050565971 | 4,288／1,087／1,156 |
-| Geometry | 6V21／A、Y | 0.00085974170258140995 | 0.0048405591186266462 | 0.011732228088994484 | 887／248／347 |
+|---|---|---:|---:|---:|---:|
+| Integrated | 7N8O／A、B | 3.0088398076134553 | 6.0536447926515136 | 4.898227683562598 | 4,288／1,087／1,156 |
+| Geometry | 6V21／A、Y | 0.00064120667270784295 | 0.0021367477213707292 | 0.028472184616016021 | 887／248／347 |
 
-## 固定 regression
+## 固定驗證
 
-| PDB／EMDB | 解析度 | Chains | Targets | 正式 Known Effective Accuracy |
+| PDB／EMDB | 解析度 | Chains | Targets | Known Effective Accuracy |
 |---|---:|---|---:|---:|
-| 8DQV／EMD-27661 | 1.52 Å | A、B、U、V | 6,795 | 97.79%（6,607／6,756） |
-| 9EVX／EMD-50019 | 1.71 Å | A、B | 6,602 | 98.08%（6,448／6,574） |
-| 6CVM／EMD-7770 | 1.90 Å | A、Y | 9,240 | 94.92%（8,734／9,201） |
-| Pooled | — | — | 22,637 | 96.71%（21,789／22,531） |
+| 8DQV／EMD-27661 | 1.52 Å | A、B、U、V | 6,795 | 98.05%（6,624／6,756） |
+| 9EVX／EMD-50019 | 1.71 Å | A、B | 6,602 | 97.96%（6,440／6,574） |
+| 6CVM／EMD-7770 | 1.90 Å | A、Y | 9,240 | 93.64%（8,616／9,201） |
+| Pooled | — | — | 22,637 | 96.22%（21,680／22,531） |
+| 8TO5／EMD-41435 | 1.87 Å | A、B、M、N | 4,822 | 99.27%（4,772／4,807） |
 
-Pooled Closed-set Accuracy 為 99.10%，Closed-set Balanced Accuracy 為 98.31%，Known Coverage 為 97.31%。106 顆 S 中有 100 顆判為 Unknown，六顆誤接受，Unavailable 為 0。 [混淆矩陣與逐元素指標](element-prediction-acceptance.json)
+6CVM 的 O Recall 為 93.61%，Known False Rejection 為 4.88%。前三組合併的 Closed-set Accuracy 為 99.10%，Closed-set Balanced Accuracy 為 98.78%。8TO5 為獨立列示的 phycobilisome 跨家族驗證，Unknown False Acceptance 為 0.00%。 [混淆矩陣與逐元素指標](element-prediction-acceptance.json)
 
-## 8TO5 跨家族驗證
+固定驗證使用所列 unsharpened 重建，非 CNO 樣本以其中的 S 為主。結果適用於這組工程驗收。
 
-8TO5／EMD-41435 為 1.87 Å phycobilisome 重建。驗收使用 A、B、M、N 鏈的 4,822 顆原子。正式 Known Effective Accuracy 為 98.71%（4,745／4,807），Known Coverage 為 99.00%，S Unknown Recall 為 100%（15／15），Unavailable 與 Other 誤接受均為 0。8TO5 在政策凍結後獨立驗證，未納入 pooled。使用者授權共享 SQLite v28 的同一重建，k=51 預測 CSV 與原認證逐位元一致。 [跨家族指標、新舊 Joint UUID 與 SQLite SHA-256](element-prediction-acceptance.json)
+## 可重現性
 
-現有適用範圍涵蓋所列 unsharpened 重建、CNO 元素與原資料中有限的 S 樣本。 [輸入資料範圍](element-prediction-acceptance.json)
-
-## 數值、軟體及安裝
-
-1、2、4 workers 重訓產生逐位元相同的正式模型。四組 production replay 的 CSV 在不同 worker 數和清理前後逐位元一致。Release 完整 CTest 共 28 項，全數通過，無跳過。安裝 consumer 與正式模型檔案指紋均通過。 [預測指紋與軟體驗收](element-prediction-acceptance.json)
+同一 manifest 的 1 與 4 workers 重訓結果逐位元一致。用正式 scorer 重播兩個校準視角的支持量與六個 cutoffs。 可攜式 manifest 重建 bundled model 的檔案指紋一致。Release 完整 CTest 26 項全數通過，無跳過。四組 bundled 推論與候選驗收 CSV 逐位元相同。安裝後 8TO5 推論與模型檔案指紋均通過。 [模型與驗證指紋](element-prediction-acceptance.json)

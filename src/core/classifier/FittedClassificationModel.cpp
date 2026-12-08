@@ -25,10 +25,10 @@ namespace {
 namespace fs = std::filesystem;
 namespace json = boost::json;
 
-constexpr std::size_t kReferenceCount = 12378;
-constexpr ClassificationClassCounts kClassCounts{7094, 1987, 3297};
-constexpr std::array<std::string_view, 8> kAccessions{
-    "6Z6U", "6Z9E", "6Z9F", "7A6A", "7A6B", "7KOD", "7VD8", "8RQB"};
+constexpr std::size_t kReferenceCount = 10485;
+constexpr ClassificationClassCounts kClassCounts{6157, 1724, 2604};
+constexpr std::array<std::string_view, 7> kAccessions{
+    "22FX", "7A4M", "7R5O", "8F49", "8J5A", "9IUY", "9WAL"};
 constexpr std::array<int, 5> kLayout{0, 1, 4, 5, 6};
 constexpr char kModelFile[] = "element_prediction_v4.json";
 

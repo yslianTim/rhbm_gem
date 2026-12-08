@@ -30,9 +30,22 @@ The published compatibility for each class is the smaller view value \(t/(t+a)\)
 
 `element_prediction_v4.json` is installed under `share/RHBM_GEM/models`. The artifact provides CNO class order, sorted identities and training provenance, one Integrated reference state with its Geometry projection, both view cutoffs and support, and calibration provenance. Scientific state is encoded as binary64 hexadecimal bits. The payload SHA-256 covers the parsed, compact serialized artifact excluding the digest field. The bundled model additionally has a pinned SHA-256 for the complete file. Fitted artifacts use format 4 and feature contract `local-geometry-integrated-own-signal-mad-v1`. This contract fixes the feature definitions, frozen decimal decoding, ordering and MAD preprocessing. Models with an older format or a different `geometry_candidates` setting require retraining with the current `element_model_training` command. Each CNO class must have at least 15 references, so the minimum total is 45.
 
-To reproduce the model, run `element_model_training` with `model_version` set to `atom-cno-open-set-v3`. Use the eight reference reconstructions and separate calibration snapshots in the acceptance evidence. Use each listed accession as `source_id`, its matching saved model key, the full stored eligible Output scope and `map_processing: unsharpened` for every entry. Use 7N8O for Integrated calibration and 6V21 for Geometry calibration. The evidence records the Model, Map and SQLite fingerprints and run or reconstruction identities. [Acceptance evidence](element-prediction-acceptance.json) · [Training manifest](../user/command/element_model_training.md)
+The bundled model uses seven qualified apoferritin reconstructions from 1.19 to
+1.76 Å. Training requires a nominal EMDB resolution better than 2.0 Å,
+documented depositor unsharpened or EMDB VA Raw Map provenance, complete
+production JCE qualification, and every expected finite CNO reference.
+Training uses the selected map without additional project filtering, sharpening,
+masking or denoising.
+[General JCE map selection policy](commands/potential_analysis.md#unsharpened-map-selection-policy)
 
-The manifest labels above reproduce the historical artifact. The archive metadata leaves the processing of the historical Additional Maps for 8RQB, 7A6B and 7VD8 unspecified. Apply the documented selection policy to new training inputs. [Unsharpened Map Selection Policy](commands/potential_analysis.md#unsharpened-map-selection-policy)
+Copy the [training manifest](../../resources/models/element_prediction_training.json)
+to a working directory. Place the SQLite v28 snapshots in its relative
+analysis directory. Use the map and model fingerprints, selected chains and
+model keys in the [acceptance evidence](element-prediction-acceptance.json).
+The snapshots use the complete stored non-hydrogen Output scope. Use 7N8O A,B
+for Integrated calibration and 6V21 A,Y for Geometry calibration. Run
+`element_model_training --training-manifest element_prediction_training.json -o fitted -j 4`
+to regenerate the bundled model.
 
 ## Reporting and acceptance
 

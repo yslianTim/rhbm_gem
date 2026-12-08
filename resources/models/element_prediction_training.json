@@ -1,0 +1,65 @@
+{
+  "model_version": "atom-cno-open-set-v4",
+  "datasets": [
+    {
+      "database": "analysis/8J5A.sqlite",
+      "model_key": "8j5a",
+      "source_id": "8J5A",
+      "map_processing": "emdb-va-raw"
+    },
+    {
+      "database": "analysis/7A4M.sqlite",
+      "model_key": "7a4m",
+      "source_id": "7A4M",
+      "map_processing": "emdb-va-raw"
+    },
+    {
+      "database": "analysis/22FX.sqlite",
+      "model_key": "22fx",
+      "source_id": "22FX",
+      "map_processing": "emdb-va-raw"
+    },
+    {
+      "database": "analysis/9IUY.sqlite",
+      "model_key": "9iuy",
+      "source_id": "9IUY",
+      "map_processing": "emdb-va-raw"
+    },
+    {
+      "database": "analysis/7R5O.sqlite",
+      "model_key": "7r5o",
+      "source_id": "7R5O",
+      "map_processing": "emdb-va-raw"
+    },
+    {
+      "database": "analysis/9WAL.sqlite",
+      "model_key": "9wal",
+      "source_id": "9WAL",
+      "map_processing": "emdb-va-raw"
+    },
+    {
+      "database": "analysis/8F49.sqlite",
+      "model_key": "8f49",
+      "source_id": "8F49",
+      "map_processing": "emdb-va-raw"
+    }
+  ],
+  "calibration": {
+    "integrated": [
+      {
+        "database": "analysis/7N8O.sqlite",
+        "model_key": "7n8o_unsharpened",
+        "source_id": "7N8O",
+        "map_processing": "unsharpened"
+      }
+    ],
+    "geometry": [
+      {
+        "database": "analysis/6V21.sqlite",
+        "model_key": "6v21_unsharpened",
+        "source_id": "6V21",
+        "map_processing": "unsharpened"
+      }
+    ]
+  }
+}
