@@ -39,7 +39,8 @@
       "diagnostic_compatibility",
       "compatible_classes"
     ],
-    "protocol": "../research/element-geometry-candidates/protocol.json"
+    "maximum_new_other_acceptances_per_reconstruction": 1,
+    "maximum_pooled_other_acceptance_net_increase": 1
   },
   "formal_model": {
     "file": "resources/models/element_prediction_v4.json",
@@ -1935,9 +1936,13 @@
       36
     ],
     "verified_integer_count": 13,
-    "qualification": "../research/element-geometry-candidates/selection.json",
-    "all_tested_points": "../research/element-geometry-candidates/plateaus.json",
-    "curves": "../research/element-geometry-candidates/performance-curves.svg"
+    "maximum_known_effective_accuracy_center_deviation": {
+      "ratio": [
+        4,
+        3067
+      ],
+      "value": 0.0013042060645582002
+    }
   },
   "cross_family_8to5": {
     "validated_snapshot": {
@@ -1977,6 +1982,8 @@
       "sqlite_sha256": "13246fccab473780743c1ecdaead4fa560457ba2871d7c5684f66469df5f605f"
     },
     "historical_joint_run_id": "a1269299-5a50-4500-a11d-add8c5a4262e",
+    "historical_sqlite_sha256": "51a06bde8ed5c0dc16b1cef860ef71c8e014c26ff632a4615fa4fe08d4b9c692",
+    "matched_baseline_csv_sha256": "b224e1c051617ba01042c29c19cb5efa5a892bebca81808edb63bb9ceff27f25",
     "user_authorized_shared_snapshot": true,
     "metrics": {
       "matrix": [
@@ -2324,13 +2331,11 @@
     "gates_passed": true,
     "per_atom_invariance_passed": true,
     "production_csv_sha256": "4cfa53c9aceb47172e2bbe57160f6c7000999c7415716b7becdadb44dfa9d258",
-    "validation": "../research/element-geometry-candidates/cross-family.json",
     "included_in_regression_pooled": false
   },
   "numerical_and_software_certification": {
-    "adoption": "../research/element-geometry-candidates/adoption.json",
-    "replay": "../research/element-geometry-candidates/production-replay.json",
-    "verification": "../research/element-geometry-candidates/software-certification.json",
+    "production_replays_match_frozen_policy": true,
+    "installed_consumer_passed": true,
     "clean_release_ctest": {
       "passed": 28,
       "failed": 0,
@@ -2359,7 +2364,6 @@
   },
   "historical_adoption_record": {
     "geometry_51_initial_head": "a8d7d1f4f2acb77621c047f8271f777495d316ec",
-    "baseline_reproduction": "../research/element-geometry-candidates/baseline.json",
     "previous_mad_only_acceptance": "https://github.com/yslianTim/rhbm_gem/blob/a8d7d1f4f2acb77621c047f8271f777495d316ec/docs/developer/element-prediction-acceptance.json"
   }
 }
