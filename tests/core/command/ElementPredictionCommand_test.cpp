@@ -57,8 +57,8 @@ TEST(ElementPredictionCommand, CliDefaultsToOpenSetAndWritesVerifiedReadOnlyResu
     ASSERT_TRUE(fs::is_regular_file(csv));
     std::ifstream sidecar(results / "query_element_prediction_metadata.json");
     const auto metadata = json::parse(sidecar).as_object();
-    EXPECT_EQ(metadata.at("output_format_version").to_number<int>(), 3);
-    EXPECT_EQ(metadata.at("model_format_version").to_number<int>(), 4);
+    EXPECT_EQ(metadata.at("output_format_version").to_number<int>(), 4);
+    EXPECT_EQ(metadata.at("model_format_version").to_number<int>(), 5);
     EXPECT_EQ(metadata.at("feature_contract").as_string(), "local-geometry-integrated-own-signal-mad-v1");
     const auto & classifier = metadata.at("classifier").as_object();
     EXPECT_EQ(classifier.at("geometry").as_string(), "local-geometry-with-normalized-distance-sum");
@@ -75,6 +75,7 @@ TEST(ElementPredictionCommand, CliDefaultsToOpenSetAndWritesVerifiedReadOnlyResu
     std::ifstream rows(csv);
     std::string line;
     ASSERT_TRUE(std::getline(rows, line));
+    EXPECT_EQ(line.find("geometry_nonconformity"), std::string::npos);
     ASSERT_TRUE(std::getline(rows, line));
     EXPECT_TRUE(line.starts_with("2,"));
     EXPECT_FALSE(std::getline(rows, line));

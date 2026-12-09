@@ -202,10 +202,12 @@ void WriteClassificationOutput(const ElementPredictionRequest & request, const M
     out.exceptions(std::ios::badbit | std::ios::failbit);
     out.imbue(std::locale::classic());
     out.open(publication.Csv(), std::ios::binary);
+    const bool legacy = fitted.LegacyGeometryCalibration().has_value();
     out << "atom_serial_id,chain_id,residue_id,atom_name,candidate_element,predicted_element,prediction_status,prediction_branch,"
         "geometry_available,signal_available,rejection_reason,signal_unavailable_reason,compatible_elements,"
-        "compatibility_C,compatibility_N,compatibility_O,integrated_nonconformity_C,integrated_nonconformity_N,integrated_nonconformity_O,"
-        "geometry_nonconformity_C,geometry_nonconformity_N,geometry_nonconformity_O,vote_C,vote_N,vote_O,score_C,score_N,score_O\n";
+        "compatibility_C,compatibility_N,compatibility_O,integrated_nonconformity_C,integrated_nonconformity_N,integrated_nonconformity_O,";
+    if (legacy) out << "geometry_nonconformity_C,geometry_nonconformity_N,geometry_nonconformity_O,";
+    out << "vote_C,vote_N,vote_O,score_C,score_N,score_O\n";
     out << std::setprecision(std::numeric_limits<double>::max_digits10);
     ClassSupport element_counts{};
     std::array<std::size_t, 4> status_counts{};
@@ -234,12 +236,13 @@ void WriteClassificationOutput(const ElementPredictionRequest & request, const M
             }
             CsvString(out, compatible);
             for (const auto value : prediction.rejection.compatibility) out << ',' << value;
-            for (const auto value : prediction.nonconformity.integrated) out << ',' << value;
-            for (const auto value : prediction.nonconformity.geometry) out << ',' << value;
+            for (const auto value : prediction.integrated_nonconformity) out << ',' << value;
+            if (prediction.legacy_geometry_nonconformity)
+                for (const auto value : *prediction.legacy_geometry_nonconformity) out << ',' << value;
             for (const auto vote : prediction.raw_votes) out << ',' << vote;
             for (const auto score : prediction.adjusted_scores) out << ',' << score;
         }
-        else out << ",,,,,,,,,,,,,,,";
+        else out << (legacy ? ",,,,,,,,,,,,,,," : ",,,,,,,,,,,,");
         out << '\n';
         ++status_counts[static_cast<std::size_t>(prediction.status)];
         if (prediction.element) ++element_counts[*prediction.element];
@@ -272,7 +275,7 @@ void WriteClassificationOutput(const ElementPredictionRequest & request, const M
         status_totals[StatusName(static_cast<PredictionStatus>(i))] = status_counts[i];
     const auto unavailable = status_counts[static_cast<std::size_t>(PredictionStatus::Unavailable)];
     json::object metadata{
-        {"output_format_version",3},{"model_version",fitted.Version()},{"model_format_version",kClassificationFormatVersion},
+        {"output_format_version",legacy ? 3 : 4},{"model_version",fitted.Version()},{"model_format_version",fitted.FormatVersion()},
         {"feature_contract",kClassificationFeatureContract},
         {"artifact_sha256",fitted.ArtifactSha256()},{"model_source",request.element_model_file.empty() ? "bundled" : "custom"},
         {"reference_count",fitted.Identities().size()},{"model_key",request.model_key_tag},
@@ -307,6 +310,7 @@ void WriteClassificationOutput(const ElementPredictionRequest & request, const M
             {"voting_worker_sum",timing.voting},{"rejection_worker_sum",timing.rejection},
             {"csv_and_checksum",std::chrono::duration<double>(Clock::now() - write_start).count()},
             {"total_to_metadata",std::chrono::duration<double>(Clock::now() - start).count()}}}};
+    if (!legacy) metadata.at("classifier").as_object()["voting_policy"] = kClassificationVotingPolicy;
     std::ofstream sidecar;
     sidecar.exceptions(std::ios::badbit | std::ios::failbit);
     sidecar.open(publication.Metadata(), std::ios::binary);
@@ -360,8 +364,6 @@ CommandResult ExecuteElementPredictionCommand(const ElementPredictionRequest & r
                 warn(has_bundled_evidence ?
                     "The saved map is a simulation, outside the bundled model's historical experimental domain." :
                     "The saved query map is a simulation.");
-            if (has_bundled_evidence && model->GetResolution() >= 2.)
-                warn("The stored resolution is outside the bundled model's historical range below 2.0 angstrom.");
             for (const auto & warning : classifier.Model().FeatureActivityWarnings()) warn(warning);
 
             const auto features = PrepareClassificationFeatures(*model, serials);

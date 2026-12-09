@@ -22,9 +22,9 @@ class ClassificationModelTrainer
 public:
     ClassificationTrainingReport AddDataset(std::string source_id, const ModelObject & model,
         std::span<const int> serials = {}, std::string_view map_processing = "unknown");
-    ClassificationTrainingReport AddCalibrationDataset(RejectionView view, std::string source_id,
+    ClassificationTrainingReport AddCalibrationDataset(std::string source_id,
         const ModelObject & model, std::span<const int> serials = {}, std::string_view map_processing = "unknown");
-    FittedClassificationModel Fit(std::string model_version, int jobs = 1);
+    FittedClassificationModel Fit(std::string model_version, double alpha, int jobs = 1);
 
 private:
     struct Reference
@@ -40,8 +40,8 @@ private:
         std::size_t label{};
         ClassificationFeatures features;
     };
-    std::array<std::map<std::string, boost::json::object>, 2> m_calibration_sources;
-    std::array<std::vector<CalibrationObservation>, 2> m_calibration;
+    boost::json::object m_calibration_source;
+    std::vector<CalibrationObservation> m_calibration;
 };
 
 } // namespace core::classifier

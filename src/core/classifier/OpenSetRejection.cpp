@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <limits>
 #include <stdexcept>
 
@@ -15,6 +16,28 @@ double SquaredGap(double left, double right)
     if (!std::isfinite(squared) || (gap != 0. && squared < std::numeric_limits<double>::min()))
         throw std::runtime_error("Class-conditional squared coordinate gap exceeds binary64 limits.");
     return squared;
+}
+
+double GeometrySquaredDistance(const FeatureVector & query, const FeatureVector & point)
+{
+    const auto squared = SquaredGap(query[0], point[0]) + SquaredGap(query[1], point[1]);
+    if (!std::isfinite(squared)) throw std::runtime_error("Class-conditional Geometry distance overflow.");
+    return squared;
+}
+
+void AccumulateIntegrated(const FeatureVector & query, const FeatureVector & point,
+    double squared, double & minimum)
+{
+    for (std::size_t axis = 2; axis < query.size(); ++axis)
+        squared += SquaredGap(query[axis], point[axis]);
+    if (!std::isfinite(squared)) throw std::runtime_error("Class-conditional Integrated distance overflow.");
+    minimum = std::min(minimum, squared);
+}
+
+void RequireIntegratedSupport(const ClassValues & scores)
+{
+    if (!std::ranges::all_of(scores, [](double value) { return std::isfinite(value); }))
+        throw std::invalid_argument("Missing Integrated rejection reference class.");
 }
 
 class NearestGeometry
@@ -56,10 +79,33 @@ double CutoffCompatibility(double score, double cutoff)
     return ratio / (1. + ratio);
 }
 
+RejectionDecision FinalizeDecision(RejectionDecision result, std::size_t candidate)
+{
+    if (result.compatible.at(candidate)) result.status = PredictionStatus::Predicted;
+    else if (std::ranges::any_of(result.compatible, [](bool compatible) { return compatible; }))
+        result.status = PredictionStatus::Ambiguous;
+    return result;
+}
+
 } // namespace
 
-RejectionScores ScoreOpenSet(const FeatureVector & query, std::span<const FeatureVector> references,
-    std::span<const std::size_t> labels, bool integrated, bool geometry)
+ClassValues ScoreIntegratedRejection(const FeatureVector & query, std::span<const FeatureVector> references,
+    std::span<const std::size_t> labels)
+{
+    if (labels.size() != references.size()) throw std::invalid_argument("Mismatched rejection references and labels.");
+    ClassValues result;
+    result.fill(std::numeric_limits<double>::infinity());
+    for (std::size_t index = 0; index < references.size(); ++index)
+    {
+        const auto & point = references[index];
+        AccumulateIntegrated(query, point, GeometrySquaredDistance(query, point), result.at(labels[index]));
+    }
+    RequireIntegratedSupport(result);
+    return result;
+}
+
+RejectionScores ScoreLegacyDualView(const FeatureVector & query, std::span<const FeatureVector> references,
+    std::span<const std::size_t> labels)
 {
     if (labels.size() != references.size()) throw std::invalid_argument("Mismatched rejection references and labels.");
     std::array<NearestGeometry, kClassificationClasses.size()> nearest_geometry;
@@ -69,28 +115,31 @@ RejectionScores ScoreOpenSet(const FeatureVector & query, std::span<const Featur
     {
         const auto & point = references[index];
         const auto label = labels[index];
-        const auto squared_geometry = SquaredGap(query[0], point[0]) + SquaredGap(query[1], point[1]);
-        if (!std::isfinite(squared_geometry)) throw std::runtime_error("Class-conditional Geometry distance overflow.");
-        if (geometry) nearest_geometry.at(label).Add(squared_geometry);
-        if (!integrated) continue;
-        auto squared_integrated = squared_geometry;
-        for (std::size_t axis = 2; axis < query.size(); ++axis)
-            squared_integrated += SquaredGap(query[axis], point[axis]);
-        if (!std::isfinite(squared_integrated)) throw std::runtime_error("Class-conditional Integrated distance overflow.");
-        result.integrated.at(label) = std::min(result.integrated.at(label), squared_integrated);
+        const auto squared_geometry = GeometrySquaredDistance(query, point);
+        nearest_geometry.at(label).Add(squared_geometry);
+        AccumulateIntegrated(query, point, squared_geometry, result.integrated.at(label));
     }
-    if (integrated && !std::ranges::all_of(result.integrated, [](double value) { return std::isfinite(value); }))
-        throw std::invalid_argument("Missing Integrated rejection reference class.");
-    if (geometry)
-        for (std::size_t label = 0; label < result.geometry.size(); ++label)
-            result.geometry[label] = nearest_geometry[label].Mean();
+    RequireIntegratedSupport(result.integrated);
+    for (std::size_t label = 0; label < result.geometry.size(); ++label)
+        result.geometry[label] = nearest_geometry[label].Mean();
     return result;
 }
 
-RejectionCalibration FitRejectionCalibration(
-    std::array<std::vector<double>, kClassificationClasses.size()> samples, RejectionView view)
+std::size_t EmpiricalQuantileRank(double alpha, std::size_t support)
 {
-    const auto alpha = view == RejectionView::Geometry ? kGeometryRejectionAlpha : kIntegratedRejectionAlpha;
+    if (!(alpha >= 0. && alpha < 1.) || support == 0)
+        throw std::invalid_argument("Empirical quantile requires alpha in [0, 1) and positive support.");
+    const auto ordinal = std::ceil((1. - alpha) * static_cast<double>(support));
+    // Above binary64's exact integer range the rank cannot describe every sample.
+    if (support > (std::uint64_t{1} << std::numeric_limits<double>::digits) ||
+        ordinal < 1. || ordinal > static_cast<double>(support))
+        throw std::invalid_argument("Empirical quantile rank is outside the supported sample range.");
+    return static_cast<std::size_t>(ordinal);
+}
+
+RejectionCalibration FitRejectionCalibration(
+    std::array<std::vector<double>, kClassificationClasses.size()> samples, double alpha)
+{
     RejectionCalibration result;
     for (std::size_t label = 0; label < samples.size(); ++label)
     {
@@ -98,14 +147,26 @@ RejectionCalibration FitRejectionCalibration(
         if (scores.empty() || !std::ranges::all_of(scores, [](double v) { return std::isfinite(v) && v >= 0.; }))
             throw std::invalid_argument("Rejection calibration requires finite scores for every CNO class in each view.");
         result.support[label] = scores.size();
-        const auto ordinal = static_cast<std::size_t>(std::ceil((1. - alpha) * static_cast<double>(scores.size())));
+        const auto ordinal = EmpiricalQuantileRank(alpha, scores.size());
         std::ranges::nth_element(scores, scores.begin() + static_cast<std::ptrdiff_t>(ordinal - 1));
         result.cutoffs[label] = scores[ordinal - 1];
     }
     return result;
 }
 
-RejectionDecision DecideOpenSet(const RejectionScores & scores, std::size_t candidate,
+RejectionDecision DecideIntegratedRejection(const ClassValues & scores, std::size_t candidate,
+    const RejectionCalibration & calibration)
+{
+    RejectionDecision result;
+    for (std::size_t label = 0; label < result.compatible.size(); ++label)
+    {
+        result.compatible[label] = scores[label] <= calibration.cutoffs[label];
+        result.compatibility[label] = CutoffCompatibility(scores[label], calibration.cutoffs[label]);
+    }
+    return FinalizeDecision(result, candidate);
+}
+
+RejectionDecision DecideLegacyDualView(const RejectionScores & scores, std::size_t candidate,
     const RejectionCalibration & integrated, const RejectionCalibration & geometry)
 {
     RejectionDecision result;
@@ -118,10 +179,7 @@ RejectionDecision DecideOpenSet(const RejectionScores & scores, std::size_t cand
         result.compatible[label] = i <= ti && g <= tg;
         result.compatibility[label] = std::min(CutoffCompatibility(i, ti), CutoffCompatibility(g, tg));
     }
-    if (result.compatible.at(candidate)) result.status = PredictionStatus::Predicted;
-    else if (std::ranges::any_of(result.compatible, [](bool compatible) { return compatible; }))
-        result.status = PredictionStatus::Ambiguous;
-    return result;
+    return FinalizeDecision(result, candidate);
 }
 
 } // namespace rhbm_gem::core::classifier

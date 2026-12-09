@@ -33,18 +33,28 @@ void TrainElementModel(const ElementModelTrainingRequest & request)
         throw std::invalid_argument("Training manifest must be a regular file.");
     std::ifstream input(request.training_manifest);
     if (!input) throw std::runtime_error("Cannot open training manifest: " + request.training_manifest.string());
-    const auto document = json::parse(input);
+    const auto document = json::parse(input, {}, {.numbers = json::number_precision::precise});
     const auto & manifest = document.as_object();
     const auto version = NonEmptyString(manifest, "model_version");
     const auto & datasets = manifest.at("datasets").as_array();
     if (datasets.empty()) throw std::invalid_argument("Training manifest must contain at least one dataset.");
     const auto * calibration = manifest.if_contains("calibration");
     if (!calibration || !calibration->is_object())
-        throw std::invalid_argument("Training manifest requires Integrated and Geometry calibration datasets.");
+        throw std::invalid_argument("Training manifest requires Integrated calibration.");
+    const auto & settings = calibration->as_object();
+    const auto * sources = settings.if_contains("integrated");
+    if (settings.size() != 2 || !settings.contains("alpha") ||
+        !sources || !sources->is_array() || sources->as_array().size() != 1)
+        throw std::invalid_argument("Training manifest requires a common alpha and exactly one Integrated calibration source.");
+    const auto alpha = settings.at("alpha").to_number<double>();
+    static_cast<void>(EmpiricalQuantileRank(alpha, 1));
+    if (const auto * voting = manifest.if_contains("voting_policy");
+        voting && (!voting->is_string() || voting->as_string() != kClassificationVotingPolicy))
+        throw std::invalid_argument("Unsupported voting policy in the training manifest.");
 
     const auto base = request.training_manifest.parent_path();
     ClassificationModelTrainer trainer;
-    const auto read_dataset = [&](const json::value & value, std::optional<RejectionView> view)
+    const auto read_dataset = [&](const json::value & value, bool calibration_source)
     {
         const auto & dataset = value.as_object();
         const auto database = base / NonEmptyString(dataset, "database");
@@ -54,42 +64,44 @@ void TrainElementModel(const ElementModelTrainingRequest & request)
         {
             if (!fs::is_regular_file(database))
                 throw std::invalid_argument("Analysis database must be a regular file: " + database.string());
+            if (dataset.contains("snapshot_sha256") && FileSha256(database) != NonEmptyString(dataset, "snapshot_sha256"))
+                throw std::invalid_argument("Analysis snapshot SHA-256 does not match the manifest.");
             const auto serials = dataset.contains("atom_ids") ?
                 ReadTargetSerials(base / NonEmptyString(dataset, "atom_ids")) : std::vector<int>{};
             const DataRepository repository(database, DataRepository::Access::ReadOnly);
             const auto model = repository.LoadModel(key);
             if (model->GetKeyTag() != key)
                 throw std::invalid_argument("Saved Model key does not match the requested identity.");
-            if (const auto & joint = model->GetAnalysisView().GetJointResult(); joint && joint->metadata.simulation)
+            const auto & joint = model->GetAnalysisView().GetJointResult();
+            if (dataset.contains("joint_run_id") && (!joint || !joint->contributor_reconstruction ||
+                joint->contributor_reconstruction->joint_run_id != NonEmptyString(dataset, "joint_run_id")))
+                throw std::invalid_argument("The saved Joint run ID does not match the manifest.");
+            if (joint && joint->metadata.simulation)
                 Logger::Log(LogLevel::Warning, "Training source " + source + " uses a simulated map.");
             const auto map_processing = dataset.contains("map_processing") ?
                 NonEmptyString(dataset, "map_processing") : "unknown";
-            const auto report = view ? trainer.AddCalibrationDataset(*view, source, *model, serials, map_processing) :
+            const auto report = calibration_source ? trainer.AddCalibrationDataset(source, *model, serials, map_processing) :
                 trainer.AddDataset(source, *model, serials, map_processing);
+            if (const auto * count = dataset.if_contains("reference_count"); count &&
+                count->to_number<std::size_t>() != report.qualified_count)
+                throw std::invalid_argument("Qualified CNO support does not match the manifest.");
             for (const auto & warning : report.warnings)
                 Logger::Log(LogLevel::Warning, "Training source " + source + ": " + warning);
             std::ostringstream log;
-            log << (view ? "Calibration source " : "Training source ") << source << " qualified " << report.qualified_count << " / "
+            log << (calibration_source ? "Calibration source " : "Training source ") << source << " qualified " << report.qualified_count << " / "
                 << report.requested_count << " targets";
             for (const auto & [reason, count] : report.excluded) log << '\n' << "  Excluded " << reason << ": " << count;
             Logger::Log(LogLevel::Info, log.str());
         }
         catch (const std::exception & error)
         {
-            throw std::runtime_error(std::string(view ? "Calibration source " : "Training source ") + source + ": " + error.what());
+            throw std::runtime_error(std::string(calibration_source ? "Calibration source " : "Training source ") + source + ": " + error.what());
         }
     };
-    for (const auto & dataset : datasets) read_dataset(dataset, {});
-    for (const auto & [name, view] : {std::pair{"integrated", RejectionView::Integrated},
-                                     std::pair{"geometry", RejectionView::Geometry}})
-    {
-        const auto * sources = calibration->as_object().if_contains(name);
-        if (!sources || !sources->is_array() || sources->as_array().empty())
-            throw std::invalid_argument(std::string("Training manifest requires a nonempty calibration array for ") + name + ".");
-        for (const auto & source : sources->as_array()) read_dataset(source, view);
-    }
+    for (const auto & dataset : datasets) read_dataset(dataset, false);
+    read_dataset(sources->as_array().front(), true);
 
-    const auto model = trainer.Fit(version, request.job_count);
+    const auto model = trainer.Fit(version, alpha, request.job_count);
     for (const auto & warning : model.FeatureActivityWarnings()) Logger::Log(LogLevel::Warning, warning);
     const auto path = request.output_dir / "custom_element_model.json";
     model.Save(path);

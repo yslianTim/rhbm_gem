@@ -1,64 +1,462 @@
 {
-  "model_version": "atom-cno-open-set-v4",
+  "model_version": "atom-cno-open-set-v5",
+  "voting_policy": "uniform",
   "datasets": [
+    {
+      "database": "analysis/8RQB.sqlite",
+      "model_key": "8rqb",
+      "source_id": "8RQB",
+      "map_processing": "emdb-va-raw-low-pass",
+      "selected_chains": [
+        "A",
+        "CB",
+        "Y"
+      ],
+      "nominal_emdb_resolution_angstrom": 1.09,
+      "joint_run_id": "03f74575-12c9-4d31-aadd-9ec394a10789",
+      "snapshot_sha256": "e962ae1730e437fc2c3524a9dd3dcaadf4f26b5eb2dfb5e982c442376dbf24a6",
+      "reference_count": 1511
+    },
+    {
+      "database": "analysis/39JJ.sqlite",
+      "model_key": "39jj",
+      "source_id": "39JJ",
+      "map_processing": "emdb-va-raw-low-pass",
+      "selected_chains": [
+        "A",
+        "B",
+        "C"
+      ],
+      "nominal_emdb_resolution_angstrom": 1.13,
+      "joint_run_id": "ea111b9f-f42a-4515-a22d-b26d95368374",
+      "snapshot_sha256": "3d0bdcf5688a37af1b557c204b17c5d6d1df708c06e88f47002791dfa60d5b5a",
+      "reference_count": 1543
+    },
     {
       "database": "analysis/8J5A.sqlite",
       "model_key": "8j5a",
       "source_id": "8J5A",
-      "map_processing": "emdb-va-raw"
+      "map_processing": "emdb-va-raw",
+      "selected_chains": [
+        "A",
+        "B",
+        "C"
+      ],
+      "nominal_emdb_resolution_angstrom": 1.19,
+      "joint_run_id": "43e96eef-7fa9-4161-b669-05e6f668fbf1",
+      "snapshot_sha256": "716cd0a679141ea0e6a8975fd55c07bccf425c167b8a0b76162e2f62739ae819",
+      "reference_count": 1467
     },
     {
       "database": "analysis/7A4M.sqlite",
       "model_key": "7a4m",
       "source_id": "7A4M",
-      "map_processing": "emdb-va-raw"
+      "map_processing": "emdb-va-raw",
+      "selected_chains": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "nominal_emdb_resolution_angstrom": 1.22,
+      "joint_run_id": "64fc1a13-691b-4490-8569-ff1c2a5d48b5",
+      "snapshot_sha256": "2e99e78acf4a47d935f444918aa4a1f9d1a4c7951c6e806e97a0d169b68b91cc",
+      "reference_count": 1511
     },
     {
-      "database": "analysis/22FX.sqlite",
+      "database": "analysis/22FX-corrected.sqlite",
       "model_key": "22fx",
       "source_id": "22FX",
-      "map_processing": "emdb-va-raw"
+      "map_processing": "emdb-va-raw",
+      "selected_chains": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "nominal_emdb_resolution_angstrom": 1.24,
+      "joint_run_id": "ae6c12c0-91d9-4302-8471-51d4bf184e3d",
+      "snapshot_sha256": "cd0791e5f8adbce90a9792f5dcda9903160a77bbb4a4edae3695aaff7b7e3c32",
+      "reference_count": 1608
+    },
+    {
+      "database": "analysis/6Z6U.sqlite",
+      "model_key": "6z6u",
+      "source_id": "6Z6U",
+      "map_processing": "unsharpened",
+      "selected_chains": [
+        "A",
+        "Y",
+        "YA"
+      ],
+      "nominal_emdb_resolution_angstrom": 1.25,
+      "joint_run_id": "224f7955-344d-4d4c-9739-e8cf09d6aa13",
+      "snapshot_sha256": "184d3d6d00030d3c09eaeba355af8e2e9d358910d600212957fe898cb0d65c28",
+      "reference_count": 1552
     },
     {
       "database": "analysis/9IUY.sqlite",
       "model_key": "9iuy",
       "source_id": "9IUY",
-      "map_processing": "emdb-va-raw"
+      "map_processing": "emdb-va-raw",
+      "selected_chains": [
+        "A",
+        "IC"
+      ],
+      "nominal_emdb_resolution_angstrom": 1.51,
+      "joint_run_id": "f2ef99e5-8784-4601-8b2d-e8a1aa1e9a64",
+      "snapshot_sha256": "e0e387d754c49842707ff86e56160f52b6e6a357edcd1d7e7c066f2679dd9777",
+      "reference_count": 1554
     },
     {
       "database": "analysis/7R5O.sqlite",
       "model_key": "7r5o",
       "source_id": "7R5O",
-      "map_processing": "emdb-va-raw"
+      "map_processing": "emdb-va-raw",
+      "selected_chains": [
+        "A",
+        "WA"
+      ],
+      "nominal_emdb_resolution_angstrom": 1.58,
+      "joint_run_id": "06fe01df-0de8-45a8-b543-77ed5e69e4b7",
+      "snapshot_sha256": "eeb2686d3e352d11170ee318f8c75e7ceb62bd44fcf8efe99819e0b4fcae2f0b",
+      "reference_count": 1552
+    },
+    {
+      "database": "analysis/7KOD.sqlite",
+      "model_key": "7kod",
+      "source_id": "7KOD",
+      "map_processing": "unsharpened",
+      "selected_chains": [
+        "A",
+        "Y"
+      ],
+      "nominal_emdb_resolution_angstrom": 1.655,
+      "joint_run_id": "6e24d8e3-03c4-4f37-a544-49abfc7bb422",
+      "snapshot_sha256": "c4baf19a0ec559966f998dee346c8c6bf4d03b4ac952b7597b726953ba909f28",
+      "reference_count": 1474
+    },
+    {
+      "database": "analysis/8EMQ.sqlite",
+      "model_key": "8emq",
+      "source_id": "8EMQ",
+      "map_processing": "emdb-va-raw",
+      "selected_chains": [
+        "A",
+        "CB",
+        "Y"
+      ],
+      "nominal_emdb_resolution_angstrom": 1.66,
+      "joint_run_id": "7a3393fe-a33f-4851-b013-81af4427def5",
+      "snapshot_sha256": "220e8c15863424b9ac8c194fe38726ace2572292d6141e5aaeeb6f99547fe4a5",
+      "reference_count": 1525
     },
     {
       "database": "analysis/9WAL.sqlite",
       "model_key": "9wal",
       "source_id": "9WAL",
-      "map_processing": "emdb-va-raw"
+      "map_processing": "emdb-va-raw",
+      "selected_chains": [
+        "A",
+        "Y"
+      ],
+      "nominal_emdb_resolution_angstrom": 1.67,
+      "joint_run_id": "c42e84d4-ea03-4b65-9b10-51f35da105b5",
+      "snapshot_sha256": "354172c34ae6034f7e0ef68f55868d6963187614bd03d839ac940cd01d10c602",
+      "reference_count": 1417
+    },
+    {
+      "database": "analysis/8EN7.sqlite",
+      "model_key": "8en7",
+      "source_id": "8EN7",
+      "map_processing": "emdb-va-raw",
+      "selected_chains": [
+        "A",
+        "EA",
+        "Y"
+      ],
+      "nominal_emdb_resolution_angstrom": 1.68,
+      "joint_run_id": "db65ce43-8cba-49e3-a737-1a03f51f42fd",
+      "snapshot_sha256": "a7c7050173541a7499c15e287f42dc133c57b1f176adb02c42b0a2d5ce8aeea9",
+      "reference_count": 1507
+    },
+    {
+      "database": "analysis/9JQC.sqlite",
+      "model_key": "9jqc",
+      "source_id": "9JQC",
+      "map_processing": "emdb-va-raw",
+      "selected_chains": [
+        "A",
+        "WA",
+        "Y"
+      ],
+      "nominal_emdb_resolution_angstrom": 1.73,
+      "joint_run_id": "7d6ef93d-cabb-4fac-8bde-e8667d3db1c4",
+      "snapshot_sha256": "4fcaf3d6e3ada06bd3cfde9282700cf96b022baa0fd8a2508224f98947707008",
+      "reference_count": 1524
+    },
+    {
+      "database": "analysis/8CPU.sqlite",
+      "model_key": "8cpu",
+      "source_id": "8CPU",
+      "map_processing": "emdb-va-raw",
+      "selected_chains": [
+        "A",
+        "AA",
+        "KB",
+        "Y",
+        "Z"
+      ],
+      "nominal_emdb_resolution_angstrom": 1.76,
+      "joint_run_id": "6189d9a0-2fd1-4e2c-8f9a-ddc8c279ab3b",
+      "snapshot_sha256": "144d26a0e473384f18124e87a506556a85758710a06f0bd71e501d30ace1a6a7",
+      "reference_count": 1486
+    },
+    {
+      "database": "analysis/8CPV.sqlite",
+      "model_key": "8cpv",
+      "source_id": "8CPV",
+      "map_processing": "emdb-va-raw",
+      "selected_chains": [
+        "A",
+        "AA",
+        "KB",
+        "Y",
+        "Z"
+      ],
+      "nominal_emdb_resolution_angstrom": 1.76,
+      "joint_run_id": "fe2d1b67-82a1-49a7-9c97-7d460d7da86a",
+      "snapshot_sha256": "5109fdb025c4d61e906c8c79372d7ab404331b401aaca4f11a3e5b917878ecc4",
+      "reference_count": 1484
+    },
+    {
+      "database": "analysis/8CPX.sqlite",
+      "model_key": "8cpx",
+      "source_id": "8CPX",
+      "map_processing": "emdb-va-raw",
+      "selected_chains": [
+        "A",
+        "AA",
+        "KB",
+        "Y",
+        "Z"
+      ],
+      "nominal_emdb_resolution_angstrom": 1.76,
+      "joint_run_id": "31b1179a-18ef-40c0-85c1-de3c3356b8c2",
+      "snapshot_sha256": "07fba1aa26bb3357573b1be5735f06c5cb030df2fa431c17335c1b118c6f0dcd",
+      "reference_count": 1483
+    },
+    {
+      "database": "analysis/8CPT.sqlite",
+      "model_key": "8cpt",
+      "source_id": "8CPT",
+      "map_processing": "emdb-va-raw",
+      "selected_chains": [
+        "A",
+        "AA",
+        "KB",
+        "Y",
+        "Z"
+      ],
+      "nominal_emdb_resolution_angstrom": 1.79,
+      "joint_run_id": "46682b0a-6197-4fe7-bbaa-dbfd4b5a007e",
+      "snapshot_sha256": "9c8e2ea5cf408f843865feb559fcdcb811be096c54a1f68bfbf79a23817f7de7",
+      "reference_count": 1492
+    },
+    {
+      "database": "analysis/8CPW.sqlite",
+      "model_key": "8cpw",
+      "source_id": "8CPW",
+      "map_processing": "emdb-va-raw",
+      "selected_chains": [
+        "A",
+        "AA",
+        "KB",
+        "Y",
+        "Z"
+      ],
+      "nominal_emdb_resolution_angstrom": 1.79,
+      "joint_run_id": "f61feb8d-89ee-4ccb-8ec6-8e08c755586e",
+      "snapshot_sha256": "c83acce501b011072e955ce2457130b70b12209a5f3d5cdab1e862fe7a06cf5b",
+      "reference_count": 1491
     },
     {
       "database": "analysis/8F49.sqlite",
       "model_key": "8f49",
       "source_id": "8F49",
-      "map_processing": "emdb-va-raw"
+      "map_processing": "emdb-va-raw",
+      "selected_chains": [
+        "A"
+      ],
+      "nominal_emdb_resolution_angstrom": 1.76,
+      "joint_run_id": "68a5aa6d-0da2-4365-bc58-cffc0bbd9e47",
+      "snapshot_sha256": "21bdf9a72890d2abba2b2646dd07307e2bd761dc44d02372e97de4662b1a2ec3",
+      "reference_count": 1377
+    },
+    {
+      "database": "analysis/9JQD.sqlite",
+      "model_key": "9jqd",
+      "source_id": "9JQD",
+      "map_processing": "emdb-va-raw",
+      "selected_chains": [
+        "A",
+        "UB",
+        "Y",
+        "Z"
+      ],
+      "nominal_emdb_resolution_angstrom": 1.81,
+      "joint_run_id": "8a6dc134-ab40-4e8e-be09-e966b40500d7",
+      "snapshot_sha256": "e91d4eeb38d5f185cf4683ba23a8c30c3f89f7ecb43ada28da4ba3556191915c",
+      "reference_count": 1537
+    },
+    {
+      "database": "analysis/8CPM.sqlite",
+      "model_key": "8cpm",
+      "source_id": "8CPM",
+      "map_processing": "emdb-va-raw",
+      "selected_chains": [
+        "A",
+        "AA",
+        "KB",
+        "Y",
+        "Z"
+      ],
+      "nominal_emdb_resolution_angstrom": 1.81,
+      "joint_run_id": "dc38c7cb-c427-4de6-9957-3b1f376180ac",
+      "snapshot_sha256": "cac223124ed1ecc110259f78e10fe6581ec68e9bcf2dc66b72d8ec55f264f5cb",
+      "reference_count": 1494
+    },
+    {
+      "database": "analysis/6S61.sqlite",
+      "model_key": "6s61",
+      "source_id": "6S61",
+      "map_processing": "emdb-va-raw",
+      "selected_chains": [
+        "A",
+        "CB",
+        "Y",
+        "Z"
+      ],
+      "nominal_emdb_resolution_angstrom": 1.84,
+      "joint_run_id": "180226f1-d24b-4938-8104-63ca21443bd9",
+      "snapshot_sha256": "2bcab9e8f28365eadc15d1e0c9e253caa69f096efcf799512c77067f296a8bae",
+      "reference_count": 1561
+    },
+    {
+      "database": "analysis/9SJV.sqlite",
+      "model_key": "9sjv",
+      "source_id": "9SJV",
+      "map_processing": "emdb-va-raw",
+      "selected_chains": [
+        "A",
+        "Z"
+      ],
+      "nominal_emdb_resolution_angstrom": 1.89,
+      "joint_run_id": "ca15ca62-b51a-445a-a341-001f5808a685",
+      "snapshot_sha256": "6f276875dc7dd84c36e7a608b33644d7f0cd9db99c2617c59b030db94e9bfe70",
+      "reference_count": 1410
+    },
+    {
+      "database": "analysis/7VD8.sqlite",
+      "model_key": "7vd8",
+      "source_id": "7VD8",
+      "map_processing": "emdb-va-raw",
+      "selected_chains": [
+        "A",
+        "AA",
+        "BA",
+        "CA",
+        "EA",
+        "FA",
+        "GA",
+        "IA",
+        "JA",
+        "KA",
+        "LA",
+        "NA",
+        "PM",
+        "Y",
+        "Z"
+      ],
+      "nominal_emdb_resolution_angstrom": 1.96,
+      "joint_run_id": "86ca7418-ae1c-4912-a3e7-992a6fe3c2d4",
+      "snapshot_sha256": "d7543a4aa03939441046308eea5ee69e3ecddad38857a1fa7b04b8000c04d03a",
+      "reference_count": 1509
+    },
+    {
+      "database": "analysis/9SJR.sqlite",
+      "model_key": "9sjr",
+      "source_id": "9SJR",
+      "map_processing": "emdb-va-raw",
+      "selected_chains": [
+        "A",
+        "Z"
+      ],
+      "nominal_emdb_resolution_angstrom": 1.99,
+      "joint_run_id": "f30f537d-bcae-4486-8939-d444f334200a",
+      "snapshot_sha256": "7a8df0e4b8689c85a68fa8f6f15535a551809065ca9fb2228c62f406e4a1f4c5",
+      "reference_count": 1410
+    },
+    {
+      "database": "analysis/9SJS.sqlite",
+      "model_key": "9sjs",
+      "source_id": "9SJS",
+      "map_processing": "emdb-va-raw",
+      "selected_chains": [
+        "A",
+        "Z"
+      ],
+      "nominal_emdb_resolution_angstrom": 2.06,
+      "joint_run_id": "c9388047-8d90-4800-a536-c3166e389c8f",
+      "snapshot_sha256": "f3b862cbe9813b319e78a88ebf8662e67f46553752a727f9621d6131556c164c",
+      "reference_count": 1410
+    },
+    {
+      "database": "analysis/8T4Q.sqlite",
+      "model_key": "8t4q",
+      "source_id": "8T4Q",
+      "map_processing": "emdb-va-raw",
+      "selected_chains": [
+        "A",
+        "WA",
+        "Y"
+      ],
+      "nominal_emdb_resolution_angstrom": 2.07,
+      "joint_run_id": "efb0fc15-b79b-4f9f-97ae-8a4684f28039",
+      "snapshot_sha256": "526e79ca023ba1904f5a98a2346e72fee52c0b87d4822348bedb361a97d4a1c9",
+      "reference_count": 1499
+    },
+    {
+      "database": "analysis/9SJU.sqlite",
+      "model_key": "9sju",
+      "source_id": "9SJU",
+      "map_processing": "emdb-va-raw",
+      "selected_chains": [
+        "A",
+        "Z"
+      ],
+      "nominal_emdb_resolution_angstrom": 2.08,
+      "joint_run_id": "dda5849c-efc9-48d6-b061-6a166289f6bf",
+      "snapshot_sha256": "47433d9ba1fb215eff639f1440ee8b46168737cbe629bf3eb77ca651b9310ffa",
+      "reference_count": 1410
     }
   ],
   "calibration": {
+    "alpha": 0.05543352657129569,
     "integrated": [
       {
         "database": "analysis/7N8O.sqlite",
         "model_key": "7n8o_unsharpened",
         "source_id": "7N8O",
-        "map_processing": "unsharpened"
-      }
-    ],
-    "geometry": [
-      {
-        "database": "analysis/6V21.sqlite",
-        "model_key": "6v21_unsharpened",
-        "source_id": "6V21",
-        "map_processing": "unsharpened"
+        "map_processing": "unsharpened",
+        "selected_chains": [
+          "A",
+          "B"
+        ],
+        "nominal_emdb_resolution_angstrom": 1.93,
+        "joint_run_id": "17f72e60-7d53-48ba-8d29-02f2f59a159e",
+        "snapshot_sha256": "3b69121d1528dc946bf9c9b34e69a647fe606674c1e94acce1fb14a307ae7fac",
+        "reference_count": 6531
       }
     ]
   }

@@ -25,12 +25,14 @@ namespace {
 namespace fs = std::filesystem;
 namespace json = boost::json;
 
-constexpr std::size_t kReferenceCount = 10485;
-constexpr ClassificationClassCounts kClassCounts{6157, 1724, 2604};
-constexpr std::array<std::string_view, 7> kAccessions{
-    "22FX", "7A4M", "7R5O", "8F49", "8J5A", "9IUY", "9WAL"};
+constexpr std::size_t kReferenceCount = 41798;
+constexpr ClassificationClassCounts kClassCounts{24770, 6928, 10100};
+constexpr std::array<std::string_view, 28> kAccessions{
+    "22FX", "39JJ", "6S61", "6Z6U", "7A4M", "7KOD", "7R5O", "7VD8", "8CPM", "8CPT",
+    "8CPU", "8CPV", "8CPW", "8CPX", "8EMQ", "8EN7", "8F49", "8J5A", "8RQB", "8T4Q",
+    "9IUY", "9JQC", "9JQD", "9SJR", "9SJS", "9SJU", "9SJV", "9WAL"};
 constexpr std::array<int, 5> kLayout{0, 1, 4, 5, 6};
-constexpr char kModelFile[] = "element_prediction_v4.json";
+constexpr char kModelFile[] = "element_prediction_v5.json";
 
 void Require(bool condition, std::string_view detail)
 {
@@ -87,6 +89,13 @@ RejectionCalibration ReadCalibration(const json::object & view, std::size_t neig
         result.support[i] = support[i].to_number<std::size_t>();
         Require(result.cutoffs[i] >= 0. && result.support[i] > 0, "invalid calibration cutoff or class support");
     }
+    return result;
+}
+
+json::array QuantileRanks(double alpha, const ClassSupport & support)
+{
+    json::array result;
+    for (const auto n : support) result.emplace_back(EmpiricalQuantileRank(alpha, n));
     return result;
 }
 
@@ -224,7 +233,7 @@ fs::path ResourceOrigin()
 } // namespace
 
 ClassificationClassCounts FittedClassificationModel::ValidateIdentities(
-    std::span<const ClassificationReferenceIdentity> identities)
+    std::span<const ClassificationReferenceIdentity> identities, bool legacy)
 {
     ClassificationClassCounts counts{};
     for (std::size_t i = 0; i < identities.size(); ++i)
@@ -237,11 +246,11 @@ ClassificationClassCounts FittedClassificationModel::ValidateIdentities(
             std::tie(id.accession, id.serial), "duplicate or out-of-order reference identities");
         ++counts[id.label];
     }
-    Require(std::ranges::all_of(counts, [](auto count) { return count >= kGeometryRejectionNeighbors; }),
-        "reference population must support 15 neighbors in each CNO class");
-    constexpr auto minimum = std::max(kClassificationCandidates, kClassificationClasses.size() * kGeometryRejectionNeighbors);
-    Require(identities.size() >= minimum, "reference population must contain at least " +
-        std::to_string(minimum) + " references");
+    const auto per_class = legacy ? kGeometryRejectionNeighbors : kIntegratedRejectionNeighbors;
+    Require(std::ranges::all_of(counts, [=](auto count) { return count >= per_class; }),
+        "reference population has insufficient support in a CNO class");
+    Require(identities.size() >= kClassificationCandidates, "reference population must contain at least " +
+        std::to_string(kClassificationCandidates) + " references");
     return counts;
 }
 
@@ -304,8 +313,9 @@ FittedClassificationModel FittedClassificationModel::Load(const fs::path & path,
     auto & artifact = document.as_object();
     const auto version = artifact.at("format_version").as_int64();
     const auto & model_version = artifact.at("model_version").as_string();
-    Require(version == kClassificationFormatVersion,
-        "incompatible artifact format version (requires v4). Retrain using element_model_training.");
+    const bool legacy = version == kLegacyClassificationFormatVersion;
+    Require(version == kClassificationFormatVersion || (legacy && !bundled),
+        "incompatible artifact format version (supported: v4 custom, v5). Retrain using element_model_training.");
     Require(!model_version.empty() && (!bundled || model_version == kClassificationModelVersion), "invalid model identity");
     Require(artifact.at("feature_contract").as_string() == kClassificationFeatureContract &&
         artifact.at("numeric_encoding").as_string() == "ieee754-binary64-hex-bits" &&
@@ -328,13 +338,15 @@ FittedClassificationModel FittedClassificationModel::Load(const fs::path & path,
         config.at("search").as_string() == "exact-squared-distance" &&
         config.at("ties").as_string() == "accession-serial-and-class-order" &&
         config.at("missing_signal").as_string() == "unavailable", "invalid inference configuration");
+    if (!legacy)
+        Require(config.at("voting_policy").as_string() == kClassificationVotingPolicy, "unsupported voting policy");
 
     FittedClassificationModel model;
     model.m_version = model_version;
     model.m_artifact_sha256 = digest;
     model.m_provenance = artifact.at("provenance").as_object();
     model.m_identities = ReadIdentities(artifact.at("identities").as_array());
-    model.m_class_counts = ValidateIdentities(model.m_identities);
+    model.m_class_counts = ValidateIdentities(model.m_identities, legacy);
     const auto reference_count = model.m_identities.size();
     Require(!bundled || (reference_count == kReferenceCount && model.m_class_counts == kClassCounts &&
         IsBundledInventory(model.m_identities)), "incorrect bundled reference source or class support");
@@ -343,14 +355,33 @@ FittedClassificationModel FittedClassificationModel::Load(const fs::path & path,
     const auto * rejection = artifact.if_contains("rejection");
     Require(rejection && rejection->is_object(), "missing rejection calibration");
     const auto & calibration = rejection->as_object();
-    Require(calibration.at("method").as_string() == kRejectionMethod, "incompatible rejection method");
-    model.m_integrated_calibration = ReadCalibration(calibration.at("integrated").as_object(),
-        kIntegratedRejectionNeighbors, kIntegratedRejectionAlpha);
-    model.m_geometry_calibration = ReadCalibration(calibration.at("geometry").as_object(),
-        kGeometryRejectionNeighbors, kGeometryRejectionAlpha);
+    Require(calibration.at("method").as_string() == (legacy ? kLegacyRejectionMethod : kIntegratedRejectionMethod),
+        "incompatible rejection method");
+    const auto & integrated = calibration.at("integrated").as_object();
+    model.m_integrated_alpha = legacy ? kLegacyIntegratedRejectionAlpha : ReadBinary64(integrated.at("alpha"));
+    model.m_integrated_calibration = ReadCalibration(integrated, kIntegratedRejectionNeighbors, model.m_integrated_alpha);
     model.m_calibration_provenance = calibration.at("provenance").as_object();
-    for (const auto view : {"integrated", "geometry"})
-        Require(!model.m_calibration_provenance.at(view).as_array().empty(), "missing calibration provenance");
+    const auto & sources = model.m_calibration_provenance.at("integrated").as_array();
+    Require(!sources.empty(), "missing Integrated calibration provenance");
+    if (legacy)
+    {
+        model.m_legacy_geometry_calibration = ReadCalibration(calibration.at("geometry").as_object(),
+            kGeometryRejectionNeighbors, kLegacyGeometryRejectionAlpha);
+        Require(!model.m_calibration_provenance.at("geometry").as_array().empty(), "missing legacy Geometry calibration provenance");
+    }
+    else
+    {
+        Require(calibration.size() == 3 && model.m_calibration_provenance.size() == 1 && sources.size() == 1,
+            "Integrated-only rejection requires exactly one calibration source and exclusively Integrated state");
+        const auto & support = model.m_integrated_calibration.support;
+        Require(integrated.size() == 5 &&
+            integrated.at("ranks") == QuantileRanks(model.m_integrated_alpha, support), "invalid Integrated quantile ranks");
+        const auto qualified = sources.front().as_object().at("qualified_count").to_number<std::size_t>();
+        Require(support[0] <= qualified && support[1] <= qualified - support[0] &&
+            support[2] == qualified - support[0] - support[1], "Integrated calibration support differs from provenance");
+        Require(model.m_provenance.at("class_counts") == json::value_from(model.m_class_counts),
+            "training class support differs from provenance");
+    }
     model.ValidateGeometryActivity();
     const auto * checksum = artifact.if_contains("payload_sha256");
     Require(checksum && checksum->is_string(), "missing artifact integrity digest");
@@ -362,11 +393,17 @@ FittedClassificationModel FittedClassificationModel::Load(const fs::path & path,
 
 json::object FittedClassificationModel::RejectionMetadata() const
 {
-    return {{"method", kRejectionMethod}, {"provenance", m_calibration_provenance},
-        {"integrated", json::object{{"neighbors", kIntegratedRejectionNeighbors}, {"alpha", kIntegratedRejectionAlpha},
-            {"support", json::value_from(m_integrated_calibration.support)}, {"cutoffs", json::value_from(m_integrated_calibration.cutoffs)}}},
-        {"geometry", json::object{{"neighbors", kGeometryRejectionNeighbors}, {"alpha", kGeometryRejectionAlpha},
-            {"support", json::value_from(m_geometry_calibration.support)}, {"cutoffs", json::value_from(m_geometry_calibration.cutoffs)}}}};
+    const auto view = [](const RejectionCalibration & state, std::size_t neighbors, double alpha) {
+        return json::object{{"neighbors", neighbors}, {"alpha", alpha},
+            {"support", json::value_from(state.support)}, {"cutoffs", json::value_from(state.cutoffs)}};
+    };
+    json::object result{{"method", m_legacy_geometry_calibration ? kLegacyRejectionMethod : kIntegratedRejectionMethod},
+        {"provenance", m_calibration_provenance},
+        {"integrated", view(m_integrated_calibration, kIntegratedRejectionNeighbors, m_integrated_alpha)}};
+    if (m_legacy_geometry_calibration)
+        result["geometry"] = view(*m_legacy_geometry_calibration, kGeometryRejectionNeighbors, kLegacyGeometryRejectionAlpha);
+    else result.at("integrated").as_object()["ranks"] = QuantileRanks(m_integrated_alpha, m_integrated_calibration.support);
+    return result;
 }
 
 FittedClassificationModel FittedClassificationModel::LoadBundled()
@@ -393,7 +430,7 @@ void FittedClassificationModel::Save(const fs::path & path) const
     for (const auto & identity : m_identities)
         identities.emplace_back(json::array{identity.accession, identity.serial, identity.label});
     json::object artifact{
-        {"format_version", kClassificationFormatVersion}, {"model_version", m_version}, {"feature_contract", kClassificationFeatureContract},
+        {"format_version", FormatVersion()}, {"model_version", m_version}, {"feature_contract", kClassificationFeatureContract},
         {"class_order", json::value_from(kClassificationClasses)}, {"numeric_encoding", "ieee754-binary64-hex-bits"},
         {"coordinate_contract", "standardized-unweighted"}, {"query_feature_encoding", "boost-json-imprecise-v1"},
         {"configuration", json::object{
@@ -404,9 +441,17 @@ void FittedClassificationModel::Save(const fs::path & path) const
             {"ties", "accession-serial-and-class-order"}, {"missing_signal", "unavailable"}}},
         {"provenance", m_provenance}, {"identities", std::move(identities)},
         {"states", json::object{{"integrated", WriteState(m_integrated)}}},
-        {"rejection", json::object{{"method", kRejectionMethod}, {"provenance", m_calibration_provenance},
-            {"integrated", WriteCalibration(m_integrated_calibration, kIntegratedRejectionNeighbors, kIntegratedRejectionAlpha)},
-            {"geometry", WriteCalibration(m_geometry_calibration, kGeometryRejectionNeighbors, kGeometryRejectionAlpha)}}}};
+        {"rejection", json::object{{"method", m_legacy_geometry_calibration ? kLegacyRejectionMethod : kIntegratedRejectionMethod},
+            {"provenance", m_calibration_provenance},
+            {"integrated", WriteCalibration(m_integrated_calibration, kIntegratedRejectionNeighbors, m_integrated_alpha)}}}};
+    auto & rejection = artifact.at("rejection").as_object();
+    if (m_legacy_geometry_calibration)
+        rejection["geometry"] = WriteCalibration(*m_legacy_geometry_calibration, kGeometryRejectionNeighbors, kLegacyGeometryRejectionAlpha);
+    else
+    {
+        artifact.at("configuration").as_object()["voting_policy"] = kClassificationVotingPolicy;
+        rejection.at("integrated").as_object()["ranks"] = QuantileRanks(m_integrated_alpha, m_integrated_calibration.support);
+    }
     artifact["payload_sha256"] = Digest(json::serialize(artifact));
 
     const auto staging = path.parent_path() / ("." + path.filename().string() + ".pending");

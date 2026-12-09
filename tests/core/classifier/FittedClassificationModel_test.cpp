@@ -16,14 +16,21 @@ TEST(FittedClassificationModel, LoadsFrozenReferenceStatesAndExactBinary64Values
     const auto model = FittedClassificationModel::LoadBundled();
     EXPECT_EQ(model.Version(), kClassificationModelVersion);
     EXPECT_EQ(model.ArtifactSha256(), kClassificationArtifactSha256);
-    ASSERT_EQ(model.Identities().size(), 10485u);
+    ASSERT_EQ(model.Identities().size(), 41798u);
     EXPECT_EQ(model.Identities().front().accession, "22FX");
     EXPECT_EQ(model.Identities().front().serial, 1);
     EXPECT_EQ(model.Identities().front().label, 1u);
     EXPECT_EQ(model.Integrated().dimensions, 5u);
-    EXPECT_EQ(model.Integrated().priors.back(), 2604. / 10485.);
+    EXPECT_EQ(model.Integrated().priors.back(), 10100. / 41798.);
     EXPECT_EQ(model.IntegratedCalibration().support, (ClassSupport{4288, 1087, 1156}));
-    EXPECT_EQ(model.GeometryCalibration().support, (ClassSupport{887, 248, 347}));
+    EXPECT_EQ(model.FormatVersion(), 5);
+    EXPECT_FALSE(model.LegacyGeometryCalibration());
+    EXPECT_EQ(model.ClassCounts(), (ClassificationClassCounts{24770, 6928, 10100}));
+    EXPECT_EQ(model.IntegratedAlpha(), 0.05543352657129569);
+    EXPECT_EQ(model.IntegratedCalibration().cutoffs, (ClassValues{1.0423551502606312, 1.2811968315141224, 1.5731369749127964}));
+    EXPECT_EQ(EmpiricalQuantileRank(model.IntegratedAlpha(), 4288), 4051u);
+    EXPECT_EQ(EmpiricalQuantileRank(model.IntegratedAlpha(), 1087), 1027u);
+    EXPECT_EQ(EmpiricalQuantileRank(model.IntegratedAlpha(), 1156), 1092u);
 }
 
 TEST(FittedClassificationModel, RejectsMissingAndMalformedCustomModels)
@@ -37,7 +44,11 @@ TEST(FittedClassificationModel, RejectsMissingAndMalformedCustomModels)
 
 TEST(FittedClassificationModel, ScalesExtremeRawMagnitudeAndRejectsUnrepresentableInputs)
 {
-    const auto model = FittedClassificationModel::LoadBundled();
+    const auto model = FittedClassificationModel::Load(
+        command_test::ProjectRootPath() / "resources/models/element_prediction_v4.json");
+    ASSERT_EQ(model.FormatVersion(), 4);
+    ASSERT_TRUE(model.LegacyGeometryCalibration());
+    EXPECT_EQ(model.LegacyGeometryCalibration()->support, (ClassSupport{887, 248, 347}));
     const auto & state = model.Integrated();
     const std::array geometry{4.3217540734323912, 1.3208459410544511};
     std::array signal{6.2994795594344325e18, 0.2122557578188195, -2.222804721705766e-21};

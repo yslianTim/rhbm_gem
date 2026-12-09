@@ -76,11 +76,7 @@ ClassificationTrainingReport ClassificationModelTrainer::AddDataset(std::string 
         source["simulation"] = joint->metadata.simulation;
     }
     if (const auto resolution = model.GetResolution(); std::isfinite(resolution) && resolution > 0.)
-    {
         source["resolution_angstrom"] = resolution;
-        if (resolution >= 2.)
-            report.warnings.emplace_back("The stored resolution is outside the bundled model's historical range below 2.0 angstrom.");
-    }
     else report.warnings.emplace_back("The snapshot has no recorded resolution.");
     if (map_processing != "unsharpened")
         report.warnings.push_back("Declared map processing is " + std::string(map_processing) + ".");
@@ -91,21 +87,15 @@ ClassificationTrainingReport ClassificationModelTrainer::AddDataset(std::string 
     return report;
 }
 
-ClassificationTrainingReport ClassificationModelTrainer::AddCalibrationDataset(RejectionView view, std::string source_id,
+ClassificationTrainingReport ClassificationModelTrainer::AddCalibrationDataset(std::string source_id,
     const ModelObject & model, std::span<const int> serials, std::string_view map_processing)
 {
-    const auto index = static_cast<std::size_t>(view);
-    auto & sources = m_calibration_sources.at(index);
-    if (source_id.empty() || sources.contains(source_id))
-        throw std::invalid_argument("Calibration source IDs must be nonempty and unique per view.");
+    if (source_id.empty() || !m_calibration_source.empty())
+        throw std::invalid_argument("Training requires exactly one Integrated calibration source with a nonempty ID.");
     auto prepared = PrepareClassificationFeatures(model, serials);
     const auto identity = ReadClassificationSource(model, prepared.joint_run_id);
     if (identity.joint_run_id.empty() && (identity.model_sha256.empty() || identity.map_sha256.empty()))
         throw std::invalid_argument("Calibration snapshot requires a reconstruction identity.");
-    for (const auto & [name, source] : sources)
-        if (SameClassificationReconstruction(identity, ReadClassificationSource(source)))
-            throw std::invalid_argument("Calibration view already contains reconstruction " + name + ".");
-
     ClassificationTrainingReport report{.requested_count = prepared.targets.size()};
     std::vector<CalibrationObservation> observations;
     std::set<std::string> chains;
@@ -116,33 +106,29 @@ ClassificationTrainingReport ClassificationModelTrainer::AddCalibrationDataset(R
         const auto label = ClassificationLabel(atom.GetElement());
         if (!label) ++report.excluded["outside-cno"];
         else if (!target.geometry) ++report.excluded["geometry-unavailable"];
-        else if (view == RejectionView::Integrated && !target.own_signal) ++report.excluded["signal-unavailable"];
+        else if (!target.own_signal) ++report.excluded["signal-unavailable"];
         else observations.push_back({*label, std::move(target)});
     }
     report.qualified_count = observations.size();
-    sources.emplace(source_id, json::object{{"source_id", source_id}, {"model_key", model.GetKeyTag()},
+    m_calibration_source = {{"source_id", source_id}, {"model_key", model.GetKeyTag()},
         {"pdb_id", identity.pdb_id}, {"emdb_id", model.GetEmdID()}, {"joint_run_id", identity.joint_run_id},
         {"model_sha256", identity.model_sha256}, {"map_sha256", identity.map_sha256}, {"map_processing", map_processing},
         {"selected_chains", json::value_from(chains)}, {"target_serials", json::value_from(serials)},
-        {"requested_count", report.requested_count}, {"qualified_count", report.qualified_count}});
-    auto & calibration = m_calibration[index];
-    calibration.insert(calibration.end(), std::make_move_iterator(observations.begin()), std::make_move_iterator(observations.end()));
+        {"requested_count", report.requested_count}, {"qualified_count", report.qualified_count}};
+    m_calibration = std::move(observations);
     return report;
 }
 
-FittedClassificationModel ClassificationModelTrainer::Fit(std::string model_version, int jobs)
+FittedClassificationModel ClassificationModelTrainer::Fit(std::string model_version, double alpha, int jobs)
 {
     if (model_version.empty() || jobs < 1)
         throw std::invalid_argument("Training requires a model version and a positive worker count.");
-    for (const auto & view : m_calibration_sources)
-    {
-        if (view.empty()) throw std::invalid_argument("Training requires separate Integrated and Geometry calibration data.");
-        for (const auto & [calibration_id, calibration] : view)
-            for (const auto & [reference_id, reference] : m_sources)
-                if (SameClassificationReconstruction(ReadClassificationSource(calibration), ReadClassificationSource(reference)))
-                    throw std::invalid_argument("Calibration source " + calibration_id +
-                        " overlaps reference reconstruction " + reference_id + ".");
-    }
+    static_cast<void>(EmpiricalQuantileRank(alpha, 1));
+    if (m_calibration_source.empty()) throw std::invalid_argument("Training requires an Integrated calibration source.");
+    const auto calibration_identity = ReadClassificationSource(m_calibration_source);
+    for (const auto & [reference_id, reference] : m_sources)
+        if (SameClassificationReconstruction(calibration_identity, ReadClassificationSource(reference)))
+            throw std::invalid_argument("Integrated calibration source overlaps reference reconstruction " + reference_id + ".");
     std::ranges::sort(m_references, [](const auto & left, const auto & right) {
         return std::tie(left.identity.accession, left.identity.serial) <
             std::tie(right.identity.accession, right.identity.serial);
@@ -151,7 +137,8 @@ FittedClassificationModel ClassificationModelTrainer::Fit(std::string model_vers
     model.m_version = std::move(model_version);
     model.m_identities.reserve(m_references.size());
     for (const auto & reference : m_references) model.m_identities.push_back(reference.identity);
-    model.m_class_counts = FittedClassificationModel::ValidateIdentities(model.m_identities);
+    model.m_class_counts = FittedClassificationModel::ValidateIdentities(model.m_identities, false);
+    model.m_integrated_alpha = alpha;
 
     auto & integrated = model.m_integrated;
     integrated.dimensions = FeatureVector{}.size();
@@ -187,40 +174,29 @@ FittedClassificationModel ClassificationModelTrainer::Fit(std::string model_vers
     std::vector<std::size_t> labels;
     labels.reserve(model.m_identities.size());
     for (const auto & id : model.m_identities) labels.push_back(id.label);
-    for (const auto view : {RejectionView::Integrated, RejectionView::Geometry})
-    {
-        const auto index = static_cast<std::size_t>(view);
-        const auto & observations = m_calibration[index];
-        const bool joint = view == RejectionView::Integrated;
-        std::vector<double> scores(observations.size());
-        std::vector<std::exception_ptr> calibration_errors(observations.size());
+    std::vector<double> scores(m_calibration.size());
+    std::vector<std::exception_ptr> calibration_errors(m_calibration.size());
 #ifdef USE_OPENMP
-        #pragma omp parallel for num_threads(jobs) schedule(static)
+    #pragma omp parallel for num_threads(jobs) schedule(static)
 #endif
-        for (std::size_t i = 0; i < observations.size(); ++i)
+    for (std::size_t i = 0; i < m_calibration.size(); ++i)
+    {
+        try
         {
-            try
-            {
-                const auto & row = observations[i];
-                const auto & target = row.features;
-                const auto signal = joint ? std::span<const double>(*target.own_signal) : std::span<const double>{};
-                const auto coordinates = integrated.Transform(*target.geometry, signal);
-                const auto result = ScoreOpenSet(coordinates, integrated.references, labels, joint, !joint);
-                scores[i] = (joint ? result.integrated : result.geometry)[row.label];
-            }
-            catch (...) { calibration_errors[i] = std::current_exception(); }
+            const auto & row = m_calibration[i];
+            const auto coordinates = integrated.Transform(*row.features.geometry, *row.features.own_signal);
+            scores[i] = ScoreIntegratedRejection(coordinates, integrated.references, labels)[row.label];
         }
-        std::array<std::vector<double>, kClassificationClasses.size()> samples;
-        for (std::size_t i = 0; i < observations.size(); ++i)
-        {
-            if (calibration_errors[i]) std::rethrow_exception(calibration_errors[i]);
-            samples[observations[i].label].push_back(scores[i]);
-        }
-        (joint ? model.m_integrated_calibration : model.m_geometry_calibration) = FitRejectionCalibration(std::move(samples), view);
-        json::array calibration_sources;
-        for (const auto & [id, source] : m_calibration_sources[index]) calibration_sources.emplace_back(source);
-        model.m_calibration_provenance[joint ? "integrated" : "geometry"] = std::move(calibration_sources);
+        catch (...) { calibration_errors[i] = std::current_exception(); }
     }
+    std::array<std::vector<double>, kClassificationClasses.size()> samples;
+    for (std::size_t i = 0; i < m_calibration.size(); ++i)
+    {
+        if (calibration_errors[i]) std::rethrow_exception(calibration_errors[i]);
+        samples[m_calibration[i].label].push_back(scores[i]);
+    }
+    model.m_integrated_calibration = FitRejectionCalibration(std::move(samples), alpha);
+    model.m_calibration_provenance["integrated"] = json::array{m_calibration_source};
 
     json::array sources;
     for (const auto & [id, source] : m_sources) sources.emplace_back(source);

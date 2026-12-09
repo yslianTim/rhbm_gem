@@ -1,13 +1,13 @@
 # Element Prediction
 
-`element_prediction` predicts carbon, nitrogen or oxygen from Local Geometry Features and Integrated Own Signal Features computed from a SQLite v28 analysis snapshot. The default model is `atom-cno-open-set-v4`. The command reads the analysis database in read-only mode.
+`element_prediction` predicts carbon, nitrogen or oxygen from Local Geometry Features and Integrated Own Signal Features computed from a SQLite v28 analysis snapshot. The default model is `atom-cno-open-set-v5`. The command reads the analysis database in read-only mode.
 
 ```sh
 RHBM-GEM element_prediction -d joint.sqlite -k example \
     --evaluate-labels -o results -j 4
 ```
 
-The default target scope is all stored non-hydrogen Output atoms. Pass `--atom-ids FILE` to select targets by canonical atom serial, one per line. Geometry uses the full finite non-hydrogen model. Signal normalization uses the accepted Output and Buffer points from the Joint Component Estimator (JCE). Pass `--element-model-file FILE` to use a compatible v4 model from [element_model_training](element_model_training.md).
+The default target scope is all stored non-hydrogen Output atoms. Pass `--atom-ids FILE` to select targets by canonical atom serial, one per line. Geometry uses the full finite non-hydrogen model. Signal normalization uses the accepted Output and Buffer points from the Joint Component Estimator (JCE). Pass `--element-model-file FILE` to use a model from [element_model_training](element_model_training.md) or a compatible legacy format 4 artifact.
 
 | Feature group | Feature | Definition |
 |---|---|---|
@@ -17,13 +17,13 @@ The default target scope is all stored non-hydrogen Output atoms. Pass `--atom-i
 | Integrated Own Signal | Relative Width | Fitted width divided by the Joint run median. |
 | Integrated Own Signal | Signed Integrated Charge Fraction | Signed charge-kernel integral divided by own-signal magnitude. |
 
-The own-signal magnitude is the Gaussian integral plus the absolute signed charge-kernel integral within a 1 Å sphere centered on the atom. The fitted model applies frozen Robust MAD Scaling directly to each of the five features. The Geometry View selects 30 candidates. The five-dimensional Integrated View ranks them by equal-weight squared Euclidean distance and keeps 15 for voting.
+The own-signal magnitude is the Gaussian integral plus the absolute signed charge-kernel integral within a 1 Å sphere centered on the atom. The fitted model applies frozen Robust MAD Scaling directly to each of the five features. The Geometry View selects 30 candidates. The five-dimensional Integrated View ranks them by equal-weight squared Euclidean distance and keeps 15 equally weighted neighbors for prior-adjusted voting. The Integrated rejection step searches the complete same-class reference population for the nearest neighbor and compares its squared distance with the corresponding class cutoff.
 
 | Status | Meaning |
 |---|---|
-| `predicted` | The original KNN candidate passed both class-specific cutoffs. |
-| `unknown` | Every CNO class failed at least one cutoff. |
-| `ambiguous` | A class outside the original candidate passed both cutoffs. The candidate failed. |
+| `predicted` | The voting candidate is compatible with its class cutoff. |
+| `unknown` | No CNO class is compatible with its cutoff. |
+| `ambiguous` | Another class is compatible and the voting candidate is incompatible. |
 | `unavailable` | Geometry or JCE Own Signal was unavailable. |
 
 `--evaluate-labels` prints per-element recall, precision, one-vs-rest balanced accuracy and one-vs-rest accuracy. The Other row groups valid non-hydrogen ground-truth elements outside CNO. An Unknown result on an Other atom counts as a true positive. Known Effective Accuracy uses all CNO targets, including abstentions. The log also reports coverage, rejection rates, Ambiguous and Unavailable counts, and S Unknown Recall when sulfur is present.
@@ -32,7 +32,7 @@ The own-signal magnitude is the Gaussian integral plus the absolute signed charg
 
 The command writes `<model-key>_element_prediction.csv` and `<model-key>_element_prediction_metadata.json`. The CSV includes the atom serial, chain, residue and atom name, the original candidate, the final element when predicted, the status, and the compatible class set. A comma-separated set is CSV-quoted and follows C, N, O order. Nonconformity, compatibility, vote proportions and prior-adjusted scores are present for Integrated rows. Compatibility values describe distance relative to the fitted cutoffs.
 
-The JSON sidecar uses output metadata format 3. It records model and input identity, the rejection policy and calibration provenance, class and status totals, timings, and the CSV SHA-256. In `classifier`, `geometry` is `local-geometry-with-normalized-distance-sum`, `signal` is `integrated-jce-own-signal`, and `feature_names` lists the machine-readable feature identifiers in the table order. Output publication verifies paths and stages both files before replacement.
+The JSON sidecar uses output metadata format 4 for the default model. Legacy format 4 models retain metadata format 3 and the dual-view CSV columns. It records model and input identity, the rejection policy and calibration provenance, class and status totals, timings, and the CSV SHA-256. In `classifier`, `geometry` is `local-geometry-with-normalized-distance-sum`, `signal` is `integrated-jce-own-signal`, and `feature_names` lists the machine-readable feature identifiers in the table order. Output publication verifies paths and stages both files before replacement.
 
 ## C++ and Python
 

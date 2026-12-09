@@ -64,7 +64,7 @@ def main():
         ]
 
         reference = {"database": calibration.name, "model_key": "calibration"}
-        calibrated = {"integrated": [reference], "geometry": [reference]}
+        calibrated = {"alpha": 0.035, "integrated": [reference]}
 
         def train(folder, jobs, inputs, success=True, calibration_inputs=calibrated):
             payload = {"model_version": "smoke-v1", "datasets": inputs}
@@ -74,11 +74,19 @@ def main():
             return run(executable, "element_model_training", "--training-manifest", manifest,
                        "-o", root / folder, "-j", jobs, "-v", 3, success=success)
 
-        assert "requires Integrated and Geometry calibration datasets" in train(
+        assert "requires Integrated calibration" in train(
             "missing_calibration", 1, datasets, success=False, calibration_inputs=None)
         assert "overlaps reference reconstruction" in train("overlapping_calibration", 1, datasets,
-            success=False, calibration_inputs={**calibrated, "geometry": [datasets[0]]})
-        log = train("fit", 1, datasets)
+            success=False, calibration_inputs={**calibrated, "integrated": [datasets[0]]})
+        for extra, error in (
+            ({"snapshot_sha256": "0" * 64}, "snapshot SHA-256"),
+            ({"joint_run_id": "different-run"}, "Joint run ID"),
+            ({"reference_count": 1}, "Qualified CNO support"),
+        ):
+            assert error in train("incorrect_manifest_provenance", 1, [datasets[0] | extra], success=False)
+        for extra in ({"alpha": 1.0}, {"alpha": -0.1}, {"geometry": [reference]}, {"integrated": [reference, reference]}):
+            train("invalid_calibration", 1, datasets, success=False, calibration_inputs=calibrated | extra)
+        log = train("fit", 1, [datasets[0] | {"snapshot_sha256": digest(train_b), "reference_count": 30}, datasets[1]])
         model = root / "fit" / "custom_element_model.json"
         model_digest = digest(model)
         assert model_digest in log and "Qualified references: 59" in log, log
@@ -105,17 +113,23 @@ def main():
         assert "Qualified references: 60" in train("disjoint", 1, [*datasets, disjoint])
         ids.write_text("".join(f"{i}\n" for i in range(1, 40) if i % 4 in (1, 2)))
         missing_oxygen = [{**dataset, "atom_ids": ids.name} for dataset in datasets]
-        assert "15 neighbors in each CNO class" in train("missing_class", 1, missing_oxygen, success=False)
+        assert "insufficient support in a CNO class" in train("missing_class", 1, missing_oxygen, success=False)
         assert not (root / "missing_class" / model.name).exists()
         minimum_ids = root / "minimum_ids.txt"
         minimum = [datasets[0], {**datasets[1], "atom_ids": minimum_ids.name}]
         minimum_ids.write_text("".join(f"{i}\n" for i in range(1, 21)))
         assert "Qualified references: 45" in train("minimum_population", 1, minimum)
         minimum_ids.write_text("".join(f"{i}\n" for i in range(1, 21) if i != 19))
-        assert "15 neighbors in each CNO class" in train("below_minimum", 1, minimum, success=False)
-        assert not (root / "below_minimum" / model.name).exists()
+        assert "Qualified references: 44" in train("below_legacy_minimum", 1, minimum)
+        minimum_ids.write_text("1\n2\n3\n")
+        limited = [dict(dataset, atom_ids=minimum_ids.name) for dataset in datasets]
+        assert "must contain at least 30 references" in train("below_minimum", 1, limited, success=False)
         artifact = json.loads(model.read_text())
-        assert artifact["format_version"] == 4
+        assert artifact["format_version"] == 5
+        assert artifact["configuration"]["voting_policy"] == "uniform"
+        assert set(artifact["rejection"]) == {"method", "provenance", "integrated"}
+        assert set(artifact["rejection"]["provenance"]) == {"integrated"}
+        assert artifact["rejection"]["integrated"]["ranks"] == [10, 10, 10]
         assert artifact["configuration"]["geometry_candidates"] == 30
         assert artifact["configuration"]["neighbors"] == 15
         assert artifact["feature_contract"] == "local-geometry-integrated-own-signal-mad-v1"
@@ -208,7 +222,28 @@ def main():
         missing = root / "missing_rejection.json"
         missing.write_text(json.dumps({key: value for key, value in artifact.items() if key != "rejection"}))
         assert "missing rejection calibration" in predict("missing", "--element-model-file", missing, success=False)
-        for version in (1, 2, 3):
+        for name, field, value in (
+            ("method", "method", "unsupported"),
+            ("alpha", "alpha", "3ff0000000000000"),
+            ("nonfinite_cutoff", "cutoffs", ["7ff0000000000000"] * 3),
+            ("rank", "ranks", [0, 0, 0]),
+            ("support", "support", [0, 10, 10]),
+            ("missing_cutoff", "cutoffs", None),
+        ):
+            payload = json.loads(model.read_text())
+            rejection = payload["rejection"]
+            if field != "method":
+                rejection = rejection["integrated"]
+            if value is None:
+                del rejection[field]
+            else:
+                rejection[field] = value
+            invalid.write_text(json.dumps(payload))
+            predict(name, "--element-model-file", invalid, success=False)
+            assert not csv_path(name).exists()
+        invalid.write_text(json.dumps({**artifact, "configuration": artifact["configuration"] | {"voting_policy": "unsupported"}}))
+        assert "unsupported voting policy" in predict("unsupported_voting", "--element-model-file", invalid, success=False)
+        for version in (1, 2, 3, 6):
             name = f"legacy_v{version}"
             legacy = root / f"{name}.json"
             legacy.write_text(json.dumps({"format_version": version, "model_version": "old"}))
@@ -232,7 +267,25 @@ def main():
 
         predict("bundled")
         bundled = json.loads((root / "bundled" / "query_element_prediction_metadata.json").read_text())
-        assert bundled["model_source"] == "bundled" and bundled["reference_count"] == 10485
+        assert bundled["model_source"] == "bundled" and bundled["reference_count"] == 41798
+        source_root = Path(__file__).resolve().parents[2]
+        evidence = json.loads((source_root / "docs/developer/element-prediction-acceptance.json").read_text())
+        assert evidence["formal_model"]["sha256"] == bundled["artifact_sha256"]
+        assert evidence["status"]["model_adoption"] == "ADOPTED"
+        assert evidence["status"]["performance_acceptance"] == "PARTIAL"
+        for name, limits in evidence["reference_results"].items():
+            actual = evidence["validation"][name]["E*"]["metrics"]
+            for gate_set in limits.values():
+                for metric, gate in gate_set.items():
+                    observed = actual[metric]
+                    if observed is None or gate["requirement"] is None:
+                        assert gate["status"] == "N/A"
+                        continue
+                    assert observed == gate["actual"]
+                    margin = observed - gate["requirement"]
+                    if gate["direction"] == "maximum":
+                        margin = -margin
+                    assert gate["status"] == ("PASS" if margin >= -1e-12 else "FAIL")
 
 
 if __name__ == "__main__":

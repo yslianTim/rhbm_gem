@@ -14,7 +14,8 @@ struct ElementPrediction
     bool geometry_available{}, signal_available{};
     std::string failure_reason;
     ClassValues raw_votes{}, adjusted_scores{};
-    RejectionScores nonconformity;
+    ClassValues integrated_nonconformity{};
+    std::optional<ClassValues> legacy_geometry_nonconformity;
     RejectionDecision rejection;
 };
 
