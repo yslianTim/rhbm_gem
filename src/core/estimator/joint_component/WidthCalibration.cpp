@@ -8,9 +8,6 @@
 
 namespace rhbm_gem::core::joint_component {
 namespace {
-constexpr std::size_t MinimumQualifiedWidthDonors=20;
-constexpr double MinimumQualifiedDonorCoverage=0.95;
-
 std::optional<double> BoundFrom(double reference_width, double multiplier)
 {
     if (!(reference_width>0.0) || !std::isfinite(reference_width) ||
@@ -60,17 +57,17 @@ WidthBoundCalibration CalibrateGlobalWidth(const JointInitialization & initializ
         static_cast<double>(result.qualified_donor_count)/static_cast<double>(result.target_count) : 0.0;
     if(donors.empty())
     {
-        result.unavailable_reason="no-qualified-initial-stage-target-widths";
+        result.unavailable_reason=NoQualifiedWidthDonors;
         return result;
     }
     if(donors.size()<MinimumQualifiedWidthDonors)
     {
-        result.unavailable_reason="too-few-qualified-initial-stage-target-widths";
+        result.unavailable_reason=TooFewQualifiedWidthDonors;
         return result;
     }
     if(result.qualified_donor_coverage<MinimumQualifiedDonorCoverage)
     {
-        result.unavailable_reason="qualified-initial-stage-target-coverage-below-0.95";
+        result.unavailable_reason=InsufficientWidthDonorCoverage;
         return result;
     }
 

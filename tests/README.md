@@ -1,5 +1,11 @@
 # Test Organization Guide
 
+## Optional user tool tests
+
+Run `python3 -B tests/resources/test_low_pass_filter.py` with the optional
+Python dependencies described in the [user scripts guide](/resources/README.md#user-scripts).
+This suite exercises Fourier transfer, MRC geometry and file publication.
+
 This project uses a two-axis test organization model:
 
 1. **Directory domain**: where tests live.

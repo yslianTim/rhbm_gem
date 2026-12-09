@@ -30,13 +30,21 @@ description, file fingerprint and map–model alignment before fitting. An
 Additional Map with unspecified processing can be used to reproduce a historical
 baseline. New training sources require documented processing.
 
-Run Initial Stage and Width Calibration on the selected input. If the VA Raw
-Map qualifies, proceed with that input. If it fails and local and half-map
-diagnostics support high-frequency noise as the cause, evaluate a
-resolution-matched low-pass derivative. Prepare it externally, retain the raw
-file and record both SHA-256 fingerprints, the grid geometry and the full
-frequency response. Before adopting the derivative, reapply the same JCE
-certification, local fit quality and Element Prediction acceptance checks.
+Run Initial Stage and Width Calibration on the selected input. Proceed with a
+qualified VA Raw Map. If structured Width Calibration evidence shows that
+too few Output targets supplied qualified widths, the command warns that the
+map may have insufficient local signal for Gaussian estimation. The warning
+reports the observed donor count and coverage. It applies to experimental maps
+with successful normalization and at least 20 targets. A filename ending in
+`_LPF` suppresses the recommendation to repeat the preprocessing.
+
+Confirm provenance and map–model alignment before trying a derivative.
+Low donor coverage alone cannot identify the cause. Use local or half-map
+diagnostics when available. The [optional user tool](/docs/user/command/potential_analysis.md)
+takes the EMDB nominal resolution and writes a sibling `_LPF` map. Retain the
+raw file and processing fingerprints, then run the usual command on the
+derivative. Normalization, JCE certification, fit quality checks and Element
+Prediction acceptance follow their existing contracts.
 
 For 8RQB, the validated alternative is a radial raised-cosine response on the
 native Fourier grid. Use the reported resolution of 1.09 Å and set

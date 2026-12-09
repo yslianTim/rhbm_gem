@@ -26,6 +26,25 @@ The build and install rules publish `element_prediction_v4.json` under `share/RH
 ## User Scripts
 
 - [`resources/tools/user/run_local_template.sh`](/resources/tools/user/run_local_template.sh): baseline local execution template for `potential_analysis`.
+- [`resources/tools/user/low_pass_filter.py`](/resources/tools/user/low_pass_filter.py)
+  applies the resolution-matched radial raised-cosine filter to an EMDB VA Raw Map.
+  Run `python3 resources/tools/user/low_pass_filter.py <map-file> <resolution>` from
+  the repository. The resolution is the EMDB nominal value in angstroms. The
+  transition spans ±10% of its reciprocal frequency.
+
+  This standalone tool uses Python 3.11 or newer, NumPy 2 or newer and
+  `mrcfile`. Install the optional packages in your Python environment with
+  `python3 -m pip install 'numpy>=2' mrcfile`. The regression suite was run
+  with Python 3.15.2, NumPy 2.5.4 and `mrcfile` 1.5.4.
+
+  The supported inputs are uncompressed little-endian float32 MRC mode 2
+  volumes (`.map`, `.mrc`, or `.ccp4`) on a full, orthogonal, periodic grid.
+  Axis permutations, anisotropic voxel spacing and extended header bytes are
+  preserved. Use full volumes with space group 0 or 1. The sibling `_LPF` file
+  keeps the extension. Publication requires a directory that supports hard
+  links and preserves existing files. A stem already ending in `_LPF` is
+  rejected. Keep the terminal summary for fingerprints and processing settings.
+  [Potential Analysis guide](/docs/user/command/potential_analysis.md)
 
 ## Developer Scripts
 

@@ -363,6 +363,10 @@ add_rhbm_gtest_group(rhbm_tests_core_command
     INTENTS command validation
     SOURCES ${CORE_COMMAND_TEST_SOURCES}
 )
+# Map simulation exercises actual two- and four-worker OpenMP teams.
+set_tests_properties(rhbm_tests_core_command PROPERTIES
+    PROCESSORS 4
+    ENVIRONMENT "OMP_NUM_THREADS=1;OMP_THREAD_LIMIT=4;OMP_MAX_ACTIVE_LEVELS=1;OMP_DYNAMIC=FALSE")
 
 if(RHBM_GEM_ENABLE_UMAP)
     add_rhbm_gtest_group(rhbm_tests_core_embedding

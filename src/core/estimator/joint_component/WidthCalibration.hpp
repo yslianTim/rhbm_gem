@@ -11,6 +11,13 @@ namespace rhbm_gem { class MapObject; }
 
 namespace rhbm_gem::core::joint_component {
 
+inline constexpr std::size_t MinimumQualifiedWidthDonors=20;
+inline constexpr double MinimumQualifiedDonorCoverage=0.95;
+inline constexpr char WidthCalibrationUnavailablePrefix[]="calibration-unavailable:";
+inline constexpr char NoQualifiedWidthDonors[]="no-qualified-initial-stage-target-widths";
+inline constexpr char TooFewQualifiedWidthDonors[]="too-few-qualified-initial-stage-target-widths";
+inline constexpr char InsufficientWidthDonorCoverage[]="qualified-initial-stage-target-coverage-below-0.95";
+
 struct WidthBoundCalibration
 {
     std::string status{"CalibrationUnavailable"};

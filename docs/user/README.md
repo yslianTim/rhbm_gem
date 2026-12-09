@@ -13,3 +13,6 @@ Start here if you want to set up your environment, install RHBM-GEM, and run it 
 7. Use [`atom_feature_embedding`](/docs/user/command/atom_feature_embedding.md) to compute a two-dimensional representation of atomic features from a saved Joint analysis.
 
 If you need to change project internals, extend commands, or understand the repository architecture, switch to [`docs/developer/README.md`](/docs/developer/README.md).
+
+See [Potential Analysis](/docs/user/command/potential_analysis.md) for map
+selection and optional low-pass preprocessing.

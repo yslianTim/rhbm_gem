@@ -707,7 +707,7 @@ JointFitResult detail::FitJointComponentsInitializedWithProgress(
         out.available_row_mask.assign(input.observations.size(),false);
         out.evidence.push_back({"global-width-calibration",JointCheckStatus::Unavailable,
             JointEvidenceScope::AssembledGlobal,static_cast<double>(calibration.qualified_donor_count),
-            static_cast<double>(calibration.target_count),"calibration-unavailable:"+bounded.reason});
+            static_cast<double>(calibration.target_count),joint_component::WidthCalibrationUnavailablePrefix+bounded.reason});
         return out;
     }
     joint_component::BcdExecutionPolicy solver_policy;
@@ -719,7 +719,7 @@ JointFitResult detail::FitJointComponentsInitializedWithProgress(
         "global-initial-stage-q50-k4; qualified-donors="+
             std::to_string(calibration.qualified_donor_count)+"/"+std::to_string(calibration.target_count)});
     out.evidence.push_back({"qualified-initial-stage-donor-coverage",JointCheckStatus::Passed,
-        JointEvidenceScope::AssembledGlobal,calibration.qualified_donor_coverage,0.95,
+        JointEvidenceScope::AssembledGlobal,calibration.qualified_donor_coverage,joint_component::MinimumQualifiedDonorCoverage,
         "output-only-qualified-initial-stage-widths"});
     out.evidence.push_back({"bounded-initialization-projection",JointCheckStatus::Passed,
         JointEvidenceScope::AssembledGlobal,static_cast<double>(bounded.projection_count),{},

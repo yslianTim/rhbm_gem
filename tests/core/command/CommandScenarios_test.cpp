@@ -14,10 +14,12 @@
 #include <vector>
 
 #include "support/CommandTestHelpers.hpp"
+#include "core/command/detail/PotentialAnalysisDiagnostics.hpp"
 #include <rhbm_gem/core/CommandSystem.hpp>
 #include <rhbm_gem/core/QScoreHelper.hpp>
 #include <rhbm_gem/data/io/DataRepository.hpp>
 #include <rhbm_gem/data/io/ModelMapFileIO.hpp>
+#include <rhbm_gem/data/object/JointAnalysisResult.hpp>
 #include <rhbm_gem/data/object/MapObject.hpp>
 
 using namespace rhbm_gem;
@@ -341,12 +343,15 @@ TEST(CommandScenariosTest, PotentialAnalysisCliSelectsCommaSeparatedTargetChains
         command_test::GenerateMapFile(temp_dir.path() / "maps", model_path)
     };
     const auto database_path{ temp_dir.path() / "analysis.sqlite" };
+    testing::internal::CaptureStderr();
     const auto result{ RunCli({
         "RHBM-GEM", "potential_analysis",
         "--model", model_path.string(), "--map", map_path.string(),
         "--database", database_path.string(), "--folder", (temp_dir.path() / "out").string(),
-        "--save-key", "cli", "--select-chain", "C, A", "--verbose", "0" }) };
+        "--save-key", "cli", "--select-chain", "C, A", "--verbose", "2" }) };
+    const auto warnings{ testing::internal::GetCapturedStderr() };
     ASSERT_EQ(result, 3);
+    EXPECT_EQ(warnings.find("low_pass_filter.py"), std::string::npos);
 
     DataRepository repository{ database_path };
     const auto model{ repository.LoadModel("cli") };
@@ -370,6 +375,68 @@ TEST(CommandScenariosTest, PotentialAnalysisCliSelectsCommaSeparatedTargetChains
     {
         EXPECT_TRUE(std::isnan(model->FindAtomPtr(serial_id)->GetStandardQScore()));
     }
+}
+
+TEST(CommandScenariosTest, PotentialAnalysisAdvisesLowPassForRecordedDonorShortages)
+{
+    JointAnalysisResult fit;
+    fit.initialization.valid=true;
+    fit.metadata.map_normalization=JointMapNormalization{true,true,1};
+    fit.metadata.map_path="input.map";
+    fit.evidence.push_back({"global-width-calibration",JointCheckStatus::Unavailable,
+        JointEvidenceScope::AssembledGlobal,894,1519,"calibration-unavailable:qualified-initial-stage-target-coverage-below-0.95"});
+    const auto advice=rhbm_gem::core::detail::BuildLowPassAdvice(fit);
+    EXPECT_NE(advice.find("894 / 1519 (58.85% coverage, 95.00% required)"),std::string::npos);
+    EXPECT_NE(advice.find("If the input is an EMDB VA Raw Map"),std::string::npos);
+    EXPECT_NE(advice.find("map-model alignment"),std::string::npos);
+    EXPECT_NE(advice.find("low_pass_filter.py \"<input-map>\" <EMDB-resolution>"),std::string::npos);
+
+    auto & check=fit.evidence.front();
+    check.value=0;
+    check.threshold=20;
+    check.reason="calibration-unavailable:no-qualified-initial-stage-target-widths";
+    EXPECT_NE(rhbm_gem::core::detail::BuildLowPassAdvice(fit).find("0 / 20"),std::string::npos);
+    check.value=7;
+    check.reason="calibration-unavailable:too-few-qualified-initial-stage-target-widths";
+    EXPECT_NE(rhbm_gem::core::detail::BuildLowPassAdvice(fit).find("7 / 20"),std::string::npos);
+    check.threshold=19;
+    EXPECT_TRUE(rhbm_gem::core::detail::BuildLowPassAdvice(fit).empty());
+}
+
+TEST(CommandScenariosTest, PotentialAnalysisOmitsLowPassAdviceOutsideDonorQualification)
+{
+    JointAnalysisResult fit;
+    fit.initialization.valid=true;
+    fit.metadata.map_path="input.map";
+    fit.metadata.map_normalization=JointMapNormalization{true,true,1};
+    fit.evidence.push_back({"global-width-calibration",JointCheckStatus::Unavailable,
+        JointEvidenceScope::AssembledGlobal,60,100,"calibration-unavailable:qualified-initial-stage-target-coverage-below-0.95"});
+    auto without_advice=[&fit] { EXPECT_TRUE(rhbm_gem::core::detail::BuildLowPassAdvice(fit).empty()); };
+    fit.metadata.simulation=true;
+    without_advice();
+    fit.metadata.simulation=false;
+    fit.metadata.map_normalization->applied=false;
+    without_advice();
+    fit.metadata.map_normalization->applied=true;
+    fit.metadata.map_path="input_lpf.MRC";
+    without_advice();
+    fit.metadata.map_path="input.map";
+    fit.initialization.valid=false;
+    without_advice();
+    fit.initialization.valid=true;
+
+    fit.evidence.front().reason="calibration-unavailable:invalid-global-width-interval";
+    without_advice();
+    fit.evidence={{"endpoint-verification",JointCheckStatus::Failed,JointEvidenceScope::AssembledGlobal}};
+    without_advice();
+    fit.search_completed=true;
+    fit.runtime_convergence=JointCheckStatus::Passed;
+    fit.target_runtime_convergence=JointCheckStatus::Passed;
+    fit.evidence.clear();
+    without_advice();
+    fit.evidence.push_back({std::string(JointContributorReconstructionEvidenceName),JointCheckStatus::Unavailable,
+        JointEvidenceScope::AssembledGlobal,{},{},std::string(NoQualifiedReconstructionDonors)});
+    without_advice();
 }
 
 TEST(CommandScenariosTest, PotentialAnalysisChainSelectionNormalizesAndKeepsModelOrder)

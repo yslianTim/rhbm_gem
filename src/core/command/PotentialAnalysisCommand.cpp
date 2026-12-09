@@ -1,5 +1,7 @@
 #include "detail/CommandRunner.hpp"
+#include "detail/PotentialAnalysisDiagnostics.hpp"
 #include "core/estimator/PotentialFittingWorkflow.hpp"
+#include "core/estimator/joint_component/WidthCalibration.hpp"
 #include "utils/domain/FileFingerprint.hpp"
 #include "data/io/detail/JointResultJson.hpp"
 
@@ -19,14 +21,62 @@
 #include <algorithm>
 #include <map>
 #include <cctype>
+#include <filesystem>
+#include <iomanip>
 #include <limits>
+#include <locale>
 #include <memory>
+#include <sstream>
 #include <string>
 #include <unordered_set>
 #include <utility>
 #include <vector>
 
 namespace rhbm_gem::core {
+
+std::string detail::BuildLowPassAdvice(const JointAnalysisResult & fit)
+{
+    using namespace joint_component;
+    if (!fit.initialization.valid || IsQualifiedJointAnalysisResult(fit) || fit.metadata.simulation ||
+        !fit.metadata.map_normalization || !fit.metadata.map_normalization->applied)
+        return {};
+
+    auto stem=std::filesystem::path{fit.metadata.map_path}.stem().string();
+    std::ranges::transform(stem, stem.begin(), [](unsigned char ch) { return std::toupper(ch); });
+    if (stem.ends_with("_LPF")) return {};
+
+    // For unavailable calibration, the evidence stores donor and target counts
+    // in value and threshold. Passed calibration stores the width bounds instead.
+    const auto check=std::ranges::find_if(fit.evidence, [](const JointCheck & evidence)
+    {
+        return evidence.name=="global-width-calibration" && evidence.status==JointCheckStatus::Unavailable
+            && evidence.scope==JointEvidenceScope::AssembledGlobal;
+    });
+    if (check==fit.evidence.end() || !check->value || !check->threshold ||
+        *check->threshold<MinimumQualifiedWidthDonors)
+        return {};
+
+    std::string_view reason=check->reason;
+    constexpr std::string_view prefix=WidthCalibrationUnavailablePrefix;
+    if (!reason.starts_with(prefix)) return {};
+    reason.remove_prefix(prefix.size());
+    if (reason!=NoQualifiedWidthDonors && reason!=TooFewQualifiedWidthDonors &&
+        reason!=InsufficientWidthDonorCoverage)
+        return {};
+
+    std::ostringstream advice;
+    advice.imbue(std::locale::classic());
+    advice << "[Joint] Qualified width donors: " << static_cast<std::size_t>(*check->value)
+        << " / " << static_cast<std::size_t>(*check->threshold)
+        << " (" << std::fixed << std::setprecision(2) << 100.0 * *check->value / *check->threshold
+        << "% coverage, " << 100.0 * MinimumQualifiedDonorCoverage << "% required).\n"
+        "Map signal quality may be insufficient for local Gaussian estimation. "
+        "Verify map provenance and map-model alignment. If the input is an EMDB VA Raw Map, "
+        "consider a resolution-matched low-pass filter before retrying potential_analysis. "
+        "Use the EMDB nominal resolution in angstroms:\n"
+        "  python3 resources/tools/user/low_pass_filter.py \"<input-map>\" <EMDB-resolution>";
+    return advice.str();
+}
 
 namespace {
 
@@ -239,6 +289,8 @@ bool ExecutePreparedRequest(
     {
         outcome = CommandOutcome::JointNotConverged;
         Logger::Log(LogLevel::Warning,"Joint fitting did not converge; diagnostic result was saved (CLI exit 3).");
+        const auto advice=detail::BuildLowPassAdvice(fit);
+        if (!advice.empty()) Logger::Log(LogLevel::Warning, advice);
     }
     else if (HasUnavailableJointContributorReconstruction(fit))
     {
