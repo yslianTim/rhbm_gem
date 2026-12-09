@@ -144,3 +144,32 @@ TEST(DataObjectImportRegressionTest, CifEdgeCaseMatrix)
         case_data.verify(*model);
     }
 }
+
+TEST(DataObjectImportRegressionTest, CifAlternateConformersUseCompleteResidueIdentity)
+{
+    const auto model{data_test::LoadFixtureModel(command_test::TestDataPath("test_model_altloc_identity.cif"))};
+    std::vector<int> serials;
+    for (const auto & atom : model->GetAtomList()) serials.push_back(atom->GetSerialID());
+    const std::vector<int> expected{1, 3, 4, 6, 7, 8, 9, 10, 11, 13, 14, 15, 16};
+    ASSERT_EQ(serials, expected);
+
+    const auto & polymer{*model->FindAtomPtr(1)};
+    EXPECT_EQ(polymer.GetIndicator(), "A");
+    EXPECT_DOUBLE_EQ(polymer.GetAlternatePositions().at("B").at(0), 2.0);
+    EXPECT_DOUBLE_EQ(polymer.GetAlternateOccupancies().at("B"), 0.5);
+    EXPECT_DOUBLE_EQ(polymer.GetAlternateTemperatures().at("B"), 21.0);
+    EXPECT_TRUE(model->FindAtomPtr(3)->GetAlternatePositions().empty());
+    EXPECT_EQ(model->FindAtomPtr(4)->GetIndicator(), "B");
+
+    const auto & water{*model->FindAtomPtr(6)};
+    EXPECT_EQ(water.GetIndicator(), "A");
+    EXPECT_DOUBLE_EQ(water.GetPosition().at(0), 31.0);
+    EXPECT_DOUBLE_EQ(water.GetAlternatePositions().at("B").at(0), 30.0);
+    EXPECT_EQ(model->FindAtomPtr(7)->GetChainID(), "AB");
+    EXPECT_EQ(model->FindAtomPtr(9)->GetIndicator(), "B");
+
+    const auto & ligand{*model->FindAtomPtr(11)};
+    EXPECT_DOUBLE_EQ(ligand.GetAlternatePositions().at("B").at(0), 81.0);
+    EXPECT_TRUE(model->FindAtomPtr(15)->GetAlternatePositions().empty());
+    EXPECT_TRUE(model->FindAtomPtr(16)->GetAlternatePositions().empty());
+}

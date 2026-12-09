@@ -15,6 +15,7 @@
 #include <algorithm>
 #include <array>
 #include <cctype>
+#include <compare>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
@@ -1197,41 +1198,35 @@ void LoadStructureSheetBlock(CifFormatState& state) {
 
 struct AtomAltLocKey {
     int model_number;
-    std::string chain_id;
+    std::string label_chain;
+    std::string auth_chain;
+    std::string entity;
+    std::string label_sequence;
+    std::string auth_sequence;
+    std::string insertion_code;
     std::string comp_id;
-    std::string sequence_id_token;
     std::string atom_id;
 
-    bool operator==(const AtomAltLocKey& other) const {
-        return model_number == other.model_number &&
-               chain_id == other.chain_id &&
-               comp_id == other.comp_id &&
-               sequence_id_token == other.sequence_id_token &&
-               atom_id == other.atom_id;
-    }
+    auto operator<=>(const AtomAltLocKey&) const = default;
 };
 
-struct AtomAltLocKeyHash {
-    size_t operator()(const AtomAltLocKey& key) const {
-        size_t seed{std::hash<int>{}(key.model_number)};
-        seed ^= std::hash<std::string>{}(key.chain_id) + 0x9e3779b9 + (seed << 6) + (seed >> 2);
-        seed ^= std::hash<std::string>{}(key.comp_id) + 0x9e3779b9 + (seed << 6) + (seed >> 2);
-        seed ^= std::hash<std::string>{}(key.sequence_id_token) + 0x9e3779b9 + (seed << 6) + (seed >> 2);
-        seed ^= std::hash<std::string>{}(key.atom_id) + 0x9e3779b9 + (seed << 6) + (seed >> 2);
-        return seed;
-    }
+struct ParsedAtomSite {
+    int model_number;
+    std::string sequence_id_token;
+    std::unique_ptr<AtomObject> atom;
+    const size_t* canonical_row;
 };
 
 void LoadAtomSiteBlock(CifFormatState& state) {
-    std::unordered_map<AtomAltLocKey, AtomObject*, AtomAltLocKeyHash> altloc_primary_atom_map;
+    // Map entries stay stable while rows are collected and the preferred conformers are selected.
+    std::map<AtomAltLocKey, size_t> altloc_primary_row;
+    std::vector<ParsedAtomSite> sites;
     size_t atom_site_row_count{0};
     size_t atom_site_skip_count{0};
     ParseLoopBlock(
         state,
         "_atom_site.",
-        [&state, &altloc_primary_atom_map, &atom_site_row_count, &atom_site_skip_count](
-            const CifColumnIndexMap& index_map,
-            const std::vector<std::string>& token_list) {
+        [&](const CifColumnIndexMap& index_map, const std::vector<std::string>& token_list) {
             ++atom_site_row_count;
             const std::string context{
                 "LoadAtomSiteBlock[row " + std::to_string(atom_site_row_count) + "]"};
@@ -1321,27 +1316,6 @@ void LoadAtomSiteBlock(CifFormatState& state) {
             state.data_block->GetAtomKeySystemPtr()->RegisterAtom(atom_id);
             auto atom_key{state.data_block->GetAtomKeySystemPtr()->GetAtomKey(atom_id)};
 
-            AtomAltLocKey atom_altloc_key{
-                model_number_id, chain_id, comp_id, sequence_id_token, atom_id};
-            auto add_atom_as_primary =
-                [&](std::unique_ptr<AtomObject> atom_object, const AtomAltLocKey& key) -> AtomObject* {
-                auto raw_atom_ptr{atom_object.get()};
-                state.data_block->AddAtomObject(
-                    model_number_id, std::move(atom_object), sequence_id_token);
-                altloc_primary_atom_map[key] = raw_atom_ptr;
-                return raw_atom_ptr;
-            };
-
-            if (indicator != "." && indicator != "A") {
-                auto primary_iter{altloc_primary_atom_map.find(atom_altloc_key)};
-                if (primary_iter != altloc_primary_atom_map.end()) {
-                    primary_iter->second->AddAlternatePosition(indicator, {*parsed_x, *parsed_y, *parsed_z});
-                    primary_iter->second->AddAlternateOccupancy(indicator, occupancy);
-                    primary_iter->second->AddAlternateTemperature(indicator, temperature);
-                    return;
-                }
-            }
-
             auto atom_object{std::make_unique<AtomObject>()};
             atom_object->SetComponentID(comp_id);
             atom_object->SetComponentKey(component_key);
@@ -1358,13 +1332,53 @@ void LoadAtomSiteBlock(CifFormatState& state) {
             atom_object->SetSpecialAtomFlag(is_special_atom);
             state.data_block->SetStructureInfo(atom_object.get());
 
-            if (indicator == "." || indicator == "A") {
-                add_atom_as_primary(std::move(atom_object), atom_altloc_key);
-                return;
-            }
+            const auto identity_token = [&](std::string_view column) {
+                auto value{GetTokenOptional(index_map, token_list, {column}).value_or("")};
+                return IsMmCifMissingValue(value) ? std::string{} : value;
+            };
+            const auto label_chain{identity_token("label_asym_id")};
+            const auto label_sequence{identity_token("label_seq_id")};
+            const auto auth_chain{label_chain.empty() || label_sequence.empty()
+                ? identity_token("auth_asym_id") : std::string{}};
+            const auto auth_sequence{label_sequence.empty()
+                ? identity_token("auth_seq_id") : std::string{}};
 
-            add_atom_as_primary(std::move(atom_object), atom_altloc_key);
+            const size_t* canonical_row{nullptr};
+            if ((!label_chain.empty() || !auth_chain.empty()) &&
+                (!label_sequence.empty() || !auth_sequence.empty()) &&
+                !IsMmCifMissingValue(comp_id) && !IsMmCifMissingValue(atom_id)) {
+                // Non-polymers may share a label asym ID without having a label sequence ID.
+                // Keep the author residue identifier textual and retain insertion codes.
+                const AtomAltLocKey key{
+                    model_number_id, label_chain, auth_chain, identity_token("label_entity_id"),
+                    label_sequence, auth_sequence, identity_token("pdbx_PDB_ins_code"), comp_id, atom_id};
+                const auto [iter, inserted]{altloc_primary_row.try_emplace(key, sites.size())};
+                if (!inserted) {
+                    const auto& previous{sites[iter->second].atom->GetIndicator()};
+                    if (indicator == "A" || (indicator == "." && previous != "A"))
+                        iter->second = sites.size();
+                }
+                canonical_row = &iter->second;
+            }
+            sites.push_back({model_number_id, std::move(sequence_id_token), std::move(atom_object), canonical_row});
         });
+    for (size_t i{0}; i < sites.size(); ++i) {
+        auto& row{sites[i]};
+        const auto& atom{*row.atom};
+        const auto indicator{atom.GetIndicator()};
+        if (row.canonical_row && *row.canonical_row != i && indicator != "." && indicator != "A") {
+            auto& canonical{*sites[*row.canonical_row].atom};
+            canonical.AddAlternatePosition(indicator, atom.GetPosition());
+            canonical.AddAlternateOccupancy(indicator, atom.GetOccupancy());
+            canonical.AddAlternateTemperature(indicator, atom.GetTemperature());
+            row.atom.reset();
+        }
+    }
+    for (auto& row : sites) {
+        if (row.atom) {
+            state.data_block->AddAtomObject(row.model_number, std::move(row.atom), row.sequence_id_token);
+        }
+    }
     Logger::Log(
         LogLevel::Info,
         "LoadAtomSiteBlock parsed rows = " + std::to_string(atom_site_row_count) + ", skipped rows = " + std::to_string(atom_site_skip_count) + ".");
