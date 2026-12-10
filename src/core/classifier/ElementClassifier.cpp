@@ -55,19 +55,9 @@ ElementPrediction ElementClassifier::Predict(const ClassificationFeatures & feat
     result.candidate = static_cast<std::size_t>(std::ranges::max_element(result.adjusted_scores) - result.adjusted_scores.begin());
 
     const auto rejection_start = Clock::now();
-    if (const auto & legacy = m_model.LegacyGeometryCalibration())
-    {
-        const auto scores = ScoreLegacyDualView(coordinates, integrated.references, m_labels);
-        result.integrated_nonconformity = scores.integrated;
-        result.legacy_geometry_nonconformity = scores.geometry;
-        result.rejection = DecideLegacyDualView(scores, *result.candidate, m_model.IntegratedCalibration(), *legacy);
-    }
-    else
-    {
-        result.integrated_nonconformity = ScoreIntegratedRejection(coordinates, integrated.references, m_labels);
-        result.rejection = DecideIntegratedRejection(result.integrated_nonconformity, *result.candidate,
-            m_model.IntegratedCalibration());
-    }
+    result.integrated_nonconformity = ScoreIntegratedRejection(coordinates, integrated.references, m_labels);
+    result.rejection = DecideIntegratedRejection(result.integrated_nonconformity, *result.candidate,
+        m_model.IntegratedCalibration());
     result.status = result.rejection.status;
     if (result.status == PredictionStatus::Predicted) result.element = result.candidate;
     else if (result.status == PredictionStatus::Unknown) result.failure_reason = "no-compatible-class";

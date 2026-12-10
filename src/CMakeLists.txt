@@ -159,12 +159,10 @@ target_link_libraries(rhbm_gem PUBLIC rhbm_gem_dependencies)
 rhbm_gem_prepare_openmp_for_appleclang()
 target_link_libraries(rhbm_gem PRIVATE "$<BUILD_INTERFACE:CompilerFlags>" ${CMAKE_DL_LIBS})
 set(_classification_model_dir "${CMAKE_INSTALL_DATADIR}/${PROJECT_NAME}/models")
-foreach(_model IN ITEMS element_prediction_v6.json element_prediction_v5.json element_prediction_v4.json)
-    set(_classification_model "${PROJECT_SOURCE_DIR}/resources/models/${_model}")
-    configure_file("${_classification_model}"
-        "${PROJECT_BINARY_DIR}/share/${PROJECT_NAME}/models/${_model}" COPYONLY)
-    install(FILES "${_classification_model}" DESTINATION "${_classification_model_dir}")
-endforeach()
+set(_classification_model "${PROJECT_SOURCE_DIR}/resources/models/element_prediction_v6.json")
+configure_file("${_classification_model}"
+    "${PROJECT_BINARY_DIR}/share/${PROJECT_NAME}/models/element_prediction_v6.json" COPYONLY)
+install(FILES "${_classification_model}" DESTINATION "${_classification_model_dir}")
 file(GENERATE OUTPUT "${PROJECT_BINARY_DIR}/generated/$<CONFIG>/ClassificationModelResource.hpp"
     CONTENT "#define RHBM_GEM_CLASSIFICATION_MODEL_DIR R\"(${_classification_model_dir})\"\n")
 include(SimulationBuildInfo)

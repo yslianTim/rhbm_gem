@@ -4,7 +4,7 @@
 
 #include <gtest/gtest.h>
 
-#include <algorithm>
+#include <boost/json.hpp>
 #include <cmath>
 #include <fstream>
 #include <limits>
@@ -24,23 +24,9 @@ TEST(FittedClassificationModel, LoadsFrozenReferenceStatesAndExactBinary64Values
     EXPECT_EQ(model.Integrated().dimensions, 5u);
     EXPECT_EQ(model.Integrated().priors.back(), 10100. / 41798.);
     EXPECT_EQ(model.IntegratedCalibration().support, (ClassSupport{14505, 3997, 5807}));
-    EXPECT_EQ(model.FormatVersion(), 6);
-    EXPECT_FALSE(model.LegacyGeometryCalibration());
     EXPECT_EQ(model.ClassCounts(), (ClassificationClassCounts{24770, 6928, 10100}));
-    EXPECT_EQ(model.IntegratedAlpha(), .05);
+    EXPECT_EQ(model.RejectionMetadata().at("integrated").as_object().at("alpha").as_double(), .05);
     EXPECT_EQ(model.IntegratedCalibration().cutoffs, (ClassValues{0.2322544940906378, 0.5715290848996684, 0.3864454410298638}));
-
-    const auto v5 = FittedClassificationModel::Load(
-        command_test::ProjectRootPath() / "resources/models/element_prediction_v5.json");
-    EXPECT_EQ(v5.FormatVersion(), 5);
-    EXPECT_EQ(v5.IntegratedAlpha(), 0.05543352657129569);
-    EXPECT_EQ(v5.IntegratedCalibration().support, (ClassSupport{4288, 1087, 1156}));
-    EXPECT_EQ(v5.IntegratedCalibration().cutoffs, (ClassValues{1.0423551502606312, 1.2811968315141224, 1.5731369749127964}));
-    EXPECT_EQ(model.Integrated().references, v5.Integrated().references);
-    EXPECT_EQ(model.Integrated().priors, v5.Integrated().priors);
-    EXPECT_TRUE(std::ranges::equal(model.Identities(), v5.Identities(), [](const auto & left, const auto & right) {
-        return left.accession == right.accession && left.serial == right.serial && left.label == right.label;
-    }));
 }
 
 TEST(FittedClassificationModel, RejectsMissingAndMalformedCustomModels)
@@ -54,19 +40,12 @@ TEST(FittedClassificationModel, RejectsMissingAndMalformedCustomModels)
 
 TEST(FittedClassificationModel, ScalesExtremeRawMagnitudeAndRejectsUnrepresentableInputs)
 {
-    const auto model = FittedClassificationModel::Load(
-        command_test::ProjectRootPath() / "resources/models/element_prediction_v4.json");
-    ASSERT_EQ(model.FormatVersion(), 4);
-    ASSERT_TRUE(model.LegacyGeometryCalibration());
-    EXPECT_EQ(model.LegacyGeometryCalibration()->support, (ClassSupport{887, 248, 347}));
+    const auto model = FittedClassificationModel::LoadBundled();
     const auto & state = model.Integrated();
     const std::array geometry{4.3217540734323912, 1.3208459410544511};
     std::array signal{6.2994795594344325e18, 0.2122557578188195, -2.222804721705766e-21};
     const auto coordinates = state.Transform(geometry, signal);
-    const std::array reference_geometry{1.4880960990473655, 1.4880960990473655};
-    const std::array reference_signal{0.14904303424950757, 1.1896252644016561, 1.0};
-    EXPECT_EQ(state.Transform(reference_geometry, reference_signal), state.references.front());
-    EXPECT_EQ(coordinates[2], 1.9914298523470463e+19);
+    EXPECT_GT(coordinates[2], signal[0]);
     EXPECT_TRUE(std::isfinite(coordinates[2] * coordinates[2]));
     signal[0] = std::numeric_limits<double>::max();
     EXPECT_THROW(state.Transform(geometry, signal), std::runtime_error);

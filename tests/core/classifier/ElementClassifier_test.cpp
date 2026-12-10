@@ -15,26 +15,6 @@ ClassificationFeatures FrozenQuery()
         .own_signal = std::array{0.64341026692534786, 1.0071813368848008, -0.38759531490198401}};
 }
 
-TEST(ElementClassifier, PreservesFrozenLegacyCandidateAndBothRejectionScores)
-{
-    const ElementClassifier classifier(FittedClassificationModel::Load(
-        command_test::ProjectRootPath() / "resources/models/element_prediction_v4.json"));
-    auto features = FrozenQuery();
-    const auto prediction = classifier.Predict(features);
-    EXPECT_EQ(prediction.candidate, 1u);
-    EXPECT_EQ(prediction.raw_votes, (ClassValues{8. / 15., 7. / 15., 0.}));
-    EXPECT_DOUBLE_EQ(prediction.adjusted_scores[1], 0.62314995637636517);
-    EXPECT_DOUBLE_EQ(prediction.legacy_geometry_nonconformity.value()[1], 1.7779096626180246e-05);
-    EXPECT_DOUBLE_EQ(prediction.integrated_nonconformity[1], 1.0143516195468854);
-
-    features.own_signal.reset();
-    const auto unavailable = classifier.Predict(features);
-    EXPECT_EQ(unavailable.status, PredictionStatus::Unavailable);
-    EXPECT_EQ(unavailable.failure_reason, "query-signal-unavailable");
-    EXPECT_FALSE(unavailable.element);
-    EXPECT_FALSE(unavailable.candidate);
-}
-
 TEST(ElementClassifier, SeparatesAvailabilityFromNumericalErrors)
 {
     const ElementClassifier classifier(FittedClassificationModel::LoadBundled());
@@ -74,7 +54,6 @@ TEST(ElementClassifier, KeepsScientificFieldsAndInputOrderAcrossWorkerCounts)
             EXPECT_EQ(actual[i].status, reference[i].status);
             EXPECT_EQ(actual[i].candidate, reference[i].candidate);
             EXPECT_EQ(actual[i].rejection.compatibility, reference[i].rejection.compatibility);
-            EXPECT_FALSE(actual[i].legacy_geometry_nonconformity);
             EXPECT_EQ(actual[i].integrated_nonconformity, reference[i].integrated_nonconformity);
             EXPECT_EQ(actual[i].failure_reason, reference[i].failure_reason);
             EXPECT_EQ(actual[i].raw_votes, reference[i].raw_votes);
@@ -114,32 +93,6 @@ TEST(OpenSetRejection, UsesTheCompleteClassPopulationAndKeepsExactCutoffTies)
     EXPECT_THROW(ScoreIntegratedRejection({}, std::span(references).first(60), std::span(labels).first(60)), std::invalid_argument);
 }
 
-TEST(OpenSetRejection, FitsTheEmpiricalOrderStatisticAndValidatesClassCalibration)
-{
-    std::array<std::vector<double>, 3> samples;
-    for (auto & group : samples)
-    {
-        group.resize(100, 4.);
-        group[0] = 8.;
-        group[1] = 7.;
-    }
-    EXPECT_EQ(FitRejectionCalibration(samples, .035).cutoffs, (ClassValues{4., 4., 4.}));
-    EXPECT_EQ(FitRejectionCalibration(samples, .01).cutoffs, (ClassValues{7., 7., 7.}));
-    EXPECT_EQ(EmpiricalQuantileRank(0., 100), 100u);
-    EXPECT_EQ(EmpiricalQuantileRank(std::nextafter(1., 0.), 100), 1u);
-    EXPECT_EQ(EmpiricalQuantileRank(.25, 4), 3u);
-    EXPECT_EQ(EmpiricalQuantileRank(std::nextafter(.25, 0.), 4), 3u);
-    EXPECT_EQ(EmpiricalQuantileRank(.25 - 0x1p-52, 4), 4u);
-    EXPECT_THROW(EmpiricalQuantileRank(1., 100), std::invalid_argument);
-    EXPECT_THROW(EmpiricalQuantileRank(-.1, 100), std::invalid_argument);
-    EXPECT_THROW(EmpiricalQuantileRank(std::numeric_limits<double>::quiet_NaN(), 100), std::invalid_argument);
-    EXPECT_THROW(EmpiricalQuantileRank(.035, 0), std::invalid_argument);
-    samples[0].clear();
-    EXPECT_THROW(FitRejectionCalibration(samples, .01), std::invalid_argument);
-    samples[0].push_back(std::numeric_limits<double>::infinity());
-    EXPECT_THROW(FitRejectionCalibration(samples, .01), std::invalid_argument);
-}
-
 TEST(OpenSetRejection, UsesEqualFamilyMassAtAnExactCdfBoundary)
 {
     const std::array<std::string, 3> families{"lacZ", "huc", "lacZ"};
@@ -174,8 +127,8 @@ TEST(OpenSetRejection, MatchesTheUnweightedQuantileForOneSource)
     const std::vector<double> samples(scores.begin(), scores.end());
     const std::array<CalibrationClassScores, 1> sources{CalibrationClassScores{samples, samples, samples}};
     const auto weighted = FitFamilyBalancedRejectionCalibration(sources, std::array<std::size_t, 1>{1});
-    EXPECT_EQ(weighted.cutoffs, FitRejectionCalibration(sources.front(), .05).cutoffs);
     EXPECT_EQ(weighted.cutoffs, (ClassValues{19., 19., 19.}));
+    EXPECT_EQ(weighted.support, (ClassSupport{20, 20, 20}));
 }
 
 } // namespace

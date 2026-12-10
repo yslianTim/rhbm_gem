@@ -63,8 +63,8 @@ def main():
              "map_processing": "unsharpened"},
         ]
 
-        reference = {"database": calibration.name, "model_key": "calibration"}
-        calibrated = {"alpha": 0.035, "integrated": [reference]}
+        reference = {"database": calibration.name, "model_key": "calibration", "family": "A"}
+        calibrated = {"alpha": 0.05, "weighting": "protein-family-balanced", "integrated": [reference]}
 
         def train(folder, jobs, inputs, success=True, calibration_inputs=calibrated):
             payload = {"model_version": "smoke-v1", "datasets": inputs}
@@ -77,15 +77,18 @@ def main():
         assert "requires Integrated calibration" in train(
             "missing_calibration", 1, datasets, success=False, calibration_inputs=None)
         assert "overlaps reference reconstruction" in train("overlapping_calibration", 1, datasets,
-            success=False, calibration_inputs={**calibrated, "integrated": [datasets[0]]})
+            success=False, calibration_inputs={**calibrated, "integrated": [{**datasets[0], "family": "A"}]})
         for extra, error in (
             ({"snapshot_sha256": "0" * 64}, "snapshot SHA-256"),
             ({"joint_run_id": "different-run"}, "Joint run ID"),
             ({"reference_count": 1}, "Qualified CNO support"),
         ):
             assert error in train("incorrect_manifest_provenance", 1, [datasets[0] | extra], success=False)
-        for extra in ({"alpha": 1.0}, {"alpha": -0.1}, {"geometry": [reference]}, {"integrated": [reference, reference]}):
+        for extra in ({"alpha": 0.035}, {"weighting": "unsupported"}, {"geometry": [reference]},
+                      {"integrated": [{**reference, "family": ""}]}):
             train("invalid_calibration", 1, datasets, success=False, calibration_inputs=calibrated | extra)
+        train("missing_weighting", 1, datasets, success=False,
+              calibration_inputs={"alpha": 0.05, "integrated": [reference]})
         log = train("fit", 1, [datasets[0] | {"snapshot_sha256": digest(train_b), "reference_count": 30}, datasets[1]])
         model = root / "fit" / "custom_element_model.json"
         model_digest = digest(model)
@@ -120,16 +123,20 @@ def main():
         minimum_ids.write_text("".join(f"{i}\n" for i in range(1, 21)))
         assert "Qualified references: 45" in train("minimum_population", 1, minimum)
         minimum_ids.write_text("".join(f"{i}\n" for i in range(1, 21) if i != 19))
-        assert "Qualified references: 44" in train("below_legacy_minimum", 1, minimum)
+        assert "Qualified references: 44" in train("smaller_population", 1, minimum)
         minimum_ids.write_text("1\n2\n3\n")
         limited = [dict(dataset, atom_ids=minimum_ids.name) for dataset in datasets]
         assert "must contain at least 30 references" in train("below_minimum", 1, limited, success=False)
         artifact = json.loads(model.read_text())
-        assert artifact["format_version"] == 5
+        assert artifact["format_version"] == 6
         assert artifact["configuration"]["voting_policy"] == "uniform"
-        assert set(artifact["rejection"]) == {"method", "provenance", "integrated"}
+        assert artifact["rejection"]["weighting"] == calibrated["weighting"]
         assert set(artifact["rejection"]["provenance"]) == {"integrated"}
-        assert artifact["rejection"]["integrated"]["ranks"] == [10, 10, 10]
+        single_source, = artifact["rejection"]["provenance"]["integrated"]
+        assert single_source["weight_denominator"] == 1
+        assert single_source["class_support"] == [10, 10, 10]
+        assert (model.parent / "calibration_scores.json").read_bytes() == (
+            root / "fit_parallel" / "calibration_scores.json").read_bytes()
         assert artifact["configuration"]["geometry_candidates"] == 30
         assert artifact["configuration"]["neighbors"] == 15
         assert artifact["feature_contract"] == "local-geometry-integrated-own-signal-mad-v1"
@@ -147,8 +154,8 @@ def main():
         assert len({s["joint_run_id"] for s in artifact["provenance"]["training_sources"]}) == 2
         assert artifact["states"]["integrated"]["columns"][0]["active"] is False
 
-        weighted = {"alpha": 0.05, "weighting": "protein-family-balanced", "integrated": [
-            {**reference, "family": "A"},
+        weighted = {**calibrated, "integrated": [
+            reference,
             {"database": query.name, "model_key": "query", "family": "B"},
         ]}
         ids.write_text("".join(f"{i}\n" for i in range(38, 0, -1)))
@@ -264,7 +271,6 @@ def main():
             ("method", "method", "unsupported"),
             ("alpha", "alpha", "3ff0000000000000"),
             ("nonfinite_cutoff", "cutoffs", ["7ff0000000000000"] * 3),
-            ("rank", "ranks", [0, 0, 0]),
             ("support", "support", [0, 10, 10]),
             ("missing_cutoff", "cutoffs", None),
         ):
@@ -281,12 +287,11 @@ def main():
             assert not csv_path(name).exists()
         invalid.write_text(json.dumps({**artifact, "configuration": artifact["configuration"] | {"voting_policy": "unsupported"}}))
         assert "unsupported voting policy" in predict("unsupported_voting", "--element-model-file", invalid, success=False)
-        for version in (1, 2, 3, 7):
-            name = f"legacy_v{version}"
-            legacy = root / f"{name}.json"
-            legacy.write_text(json.dumps({"format_version": version, "model_version": "old"}))
-            log = predict(name, "--element-model-file", legacy, success=False)
-            assert "incompatible artifact format version" in log and "element_model_training" in log, log
+        for version in (4, 5, 7):
+            name = f"unsupported_v{version}"
+            invalid.write_text(json.dumps({"format_version": version}))
+            log = predict(name, "--element-model-file", invalid, success=False)
+            assert "Expected format 6" in log and "element_model_training" in log, log
             assert not csv_path(name).exists()
 
         stale = root / "stale_geometry_candidates.json"
@@ -308,26 +313,28 @@ def main():
         assert bundled["model_source"] == "bundled" and bundled["reference_count"] == 41798
         source_root = Path(__file__).resolve().parents[2]
         evidence = json.loads((source_root / "docs/developer/element-prediction-acceptance.json").read_text())
-        models = source_root / "resources/models"
-        v5, v6 = (json.loads((models / f"element_prediction_v{version}.json").read_text()) for version in (5, 6))
-        for key in ("configuration", "provenance", "identities", "states"):
-            assert v5[key] == v6[key], key
         assert evidence["formal_model"]["sha256"] == bundled["artifact_sha256"]
         assert evidence["status"]["model_adoption"] == "ADOPTED"
         assert evidence["status"]["performance_acceptance"] == "PARTIAL"
+        passed = failed = 0
         for name, limits in evidence["reference_results"].items():
-            actual = evidence["validation"][name]["v6"]["metrics"]
-            for gate_set in limits.values():
-                for metric, gate in gate_set.items():
-                    observed = actual[metric]
-                    if observed is None or gate["requirement"] is None:
-                        assert gate["status"] == "N/A"
-                        continue
-                    assert observed == gate["actual"]
-                    margin = observed - gate["requirement"]
-                    if gate["direction"] == "maximum":
-                        margin = -margin
-                    assert gate["status"] == ("PASS" if margin >= -1e-12 else "FAIL")
+            actual = evidence["validation"][name]["metrics"]
+            for metric, gate in limits.items():
+                observed = actual[metric]
+                if observed is None:
+                    assert gate["status"] == "N/A"
+                    continue
+                assert observed == gate["actual"]
+                requirement = evidence["acceptance_policy"][gate["direction"]][metric]
+                assert gate["requirement"] == requirement
+                margin = observed - requirement
+                if gate["direction"] == "maximum":
+                    margin = -margin
+                assert gate["status"] == ("PASS" if margin >= -1e-12 else "FAIL")
+                passed += gate["status"] == "PASS"
+                failed += gate["status"] == "FAIL"
+        assert passed == evidence["status"]["applicable_reference_gates_passed"]
+        assert failed == evidence["status"]["applicable_reference_gates_failed"]
 
 
 if __name__ == "__main__":

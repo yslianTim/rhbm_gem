@@ -14,7 +14,7 @@ Ownership rules:
 
 ## Built-in Element Prediction Model
 
-The build and install rules publish `element_prediction_v5.json` under `share/RHBM_GEM/models`. The bundled model is `atom-cno-open-set-v5` with 30 Geometry candidates, 15 Integrated voting neighbors and Integrated-only rejection. The installed `element_prediction_v4.json` remains available for legacy dual-view prediction through `--element-model-file`. [Model contract and reproduction guide](/docs/developer/element-prediction.md)
+The build and install rules publish `element_prediction_v6.json` under `share/RHBM_GEM/models`. The model uses 30 Geometry candidates, 15 Integrated voting neighbors and Integrated-only rejection. Use `--element-model-file` to load a custom artifact in format 6. [Model contract and reproduction guide](/docs/developer/element-prediction.md)
 
 ## User Examples
 

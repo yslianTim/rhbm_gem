@@ -7,7 +7,7 @@ RHBM-GEM element_prediction -d joint.sqlite -k example \
     --evaluate-labels -o results -j 4
 ```
 
-The default target scope is all stored non-hydrogen Output atoms. Pass `--atom-ids FILE` to select targets by canonical atom serial, one per line. Geometry uses the full finite non-hydrogen model. Signal normalization uses the accepted Output and Buffer points from the Joint Component Estimator (JCE). Pass `--element-model-file FILE` to use a compatible format 4, 5 or 6 artifact. See the [training command](element_model_training.md) for supported calibration policies.
+The default target scope is all stored non-hydrogen Output atoms. Pass `--atom-ids FILE` to select targets by canonical atom serial, one per line. Geometry uses the full finite non-hydrogen model. Signal normalization uses the accepted Output and Buffer points from the Joint Component Estimator (JCE). Pass `--element-model-file FILE` to load a custom format 6 artifact. [Training command](element_model_training.md)
 
 | Feature group | Feature | Definition |
 |---|---|---|
@@ -32,7 +32,7 @@ The own-signal magnitude is the Gaussian integral plus the absolute signed charg
 
 The command writes `<model-key>_element_prediction.csv` and `<model-key>_element_prediction_metadata.json`. The CSV includes the atom serial, chain, residue and atom name, the original candidate, the final element when predicted, the status, and the compatible class set. A comma-separated set is CSV-quoted and follows C, N, O order. Nonconformity, compatibility, vote proportions and prior-adjusted scores are present for Integrated rows. Compatibility values describe distance relative to the fitted cutoffs.
 
-The JSON sidecar uses output metadata format 4 for the default model. Legacy format 4 models retain metadata format 3 and the dual-view CSV columns. It records model and input identity, the rejection policy and calibration provenance, class and status totals, timings, and the CSV SHA-256. In `classifier`, `geometry` is `local-geometry-with-normalized-distance-sum`, `signal` is `integrated-jce-own-signal`, and `feature_names` lists the machine-readable feature identifiers in the table order. Output publication verifies paths and stages both files before replacement.
+The JSON sidecar uses output metadata format 4. It records model and input identity, the rejection policy and calibration provenance, class and status totals, timings, and the CSV SHA-256. In `classifier`, `geometry` is `local-geometry-with-normalized-distance-sum`, `signal` is `integrated-jce-own-signal`, and `feature_names` lists the machine-readable feature identifiers in the table order. Output publication verifies paths and stages both files before replacement.
 
 ## C++ and Python
 

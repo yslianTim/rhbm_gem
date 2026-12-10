@@ -24,7 +24,7 @@ public:
         std::span<const int> serials = {}, std::string_view map_processing = "unknown");
     ClassificationTrainingReport AddCalibrationDataset(std::string source_id,
         const ModelObject & model, std::span<const int> serials, std::string_view map_processing, std::string family);
-    FittedClassificationModel Fit(std::string model_version, double alpha, int jobs, boost::json::object & distributions);
+    FittedClassificationModel Fit(std::string model_version, int jobs, boost::json::object & distributions);
 
 private:
     struct Reference

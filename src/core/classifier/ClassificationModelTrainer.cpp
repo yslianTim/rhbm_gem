@@ -118,27 +118,20 @@ ClassificationTrainingReport ClassificationModelTrainer::AddCalibrationDataset(s
         {"model_sha256", identity.model_sha256}, {"map_sha256", identity.map_sha256}, {"map_processing", map_processing},
         {"selected_chains", json::value_from(chains)}, {"target_serials", json::value_from(serials)},
         {"requested_count", report.requested_count}, {"qualified_count", report.qualified_count}};
-    if (!family.empty())
-    {
-        provenance["family"] = family;
-        provenance["excluded"] = json::value_from(report.excluded);
-        provenance["median_width_angstrom"] = json::value_from(prepared.median_width);
-        provenance["median_integrated_magnitude"] = json::value_from(prepared.median_magnitude);
-    }
+    provenance["family"] = family;
+    provenance["excluded"] = json::value_from(report.excluded);
+    provenance["median_width_angstrom"] = json::value_from(prepared.median_width);
+    provenance["median_integrated_magnitude"] = json::value_from(prepared.median_magnitude);
     m_calibration.emplace(std::move(source_id), CalibrationSource{std::move(provenance), std::move(observations), std::move(family)});
     return report;
 }
 
-FittedClassificationModel ClassificationModelTrainer::Fit(std::string model_version, double alpha, int jobs,
+FittedClassificationModel ClassificationModelTrainer::Fit(std::string model_version, int jobs,
     json::object & distributions)
 {
     if (model_version.empty() || jobs < 1)
         throw std::invalid_argument("Training requires a model version and a positive worker count.");
-    static_cast<void>(EmpiricalQuantileRank(alpha, 1));
     if (m_calibration.empty()) throw std::invalid_argument("Training requires an Integrated calibration source.");
-    const bool family_balanced = m_calibration.size() > 1 || !m_calibration.begin()->second.family.empty();
-    if (family_balanced && alpha != kFamilyBalancedAlpha)
-        throw std::invalid_argument("Family-balanced calibration requires alpha 0.05.");
     std::vector<std::string> families;
     for (const auto & [id, source] : m_calibration)
     {
@@ -149,7 +142,7 @@ FittedClassificationModel ClassificationModelTrainer::Fit(std::string model_vers
                     " overlaps reference reconstruction " + reference_id + ".");
         families.push_back(source.family);
     }
-    const auto denominators = family_balanced ? FamilyWeightDenominators(families) : std::vector<std::size_t>{};
+    const auto denominators = FamilyWeightDenominators(families);
     std::ranges::sort(m_references, [](const auto & left, const auto & right) {
         return std::tie(left.identity.accession, left.identity.serial) <
             std::tie(right.identity.accession, right.identity.serial);
@@ -158,9 +151,7 @@ FittedClassificationModel ClassificationModelTrainer::Fit(std::string model_vers
     model.m_version = std::move(model_version);
     model.m_identities.reserve(m_references.size());
     for (const auto & reference : m_references) model.m_identities.push_back(reference.identity);
-    model.m_class_counts = FittedClassificationModel::ValidateIdentities(model.m_identities, false);
-    model.m_integrated_alpha = alpha;
-    model.m_family_balanced = family_balanced;
+    model.m_class_counts = FittedClassificationModel::ValidateIdentities(model.m_identities);
 
     auto & integrated = model.m_integrated;
     integrated.dimensions = FeatureVector{}.size();
@@ -224,27 +215,23 @@ FittedClassificationModel ClassificationModelTrainer::Fit(std::string model_vers
             samples[observations[i].label].push_back(scores[i]);
         }
         auto entry = source.provenance;
-        if (family_balanced)
+        ClassSupport support{};
+        json::object source_scores;
+        for (std::size_t label = 0; label < samples.size(); ++label)
         {
-            ClassSupport support{};
-            json::object source_scores;
-            for (std::size_t label = 0; label < samples.size(); ++label)
-            {
-                support[label] = samples[label].size();
-                if (!support[label])
-                    throw std::invalid_argument("Calibration source " + id + " lacks support for " +
-                        std::string(kClassificationClasses[label]) + ".");
-                std::ranges::sort(samples[label]);
-                source_scores[kClassificationClasses[label]] = json::value_from(samples[label]);
-            }
-            entry["class_support"] = json::value_from(support);
-            entry["weight_denominator"] = denominators[provenance.size()];
-            distributions[id] = std::move(source_scores);
+            support[label] = samples[label].size();
+            if (!support[label])
+                throw std::invalid_argument("Calibration source " + id + " lacks support for " +
+                    std::string(kClassificationClasses[label]) + ".");
+            std::ranges::sort(samples[label]);
+            source_scores[kClassificationClasses[label]] = json::value_from(samples[label]);
         }
+        entry["class_support"] = json::value_from(support);
+        entry["weight_denominator"] = denominators[provenance.size()];
+        distributions[id] = std::move(source_scores);
         provenance.emplace_back(std::move(entry));
     }
-    model.m_integrated_calibration = family_balanced ? FitFamilyBalancedRejectionCalibration(scores_by_source, denominators) :
-        FitRejectionCalibration(std::move(scores_by_source.front()), alpha);
+    model.m_integrated_calibration = FitFamilyBalancedRejectionCalibration(scores_by_source, denominators);
     model.m_calibration_provenance["integrated"] = std::move(provenance);
 
     json::array sources;
