@@ -1,4 +1,8 @@
 #include "core/classifier/ClassificationEvaluation.hpp"
+#include "core/classifier/ElementClassifier.hpp"
+
+#include <rhbm_gem/data/object/AtomObject.hpp>
+#include <rhbm_gem/data/object/ModelObject.hpp>
 
 #include <numeric>
 
@@ -76,6 +80,22 @@ ClassificationEvaluationResult EvaluateClassification(std::span<const Classifica
         other_metrics.support);
     result.sulfur_unknown_recall = Ratio(sulfur_rejected, sulfur);
     return result;
+}
+
+StratifiedClassificationEvaluation EvaluateClassificationByChain(const ModelObject & model,
+    std::span<const ElementPrediction> predictions)
+{
+    std::vector<ClassificationOutcome> all, main_chain, side_chain;
+    all.reserve(predictions.size());
+    for (const auto & prediction : predictions)
+    {
+        const auto & atom = *model.FindAtomPtr(prediction.serial);
+        const ClassificationOutcome outcome{atom.GetElement(), prediction.element, prediction.status};
+        all.push_back(outcome);
+        auto & stratum = atom.IsMainChainAtom() ? main_chain : side_chain;
+        stratum.push_back(outcome);
+    }
+    return {EvaluateClassification(all), EvaluateClassification(main_chain), EvaluateClassification(side_chain)};
 }
 
 } // namespace rhbm_gem::core::classifier

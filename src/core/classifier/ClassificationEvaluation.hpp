@@ -5,6 +5,8 @@
 
 namespace rhbm_gem::core::classifier {
 
+struct ElementPrediction;
+
 struct ClassificationOutcome
 {
     Element truth;
@@ -28,6 +30,13 @@ struct ClassificationEvaluationResult
     std::size_t labeled_count{}, excluded_label_count{}, ambiguous_count{}, unavailable_count{};
 };
 
+struct StratifiedClassificationEvaluation
+{
+    ClassificationEvaluationResult all, main_chain, side_chain;
+};
+
 ClassificationEvaluationResult EvaluateClassification(std::span<const ClassificationOutcome> outcomes);
+StratifiedClassificationEvaluation EvaluateClassificationByChain(const ModelObject & model,
+    std::span<const ElementPrediction> predictions);
 
 } // namespace rhbm_gem::core::classifier

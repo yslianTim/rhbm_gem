@@ -26,7 +26,9 @@ The own-signal magnitude is the Gaussian integral plus the absolute signed charg
 | `ambiguous` | Another class is compatible and the voting candidate is incompatible. |
 | `unavailable` | Geometry or JCE Own Signal was unavailable. |
 
-`--evaluate-labels` prints per-element recall, precision, one-vs-rest balanced accuracy and one-vs-rest accuracy. The Other row groups valid non-hydrogen ground-truth elements outside CNO. An Unknown result on an Other atom counts as a true positive. Known Effective Accuracy uses all CNO targets, including abstentions. The log also reports coverage, rejection rates, Ambiguous and Unavailable counts, and S Unknown Recall when sulfur is present.
+`--evaluate-labels` prints per-element support, recall, precision, one-vs-rest balanced accuracy and one-vs-rest accuracy for All atoms, Main-chain and Side-chain. Main-chain uses `AtomObject::IsMainChainAtom()` for each output target, including recognized protein and nucleic-acid backbone spots. Side-chain contains the remaining output targets, including unrecognized spots. Waters, ligands and ions follow the same predicate. Undefined rates appear as `N/A`.
+
+The Other row groups valid non-hydrogen ground-truth elements outside CNO. An Unknown result on an Other atom counts as a true positive. Known Effective Accuracy uses all CNO targets, including abstentions. The summary reports coverage, rejection rates, exclusions, Ambiguous and Unavailable counts, and S Unknown Recall when sulfur is present. Evaluation reads labels and chain membership after prediction.
 
 ## Outputs
 

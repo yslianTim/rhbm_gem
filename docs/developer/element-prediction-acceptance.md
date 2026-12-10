@@ -4,7 +4,7 @@
 
 ## 模型與校準
 
-28 組合格 Apoferritin 提供 41,798 筆 CNO references，C／N／O 分別為 24,770／6,928／10,100。訓練 manifest 鎖定 reference identities 與序列、標準化座標、MAD scaler 與 class priors。Geometry 取 30 個候選，Integrated 15-NN 等權投票，Integrated 拒絕採完整同類別 1-NN。 [演算法與重現指南](element-prediction.md) · [訓練 manifest](../../resources/models/element_prediction_training.json)
+28 組合格 Apoferritin 提供 41,798 筆 CNO references，C／N／O 分別為 24,770／6,928／10,100。正式 artifact 保存 reference identities、排序、標準化座標、MAD scaler 與 class priors。訓練 manifest 鎖定對應快照。Geometry 取 30 個候選，Integrated 15-NN 等權投票，Integrated 拒絕採完整同類別 1-NN。 [演算法與重現指南](element-prediction.md) · [訓練 manifest](../../resources/models/element_prediction_training.json)
 
 | PDB／EMDB | 家族 | mmCIF label chains | 解析度 | 權重 | Joint Output | 合格 CNO |
 |---|---|---|---:|---:|---:|---:|
@@ -41,6 +41,21 @@ Pooled 按三組固定驗證的原始分子和分母合併，8TO5 和 7N8O 獨�
 
 固定組按真實元素計算的 KFR 分別為 C 4.41%、N 2.63%、O 4.78%。8DQV 的結果反映此校準設定與同研究重建下的表現，研究設計無法分離家族關聯的因果效應。
 
+## Main-chain 與 Side-chain 分層
+
+CLI 依 `AtomObject::IsMainChainAtom()` 將實際輸出的 targets 分為 Main-chain 與其補集 Side-chain。此判定涵蓋專案定義的蛋白質和核酸主鏈位置。每組的 4×6 confusion matrix 相加後逐格等於整體矩陣。下表以各群自己的 CNO 支持量計算 KEA 與 KFR。 [逐群矩陣、支持量及指標](element-prediction-acceptance.json)
+
+| 資料 | Main-chain targets | Main-chain KEA | Main-chain KFR | Side-chain targets | Side-chain KEA | Side-chain KFR |
+|---|---:|---:|---:|---:|---:|---:|
+| 8DQV | 3,639 | 96.15% | 3.46% | 3,156 | 94.74% | 3.56% |
+| 6CVM | 5,131 | 95.24% | 4.46% | 4,109 | 87.54% | 6.36% |
+| 9EVX | 3,356 | 95.89% | 3.16% | 3,246 | 94.22% | 3.64% |
+| **Pooled** | **12,126** | **95.70%** | **3.80%** | **10,511** | **91.76%** | **4.68%** |
+| 8TO5 | 2,500 | 97.72% | 1.84% | 2,322 | 93.45% | 3.86% |
+| 7N8O | 3,348 | 78.38% | 20.34% | 3,211 | 73.70% | 18.28% |
+
+在 6CVM，4,070 個 Side-chain CNO targets 中有 259 個被判為 Unknown，KFR 為 6.36%。Main-chain 有 229 個被判為 Unknown，KFR 為 4.46%。兩組計數合併為整體的 488／9,201（5.30%）。
+
 ## 性能參考門檻
 
 以絕對門檻評估三組固定驗證、合併結果與 8TO5。Known False Rejection 計 CNO 被判 Unknown 的比例，Known Abstention 同時計入 Ambiguous 和 Unavailable。
@@ -63,4 +78,4 @@ Pooled 按三組固定驗證的原始分子和分母合併，8TO5 和 7N8O 獨�
 
 ## 可重現性
 
-三組 Raw Map 以 `potential_analysis` 重跑均通過認證，Joint endpoint 與正式 manifest 所鎖定快照一致，逐原子的 CNO 校準分數完全重現。正式 manifest 以 1 和 4 workers 重訓得到位元組相同的模型與校準分數。五組驗證與診斷的 v6 預測 CSV 在兩種 worker 設定下位元組相同。Release build、完整 CTest 和 Installed Consumer 驗證通過。 [模型、快照和 CSV 指紋](element-prediction-acceptance.json)
+三組 Raw Map 以 `potential_analysis` 重跑均通過認證，Joint endpoint 與正式 manifest 所鎖定快照一致，逐原子的 CNO 校準分數完全重現。正式 manifest 以 1 和 4 workers 重訓得到位元組相同的模型與校準分數。五組驗證與診斷的預測 CSV 與既有 v6 指紋一致，切換 `--evaluate-labels` 也得到相同 CSV。Release build、完整 CTest 和 Installed Consumer 驗證通過。 [模型、快照和 CSV 指紋](element-prediction-acceptance.json)

@@ -1,4 +1,8 @@
 #include "core/classifier/ClassificationEvaluation.hpp"
+#include "core/classifier/ElementClassifier.hpp"
+
+#include <rhbm_gem/data/object/AtomObject.hpp>
+#include <rhbm_gem/data/object/ModelObject.hpp>
 
 #include <gtest/gtest.h>
 
@@ -56,6 +60,54 @@ TEST(ClassificationEvaluation, KeepsZeroDenominatorsUndefined)
     EXPECT_EQ(result.known_coverage, 0.);
     EXPECT_EQ(result.known_effective_accuracy, 0.);
     EXPECT_FALSE(EvaluateClassification({}).known_coverage);
+}
+
+TEST(ClassificationEvaluation, PartitionsOutputByTheModelMainChainPredicate)
+{
+    using enum PredictionStatus;
+    const std::array atoms_by_spot{
+        std::pair{Spot::CA, Element::CARBON}, std::pair{Spot::P, Element::PHOSPHORUS},
+        std::pair{Spot::O5p, Element::OXYGEN}, std::pair{Spot::CB, Element::CARBON},
+        std::pair{Spot::OXT, Element::OXYGEN}, std::pair{Spot::UNK, Element::SULFUR},
+        std::pair{Spot::N, Element::UNK}, std::pair{Spot::UNK, Element::UNK}};
+    std::vector<std::unique_ptr<AtomObject>> atoms;
+    for (std::size_t i = 0; i < atoms_by_spot.size(); ++i)
+    {
+        auto atom = std::make_unique<AtomObject>();
+        atom->SetSerialID(static_cast<int>(i + 1));
+        atom->SetSpot(atoms_by_spot[i].first);
+        atom->SetElement(atoms_by_spot[i].second);
+        atoms.push_back(std::move(atom));
+    }
+    const ModelObject model(std::move(atoms));
+    const ElementPrediction predictions[]{
+        {.serial = 1, .element = 0, .status = Predicted}, {.serial = 2, .status = Unknown},
+        {.serial = 3, .status = Ambiguous}, {.serial = 4, .status = Unknown},
+        {.serial = 5, .element = 1, .status = Predicted}, {.serial = 6, .status = Unavailable},
+        {.serial = 7, .status = Ambiguous}, {.serial = 8, .status = Unknown}};
+
+    const auto result = EvaluateClassificationByChain(model, predictions);
+    EXPECT_EQ(result.main_chain.confusion[0][0], 1u);
+    EXPECT_EQ(result.main_chain.confusion[3][3], 1u);
+    EXPECT_EQ(result.main_chain.confusion[2][4], 1u);
+    EXPECT_EQ(result.side_chain.confusion[0][3], 1u);
+    EXPECT_EQ(result.side_chain.confusion[2][1], 1u);
+    EXPECT_EQ(result.side_chain.confusion[3][5], 1u);
+    EXPECT_EQ(result.main_chain.labeled_count, 3u);
+    EXPECT_EQ(result.side_chain.labeled_count, 3u);
+    EXPECT_EQ(result.main_chain.excluded_label_count, 1u);
+    EXPECT_EQ(result.side_chain.excluded_label_count, 1u);
+    EXPECT_EQ(result.all.labeled_count, 6u);
+    EXPECT_EQ(result.all.excluded_label_count, 2u);
+    for (std::size_t truth = 0; truth < result.all.confusion.size(); ++truth)
+        for (std::size_t decision = 0; decision < result.all.confusion[truth].size(); ++decision)
+            EXPECT_EQ(result.all.confusion[truth][decision],
+                result.main_chain.confusion[truth][decision] + result.side_chain.confusion[truth][decision]);
+
+    const auto only_main = EvaluateClassificationByChain(model, std::span{predictions}.first(3));
+    EXPECT_EQ(only_main.side_chain.labeled_count, 0u);
+    EXPECT_FALSE(only_main.side_chain.known_effective_accuracy);
+    EXPECT_FALSE(only_main.side_chain.unknown_recall);
 }
 
 } // namespace

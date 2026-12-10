@@ -213,7 +213,10 @@ def main():
         assert metadata["classifier"]["geometry_candidates"] == 30
         for jobs in (1, 2, 4):
             log = predict("evaluated", *custom, "--evaluate-labels", "-j", jobs)
-            assert "Element Prediction Performance" in log and "40 / 40" in log, log
+            assert "Element Prediction Performance" in log and "All atoms" in log, log
+            assert "\nMain-chain\n" in log and "\nSide-chain (all remaining targets)\n" in log, log
+            evaluated = next(line for line in log.splitlines() if line.startswith("Evaluated"))
+            assert evaluated.split() == "Evaluated 40 / 40 30 / 30 10 / 10".split(), log
             assert "Evaluation shares a structure with training source" in log, log
             assert csv_path("evaluated").read_bytes() == original
 
@@ -224,7 +227,9 @@ def main():
         assert "disjoint targets from training reconstruction A" in log and "Training-set evaluation" not in log, log
         ids.write_text("5\n2\n")
         log = predict("subset", *custom, "--atom-ids", ids, "--evaluate-labels")
-        assert "2 / 2" in log, log
+        evaluated = next(line for line in log.splitlines() if line.startswith("Evaluated"))
+        assert evaluated.split() == "Evaluated 2 / 2 2 / 2 0 / 0".split(), log
+        assert next(line for line in log.splitlines() if line.startswith("Known Coverage")).endswith("N/A"), log
         expected = list(csv.DictReader(original.decode().splitlines()))
         actual = list(csv.DictReader(csv_path("subset").read_text().splitlines()))
         assert actual == [expected[1], expected[4]]
@@ -239,7 +244,9 @@ def main():
         with sqlite3.connect(relabeled) as database:
             database.execute("UPDATE model_atom SET element=0 WHERE serial_id=1")
         log = predict("excluded", *custom, "--evaluate-labels", database=relabeled)
-        assert "39 / 40" in log and "Excluded labels             : 1" in log, log
+        assert "39 / 40" in log, log
+        assert next(line for line in log.splitlines() if line.startswith("Excluded labels")).split() == [
+            "Excluded", "labels", "1", "1", "0"], log
         assert csv_path("excluded").read_bytes() == original
         assert all(digest(path) == sha for path, sha in input_digests.items())
 

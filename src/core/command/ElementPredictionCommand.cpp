@@ -80,21 +80,9 @@ std::string Percent(std::optional<double> value)
     return text.str();
 }
 
-void LogClassificationEvaluation(const ModelObject & model, std::span<const ElementPrediction> predictions,
-    std::string_view model_version)
+void WriteElementMetrics(std::ostream & log, const ClassificationEvaluationResult & result)
 {
-    std::vector<ClassificationOutcome> outcomes;
-    outcomes.reserve(predictions.size());
-    for (const auto & row : predictions)
-        outcomes.push_back({model.FindAtomPtr(row.serial)->GetElement(), row.element, row.status});
-
-    const auto result = EvaluateClassification(outcomes);
-    if (!result.labeled_count)
-        Logger::Log(LogLevel::Warning, "No usable non-hydrogen labels to evaluate.");
-    std::ostringstream log;
-    log.imbue(std::locale::classic());
-    log << "Element Prediction Performance\n" << "Model: " << model_version << '\n'
-        << "Element Support   Recall  Precision   BA(OvR)  Acc.(OvR)\n";
+    log << "Element Support   Recall  Precision   BA(OvR)  Acc.(OvR)\n";
     for (std::size_t i = 0; i < result.per_element.size(); ++i)
     {
         const auto & metrics = result.per_element[i];
@@ -103,18 +91,48 @@ void LogClassificationEvaluation(const ModelObject & model, std::span<const Elem
             << std::setw(11) << Percent(metrics.precision) << std::setw(10) << Percent(metrics.balanced_accuracy)
             << std::setw(11) << Percent(metrics.accuracy) << '\n';
     }
-    log << "Known Coverage              : " << Percent(result.known_coverage) << '\n'
-        << "Known Effective Accuracy    : " << Percent(result.known_effective_accuracy) << '\n'
-        << "Known False Rejection Rate  : " << Percent(result.known_false_rejection) << '\n'
-        << "Known Abstention Rate       : " << Percent(result.known_abstention) << '\n'
-        << "Unknown Recall              : " << Percent(result.unknown_recall) << '\n'
-        << "Unknown Precision           : " << Percent(result.unknown_precision) << '\n'
-        << "Unknown False Acceptance    : " << Percent(result.unknown_false_acceptance) << '\n'
-        << "Ambiguous Count             : " << result.ambiguous_count << '\n'
-        << "Unavailable Count           : " << result.unavailable_count << '\n'
-        << "Evaluated                   : " << result.labeled_count << " / " << predictions.size() << '\n'
-        << "Excluded labels             : " << result.excluded_label_count;
-    if (result.sulfur_unknown_recall) log << "\nS Unknown Recall            : " << Percent(result.sulfur_unknown_recall);
+}
+
+void LogClassificationEvaluation(const ModelObject & model, std::span<const ElementPrediction> predictions,
+    std::string_view model_version)
+{
+    const auto result = EvaluateClassificationByChain(model, predictions);
+    if (!result.all.labeled_count)
+        Logger::Log(LogLevel::Warning, "No usable non-hydrogen labels to evaluate.");
+    std::ostringstream log;
+    log.imbue(std::locale::classic());
+    log << "Element Prediction Performance\n" << "Model: " << model_version << "\n\nAll atoms\n";
+    WriteElementMetrics(log, result.all);
+    log << "\nMain-chain\n";
+    WriteElementMetrics(log, result.main_chain);
+    log << "\nSide-chain (all remaining targets)\n";
+    WriteElementMetrics(log, result.side_chain);
+
+    const std::array groups{&result.all, &result.main_chain, &result.side_chain};
+    const auto write_row = [&](std::string_view label, auto cell) {
+        log << '\n' << std::left << std::setw(28) << label << std::right;
+        for (const auto * group : groups) log << std::setw(14) << cell(*group);
+    };
+    const auto write_percent = [&](std::string_view label, std::optional<double> ClassificationEvaluationResult::*metric) {
+        write_row(label, [metric](const auto & group) { return Percent(group.*metric); });
+    };
+    using Metrics = ClassificationEvaluationResult;
+    log << '\n' << std::left << std::setw(28) << "Metric" << std::right
+        << std::setw(14) << "All" << std::setw(14) << "Main-chain" << std::setw(14) << "Side-chain";
+    write_row("Evaluated", [](const auto & group) {
+        return std::to_string(group.labeled_count) + " / " + std::to_string(group.labeled_count + group.excluded_label_count);
+    });
+    write_row("Excluded labels", [](const auto & group) { return group.excluded_label_count; });
+    write_percent("Known Effective Accuracy", &Metrics::known_effective_accuracy);
+    write_percent("Known Coverage", &Metrics::known_coverage);
+    write_percent("Known False Rejection Rate", &Metrics::known_false_rejection);
+    write_percent("Known Abstention Rate", &Metrics::known_abstention);
+    write_percent("Unknown Recall", &Metrics::unknown_recall);
+    write_percent("Unknown Precision", &Metrics::unknown_precision);
+    write_percent("Unknown False Acceptance", &Metrics::unknown_false_acceptance);
+    if (result.all.sulfur_unknown_recall) write_percent("S Unknown Recall", &Metrics::sulfur_unknown_recall);
+    write_row("Ambiguous Count", [](const auto & group) { return group.ambiguous_count; });
+    write_row("Unavailable Count", [](const auto & group) { return group.unavailable_count; });
     Logger::Log(LogLevel::Info, log.str());
 }
 
