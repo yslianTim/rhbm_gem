@@ -140,5 +140,43 @@ TEST(OpenSetRejection, FitsTheEmpiricalOrderStatisticAndValidatesClassCalibratio
     EXPECT_THROW(FitRejectionCalibration(samples, .01), std::invalid_argument);
 }
 
+TEST(OpenSetRejection, UsesEqualFamilyMassAtAnExactCdfBoundary)
+{
+    const std::array<std::string, 3> families{"lacZ", "huc", "lacZ"};
+    const auto weights = FamilyWeightDenominators(families);
+    ASSERT_EQ(weights, (std::vector<std::size_t>{4, 2, 4}));
+    std::array<CalibrationClassScores, 3> sources;
+    for (std::size_t label = 0; label < 3; ++label)
+    {
+        sources[0][label].assign(100, 1.);
+        sources[1][label] = {8., 2., 2., 2., 2., 2., 2., 2., 2., 2.};
+        sources[2][label] = {1., 2., 2.};
+    }
+    // The mass at score 2 is exactly 0.95. The larger source cannot pull it down to 1.
+    const auto boundary = FitFamilyBalancedRejectionCalibration(sources, weights);
+    EXPECT_EQ(boundary.cutoffs, (ClassValues{2., 2., 2.}));
+    EXPECT_EQ(boundary.support, (ClassSupport{113, 113, 113}));
+    sources[1][0].pop_back();
+    EXPECT_EQ(FitFamilyBalancedRejectionCalibration(sources, weights).cutoffs, (ClassValues{8., 2., 2.}));
+    std::swap(sources[0], sources[2]);
+    EXPECT_EQ(FitFamilyBalancedRejectionCalibration(sources, weights).cutoffs, (ClassValues{8., 2., 2.}));
+    EXPECT_THROW(FitFamilyBalancedRejectionCalibration(sources, std::array<std::size_t, 3>{4, 4, 4}), std::invalid_argument);
+    sources[0][0].clear();
+    EXPECT_THROW(FitFamilyBalancedRejectionCalibration(sources, weights), std::invalid_argument);
+    sources[0][0].push_back(std::numeric_limits<double>::quiet_NaN());
+    EXPECT_THROW(FitFamilyBalancedRejectionCalibration(sources, weights), std::invalid_argument);
+}
+
+TEST(OpenSetRejection, MatchesTheUnweightedQuantileForOneSource)
+{
+    const std::array<double, 20> scores{20., 19., 18., 17., 16., 15., 14., 13., 12., 11.,
+        10., 9., 8., 7., 6., 5., 4., 3., 2., 1.};
+    const std::vector<double> samples(scores.begin(), scores.end());
+    const std::array<CalibrationClassScores, 1> sources{CalibrationClassScores{samples, samples, samples}};
+    const auto weighted = FitFamilyBalancedRejectionCalibration(sources, std::array<std::size_t, 1>{1});
+    EXPECT_EQ(weighted.cutoffs, FitRejectionCalibration(sources.front(), .05).cutoffs);
+    EXPECT_EQ(weighted.cutoffs, (ClassValues{19., 19., 19.}));
+}
+
 } // namespace
 } // namespace rhbm_gem::core::classifier

@@ -4,6 +4,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cmath>
 #include <fstream>
 #include <limits>
@@ -22,15 +23,24 @@ TEST(FittedClassificationModel, LoadsFrozenReferenceStatesAndExactBinary64Values
     EXPECT_EQ(model.Identities().front().label, 1u);
     EXPECT_EQ(model.Integrated().dimensions, 5u);
     EXPECT_EQ(model.Integrated().priors.back(), 10100. / 41798.);
-    EXPECT_EQ(model.IntegratedCalibration().support, (ClassSupport{4288, 1087, 1156}));
-    EXPECT_EQ(model.FormatVersion(), 5);
+    EXPECT_EQ(model.IntegratedCalibration().support, (ClassSupport{14505, 3997, 5807}));
+    EXPECT_EQ(model.FormatVersion(), 6);
     EXPECT_FALSE(model.LegacyGeometryCalibration());
     EXPECT_EQ(model.ClassCounts(), (ClassificationClassCounts{24770, 6928, 10100}));
-    EXPECT_EQ(model.IntegratedAlpha(), 0.05543352657129569);
-    EXPECT_EQ(model.IntegratedCalibration().cutoffs, (ClassValues{1.0423551502606312, 1.2811968315141224, 1.5731369749127964}));
-    EXPECT_EQ(EmpiricalQuantileRank(model.IntegratedAlpha(), 4288), 4051u);
-    EXPECT_EQ(EmpiricalQuantileRank(model.IntegratedAlpha(), 1087), 1027u);
-    EXPECT_EQ(EmpiricalQuantileRank(model.IntegratedAlpha(), 1156), 1092u);
+    EXPECT_EQ(model.IntegratedAlpha(), .05);
+    EXPECT_EQ(model.IntegratedCalibration().cutoffs, (ClassValues{0.2322544940906378, 0.5715290848996684, 0.3864454410298638}));
+
+    const auto v5 = FittedClassificationModel::Load(
+        command_test::ProjectRootPath() / "resources/models/element_prediction_v5.json");
+    EXPECT_EQ(v5.FormatVersion(), 5);
+    EXPECT_EQ(v5.IntegratedAlpha(), 0.05543352657129569);
+    EXPECT_EQ(v5.IntegratedCalibration().support, (ClassSupport{4288, 1087, 1156}));
+    EXPECT_EQ(v5.IntegratedCalibration().cutoffs, (ClassValues{1.0423551502606312, 1.2811968315141224, 1.5731369749127964}));
+    EXPECT_EQ(model.Integrated().references, v5.Integrated().references);
+    EXPECT_EQ(model.Integrated().priors, v5.Integrated().priors);
+    EXPECT_TRUE(std::ranges::equal(model.Identities(), v5.Identities(), [](const auto & left, const auto & right) {
+        return left.accession == right.accession && left.serial == right.serial && left.label == right.label;
+    }));
 }
 
 TEST(FittedClassificationModel, RejectsMissingAndMalformedCustomModels)

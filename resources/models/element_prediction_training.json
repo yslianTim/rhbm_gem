@@ -1,5 +1,5 @@
 {
-  "model_version": "atom-cno-open-set-v5",
+  "model_version": "atom-cno-open-set-v6",
   "voting_policy": "uniform",
   "datasets": [
     {
@@ -442,21 +442,71 @@
     }
   ],
   "calibration": {
-    "alpha": 0.05543352657129569,
+    "alpha": 0.05,
+    "weighting": "protein-family-balanced",
     "integrated": [
       {
-        "database": "analysis/7N8O.sqlite",
-        "model_key": "7n8o_unsharpened",
-        "source_id": "7N8O",
-        "map_processing": "unsharpened",
+        "database": "analysis/8RI8.sqlite",
+        "model_key": "8RI8",
+        "source_id": "8RI8",
+        "family": "beta-galactosidase",
+        "map_processing": "emdb-va-raw",
         "selected_chains": [
           "A",
-          "B"
+          "Y",
+          "E",
+          "F",
+          "G",
+          "H",
+          "I"
         ],
-        "nominal_emdb_resolution_angstrom": 1.93,
-        "joint_run_id": "17f72e60-7d53-48ba-8d29-02f2f59a159e",
-        "snapshot_sha256": "3b69121d1528dc946bf9c9b34e69a647fe606674c1e94acce1fb14a307ae7fac",
-        "reference_count": 6531
+        "nominal_emdb_resolution_angstrom": 1.42,
+        "joint_run_id": "cbde9157-5c92-4eda-abd9-e61e92f8b061",
+        "snapshot_sha256": "6d7ede6fcaa5368dc2ad094fe6428e8a64820073cb230a3ede7ad3efff1395cc",
+        "reference_count": 8385
+      },
+      {
+        "database": "analysis/7UUR.sqlite",
+        "model_key": "7UUR_unsharpened",
+        "source_id": "7UUR",
+        "family": "huc-hydrogenase",
+        "map_processing": "emdb-va-raw",
+        "selected_chains": [
+          "A",
+          "B",
+          "U",
+          "V",
+          "J",
+          "K",
+          "L",
+          "I",
+          "F",
+          "E",
+          "H",
+          "G"
+        ],
+        "nominal_emdb_resolution_angstrom": 1.67,
+        "joint_run_id": "53fd6d75-e52a-4fc5-ad9d-a26811042ffb",
+        "snapshot_sha256": "2e74a150ab6ec1134ce63e638b081b1f6b44331e9577c102be78c97742b01f54",
+        "reference_count": 6778
+      },
+      {
+        "database": "analysis/9HKI.sqlite",
+        "model_key": "9HKI_rawmap",
+        "source_id": "9HKI",
+        "family": "beta-galactosidase",
+        "map_processing": "emdb-va-raw",
+        "selected_chains": [
+          "A",
+          "Q",
+          "E",
+          "F",
+          "G"
+        ],
+        "nominal_emdb_resolution_angstrom": 1.9,
+        "joint_run_id": "dff00a2a-a52c-47f4-b66d-00fbb05bd30d",
+        "snapshot_sha256": "88924b68ecac8d5032e1033bf010e72d45f1a1cd0c8287920adf228663c61b10",
+        "reference_count": 9146
       }
     ]
   }

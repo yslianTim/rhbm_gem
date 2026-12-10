@@ -1,13 +1,13 @@
 # Element Prediction
 
-`element_prediction` predicts carbon, nitrogen or oxygen from Local Geometry Features and Integrated Own Signal Features computed from a SQLite v28 analysis snapshot. The default model is `atom-cno-open-set-v5`. The command reads the analysis database in read-only mode.
+`element_prediction` predicts carbon, nitrogen or oxygen from Local Geometry Features and Integrated Own Signal Features computed from a SQLite v28 analysis snapshot. The default model is `atom-cno-open-set-v6`. The command reads the analysis database in read-only mode.
 
 ```sh
 RHBM-GEM element_prediction -d joint.sqlite -k example \
     --evaluate-labels -o results -j 4
 ```
 
-The default target scope is all stored non-hydrogen Output atoms. Pass `--atom-ids FILE` to select targets by canonical atom serial, one per line. Geometry uses the full finite non-hydrogen model. Signal normalization uses the accepted Output and Buffer points from the Joint Component Estimator (JCE). Pass `--element-model-file FILE` to use a model from [element_model_training](element_model_training.md) or a compatible legacy format 4 artifact.
+The default target scope is all stored non-hydrogen Output atoms. Pass `--atom-ids FILE` to select targets by canonical atom serial, one per line. Geometry uses the full finite non-hydrogen model. Signal normalization uses the accepted Output and Buffer points from the Joint Component Estimator (JCE). Pass `--element-model-file FILE` to use a compatible format 4, 5 or 6 artifact. See the [training command](element_model_training.md) for supported calibration policies.
 
 | Feature group | Feature | Definition |
 |---|---|---|

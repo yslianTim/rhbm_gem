@@ -147,6 +147,38 @@ def main():
         assert len({s["joint_run_id"] for s in artifact["provenance"]["training_sources"]}) == 2
         assert artifact["states"]["integrated"]["columns"][0]["active"] is False
 
+        weighted = {"alpha": 0.05, "weighting": "protein-family-balanced", "integrated": [
+            {**reference, "family": "A"},
+            {"database": query.name, "model_key": "query", "family": "B"},
+        ]}
+        ids.write_text("".join(f"{i}\n" for i in range(38, 0, -1)))
+        train("weighted", 1, datasets, calibration_inputs=weighted)
+        train("weighted_parallel", 4, datasets[::-1],
+              calibration_inputs={**weighted, "integrated": weighted["integrated"][::-1]})
+        weighted_model = root / "weighted" / model.name
+        distributions = root / "weighted" / "calibration_scores.json"
+        for path in (weighted_model, distributions):
+            assert path.read_bytes() == (root / "weighted_parallel" / path.name).read_bytes()
+        weighted_artifact = json.loads(weighted_model.read_text())
+        assert weighted_artifact["format_version"] == 6
+        for key in ("configuration", "provenance", "identities", "states"):
+            assert weighted_artifact[key] == artifact[key]
+        assert weighted_artifact["rejection"]["weighting"] == weighted["weighting"]
+        weighted_sources = weighted_artifact["rejection"]["provenance"]["integrated"]
+        assert [source["weight_denominator"] for source in weighted_sources] == [2, 2]
+        assert [source["class_support"] for source in weighted_sources] == [[10, 10, 10]] * 2
+        saved_scores = json.loads(distributions.read_text())
+        assert saved_scores["model_payload_sha256"] == weighted_artifact["payload_sha256"]
+        assert list(saved_scores["sources"]) == ["calibration", "query"]
+        for source in saved_scores["sources"].values():
+            assert all(len(scores) == 10 and scores == sorted(scores) for scores in source.values())
+        assert "duplicates reconstruction" in train("duplicate_calibration", 1, datasets, success=False,
+            calibration_inputs={**weighted, "integrated": [weighted["integrated"][0],
+                {**weighted["integrated"][0], "source_id": "duplicate"}]})
+        train("weighted", 1, datasets, success=False, calibration_inputs=weighted)
+        assert weighted_model.read_bytes() == (root / "weighted_parallel" / model.name).read_bytes()
+        assert distributions.read_bytes() == (root / "weighted_parallel" / distributions.name).read_bytes()
+
         def predict(folder, *options, database=query, key="query", success=True):
             return run(executable, "element_prediction", "-d", database, "-k", key,
                        "-o", root / folder, "-v", 3, *options, success=success)
@@ -159,6 +191,12 @@ def main():
         assert "Evaluation shares" not in log
         assert "bundled model's historical" not in log
         original = csv_path("prediction").read_bytes()
+        for jobs in (1, 4):
+            predict(f"weighted_{jobs}", "--element-model-file", weighted_model, "-j", jobs)
+        assert csv_path("weighted_1").read_bytes() == csv_path("weighted_4").read_bytes()
+        for old, new in zip(csv.DictReader(original.decode().splitlines()),
+                            csv.DictReader(csv_path("weighted_1").read_text().splitlines()), strict=True):
+            assert old["candidate_element"] == new["candidate_element"]
         metadata = json.loads((root / "prediction" / "query_element_prediction_metadata.json").read_text())
         assert metadata["model_source"] == "custom"
         assert metadata["model_version"] == "smoke-v1"
@@ -243,7 +281,7 @@ def main():
             assert not csv_path(name).exists()
         invalid.write_text(json.dumps({**artifact, "configuration": artifact["configuration"] | {"voting_policy": "unsupported"}}))
         assert "unsupported voting policy" in predict("unsupported_voting", "--element-model-file", invalid, success=False)
-        for version in (1, 2, 3, 6):
+        for version in (1, 2, 3, 7):
             name = f"legacy_v{version}"
             legacy = root / f"{name}.json"
             legacy.write_text(json.dumps({"format_version": version, "model_version": "old"}))
@@ -270,11 +308,15 @@ def main():
         assert bundled["model_source"] == "bundled" and bundled["reference_count"] == 41798
         source_root = Path(__file__).resolve().parents[2]
         evidence = json.loads((source_root / "docs/developer/element-prediction-acceptance.json").read_text())
+        models = source_root / "resources/models"
+        v5, v6 = (json.loads((models / f"element_prediction_v{version}.json").read_text()) for version in (5, 6))
+        for key in ("configuration", "provenance", "identities", "states"):
+            assert v5[key] == v6[key], key
         assert evidence["formal_model"]["sha256"] == bundled["artifact_sha256"]
         assert evidence["status"]["model_adoption"] == "ADOPTED"
         assert evidence["status"]["performance_acceptance"] == "PARTIAL"
         for name, limits in evidence["reference_results"].items():
-            actual = evidence["validation"][name]["E*"]["metrics"]
+            actual = evidence["validation"][name]["v6"]["metrics"]
             for gate_set in limits.values():
                 for metric, gate in gate_set.items():
                     observed = actual[metric]

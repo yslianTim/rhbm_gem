@@ -58,7 +58,7 @@ TEST(ElementPredictionCommand, CliDefaultsToOpenSetAndWritesVerifiedReadOnlyResu
     std::ifstream sidecar(results / "query_element_prediction_metadata.json");
     const auto metadata = json::parse(sidecar).as_object();
     EXPECT_EQ(metadata.at("output_format_version").to_number<int>(), 4);
-    EXPECT_EQ(metadata.at("model_format_version").to_number<int>(), 5);
+    EXPECT_EQ(metadata.at("model_format_version").to_number<int>(), 6);
     EXPECT_EQ(metadata.at("feature_contract").as_string(), "local-geometry-integrated-own-signal-mad-v1");
     const auto & classifier = metadata.at("classifier").as_object();
     EXPECT_EQ(classifier.at("geometry").as_string(), "local-geometry-with-normalized-distance-sum");

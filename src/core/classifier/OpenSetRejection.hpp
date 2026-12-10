@@ -12,9 +12,13 @@ inline constexpr std::size_t kIntegratedRejectionNeighbors = 1, kGeometryRejecti
 inline constexpr double kLegacyIntegratedRejectionAlpha = .035, kLegacyGeometryRejectionAlpha = .01;
 inline constexpr std::string_view kLegacyRejectionMethod = "class-conditional-empirical-quantile-intersection";
 inline constexpr std::string_view kIntegratedRejectionMethod = "integrated-class-conditional-empirical-quantile";
+inline constexpr std::string_view kFamilyBalancedRejectionMethod = "integrated-class-conditional-weighted-empirical-quantile";
+inline constexpr std::string_view kFamilyBalancedWeighting = "protein-family-balanced";
+inline constexpr double kFamilyBalancedAlpha = .05;
 
 using ClassValues = std::array<double, kClassificationClasses.size()>;
 using ClassSupport = std::array<std::size_t, kClassificationClasses.size()>;
+using CalibrationClassScores = std::array<std::vector<double>, kClassificationClasses.size()>;
 
 enum class PredictionStatus { Predicted, Unknown, Ambiguous, Unavailable };
 
@@ -41,8 +45,10 @@ ClassValues ScoreIntegratedRejection(const FeatureVector & query, std::span<cons
 RejectionScores ScoreLegacyDualView(const FeatureVector & query, std::span<const FeatureVector> references,
     std::span<const std::size_t> labels);
 std::size_t EmpiricalQuantileRank(double alpha, std::size_t support);
-RejectionCalibration FitRejectionCalibration(
-    std::array<std::vector<double>, kClassificationClasses.size()> samples, double alpha);
+RejectionCalibration FitRejectionCalibration(CalibrationClassScores samples, double alpha);
+std::vector<std::size_t> FamilyWeightDenominators(std::span<const std::string> families);
+RejectionCalibration FitFamilyBalancedRejectionCalibration(std::span<const CalibrationClassScores> sources,
+    std::span<const std::size_t> weight_denominators);
 RejectionDecision DecideIntegratedRejection(const ClassValues & scores, std::size_t candidate,
     const RejectionCalibration & calibration);
 RejectionDecision DecideLegacyDualView(const RejectionScores & scores, std::size_t candidate,

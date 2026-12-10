@@ -1,32 +1,49 @@
 # RHBM-GEM Element Prediction 驗收
 
-正式採用 `atom-cno-open-set-v5`（**ADOPTED**）。以完整共同 α 斷點搜尋選出 **BEST_COMPROMISE**。分類性能為 **PARTIAL**，共 87 項適用門檻通過、8 項未通過。分類性能門檻用於診斷，模型採用依據資料完整性、數值正確性、可重現性及軟體驗證。 [完整指標、混淆矩陣與指紋](element-prediction-acceptance.json)
+正式採用 `atom-cno-open-set-v6`（**ADOPTED**）。兩個蛋白質家族等權，固定共同 α = **0.05**。性能診斷為 **PARTIAL**，95 項適用門檻有 70 項通過、25 項未達標。三組校準來源的 JCE 資格、加權分位數、可重現性與軟體驗證構成採用依據。 [完整指標、混淆矩陣與指紋](element-prediction-acceptance.json)
 
 ## 模型與校準
 
-28 組合格 Apoferritin 共 41,798 個 CNO references。C／N／O 為 24,770／6,928／10,100，包含 corrected 22FX 恢復的 Oxygen reference。名目 EMDB 解析度為 1.09–2.08 Å。以 Geometry 30-NN 取候選，Integrated 15-NN 等權投票，完整同類別 1-NN 執行拒絕。單一校準來源為 7N8O unsharpened map 的 A、B 鏈，共同 α 為 **0.05543352657129569**。 [演算法與重現指南](element-prediction.md) · [訓練 manifest](../../resources/models/element_prediction_training.json)
+28 組合格 Apoferritin 提供 41,798 筆 CNO references，C／N／O 分別為 24,770／6,928／10,100。訓練 provenance、reference identities 與序列、標準化座標、MAD scaler、class priors 和推論設定均與 v5 完全一致。Geometry 取 30 個候選，Integrated 15-NN 等權投票，Integrated 拒絕採完整同類別 1-NN。 [演算法與重現指南](element-prediction.md) · [訓練 manifest](../../resources/models/element_prediction_training.json)
 
-| 類別 | 校準支持量 | 分位排名 | Cutoff |
-|---|---:|---:|---:|
-| C | 4,288 | 4,051 | 1.0423551502606312 |
-| N | 1,087 | 1,027 | 1.2811968315141224 |
-| O | 1,156 | 1,092 | 1.5731369749127964 |
+| PDB／EMDB | 家族 | mmCIF label chains | 解析度 | 權重 | Joint Output | 合格 CNO |
+|---|---|---|---:|---:|---:|---:|
+| 8RI8／EMD-19183 | β-galactosidase | A, Y, E, F, G, H, I | 1.42 Å | 25% | 8,428 | 8,385 |
+| 7UUR／EMD-26801 | Huc hydrogenase | A, B, U, V, J, K, L, I, F, E, H, G | 1.67 Å | 50% | 6,841 | 6,778 |
+| 9HKI／EMD-52230 | β-galactosidase | A, Q, E, F, G | 1.90 Å | 25% | 9,188 | 9,146 |
 
-## 固定驗證
+三組均使用原始 EMDB VA Raw Map，通過 Width Calibration、Projected KKT、Endpoint Verification 和 Independent Replay。分別核對了選鏈、canonical atom identities、座標與 map 對齊、下載來源與檔案指紋。三組認證涵蓋全部 24,457 個非氫 Output targets，其中 24,309 個 CNO targets 全部取得合格特徵。8RI8、7UUR 和 9HKI 的重建對稱性分別為 D2、C2 和 D2。 [8RI8 重建方法與補充表](https://pmc.ncbi.nlm.nih.gov/articles/PMC11844564/pdf/#page=84) · [7UUR 沉積記錄](https://www.rcsb.org/structure/7UUR) · [9HKI 沉積記錄](https://www.rcsb.org/structure/9HKI)
 
-8DQV、6CVM、9EVX 都以原 unsharpened snapshots 重播。Pooled 只合併這三組的原始計數與排序分數。8TO5 獨立列示。7N8O 與開發資料不計入固定驗證。
+mmCIF 記錄的重建粒子數分別為 8RI8 588,492、7UUR 422,614、9HKI 305,360。9HKI 的原始影像資料登錄為 EMPIAR-12475。 [EMPIAR-12475](https://www.ebi.ac.uk/empiar/EMPIAR-12475)
 
-| PDB／EMDB | 鏈 | Targets | CNO | CNO Closed Accuracy | Known Effective Accuracy | Known False Rejection | Unknown False Acceptance |
-|---|---|---:|---:|---:|---:|---:|---:|
-| 8DQV／EMD-27661 | A, B, U, V | 6,795 | 6,756 | 99.88% | 99.50% (6,722/6,756) | 0.30% (20/6,756) | 12.82% (5/39) |
-| 6CVM／EMD-7770 | A, Y | 9,240 | 9,201 | 98.20% | 97.04% (8,929/9,201) | 0.78% (72/9,201) | 17.95% (7/39) |
-| 9EVX／EMD-50019 | A, B | 6,602 | 6,574 | 99.73% | 99.30% (6,528/6,574) | 0.23% (15/6,574) | 3.57% (1/28) |
-| Pooled | — | 22,637 | 22,531 | 99.15% | 98.44% (22,179/22,531) | 0.47% (107/22,531) | 12.26% (13/106) |
-| 8TO5／EMD-41435 | A, B, M, N | 4,822 | 4,807 | 99.92% | 99.23% (4,770/4,807) | 0.40% (19/4,807) | 26.67% (4/15) |
+| 類別 | 8RI8 support | 7UUR support | 9HKI support | v5 cutoff | v6 cutoff |
+|---|---:|---:|---:|---:|---:|
+| C | 5,166 | 4,155 | 5,184 | 1.0423551502606312 | 0.2322544940906378 |
+| N | 1,443 | 1,104 | 1,450 | 1.2811968315141224 | 0.5715290848996684 |
+| O | 1,776 | 1,519 | 2,512 | 1.5731369749127964 | 0.3864454410298638 |
+
+每個 reconstruction 使用自己的 run-local medians，再套用同一 frozen training scaler。獨立以有理數重算三個加權 ECDF 階梯，確認每個 cutoff 下方的累積質量小於 0.95，包含 cutoff 時達到 0.95。 [各來源 CNO 分數](../../resources/models/element_prediction_v6_calibration_scores.json)
+
+## 固定驗證與補充診斷
+
+固定三組重播 v5 基準的 unsharpened snapshots 和原選鏈。`validation_set_list.txt` 另列 Raw Maps 與擴大選鏈。8DQV 與 7UUR 屬同研究的 Huc 不同重建，原論文報告使用兩組資料，粒子層級的重疊情形未確認。6CVM 與 8RI8、9HKI 同為 β-galactosidase，分屬不同研究。9EVX 的 Photosystem II 與 8TO5 的 phycobilisome 分屬兩個未納入校準的家族。7N8O 是 v5 歷史校準資料，列為補充診斷。 [Huc 研究](https://www.nature.com/articles/s41586-023-05781-7) · [6CVM](https://www.rcsb.org/structure/6CVM) · [9EVX](https://www.rcsb.org/structure/9EVX) · [8TO5](https://www.rcsb.org/structure/8TO5)
+
+表內箭頭為 v5 → v6。Pooled 按三組固定驗證的原始分子和分母合併，8TO5 和 7N8O 獨立列示。
+
+| 資料 | 角色 | Closed Accuracy | KEA | KFR | UFA |
+|---|---|---:|---:|---:|---:|
+| 8DQV | 同家族、同研究跨重建 | 99.88% | 99.50% → 95.50% | 0.30% → 3.51% | 12.82% → 2.56% (5 → 1／39) |
+| 6CVM | 同家族、跨研究 | 98.20% | 97.04% → 91.84% | 0.78% → 5.30% | 17.95% → 2.56% (7 → 1／39) |
+| 9EVX | 跨家族 | 99.73% | 99.30% → 95.07% | 0.23% → 3.39% | 3.57% → 0.00% (1 → 0／28) |
+| **Pooled** | **合併固定驗證** | **99.15%** | **98.44% → 93.88%** | **0.47% → 4.21%** | **12.26% → 1.89% (13 → 2／106)** |
+| 8TO5 | 補充跨家族 | 99.92% | 99.23% → 95.67% | 0.40% → 2.81% | 26.67% → 0.00% (4 → 0／15) |
+| 7N8O | 歷史校準診斷 | 98.97% | 93.52% → 76.10% | 4.32% → 19.34% | 17.86% → 3.57% (5 → 1／28) |
+
+五組共 34,018 筆預測的 candidate element、票數、prior-adjusted scores 及 Integrated nonconformity 逐筆相同。三個新 cutoff 均降低，固定組按真實元素計算的 KFR 分別為 C 4.41%、N 2.63%、O 4.78%。9EVX 的 KEA 降低 4.23 個百分點，8TO5 的 15 個未知元素在 v6 都被判為 Unknown。8DQV 的結果反映此校準設定與同研究重建下的表現，研究設計無法分離家族關聯的因果效應。
 
 ## 性能參考門檻
 
-以下絕對門檻與 v4 工程非劣性容許退化沿用歷史契約。非劣性以相同 query identities 與 feature inputs 的 B0 結果為基準。JSON 同時提供 corrected 七組 B0c 的配對比較。 [歷史 v4 驗收紀錄](https://github.com/yslianTim/rhbm_gem/blob/65b72fcb58fe9b90eee91193072632031fd12260/docs/developer/element-prediction-acceptance.md)
+沿用歷史絕對門檻及相對 B0 的容許退化。JSON 保留 B0c 的配對診斷與 v5 歷史選擇證據。Known False Rejection 計 CNO 被判 Unknown 的比例，Known Abstention 同時計入 Ambiguous 和 Unavailable。 [歷史 v4 驗收紀錄](https://github.com/yslianTim/rhbm_gem/blob/65b72fcb58fe9b90eee91193072632031fd12260/docs/developer/element-prediction-acceptance.md)
 
 | 指標 | 絕對門檻 | B0 可容許退化 |
 |---|---:|---:|
@@ -43,21 +60,8 @@
 | Known False Rejection | ≤5.00% | — |
 | OSCR | — | 0.50 pp |
 
-### 未達標項目
-
-| 資料 | 門檻類型 | 指標 | 實際 | 要求 | 差距 | 狀態 |
-|---|---|---|---:|---:|---:|---|
-| 6CVM | 絕對 | S Unknown Recall | 82.05% | ≥85.00% | -2.949 pp | **FAIL** |
-| 6CVM | 絕對 | Other Unknown Recall | 82.05% | ≥85.00% | -2.949 pp | **FAIL** |
-| 6CVM | 絕對 | Unknown False Acceptance | 17.95% | ≤15.00% | -2.949 pp | **FAIL** |
-| 6CVM | 相對 B0 | Closed-set Accuracy | 98.20% | ≥98.26% | -0.065 pp | **FAIL** |
-| 6CVM | 相對 B0 | OSCR | 96.35% | ≥96.97% | -0.617 pp | **FAIL** |
-| 8TO5 | 絕對 | S Unknown Recall | 73.33% | ≥85.00% | -11.667 pp | **FAIL** |
-| 8TO5 | 絕對 | Other Unknown Recall | 73.33% | ≥85.00% | -11.667 pp | **FAIL** |
-| 8TO5 | 絕對 | Unknown False Acceptance | 26.67% | ≤15.00% | -11.667 pp | **FAIL** |
-
-所有適用門檻的實際值、差距、PASS／FAIL／N/A 都記錄在 JSON。Known False Rejection 只計入 CNO 被判 Unknown，Known Abstention 另外包含 Ambiguous 與 Unavailable。6CVM 有 166／9,201 個 closed-set 錯誤，較 B0 多 29 個，相對門檻差約六個正確候選。其硫誤接受為 7／39，8TO5 為 4／15。OSCR 的差距同時受候選正確性與相容性分數排序影響。由於非 CNO 驗證支持量有限，固定組的誤接受率應與分子及分母一起解讀。 [逐項結果](element-prediction-acceptance.json)
+6CVM 的 KFR 為 5.30%（488／9,201），高出絕對門檻 0.30 個百分點。其餘 24 項未達標為相對 B0 的診斷。所有固定組及 8TO5 的未知元素誤接受率均低於 15%。α、家族權重及來源採用預先指定的設定。 [逐項 PASS、FAIL、N/A、實際值與差距](element-prediction-acceptance.json)
 
 ## 可重現性
 
-正式 manifest 以 1 與 4 workers 重訓得到相同 model artifact SHA-256。格式 4 的歷史預測 CSV 指紋與已封存結果一致。固定驗證的兩種 worker 設定亦產生相同 CSV。 [檔案與預測指紋](element-prediction-acceptance.json)
+三組 Raw Map 以 `potential_analysis` 重跑均通過認證，Joint endpoint 與正式 manifest 所鎖定快照一致，逐原子的 CNO 校準分數完全重現。正式 manifest 以 1 和 4 workers 重訓得到位元組相同的模型與校準分數。五組驗證與診斷的 v6 預測 CSV 在兩種 worker 設定下位元組相同。原 v5 manifest 重建結果及四組 v5 預測 CSV 與歷史指紋一致。Release build、完整 CTest 和 Installed Consumer 驗證通過。 [模型、快照和 CSV 指紋](element-prediction-acceptance.json)

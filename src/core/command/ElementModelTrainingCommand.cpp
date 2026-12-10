@@ -43,11 +43,18 @@ void TrainElementModel(const ElementModelTrainingRequest & request)
         throw std::invalid_argument("Training manifest requires Integrated calibration.");
     const auto & settings = calibration->as_object();
     const auto * sources = settings.if_contains("integrated");
-    if (settings.size() != 2 || !settings.contains("alpha") ||
-        !sources || !sources->is_array() || sources->as_array().size() != 1)
-        throw std::invalid_argument("Training manifest requires a common alpha and exactly one Integrated calibration source.");
+    const bool family_balanced = settings.contains("weighting");
+    if (settings.size() != (family_balanced ? 3 : 2) || !settings.contains("alpha") ||
+        !sources || !sources->is_array() || sources->as_array().empty())
+        throw std::invalid_argument("Training manifest requires a common alpha and Integrated calibration sources.");
+    if (family_balanced && NonEmptyString(settings, "weighting") != kFamilyBalancedWeighting)
+        throw std::invalid_argument("Unsupported Integrated calibration weighting in the training manifest.");
+    if (!family_balanced && sources->as_array().size() != 1)
+        throw std::invalid_argument("Multiple Integrated calibration sources require family-balanced weighting.");
     const auto alpha = settings.at("alpha").to_number<double>();
     static_cast<void>(EmpiricalQuantileRank(alpha, 1));
+    if (family_balanced && alpha != kFamilyBalancedAlpha)
+        throw std::invalid_argument("Family-balanced calibration requires alpha 0.05.");
     if (const auto * voting = manifest.if_contains("voting_policy");
         voting && (!voting->is_string() || voting->as_string() != kClassificationVotingPolicy))
         throw std::invalid_argument("Unsupported voting policy in the training manifest.");
@@ -80,7 +87,8 @@ void TrainElementModel(const ElementModelTrainingRequest & request)
                 Logger::Log(LogLevel::Warning, "Training source " + source + " uses a simulated map.");
             const auto map_processing = dataset.contains("map_processing") ?
                 NonEmptyString(dataset, "map_processing") : "unknown";
-            const auto report = calibration_source ? trainer.AddCalibrationDataset(source, *model, serials, map_processing) :
+            const auto report = calibration_source ? trainer.AddCalibrationDataset(source, *model, serials, map_processing,
+                family_balanced ? NonEmptyString(dataset, "family") : std::string{}) :
                 trainer.AddDataset(source, *model, serials, map_processing);
             if (const auto * count = dataset.if_contains("reference_count"); count &&
                 count->to_number<std::size_t>() != report.qualified_count)
@@ -99,12 +107,13 @@ void TrainElementModel(const ElementModelTrainingRequest & request)
         }
     };
     for (const auto & dataset : datasets) read_dataset(dataset, false);
-    read_dataset(sources->as_array().front(), true);
+    for (const auto & source : sources->as_array()) read_dataset(source, true);
 
-    const auto model = trainer.Fit(version, alpha, request.job_count);
+    json::object distributions;
+    const auto model = trainer.Fit(version, alpha, request.job_count, distributions);
     for (const auto & warning : model.FeatureActivityWarnings()) Logger::Log(LogLevel::Warning, warning);
     const auto path = request.output_dir / "custom_element_model.json";
-    model.Save(path);
+    model.Save(path, distributions);
     std::ostringstream log;
     log << "Saved fitted element model to " << path.string() << '\n'
         << "Model version: " << model.Version() << '\n'

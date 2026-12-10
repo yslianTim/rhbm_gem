@@ -32,7 +32,7 @@ constexpr std::array<std::string_view, 28> kAccessions{
     "8CPU", "8CPV", "8CPW", "8CPX", "8EMQ", "8EN7", "8F49", "8J5A", "8RQB", "8T4Q",
     "9IUY", "9JQC", "9JQD", "9SJR", "9SJS", "9SJU", "9SJV", "9WAL"};
 constexpr std::array<int, 5> kLayout{0, 1, 4, 5, 6};
-constexpr char kModelFile[] = "element_prediction_v5.json";
+constexpr char kModelFile[] = "element_prediction_v6.json";
 
 void Require(bool condition, std::string_view detail)
 {
@@ -97,6 +97,36 @@ json::array QuantileRanks(double alpha, const ClassSupport & support)
     json::array result;
     for (const auto n : support) result.emplace_back(EmpiricalQuantileRank(alpha, n));
     return result;
+}
+
+void ValidateWeightedCalibration(const json::array & sources, ClassSupport remaining)
+{
+    std::vector<std::string> families;
+    std::string_view previous_id;
+    for (const auto & item : sources)
+    {
+        const auto & source = item.as_object();
+        const auto & id = source.at("source_id").as_string();
+        Require(id > previous_id, "invalid calibration source order or duplicate source ID");
+        previous_id = id;
+        families.emplace_back(source.at("family").as_string());
+        auto qualified = source.at("qualified_count").to_number<std::size_t>();
+        const auto & support = source.at("class_support").as_array();
+        Require(support.size() == remaining.size(), "invalid source class support");
+        for (std::size_t label = 0; label < remaining.size(); ++label)
+        {
+            const auto n = support[label].to_number<std::size_t>();
+            Require(n && n <= qualified && n <= remaining[label], "invalid source class support");
+            qualified -= n;
+            remaining[label] -= n;
+        }
+        Require(qualified == 0, "source class support differs from qualified count");
+    }
+    Require(remaining == ClassSupport{}, "Integrated calibration support differs from provenance");
+    const auto denominators = FamilyWeightDenominators(families);
+    for (std::size_t i = 0; i < sources.size(); ++i)
+        Require(sources[i].as_object().at("weight_denominator").to_number<std::size_t>() == denominators[i],
+            "invalid calibration source weight");
 }
 
 json::object WriteState(const FittedClassificationState & state)
@@ -314,8 +344,9 @@ FittedClassificationModel FittedClassificationModel::Load(const fs::path & path,
     const auto version = artifact.at("format_version").as_int64();
     const auto & model_version = artifact.at("model_version").as_string();
     const bool legacy = version == kLegacyClassificationFormatVersion;
-    Require(version == kClassificationFormatVersion || (legacy && !bundled),
-        "incompatible artifact format version (supported: v4 custom, v5). Retrain using element_model_training.");
+    const bool family_balanced = version == kFamilyBalancedClassificationFormatVersion;
+    Require(family_balanced || (!bundled && (legacy || version == kClassificationFormatVersion)),
+        "incompatible artifact format version (supported: 4 custom, 5, 6). Retrain using element_model_training.");
     Require(!model_version.empty() && (!bundled || model_version == kClassificationModelVersion), "invalid model identity");
     Require(artifact.at("feature_contract").as_string() == kClassificationFeatureContract &&
         artifact.at("numeric_encoding").as_string() == "ieee754-binary64-hex-bits" &&
@@ -355,8 +386,7 @@ FittedClassificationModel FittedClassificationModel::Load(const fs::path & path,
     const auto * rejection = artifact.if_contains("rejection");
     Require(rejection && rejection->is_object(), "missing rejection calibration");
     const auto & calibration = rejection->as_object();
-    Require(calibration.at("method").as_string() == (legacy ? kLegacyRejectionMethod : kIntegratedRejectionMethod),
-        "incompatible rejection method");
+    model.m_family_balanced = family_balanced;
     const auto & integrated = calibration.at("integrated").as_object();
     model.m_integrated_alpha = legacy ? kLegacyIntegratedRejectionAlpha : ReadBinary64(integrated.at("alpha"));
     model.m_integrated_calibration = ReadCalibration(integrated, kIntegratedRejectionNeighbors, model.m_integrated_alpha);
@@ -371,17 +401,28 @@ FittedClassificationModel FittedClassificationModel::Load(const fs::path & path,
     }
     else
     {
-        Require(calibration.size() == 3 && model.m_calibration_provenance.size() == 1 && sources.size() == 1,
-            "Integrated-only rejection requires exactly one calibration source and exclusively Integrated state");
+        Require(model.m_calibration_provenance.size() == 1 && calibration.size() == (family_balanced ? 4 : 3),
+            "Integrated-only rejection requires exclusively Integrated state");
         const auto & support = model.m_integrated_calibration.support;
-        Require(integrated.size() == 5 &&
-            integrated.at("ranks") == QuantileRanks(model.m_integrated_alpha, support), "invalid Integrated quantile ranks");
-        const auto qualified = sources.front().as_object().at("qualified_count").to_number<std::size_t>();
-        Require(support[0] <= qualified && support[1] <= qualified - support[0] &&
-            support[2] == qualified - support[0] - support[1], "Integrated calibration support differs from provenance");
+        if (family_balanced)
+        {
+            Require(integrated.size() == 4 && model.m_integrated_alpha == kFamilyBalancedAlpha &&
+                calibration.at("weighting").as_string() == kFamilyBalancedWeighting, "invalid weighted calibration policy");
+            ValidateWeightedCalibration(sources, support);
+        }
+        else
+        {
+            Require(sources.size() == 1, "unweighted calibration requires exactly one source");
+            Require(integrated.size() == 5 &&
+                integrated.at("ranks") == QuantileRanks(model.m_integrated_alpha, support), "invalid Integrated quantile ranks");
+            const auto qualified = sources.front().as_object().at("qualified_count").to_number<std::size_t>();
+            Require(support[0] <= qualified && support[1] <= qualified - support[0] &&
+                support[2] == qualified - support[0] - support[1], "Integrated calibration support differs from provenance");
+        }
         Require(model.m_provenance.at("class_counts") == json::value_from(model.m_class_counts),
             "training class support differs from provenance");
     }
+    Require(calibration.at("method").as_string() == model.RejectionMethod(), "incompatible rejection method");
     model.ValidateGeometryActivity();
     const auto * checksum = artifact.if_contains("payload_sha256");
     Require(checksum && checksum->is_string(), "missing artifact integrity digest");
@@ -391,17 +432,24 @@ FittedClassificationModel FittedClassificationModel::Load(const fs::path & path,
     return model;
 }
 
+std::string_view FittedClassificationModel::RejectionMethod() const
+{
+    if (m_legacy_geometry_calibration) return kLegacyRejectionMethod;
+    return m_family_balanced ? kFamilyBalancedRejectionMethod : kIntegratedRejectionMethod;
+}
+
 json::object FittedClassificationModel::RejectionMetadata() const
 {
     const auto view = [](const RejectionCalibration & state, std::size_t neighbors, double alpha) {
         return json::object{{"neighbors", neighbors}, {"alpha", alpha},
             {"support", json::value_from(state.support)}, {"cutoffs", json::value_from(state.cutoffs)}};
     };
-    json::object result{{"method", m_legacy_geometry_calibration ? kLegacyRejectionMethod : kIntegratedRejectionMethod},
+    json::object result{{"method", RejectionMethod()},
         {"provenance", m_calibration_provenance},
         {"integrated", view(m_integrated_calibration, kIntegratedRejectionNeighbors, m_integrated_alpha)}};
     if (m_legacy_geometry_calibration)
         result["geometry"] = view(*m_legacy_geometry_calibration, kGeometryRejectionNeighbors, kLegacyGeometryRejectionAlpha);
+    else if (m_family_balanced) result["weighting"] = kFamilyBalancedWeighting;
     else result.at("integrated").as_object()["ranks"] = QuantileRanks(m_integrated_alpha, m_integrated_calibration.support);
     return result;
 }
@@ -423,7 +471,7 @@ FittedClassificationModel FittedClassificationModel::LoadBundled()
     throw std::runtime_error("Cannot locate bundled classification model " + std::string(kModelFile) + ".");
 }
 
-void FittedClassificationModel::Save(const fs::path & path) const
+void FittedClassificationModel::Save(const fs::path & path, const json::object & distributions) const
 {
     json::array identities;
     identities.reserve(m_identities.size());
@@ -441,7 +489,7 @@ void FittedClassificationModel::Save(const fs::path & path) const
             {"ties", "accession-serial-and-class-order"}, {"missing_signal", "unavailable"}}},
         {"provenance", m_provenance}, {"identities", std::move(identities)},
         {"states", json::object{{"integrated", WriteState(m_integrated)}}},
-        {"rejection", json::object{{"method", m_legacy_geometry_calibration ? kLegacyRejectionMethod : kIntegratedRejectionMethod},
+        {"rejection", json::object{{"method", RejectionMethod()},
             {"provenance", m_calibration_provenance},
             {"integrated", WriteCalibration(m_integrated_calibration, kIntegratedRejectionNeighbors, m_integrated_alpha)}}}};
     auto & rejection = artifact.at("rejection").as_object();
@@ -450,7 +498,8 @@ void FittedClassificationModel::Save(const fs::path & path) const
     else
     {
         artifact.at("configuration").as_object()["voting_policy"] = kClassificationVotingPolicy;
-        rejection.at("integrated").as_object()["ranks"] = QuantileRanks(m_integrated_alpha, m_integrated_calibration.support);
+        if (m_family_balanced) rejection["weighting"] = kFamilyBalancedWeighting;
+        else rejection.at("integrated").as_object()["ranks"] = QuantileRanks(m_integrated_alpha, m_integrated_calibration.support);
     }
     artifact["payload_sha256"] = Digest(json::serialize(artifact));
 
@@ -458,6 +507,8 @@ void FittedClassificationModel::Save(const fs::path & path) const
     if (!fs::create_directory(staging))
         throw std::runtime_error("Fitted model output is already staged at " + staging.string());
     const auto staged_file = staging / "model.json";
+    const auto scores_file = path.parent_path() / "calibration_scores.json";
+    bool scores_published = false;
     try
     {
         std::ofstream out;
@@ -466,12 +517,23 @@ void FittedClassificationModel::Save(const fs::path & path) const
         out << json::serialize(artifact) << '\n';
         out.close();
         static_cast<void>(Load(staged_file));
+        if (!distributions.empty())
+        {
+            const auto staged_scores = staging / scores_file.filename();
+            out.open(staged_scores, std::ios::binary);
+            out << json::serialize(json::object{{"model_payload_sha256", artifact.at("payload_sha256")},
+                {"sources", distributions}}) << '\n';
+            out.close();
+            fs::create_hard_link(staged_scores, scores_file);
+            scores_published = true;
+        }
         // Publish the complete file atomically and refuse to replace an existing path.
         fs::create_hard_link(staged_file, path);
     }
     catch (...)
     {
         std::error_code ignored;
+        if (scores_published) fs::remove(scores_file, ignored);
         fs::remove_all(staging, ignored);
         throw;
     }

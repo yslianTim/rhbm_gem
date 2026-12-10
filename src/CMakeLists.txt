@@ -159,7 +159,7 @@ target_link_libraries(rhbm_gem PUBLIC rhbm_gem_dependencies)
 rhbm_gem_prepare_openmp_for_appleclang()
 target_link_libraries(rhbm_gem PRIVATE "$<BUILD_INTERFACE:CompilerFlags>" ${CMAKE_DL_LIBS})
 set(_classification_model_dir "${CMAKE_INSTALL_DATADIR}/${PROJECT_NAME}/models")
-foreach(_model IN ITEMS element_prediction_v5.json element_prediction_v4.json)
+foreach(_model IN ITEMS element_prediction_v6.json element_prediction_v5.json element_prediction_v4.json)
     set(_classification_model "${PROJECT_SOURCE_DIR}/resources/models/${_model}")
     configure_file("${_classification_model}"
         "${PROJECT_BINARY_DIR}/share/${PROJECT_NAME}/models/${_model}" COPYONLY)

@@ -20,29 +20,29 @@ For experimental map fitting, JCE uses a common Gaussian and charge-kernel model
 
 ## Rejection and score contracts
 
-The bundled model uses **Integrated Class-conditional Empirical Quantile Rejection** (整合特徵類別條件式經驗分位數拒絕法). For each CNO class, its Integrated nonconformity is the minimum squared Euclidean distance over the complete same-class reference population in the frozen five-dimensional coordinate space. The Geometry candidate list is used for voting only.
+The bundled model uses **Integrated Class-conditional Weighted Empirical Quantile Rejection**. For each CNO class, its Integrated nonconformity is the minimum squared Euclidean distance over the complete same-class reference population in the frozen five-dimensional coordinate space. The Geometry candidate list is used for voting only.
 
-For each class, use the nearest same-class calibration distances sorted as \(d_1,\ldots,d_n\). The cutoff is the observed order statistic \(d_{\lceil(1-\alpha)n\rceil}\) with a one-based rank, a common binary64 \(0\leq\alpha<1\), and positive support in every class. Duplicate scores retain their rank positions. The official calibration source is the unsharpened 7N8O reconstruction, chains A and B, and the common α is **0.05543352657129569**.
+Each calibration reconstruction supplies its own run-local signal medians before transformation by the frozen reference MAD scaler. For each class, assign each reconstruction equal mass within its family, and give each family equal mass in the mixture. A reconstruction in a family of size \(m\) among \(F\) families assigns each of its \(n_e\) class-\(e\) scores mass \(1/(F m n_e)\). The cutoff is the smallest observed score whose cumulative mass reaches \(19/20\) at common \(\alpha=0.05\). Exact integer mass comparison preserves a step at exactly 95%. Tied scores share the same CDF step. Each source must have positive support for all three classes.
 
-| Class | 7N8O support | Rank | Cutoff |
-|---|---:|---:|---:|
-| C | 4,288 | 4,051 | 1.0423551502606312 |
-| N | 1,087 | 1,027 | 1.2811968315141224 |
-| O | 1,156 | 1,092 | 1.5731369749127964 |
+| Class | 8RI8 (25%) | 7UUR (50%) | 9HKI (25%) | Cutoff |
+|---|---:|---:|---:|---:|
+| C | 5,166 | 4,155 | 5,184 | 0.2322544940906378 |
+| N | 1,443 | 1,104 | 1,450 | 0.5715290848996684 |
+| O | 1,776 | 1,519 | 2,512 | 0.3864454410298638 |
 
 An element is compatible if its observed distance is at or below its cutoff. A compatible voting candidate yields Predicted. A nonempty compatible set with an incompatible candidate yields Ambiguous. An empty set yields Unknown. Missing Geometry or Own Signal yields Unavailable. The class compatibility value \(q/(q+D)\) equals 0.5 when the cutoff and distance are both zero. AUROC ranks by maximum class compatibility. OSCR ranks by candidate-class compatibility. These values describe cutoff-relative distances and have no probability or nominal coverage interpretation.
 
 ## Model artifact and reproducibility
 
-The default `atom-cno-open-set-v5` artifact is installed as `share/RHBM_GEM/models/element_prediction_v5.json`. Format 5 records the rejection method, common α, single calibration provenance entry, per-class supports and ranks, three cutoffs, uniform voting, ordered reference identities, and frozen MAD coordinates and priors. Scientific values use hexadecimal binary64 encoding. The payload SHA-256 covers the compact serialization without the digest field. The bundled model additionally pins the complete file SHA-256. Custom training requires at least 30 references in total and representation of every CNO class.
+The default `atom-cno-open-set-v6` artifact is installed as `share/RHBM_GEM/models/element_prediction_v6.json`. Format 6 records the weighted-quantile method, family weighting policy, common α and three cutoffs. Its source provenance includes each family, class support and effective weight as `1 / weight_denominator`. It retains ordered identities, frozen MAD coordinates and priors, and uniform voting. Scientific values use hexadecimal binary64 encoding. The payload SHA-256 covers the compact serialization without the digest field. The bundled model additionally pins the complete file SHA-256. Custom training requires at least 30 references in total and representation of every CNO class.
 
-Format 4 remains loadable with `--element-model-file`, including the installed `element_prediction_v4.json`. Format 4 uses the legacy Dual-view Class-conditional Empirical Quantile Intersection and its original Geometry 15-NN mean-distance and Integrated 1-NN cutoffs. Format 5 training and prediction use only Integrated rejection.
+The installed format 4 and 5 artifacts remain loadable with `--element-model-file`. Format 4 uses the legacy dual-view rejection and its original Geometry 15-NN mean-distance and Integrated 1-NN cutoffs. Format 5 uses single-source Integrated rejection at order statistic \(\lceil(1-\alpha)n_e\rceil\). The [v5 manifest](https://github.com/yslianTim/rhbm_gem/blob/2e764264a7123c5379cd2fb7063b51f2dcf486db/resources/models/element_prediction_training.json) pins the historical 7N8O calibration snapshot and α.
 
 Training uses 28 qualified Apoferritin reconstructions and all 41,798 CNO references (24,770 C, 6,928 N, and 10,100 O). Their nominal EMDB resolutions span 1.09–2.08 Å. The population includes 24 original VA Raw Maps, two resolution-matched VA Raw LPF maps, and two depositor unsharpened maps. The resolution span describes the training data.
 
 Prefer an author-provided unsharpened map, then VA Raw. Use qualified raw data as supplied. Resolution-matched LPF is used only when warranted by signal quality and followed by full JCE qualification. Apply it once and preserve the original maps. The training policy does not add sharpening, masking, or resampling. [JCE map selection policy](commands/potential_analysis.md#unsharpened-map-selection-policy)
 
-Copy the [training manifest](../../resources/models/element_prediction_training.json) to a working directory, with the specified read-only SQLite v28 snapshots in its relative `analysis/` subdirectory. The manifest pins snapshot digests, Joint run IDs, and qualified support, including the corrected 22FX snapshot. Rebuild with `RHBM-GEM element_model_training --training-manifest element_prediction_training.json -o fitted -j 4`. [Training and validation provenance](element-prediction-acceptance.json)
+Copy the [training manifest](../../resources/models/element_prediction_training.json) to a working directory, with the specified read-only SQLite v28 snapshots in its relative `analysis/` subdirectory. The manifest pins snapshot digests, Joint run IDs, and qualified support, including the corrected 22FX snapshot. Rebuild with `RHBM-GEM element_model_training --training-manifest element_prediction_training.json -o fitted -j 4`. Training also emits a sidecar of sorted per-source CNO calibration scores keyed to the artifact's payload digest. [Published calibration scores](../../resources/models/element_prediction_v6_calibration_scores.json) · [Training and validation provenance](element-prediction-acceptance.json)
 
 ## Reporting and acceptance
 
@@ -50,4 +50,4 @@ Copy the [training manifest](../../resources/models/element_prediction_training.
 
 Output metadata format 4 records model and CSV integrity, cutoffs, provenance, count and timing data. The `classifier` object identifies the feature groups as `local-geometry-with-normalized-distance-sum` and `integrated-jce-own-signal`. Its `feature_names` array lists the five feature identifiers in the order above. The legacy model retains output metadata format 3 and its Geometry rejection columns. The top-level `feature_contract` field identifies the serialized contract of the fitted model.
 
-The common α was selected using 18 held-out Apoferritin reconstruction families and three cross-protein development sources (6DRV, 8B0X, 9E0J). The model was frozen before evaluation on the three fixed benchmarks (8DQV, 6CVM, 9EVX). 8TO5 is reported independently as a phycobilisome transfer case. Unknown false acceptance and per-element recall depend on the query population. See the [acceptance report](element-prediction-acceptance.md) for gates, counts, reproducibility and the scope of the transfer evidence.
+The v6 policy fixes α and the family weights before evaluation. The three fixed unsharpened benchmarks are 8DQV, 6CVM and 9EVX. 8TO5 is a supplementary transfer case and 7N8O is a diagnostic replay of the v5 calibration source. Unknown false acceptance and per-element recall depend on the query population. [Acceptance results and dataset relationships](element-prediction-acceptance.md)

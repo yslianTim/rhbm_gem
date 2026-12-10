@@ -23,8 +23,8 @@ public:
     ClassificationTrainingReport AddDataset(std::string source_id, const ModelObject & model,
         std::span<const int> serials = {}, std::string_view map_processing = "unknown");
     ClassificationTrainingReport AddCalibrationDataset(std::string source_id,
-        const ModelObject & model, std::span<const int> serials = {}, std::string_view map_processing = "unknown");
-    FittedClassificationModel Fit(std::string model_version, double alpha, int jobs = 1);
+        const ModelObject & model, std::span<const int> serials, std::string_view map_processing, std::string family);
+    FittedClassificationModel Fit(std::string model_version, double alpha, int jobs, boost::json::object & distributions);
 
 private:
     struct Reference
@@ -40,8 +40,13 @@ private:
         std::size_t label{};
         ClassificationFeatures features;
     };
-    boost::json::object m_calibration_source;
-    std::vector<CalibrationObservation> m_calibration;
+    struct CalibrationSource
+    {
+        boost::json::object provenance;
+        std::vector<CalibrationObservation> observations;
+        std::string family;
+    };
+    std::map<std::string, CalibrationSource> m_calibration;
 };
 
 } // namespace core::classifier
