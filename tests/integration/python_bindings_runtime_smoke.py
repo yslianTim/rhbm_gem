@@ -169,8 +169,10 @@ def assert_request_objects_are_usable() -> None:
         )
     display = m.PotentialDisplayRequest()
     assert not hasattr(display, "map_file_path")
-    display.painter_choice = m.PainterType.GAUS
     assert display.painter_choice == m.PainterType.GAUS
+    assert int(m.PainterType.SIGNAL) == 5
+    display.painter_choice = m.PainterType.SIGNAL
+    assert display.painter_choice == m.PainterType.SIGNAL
 
     if UMAP_ENABLED:
         umap = m.AtomFeatureEmbeddingRequest()

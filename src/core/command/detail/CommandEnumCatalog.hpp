@@ -22,11 +22,12 @@ struct CommandEnumTraits;
 template <>
 struct CommandEnumTraits<PainterType>
 {
-    inline static constexpr std::array<CommandEnumDefinition<PainterType, 2>, 4> kOptions{{
+    inline static constexpr std::array<CommandEnumDefinition<PainterType, 2>, 5> kOptions{{
         { PainterType::GAUS, "GAUS", { "0", "gaus" } },
         { PainterType::ATOM, "ATOM", { "4", "atom" } },
         { PainterType::COMPARISON, "COMPARISON", { "2", "comparison" } },
-        { PainterType::DEMO, "DEMO", { "3", "demo" } }
+        { PainterType::DEMO, "DEMO", { "3", "demo" } },
+        { PainterType::SIGNAL, "SIGNAL", { "5", "signal" } }
     }};
 };
 

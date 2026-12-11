@@ -1,4 +1,5 @@
 #include "painter/detail/PotentialPlotBuilder.hpp"
+#include "painter/detail/SignalPlotData.hpp"
 
 #include <rhbm_gem/data/object/AtomLocalPotentialView.hpp>
 #include <rhbm_gem/data/object/AtomObject.hpp>
@@ -106,7 +107,8 @@ ResidueQScoreMap CollectResidueQScores(const ModelObject & model, QScoreMode mod
         const auto view=AtomLocalPotentialView::For(*atom);
         // Preserve Blue's published endpoint eligibility and stored scalar.
         if (!view.IsAvailable() || !view.HasJointStageModel() ||
-            view.GetJointStageEstimate().source.role==FittingRole::ExternalHalo) continue;
+            view.GetJointStageEstimate().source.role==FittingRole::ExternalHalo ||
+            view.GetJointStageEstimate().source.role==FittingRole::BufferTarget) continue;
         std::optional<double> score;
         if (mode==QScoreMode::Standard) score=atom->GetStandardQScore();
         else if (const auto & q=view.GetPostJointQScore(); q && q->scores && q->status==EvidenceStatus::Available)
@@ -411,9 +413,9 @@ std::unique_ptr<TGraphErrors> PotentialPlotBuilder::CreateJointStageParameterSca
     for (auto & atom : model_object->GetSelectedAtoms())
     {
         if (atom->GetElement() != element) continue;
-        const auto entry{ AtomLocalPotentialView::For(*atom) };
-        if (!entry.IsAvailable() || !entry.HasJointStageModel() || entry.GetJointStageEstimate().source.role == FittingRole::ExternalHalo) continue;
-        const auto & result{ entry.GetJointStageModel() };
+        const auto * stage{ painter_internal::GetJointOutputEstimate(*atom) };
+        if (!stage || !stage->point) continue;
+        const auto & result{ *stage->point };
         switch (choice)
         {
             case 0:
@@ -428,7 +430,7 @@ std::unique_ptr<TGraphErrors> PotentialPlotBuilder::CreateJointStageParameterSca
             default:
                 throw std::runtime_error("Choice is invalid.");
         }
-        const auto & uncertainty=entry.GetJointStageEstimate().uncertainty;
+        const auto & uncertainty=stage->uncertainty;
         if (uncertainty.status==EvidenceStatus::Available && uncertainty.covariance)
         {
             const auto & covariance=*uncertainty.covariance;
@@ -579,7 +581,7 @@ std::unique_ptr<TGraphErrors> PotentialPlotBuilder::CreateCOMDistanceToGausEstim
 }
 
 std::unique_ptr<TGraphErrors> PotentialPlotBuilder::CreateAtomXYPositionTomographyGraph(
-    double normalized_z_pos, double z_ratio_window, bool com_center)
+    double normalized_z_pos, double z_ratio_window, bool com_center, bool selected_joint_outputs)
 {
     if (IsModelObjectAvailable() == false)
     {
@@ -595,16 +597,20 @@ std::unique_ptr<TGraphErrors> PotentialPlotBuilder::CreateAtomXYPositionTomograp
     auto z_window_min{ z_pos - window_width };
     auto z_window_max{ z_pos + window_width };
 
-    auto count{ 0 };
-    for (auto & atom : model_object->GetAtomList())
+    const auto add_in_slice = [&](const AtomObject & atom)
     {
-        auto position{ atom->GetPosition() };
-        if (position.at(2) < z_window_min || position.at(2) >= z_window_max)
-        {
-            continue;
-        }
-        graph->SetPoint(count, position.at(0) - com_pos.at(0), position.at(1) - com_pos.at(1));
-        count++;
+        const auto & position{ atom.GetPositionRef() };
+        if (position.at(2) >= z_window_min && position.at(2) < z_window_max)
+            graph->SetPoint(graph->GetN(), position.at(0) - com_pos.at(0), position.at(1) - com_pos.at(1));
+    };
+    if (selected_joint_outputs)
+    {
+        for (const auto * atom : model_object->GetSelectedAtoms())
+            if (painter_internal::GetJointOutputEstimate(*atom)) add_in_slice(*atom);
+    }
+    else
+    {
+        for (const auto & atom : model_object->GetAtomList()) add_in_slice(*atom);
     }
     return graph;
 }

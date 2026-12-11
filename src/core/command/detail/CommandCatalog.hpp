@@ -83,7 +83,7 @@ struct RequestFieldCatalog<PotentialDisplayRequest>
                 "Database file path",
                 &Self::database_path },
             RequestField{ "painter_choice", "-p,--painter",
-                "Painter choice",
+                "Painter choice (gaus for Grouping, signal for Joint-stage diagnostics)",
                 &Self::painter_choice },
             RequestField{ "model_key_tag_list", "-k,--model-keylist",
                 "List of model key tag to be display",

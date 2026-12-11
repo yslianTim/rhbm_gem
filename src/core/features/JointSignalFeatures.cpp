@@ -2,6 +2,7 @@
 #include "core/features/JointModelResponse.hpp"
 #include "core/estimator/joint_component/ContributorReconstruction.hpp"
 
+#include <rhbm_gem/utils/hrl/GaussianEstimationTypes.hpp>
 #include <rhbm_gem/utils/math/GaussianModel3D.hpp>
 
 #include <boost/multiprecision/cpp_bin_float.hpp>
@@ -139,6 +140,14 @@ AcceptedJointSignal ExtractAcceptedJointSignal(const JointAnalysisResult & joint
         [&](std::size_t atom) { return assigned[atom]; });
     run.complete = run.structurally_valid && run.points.size() == count;
     return run;
+}
+
+bool MatchesAcceptedOutputPoint(const LocalStageEstimate & stage, const AcceptedSignalPoint & point)
+{
+    return stage.source.method == EstimateMethod::JointComponents &&
+        stage.source.role == FittingRole::OutputTarget && stage.convergence == JointCheckStatus::Passed &&
+        stage.point && stage.point->GetAmplitude() == point.amplitude &&
+        stage.point->GetWidth() == point.width && stage.point->GetOffset() == point.charge;
 }
 
 IntegratedJointSignal IntegrateAcceptedJointSignal(const AcceptedSignalPoint & point)

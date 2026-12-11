@@ -1,5 +1,6 @@
 #include <rhbm_gem/core/CommandSystem.hpp>
 #include <rhbm_gem/core/CommandTypes.hpp>
+#include <rhbm_gem/core/PainterFunctions.hpp>
 #include <rhbm_gem/data/io/DataRepository.hpp>
 #include <rhbm_gem/data/io/JointAnalysisFileIO.hpp>
 #include <rhbm_gem/data/object/AtomLocalPotentialView.hpp>
@@ -109,6 +110,9 @@ int main()
     if (samples.size() != 2 || samples[1].response != 4.0 || samples[1].point.is_selected ||
         samples[1].point.position != local.GetSamplingEntriesView()[1].point.position)
         return 7;
+
+    static_assert(static_cast<int>(PainterType::SIGNAL) == 5);
+    PaintSignal({}, ".");
 
     return 0;
 }

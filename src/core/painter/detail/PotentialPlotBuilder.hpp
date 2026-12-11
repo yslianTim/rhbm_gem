@@ -71,7 +71,8 @@ public:
     std::unique_ptr<::TH2D> CreateDistanceToNeighborContributionHistogram(const std::vector<AtomObject *> & atom_list, int bin_size_x=10, double x_min=0.0, double x_max=2.0, int bin_size_y=500, double y_min=-100.0, double y_max=100.0);
     std::unique_ptr<::TGraphErrors> CreateInRangeAtomsToGausEstimateGraph(GroupKey group_key, double range=5.0, int par_id=0);
     std::unique_ptr<::TGraphErrors> CreateCOMDistanceToGausEstimateGraph(GroupKey group_key, int par_id=0);
-    std::unique_ptr<::TGraphErrors> CreateAtomXYPositionTomographyGraph(double normalized_z_pos=0.5, double z_ratio_window=0.1, bool com_center=false);
+    std::unique_ptr<::TGraphErrors> CreateAtomXYPositionTomographyGraph(
+        double normalized_z_pos=0.5, double z_ratio_window=0.1, bool com_center=false, bool selected_joint_outputs=false);
     static std::unique_ptr<::TGraphErrors> CreateBinnedSamplingValueScatterGraph(
         AtomKey atom_key,
         ModelObject * model1,

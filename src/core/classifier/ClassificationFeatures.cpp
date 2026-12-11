@@ -80,10 +80,7 @@ features::AcceptedJointSignal PrepareJointSignal(const JointAnalysisResult & joi
         if (!view.IsAvailable()) throw std::invalid_argument("Missing qualified Joint Output estimate.");
         const auto & stage = view.GetJointStageEstimate();
         const auto & point = run.points.at(serial);
-        if (stage.source.method != EstimateMethod::JointComponents || stage.source.role != FittingRole::OutputTarget ||
-            stage.source.run_id != run.run_id || stage.convergence != JointCheckStatus::Passed ||
-            !stage.point || stage.point->GetAmplitude() != point.amplitude || stage.point->GetWidth() != point.width ||
-            stage.point->GetOffset() != point.charge)
+        if (stage.source.run_id != run.run_id || !features::MatchesAcceptedOutputPoint(stage, point))
             throw std::invalid_argument("Output estimate disagrees with the accepted Joint run.");
         if (const auto & peeling = view.GetPostFitPeeling(); peeling &&
             (peeling->mode != PostFitPeelingContract || peeling->source.run_id != run.run_id))

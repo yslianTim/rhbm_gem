@@ -186,6 +186,11 @@ bool ExecutePreparedRequest(const PotentialDisplayRequest & request)
             PaintGaus(model_objects, output_folder);
             break;
         }
+        case PainterType::SIGNAL:
+        {
+            PaintSignal(model_objects, output_folder);
+            break;
+        }
         case PainterType::COMPARISON:
         {
             const auto reference_model_groups{
@@ -217,7 +222,8 @@ bool ExecutePreparedRequest(const PotentialDisplayRequest & request)
                         "  [0] GausPainter\n"
                         "  [2] ComparisonPainter\n"
                         "  [3] DemoPainter\n"
-                        "  [4] AtomPainter");
+                        "  [4] AtomPainter\n"
+                        "  [5] SignalPainter");
             break;
     }
     return true;

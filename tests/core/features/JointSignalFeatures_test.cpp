@@ -1,9 +1,22 @@
 #include "core/features/JointSignalFeatures.hpp"
+#include "core/painter/detail/SignalPlotData.hpp"
+
+#include <rhbm_gem/core/PainterFunctions.hpp>
+#include <rhbm_gem/data/object/AtomObject.hpp>
+#include <rhbm_gem/data/object/ModelAnalysisEditor.hpp>
+#include <rhbm_gem/data/object/ModelAnalysisView.hpp>
+#include <rhbm_gem/data/object/ModelObject.hpp>
 
 #include <gtest/gtest.h>
 
 #include <cmath>
 #include <limits>
+
+#ifdef HAVE_ROOT
+#include "support/CommandTestHelpers.hpp"
+#include <TROOT.h>
+#include <fstream>
+#endif
 
 namespace rhbm_gem::core::features {
 namespace {
@@ -93,6 +106,116 @@ TEST(JointSignalFeatures, NormalizesAcceptedOutputAndBufferIncludingWidthBounds)
     const auto individual = NormalizeJointSignal(12, incomplete, partial);
     EXPECT_FALSE(individual.width.value);
     EXPECT_EQ(individual.integral_fraction.value, -1.);
+}
+
+TEST(JointSignalFeatures, SignalPainterUsesJointOnlyPointsAndSelectionIndependentScales)
+{
+    constexpr auto passed = JointCheckStatus::Passed;
+    JointAnalysisResult joint;
+    joint.metadata.simulation = true;
+    joint.atom_ids = {"1", "2", "3", "4"};
+    auto & domain = joint.selection_domain.emplace();
+    domain.output_indices = {0, 2};
+    domain.buffer_indices = {1};
+    domain.contributor_policy = BufferExpansionContributorPolicy;
+    domain.buffer_expansion = JointBufferExpansionProvenance{1, 1, 0, 2, 1, 0, 1};
+    joint.fitting_to_original_contributors = {0, 1, 2};
+    joint.initialization.valid = joint.search_completed = true;
+    joint.runtime_convergence = joint.target_runtime_convergence = passed;
+    joint.evidence = {
+        {"global-width-calibration", passed, JointEvidenceScope::AssembledGlobal, 1., 4., {}},
+        {"global-width-lower-bound", passed, JointEvidenceScope::AssembledGlobal, 4., 1., {}}
+    };
+    auto & component = joint.components.emplace_back();
+    component.runtime_convergence = component.target_runtime_convergence = passed;
+    component.atoms = {0, 1, 2};
+    auto & state = component.state.emplace();
+    state.ac = {0., -4., 2., 0., 8., 6.};
+    state.tau = {1., 2., 4.};
+    state.log_tau = {0., std::log(2.), std::log(4.)};
+    joint.assembled_state = state;
+    auto & evidence = component.target_evidence.emplace();
+    std::vector<std::unique_ptr<AtomObject>> atoms;
+    for (int serial = 1; serial <= 4; ++serial)
+    {
+        auto & atom = atoms.emplace_back(std::make_unique<AtomObject>());
+        atom->SetSerialID(serial);
+        atom->SetChainID(serial < 3 ? "A" : "B");
+        atom->SetSequenceID(serial);
+        atom->SetResidue(serial == 3 ? Residue::GLY : Residue::ALA);
+        atom->SetElement(serial == 3 ? Element::OXYGEN : Element::CARBON);
+        atom->SetSpot(serial == 3 ? Spot::O : Spot::CA);
+        atom->SetPosition(serial, 0., serial);
+        if (serial <= 3)
+        {
+            auto & point = evidence.point_atoms.emplace_back();
+            point.atom = static_cast<std::size_t>(serial - 1);
+            point.component_convergence = point.parameter_validity = passed;
+        }
+    }
+    joint.target_evidence = evidence;
+    ModelObject model{std::move(atoms)};
+    model.SetPdbID("signal_test");
+    model.SelectAllAtoms();
+    model.EditAnalysis().ApplyJointResult(joint, "synthetic-run");
+    ASSERT_FALSE(model.GetAnalysisView().HasGroupedAnalysisData());
+
+    const auto raw = painter_internal::CollectJointParameterPlotPoints(model);
+    ASSERT_EQ(raw.size(), 2u);
+    EXPECT_EQ(raw[0].values, (std::array{0., 1., -4.}));
+    EXPECT_EQ(raw[1].values, (std::array{8., 4., 6.}));
+    const auto all = painter_internal::CollectNormalizedSignalPlotPoints(model);
+    ASSERT_EQ(all.size(), 2u);
+    EXPECT_EQ(all[0].atom->GetSerialID(), 1);
+    EXPECT_EQ(all[1].atom->GetSerialID(), 3);
+    EXPECT_EQ(all[0].values[1], 0.5);
+    EXPECT_EQ(all[1].values[1], 2.);
+    EXPECT_EQ(all[0].values[2], -1.);
+    const auto run = ExtractAcceptedJointSignal(joint);
+    const auto expected = NormalizeJointSignal(3, run, PrepareJointSignalStatistics(run));
+    EXPECT_EQ(all[1].values, (std::array{*expected.magnitude.value, *expected.width.value, *expected.integral_fraction.value}));
+    for (auto selection : std::array<bool (*)(const AtomObject &), 3>{
+        [](const auto & atom) { return atom.GetChainID() == "B"; },
+        [](const auto & atom) { return atom.GetResidue() == Residue::GLY; },
+        [](const auto & atom) { return atom.GetElement() == Element::OXYGEN; }})
+    {
+        model.SelectAtoms(selection);
+        const auto selected = painter_internal::CollectNormalizedSignalPlotPoints(model);
+        ASSERT_EQ(selected.size(), 1u);
+        EXPECT_EQ(selected[0].atom, all[1].atom);
+        EXPECT_EQ(selected[0].values, all[1].values);
+    }
+
+    model.SelectAllAtoms();
+#ifdef HAVE_ROOT
+    gROOT->SetBatch(kTRUE);
+    command_test::ScopedTempDir output("signal_painter");
+    EXPECT_THROW(PaintGaus({&model}, output.path().string()), std::runtime_error);
+    ASSERT_NO_THROW(PaintSignal({&model}, output.path().string()));
+    const std::map<std::string, int> pages{
+        {"atom_position_", 1}, {"gaus_scatter_", 3}, {"average_qscore_to_sequence_summary_", 2},
+        {"local_gaus_to_sequence_amino_acid_main_chain_", 2},
+        {"local_signal_to_sequence_amino_acid_main_chain_", 2}, {"signal_scatter_", 3}};
+    EXPECT_EQ(command_test::CountFilesWithExtension(output.path(), ".pdf"), pages.size());
+    for (const auto & [prefix, count] : pages)
+    {
+        SCOPED_TRACE(prefix);
+        std::ifstream pdf(output.path() / (prefix + "signal_test.pdf"), std::ios::binary);
+        ASSERT_TRUE(pdf);
+        int actual{};
+        for (std::string line; std::getline(pdf, line);)
+            if (line == "/Type /Page") ++actual;
+        EXPECT_EQ(actual, count);
+    }
+#endif
+
+    state.ac[1] = 0.;
+    joint.assembled_state = state;
+    model.EditAnalysis().ApplyJointResult(joint, "zero-signal-run");
+    const auto valid = painter_internal::CollectNormalizedSignalPlotPoints(model);
+    ASSERT_EQ(valid.size(), 1u);
+    EXPECT_EQ(valid[0].atom->GetSerialID(), 3);
+    EXPECT_EQ(painter_internal::CollectJointParameterPlotPoints(model).size(), 2u);
 }
 
 TEST(JointSignalFeatures, KeepsPerColumnAvailabilityWithZeroOrUnrepresentableScales)

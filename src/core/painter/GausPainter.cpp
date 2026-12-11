@@ -43,10 +43,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
-#include <set>
-#include <iomanip>
 #include <map>
-#include <sstream>
 #include <unordered_map>
 
 namespace rhbm_gem {
@@ -87,16 +84,12 @@ public:
 private:
     void AddModel(ModelObject & data_object);
     void PaintPeeledResponseMainChain(ModelObject * model_object, const std::string & name);
-    void PaintAtomXYPosition(ModelObject * model_object, const std::string & name);
-    void PaintGausScatterPlot(ModelObject * model_object, const std::string & name);
     void PaintGroupGausScatterPlot(ModelObject * model_object, const std::string & name);
     void PaintLocalGausSummary(ModelObject * model_object, const std::string & name);
     void PaintGroupGausSummary(ModelObject * model_object, const std::string & name);
-    void PaintAverageQScoreToSequenceSummary(ModelObject * model_object, const std::string & name);
     void PaintGroupSamplingAndPeelingComparison(ModelObject * model_object, const std::string & name);
     void PaintGroupPeeledResponseAminoAcidMainChainComponent(ModelObject * model_object, const std::string & name);
     void PaintGroupGausAminoAcidMainChainComponent(ModelObject * model_object, const std::string & name);
-    void PaintLocalGausToSequenceAminoAcidMainChain(ModelObject * model_object, const std::string & name);
 
 #ifdef HAVE_ROOT
     void RemodelFrameInPad(::TH2 * frame, ::TPad * pad, double x_tick_length, double y_tick_length);
@@ -133,17 +126,13 @@ void GausPainter::Run()
     {
         auto label{ painter_internal::BuildPainterOutputLabel(*model_object) };
 
-        PaintAtomXYPosition(model_object, "atom_position_"+ label);
-        PaintGausScatterPlot(model_object, "gaus_scatter_"+ label);
         PaintGroupGausScatterPlot(model_object, "group_gaus_scatter_"+ label);
         PaintPeeledResponseMainChain(model_object, "peeled_response_main_chain_"+ label);
         PaintLocalGausSummary(model_object, "local_gaus_summary_"+ label);
         PaintGroupGausSummary(model_object, "group_gaus_summary_"+ label);
-        PaintAverageQScoreToSequenceSummary(model_object, "average_qscore_to_sequence_summary_" + label);
         PaintGroupSamplingAndPeelingComparison(model_object, "group_fitting_comparison_"+ label);
         PaintGroupPeeledResponseAminoAcidMainChainComponent(model_object, "group_peeled_response_amino_acid_main_chain_component_"+ label);
         PaintGroupGausAminoAcidMainChainComponent(model_object, "group_gaus_amino_acid_main_chain_component_"+ label);
-        PaintLocalGausToSequenceAminoAcidMainChain(model_object, "local_gaus_to_sequence_amino_acid_main_chain_"+ label);
     }
 }
 
@@ -324,207 +313,6 @@ void GausPainter::PaintPeeledResponseMainChain(ModelObject * model_object, const
     #endif
 }
 
-void GausPainter::PaintAtomXYPosition(
-    ModelObject * model_object, const std::string & name)
-{
-    auto file_path{ m_folder_path + name };
-    Logger::Log(LogLevel::Info, "GausPainter::PaintAtomXYPosition");
-    auto plot_builder{ std::make_unique<PotentialPlotBuilder>(model_object) };
-
-    #ifdef HAVE_ROOT
-
-    gStyle->SetLineScalePS(1.5);
-    gStyle->SetGridColor(kGray);
-
-    auto canvas{ root_helper::CreateCanvas("test","", 1000, 1000) };
-    root_helper::SetCanvasDefaultStyle(canvas.get());
-    root_helper::PrintCanvasOpen(canvas.get(), file_path);
-
-    auto normalized_z_position{ 0.5 };
-    auto z_ratio_window{ 0.1 };
-    auto graph{ plot_builder->CreateAtomXYPositionTomographyGraph(
-        normalized_z_position, z_ratio_window, true)
-    };
-    auto z_position{ model_object->GetModelPosition(2, normalized_z_position) };
-    auto z_window{ model_object->GetModelLength(2) * z_ratio_window };
-    auto com_pos{ model_object->GetCenterOfMassPosition() };
-    std::vector<double> x_array, y_array;
-    x_array.reserve(static_cast<size_t>(graph->GetN()));
-    y_array.reserve(static_cast<size_t>(graph->GetN()));
-    for (int p = 0; p < graph->GetN(); p++)
-    {
-        x_array.emplace_back(graph->GetPointX(p));
-        y_array.emplace_back(graph->GetPointY(p));
-    }
-
-    auto x_range{ painter_internal::ComputePlotRange(x_array, 0.1) };
-    double x_min{ std::get<0>(x_range) };
-    double x_max{ std::get<1>(x_range) };
-
-    auto y_range{ painter_internal::ComputePlotRange(y_array, 0.1) };
-    double y_min{ std::get<0>(y_range) };
-    double y_max{ std::get<1>(y_range) };
-
-    canvas->cd();
-    root_helper::SetPadMarginInCanvas(gPad, 0.15, 0.05, 0.12, 0.12);
-    root_helper::SetPadLayout(gPad, 1, 1, 0, 0);
-
-    auto frame{ root_helper::CreateHist2D("frame","", 500, x_min, x_max, 500, y_min, y_max) };
-    root_helper::SetAxisTitleAttribute(frame->GetXaxis(), 50.0f, 1.1f);
-    root_helper::SetAxisTitleAttribute(frame->GetYaxis(), 50.0f, 1.4f);
-    root_helper::SetAxisLabelAttribute(frame->GetXaxis(), 45.0f, 0.01f);
-    root_helper::SetAxisLabelAttribute(frame->GetYaxis(), 45.0f, 0.01f);
-    frame->SetStats(0);
-    frame->GetXaxis()->SetTitle("Atom Position #font[2]{x} #[]{#AA}");
-    frame->GetYaxis()->SetTitle("Atom Position #font[2]{y} #[]{#AA}");
-    frame->Draw();
-    root_helper::SetMarkerAttribute(graph.get(), 6, 1.0f, kAzure-7);
-    graph->Draw("P X0");
-
-    auto pos_text{ root_helper::CreatePaveText(0.0, 0.0, 1.0, 1.0, "nbNDC", false) };
-    root_helper::SetPaveTextMarginInCanvas(gPad, pos_text.get(), 0.45, 0.06, 0.83, 0.12);
-    root_helper::SetPaveTextDefaultStyle(pos_text.get());
-    root_helper::SetFillAttribute(pos_text.get(), 4000);
-    root_helper::SetTextAttribute(pos_text.get(), 35, 133, 32);
-    pos_text->AddText(
-        Form("Atom Position #font[2]{z} = %.1f #pm %.1f #[]{#AA}",
-        z_position - com_pos.at(2), z_window*0.5));
-    pos_text->Draw();
-
-    auto title_text{ root_helper::CreatePaveText(0.02, 0.89, 0.67, 0.98, "nbNDC ARC", false) };
-    root_helper::SetPaveTextDefaultStyle(title_text.get());
-    root_helper::SetPaveAttribute(title_text.get(), 0, 0.2);
-    root_helper::SetLineAttribute(title_text.get(), 1, 0);
-    root_helper::SetFillAttribute(title_text.get(), 1001, kAzure-7);
-    root_helper::SetTextAttribute(title_text.get(), 47, 23, 22, 0.0, kYellow-10);
-    title_text->AddText("Tomography of Atomic Model");
-    title_text->Draw();
-
-    auto model_text{ root_helper::CreatePaveText(0.69, 0.89, 0.95, 0.98, "nbNDC ARC", false) };
-    root_helper::SetPaveTextDefaultStyle(model_text.get());
-    root_helper::SetPaveAttribute(model_text.get(), 0, 0.2);
-    root_helper::SetFillAttribute(model_text.get(), 1001, kAzure-7, 0.5f);
-    root_helper::SetTextAttribute(model_text.get(), 50, 103, 22);
-    model_text->AddText(Form("PDB-%s", model_object->GetPdbID().data()));
-    model_text->Draw();
-
-    root_helper::PrintCanvasPad(canvas.get(), file_path);
-    root_helper::PrintCanvasClose(canvas.get(), file_path);
-    Logger::Log(LogLevel::Info, " Output file: " + file_path);
-    #endif
-}
-
-void GausPainter::PaintGausScatterPlot(ModelObject * model_object, const std::string & name)
-{
-    auto file_path{ m_folder_path + name };
-    Logger::Log(LogLevel::Info, "GausPainter::PaintGausScatterPlot");
-
-    const char * x_axis_title[3]{
-        "Amplitude #font[2]{A}", "Offset #font[2]{C}", "Offset #font[2]{C}"
-    };
-    const char * y_axis_title[3]{
-        "Width #font[2]{#tau}", "Amplitude #font[2]{A}", "Width #font[2]{#tau}"
-    };
-
-    #ifdef HAVE_ROOT
-    auto plot_builder{ std::make_unique<PotentialPlotBuilder>(model_object) };
-
-    gStyle->SetLineScalePS(1.5);
-    gStyle->SetGridColor(kGray);
-
-    auto canvas{ root_helper::CreateCanvas("test","", 1300, 1000) };
-    root_helper::SetCanvasDefaultStyle(canvas.get());
-    root_helper::PrintCanvasOpen(canvas.get(), file_path);
-
-    for (int k = 0; k < 3; k++)
-    {
-        std::unique_ptr<TH2> frame;
-        std::unordered_map<Element, std::unique_ptr<TGraphErrors>> graph_map;
-        std::vector<double> x_array, y_array;
-        x_array.reserve(model_object->GetSelectedAtomCount());
-        y_array.reserve(model_object->GetSelectedAtomCount());
-        for (auto & [element_type, element_name] : ChemicalDataHelper::GetElementLabelMap())
-        {
-            auto graph{ plot_builder->CreateJointStageParameterScatterGraph(element_type, k) };
-            auto atomic_number{ ChemicalDataHelper::GetAtomicNumber(element_type) };
-            auto marker_size{ (atomic_number <= 8) ? 1.2f : 2.0f };
-            short marker_color{ (ChemicalDataHelper::IsStandardElement(element_type)) ?
-                ChemicalDataHelper::GetDisplayColor(element_type) : static_cast<short>(kRed)
-            };
-            auto transparency{ (atomic_number <= 8) ? 0.2f : 1.0f };
-            root_helper::SetMarkerAttribute(graph.get(),
-                ChemicalDataHelper::GetDisplayMarker(element_type), marker_size,
-                marker_color, transparency);
-            for (int p = 0; p < graph->GetN(); p++)
-            {
-                auto x{ graph->GetPointX(p) };
-                auto y{ graph->GetPointY(p) };
-                x_array.emplace_back(x);
-                y_array.emplace_back(y);
-            }
-            if (graph->GetN() == 0) continue;
-            graph_map.emplace(element_type, std::move(graph));
-        }
-
-        //auto x_range{ painter_internal::ComputePlotRange(x_array, 0.2, 1.0) };
-        auto x_range{ array_helper::ComputeScalingPercentileRangeTuple(x_array, 0.2, 0.1, 0.999) };
-        if (!(std::get<1>(x_range)>std::get<0>(x_range))) x_range=painter_internal::ComputePlotRange(x_array,0.2);
-        double x_min{ std::get<0>(x_range) };
-        double x_max{ std::get<1>(x_range) };
-
-        auto y_range{ painter_internal::ComputePlotRange(y_array, 0.2, 0.1) };
-        //auto y_range{ array_helper::ComputeScalingPercentileRangeTuple(y_array, 0.2, 0.1, 0.999) };
-        double y_min{ std::get<0>(y_range) };
-        double y_max{ std::get<1>(y_range) };
-
-        canvas->cd();
-        root_helper::SetPadMarginInCanvas(gPad, 0.12, 0.20, 0.12, 0.10);
-        root_helper::SetPadLayout(gPad, 1, 1, 0, 0);
-
-        frame = root_helper::CreateHist2D("frame","", 500, x_min, x_max, 500, y_min, y_max);
-        root_helper::SetAxisTitleAttribute(frame->GetXaxis(), 50.0f, 1.1f);
-        root_helper::SetAxisTitleAttribute(frame->GetYaxis(), 50.0f, 1.4f);
-        root_helper::SetAxisLabelAttribute(frame->GetXaxis(), 45.0f, 0.01f);
-        root_helper::SetAxisLabelAttribute(frame->GetYaxis(), 45.0f, 0.01f);
-        frame->SetStats(0);
-        frame->GetXaxis()->SetTitle(x_axis_title[k]);
-        frame->GetYaxis()->SetTitle(y_axis_title[k]);
-        frame->GetXaxis()->CenterTitle();
-        frame->GetYaxis()->CenterTitle();
-        frame->Draw();
-        auto legend{ root_helper::CreateLegend(0.81, 0.12, 0.98, 0.90, false) };
-        root_helper::SetLegendDefaultStyle(legend.get());
-        root_helper::SetTextAttribute(legend.get(), 40.0f, 133, 12);
-        root_helper::SetFillAttribute(legend.get(), 4000);
-        for (int i = 1; i <= 90; i++)
-        {
-            auto element{ ChemicalDataHelper::GetElementFromAtomicNumber(i) };
-            if (graph_map.find(element) == graph_map.end()) continue;
-            auto & graph{ graph_map.at(element) };
-            graph->Draw("P X0");
-            legend->AddEntry(graph.get(),
-                            Form("#font[102]{%s} (%d)",
-                                ChemicalDataHelper::GetElementLabelMap().at(element).data(),
-                                graph->GetN()), "p");
-        }
-        legend->Draw();
-
-        auto title_text{ root_helper::CreatePaveText(0.12, 0.91, 0.98, 0.99, "nbNDC ARC", false) };
-        root_helper::SetPaveTextDefaultStyle(title_text.get());
-        root_helper::SetPaveAttribute(title_text.get(), 0, 0.2);
-        root_helper::SetLineAttribute(title_text.get(), 1, 0);
-        root_helper::SetFillAttribute(title_text.get(), 1001, kAzure-7);
-        root_helper::SetTextAttribute(title_text.get(), 50.0f, 23, 22, 0.0, kYellow-10);
-        title_text->AddText("Atom-Based Main/Side-Chain #font[2]{A}#minus#font[2]{#tau} Scatter Plot");
-        title_text->Draw();
-
-        root_helper::PrintCanvasPad(canvas.get(), file_path);
-    }
-    root_helper::PrintCanvasClose(canvas.get(), file_path);
-    Logger::Log(LogLevel::Info, " Output file: " + file_path);
-    #endif
-}
-
 void GausPainter::PaintGroupGausScatterPlot(ModelObject * model_object, const std::string & name)
 {
     auto file_path{ m_folder_path + name };
@@ -532,7 +320,7 @@ void GausPainter::PaintGroupGausScatterPlot(ModelObject * model_object, const st
 
     const int plot_size{ 3 };
     const char * x_axis_title[plot_size]{
-        "Amplitude #font[2]{A}", "Offset #font[2]{C}", "Offset #font[2]{C}"
+        "Amplitude #font[2]{A}", "Charge #font[2]{C}", "Charge #font[2]{C}"
     };
     const char * y_axis_title[plot_size]{
         "Width #font[2]{#tau}", "Amplitude #font[2]{A}", "Width #font[2]{#tau}"
@@ -1258,126 +1046,6 @@ void GausPainter::PaintGroupGausSummary(ModelObject * model_object, const std::s
     #endif
 }
 
-void GausPainter::PaintAverageQScoreToSequenceSummary(
-    ModelObject * model_object,
-    const std::string & name)
-{
-    auto file_path{ m_folder_path + name };
-    Logger::Log(LogLevel::Info, "GausPainter::PaintAverageQScoreToSequenceSummary");
-
-    #ifdef HAVE_ROOT
-    auto plot_builder{ std::make_unique<PotentialPlotBuilder>(model_object) };
-
-    gStyle->SetLineScalePS(1.5);
-    gStyle->SetGridColor(kGray);
-    auto canvas{ root_helper::CreateCanvas("test","", 1500, 600) };
-    root_helper::SetCanvasDefaultStyle(canvas.get());
-
-    const int method_count{ 3 };
-    std::unique_ptr<TH2> frame;
-    std::unordered_map<std::string, std::unique_ptr<TGraphErrors>> qscore_graph_map[method_count];
-    qscore_graph_map[0] = plot_builder->CreateAverageQScoreToSequenceIDGraphMap(QScoreMode::Standard);
-    qscore_graph_map[1] = plot_builder->CreateAverageQScoreToSequenceIDGraphMap(QScoreMode::JointPeeledStandard);
-    qscore_graph_map[2] = plot_builder->CreateAverageQScoreToSequenceIDGraphMap(QScoreMode::JointPeeledModel);
-
-    std::set<std::string> chains;
-    for (const auto & graphs:qscore_graph_map)
-        for (const auto & [chain,graph]:graphs) { (void)graph; chains.insert(chain); }
-    if (chains.empty()) Logger::Log(LogLevel::Info,"No available QScore curves.");
-    else root_helper::PrintCanvasOpen(canvas.get(), file_path);
-    for (const auto & chain_id:chains)
-    {
-        std::vector<double> x_array, y_array;
-        for (const auto & graphs:qscore_graph_map)
-        {
-            const auto found=graphs.find(chain_id);
-            if (found==graphs.end()) continue;
-            for (int p=0;p<found->second->GetN();++p)
-            {
-                x_array.push_back(found->second->GetPointX(p));
-                y_array.push_back(found->second->GetPointY(p));
-            }
-        }
-        const auto [y_min,y_max]=QScoreDisplayRange(y_array);
-        auto x_range{ painter_internal::ComputePlotRange(x_array, 0.05) };
-        auto x_min{ std::get<0>(x_range) };
-        auto x_max{ std::get<1>(x_range) };
-
-        std::unique_ptr<TLegend> legend;
-        root_helper::SetPadLayout(gPad, 1, 1, 0, 0, 0, 0);
-        root_helper::SetPadFrameAttribute(gPad, 0, 0, 4000, 0, 0, 0, 0);
-        root_helper::SetPadMarginInCanvas(gPad, 0.09, 0.01, 0.16, 0.20);
-        if (frame == nullptr)
-        {
-            frame = root_helper::CreateHist2D("frame","", 500, 0.0, 1.0, 500, 0.0, 1.0);
-            root_helper::SetAxisTitleAttribute(frame->GetXaxis(), 45.0f, 0.9f, 133);
-            root_helper::SetAxisLabelAttribute(frame->GetXaxis(), 40.0f, 0.01f, 133);
-            root_helper::SetAxisTickAttribute(frame->GetXaxis(), static_cast<float>(0.05), 510);
-            root_helper::SetAxisTitleAttribute(frame->GetYaxis(), 45.0f, 1.3f, 133);
-            root_helper::SetAxisLabelAttribute(frame->GetYaxis(), 40.0f, 0.005f, 133);
-            root_helper::SetAxisTickAttribute(frame->GetYaxis(), static_cast<float>(0.02), 506);
-            frame->GetXaxis()->CenterTitle();
-            frame->GetYaxis()->CenterTitle();
-            frame->SetStats(0);
-        }
-        frame->GetXaxis()->SetTitle(Form("Residue ID #[]{Chain %s}", chain_id.data()));
-        frame->GetYaxis()->SetTitle("Q-Score");
-        frame->GetXaxis()->SetLimits(x_min, x_max);
-        frame->GetYaxis()->SetLimits(y_min, y_max);
-        frame->Draw();
-
-        short marker_list[method_count] = { 20, 24, 25 };
-        short color_list[method_count] = { kBlue, kGreen+1, kRed };
-        for (size_t k = 0; k < method_count; k++)
-        {
-            const auto found=qscore_graph_map[k].find(chain_id);
-            if (found==qscore_graph_map[k].end()) continue;
-            root_helper::SetMarkerAttribute(
-                found->second.get(),
-                marker_list[k], 1.2f, color_list[k]);
-            root_helper::SetLineAttribute(
-                found->second.get(),
-                1, 1, color_list[k]);
-            found->second->Draw("PL X0");
-        }
-
-        legend = root_helper::CreateLegend(0.10, 0.81, 0.99, 0.99, false);
-        root_helper::SetLegendDefaultStyle(legend.get());
-        root_helper::SetFillAttribute(legend.get(), 4000);
-        root_helper::SetTextAttribute(legend.get(), 25.0f, 133, 12, 0.0);
-        legend->SetMargin(0.15f);
-        legend->SetNColumns(1);
-        for (std::size_t k=0;k<method_count;++k)
-        {
-            const auto found=qscore_graph_map[k].find(chain_id);
-            if (found!=qscore_graph_map[k].end())
-                legend->AddEntry(found->second.get(),QScoreMethodLabels[k],"lp");
-            else legend->AddEntry(static_cast<TObject *>(nullptr),QScoreMethodLabels[k],"");
-        }
-        legend->Draw();
-        root_helper::PrintCanvasPad(canvas.get(), file_path);
-    }
-    if (!chains.empty())
-    {
-        root_helper::PrintCanvasClose(canvas.get(), file_path);
-        Logger::Log(LogLevel::Info, " Output file: " + file_path);
-    }
-    #else
-    (void)file_path;
-    #endif
-
-    const auto & atoms{ model_object->GetAtomList() };
-    const bool selected_average{ std::any_of(atoms.begin(), atoms.end(), [](const auto & atom)
-    {
-        return atom->GetElement() != Element::HYDROGEN && std::isnan(atom->GetStandardQScore());
-    }) };
-    std::ostringstream average_qscore_message;
-    average_qscore_message << (selected_average ? "Average Q-Score (selected atoms): " : "Average Q-Score: ")
-                           << std::fixed << std::setprecision(3)
-                           << model_object->GetStandardAverageQScore();
-    Logger::Log(LogLevel::Info, average_qscore_message.str());
-}
-
 void GausPainter::PaintGroupSamplingAndPeelingComparison(
     ModelObject * model_object, const std::string & name)
 {
@@ -1846,159 +1514,6 @@ void PaintGaus(const ModelObjectList & model_objects, const std::string & output
 }
 
 } // namespace core
-
-void GausPainter::PaintLocalGausToSequenceAminoAcidMainChain(
-    ModelObject * model_object, const std::string & name)
-{
-    auto file_path{ m_folder_path + name };
-    Logger::Log(LogLevel::Info, "GausPainter::PaintLocalGausToSequenceAminoAcidMainChain");
-    auto plot_builder{ std::make_unique<PotentialPlotBuilder>(model_object) };
-
-    #ifdef HAVE_ROOT
-
-    gStyle->SetLineScalePS(1.5);
-    gStyle->SetGridColor(kGray);
-    const int col_size{ 1 };
-    const int row_size{ 2 };
-    auto canvas{ root_helper::CreateCanvas("test","", 1500, 900) };
-    root_helper::SetCanvasDefaultStyle(canvas.get());
-    root_helper::SetCanvasPartition(
-        canvas.get(), col_size, row_size, 0.08f, 0.02f, 0.10f, 0.10f, 0.02f, 0.01f);
-    root_helper::PrintCanvasOpen(canvas.get(), file_path);
-
-    const int main_chain_element_count{ 4 };
-    const std::string y_title[row_size]
-    {
-        "Width",
-        "Amplitude"
-    };
-    std::unique_ptr<TH2> frame[col_size][row_size];
-    std::unordered_map<std::string, std::unique_ptr<TGraphErrors>> gaus_graph_map[row_size][main_chain_element_count];
-    for (size_t k = 0; k < main_chain_element_count; k++)
-    {
-        gaus_graph_map[1][k] = plot_builder->CreateAtomGausEstimateToSequenceIDGraphMap(k, 0);
-        gaus_graph_map[0][k] = plot_builder->CreateAtomGausEstimateToSequenceIDGraphMap(k, 1);
-    }
-
-    for (auto & [chain_id, gaus_graph] : gaus_graph_map[0][0])
-    {
-        std::vector<double> x_array;
-        std::vector<double> y_array[row_size];
-        double y_min[row_size], y_max[row_size];
-        for (int j = 0; j < row_size; j++)
-        {
-            y_array[j].reserve(static_cast<size_t>(gaus_graph->GetN() * 4));
-            for (size_t k = 0; k < main_chain_element_count; k++)
-            {
-                if (gaus_graph_map[j][k].find(chain_id) == gaus_graph_map[j][k].end()) continue;
-                for (int p = 0; p < gaus_graph_map[j][k].at(chain_id)->GetN(); p++)
-                {
-                    if (j == 0) x_array.emplace_back(gaus_graph_map[j][k].at(chain_id)->GetPointX(p));
-                    y_array[j].emplace_back(gaus_graph_map[j][k].at(chain_id)->GetPointY(p));
-                }
-            }
-            auto y_range{ painter_internal::ComputePlotRange(y_array[j], 0.2, 0.1) };
-            y_min[j] = std::get<0>(y_range);
-            y_max[j] = std::get<1>(y_range);
-        }
-        auto x_range{ painter_internal::ComputePlotRange(x_array, 0.05) };
-        auto x_min{ std::get<0>(x_range) };
-        auto x_max{ std::get<1>(x_range) };
-
-        std::unique_ptr<TPaveText> subtitle1_text;
-        std::unique_ptr<TPaveText> subtitle2_text;
-        std::unique_ptr<TPaveText> subtitle3_text;
-        std::unique_ptr<TLegend> legend;
-        for (int i = 0; i < col_size; i++)
-        {
-            for (int j = 0; j < row_size; j++)
-            {
-                root_helper::FindPadInCanvasPartition(canvas.get(), i, j);
-                root_helper::SetPadLayout(gPad, 1, 1, 0, 0, 0, 0);
-                root_helper::SetPadFrameAttribute(gPad, 0, 0, 4000, 0, 0, 0, 0);
-                auto x_factor{ root_helper::GetPadXfactorInCanvasPartition(canvas.get(), gPad) };
-                auto y_factor{ root_helper::GetPadYfactorInCanvasPartition(canvas.get(), gPad) };
-                if (frame[i][j] == nullptr)
-                {
-                    frame[i][j] = root_helper::CreateHist2D(Form("frame_%d_%d", i, j),"", 500, 0.0, 1.0, 500, 0.0, 1.0);
-                    root_helper::SetAxisTitleAttribute(frame[i][j]->GetXaxis(), 45.0f, 0.9f, 133);
-                    root_helper::SetAxisLabelAttribute(frame[i][j]->GetXaxis(), 40.0f, 0.01f, 133);
-                    root_helper::SetAxisTickAttribute(frame[i][j]->GetXaxis(), static_cast<float>(y_factor*0.05/x_factor), 510);
-                    root_helper::SetAxisTitleAttribute(frame[i][j]->GetYaxis(), 45.0f, 1.3f, 133);
-                    root_helper::SetAxisLabelAttribute(frame[i][j]->GetYaxis(), 40.0f, 0.005f, 133);
-                    root_helper::SetAxisTickAttribute(frame[i][j]->GetYaxis(), static_cast<float>(x_factor*0.02/y_factor), 506);
-                    root_helper::SetLineAttribute(frame[i][j].get(), 1, 0);
-                    frame[i][j]->GetXaxis()->CenterTitle();
-                    frame[i][j]->GetYaxis()->CenterTitle();
-                    frame[i][j]->SetStats(0);
-                }
-                frame[i][j]->GetXaxis()->SetTitle(Form("Residue ID #[]{Chain %s}", chain_id.data()));
-                frame[i][j]->GetYaxis()->SetTitle(y_title[j].data());
-                frame[i][j]->GetXaxis()->SetLimits(x_min, x_max);
-                frame[i][j]->GetYaxis()->SetLimits(y_min[j], y_max[j]);
-                frame[i][j]->Draw();
-                for (size_t k = 0; k < main_chain_element_count; k++)
-                {
-                    if (gaus_graph_map[j][k].find(chain_id) == gaus_graph_map[j][k].end()) continue;
-                    auto spot{ data_internal::GetMainChainSpot(k) };
-                    auto element_color{ painter_internal::GetMainChainSpotColor(spot) };
-                    auto element_marker{ painter_internal::GetMainChainSpotOpenMarker(spot) };
-                    //auto element_line{ painter_internal::GetMainChainSpotLineStyle(spot) };
-                    root_helper::SetMarkerAttribute(gaus_graph_map[j][k].at(chain_id).get(), element_marker, 0.7f, element_color);
-                    root_helper::SetLineAttribute(gaus_graph_map[j][k].at(chain_id).get(), 1, 1, element_color);
-                    gaus_graph_map[j][k].at(chain_id)->Draw("PL X0");
-                    //gaus_graph_map[j][k].at(chain_id)->Draw("PL");
-                }
-
-                if (i == 0 && j == row_size - 1)
-                {
-                    subtitle1_text = root_helper::CreatePaveText(0.00, 1.02, 0.15, 1.24, "nbNDC ARC", true);
-                    root_helper::SetPaveTextDefaultStyle(subtitle1_text.get());
-                    root_helper::SetPaveAttribute(subtitle1_text.get(), 0, 0.2);
-                    root_helper::SetFillAttribute(subtitle1_text.get(), 1001, kAzure-7);
-                    root_helper::SetTextAttribute(subtitle1_text.get(), 60.0f, 133, 22, 0.0, kYellow-10);
-                    subtitle1_text->AddText(Form("%.2f #AA", model_object->GetResolution()));
-                    subtitle1_text->Draw();
-
-                    subtitle2_text = root_helper::CreatePaveText(0.16, 1.02, 0.35, 1.24, "nbNDC ARC", true);
-                    root_helper::SetPaveTextDefaultStyle(subtitle2_text.get());
-                    root_helper::SetPaveAttribute(subtitle2_text.get(), 0, 0.2);
-                    root_helper::SetFillAttribute(subtitle2_text.get(), 1001, kAzure-7, 0.5f);
-                    root_helper::SetTextAttribute(subtitle2_text.get(), 50.0f, 103, 22);
-                    subtitle2_text->AddText(Form("PDB-%s", model_object->GetPdbID().data()));
-                    subtitle2_text->Draw();
-
-                    subtitle3_text = root_helper::CreatePaveText(0.36, 1.02, 0.57, 1.24, "nbNDC ARC", true);
-                    root_helper::SetPaveTextDefaultStyle(subtitle3_text.get());
-                    root_helper::SetPaveAttribute(subtitle3_text.get(), 0, 0.2);
-                    root_helper::SetFillAttribute(subtitle3_text.get(), 1001, kAzure-7, 0.5f);
-                    root_helper::SetTextAttribute(subtitle3_text.get(), 50.0f, 103, 22);
-                    subtitle3_text->AddText(model_object->GetEmdID().data());
-                    subtitle3_text->Draw();
-
-                    legend = root_helper::CreateLegend(0.58, 1.02, 0.98, 1.24, true);
-                    root_helper::SetLegendDefaultStyle(legend.get());
-                    root_helper::SetTextAttribute(legend.get(), 70.0f, 133, 12);
-                    root_helper::SetFillAttribute(legend.get(), 4000);
-                    for (size_t k = 0; k < main_chain_element_count; k++)
-                    {
-                        if (gaus_graph_map[j][k].find(chain_id) == gaus_graph_map[j][k].end()) continue;
-                        auto label{ "#font[102]{" + painter_internal::GetMainChainElementLabel(k) +"}" };
-                        auto color{ painter_internal::GetMainChainElementColor(k) };
-                        auto result{ Form("#color[%d]{%s}", color, label.data()) };
-                        legend->AddEntry(gaus_graph_map[j][k].at(chain_id).get(), result, "pl");
-                    }
-                    legend->SetNColumns(4);
-                    legend->Draw();
-                }
-            }
-        }
-        root_helper::PrintCanvasPad(canvas.get(), file_path);
-    }
-    root_helper::PrintCanvasClose(canvas.get(), file_path);
-    Logger::Log(LogLevel::Info, " Output file: " + file_path);
-    #endif
-}
 
 #ifdef HAVE_ROOT
 void GausPainter::RemodelFrameInPad(

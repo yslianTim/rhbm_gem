@@ -6,6 +6,8 @@
 
 #include <map>
 
+namespace rhbm_gem { struct LocalStageEstimate; }
+
 namespace rhbm_gem::core::features {
 
 enum class RatioStatus { Available, MissingPoint, InvalidNumerator, InvalidDenominator, ZeroDenominator, Overflow, Underflow };
@@ -58,6 +60,7 @@ Ratio SignalRatio(double numerator, double denominator);
 Ratio GlobalChargeRatio(double charge, double width_median, double amplitude_median);
 std::optional<double> NonnegativeSignalMedian(std::vector<double> values);
 AcceptedJointSignal ExtractAcceptedJointSignal(const JointAnalysisResult & joint);
+bool MatchesAcceptedOutputPoint(const LocalStageEstimate & stage, const AcceptedSignalPoint & point);
 IntegratedJointSignal IntegrateAcceptedJointSignal(const AcceptedSignalPoint & point);
 PreparedJointSignal PrepareJointSignalStatistics(const AcceptedJointSignal & run);
 NormalizedJointSignal NormalizeJointSignal(int serial, const AcceptedJointSignal & run,
