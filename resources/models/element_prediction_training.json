@@ -1,5 +1,5 @@
 {
-  "model_version": "atom-cno-open-set-v6",
+  "model_version": "atom-cno-open-set-v7",
   "voting_policy": "uniform",
   "datasets": [
     {
@@ -446,6 +446,21 @@
     "weighting": "protein-family-balanced",
     "integrated": [
       {
+        "database": "analysis/43LS-raw.sqlite",
+        "model_key": "43LS",
+        "source_id": "43LS",
+        "family": "beta-galactosidase",
+        "map_processing": "emdb-va-raw",
+        "selected_chains": [
+          "A",
+          "E"
+        ],
+        "nominal_emdb_resolution_angstrom": 1.36,
+        "joint_run_id": "2ae67b65-8b8b-4b0c-8860-c8f5c8d07eca",
+        "snapshot_sha256": "d5a17f256c29c4b5d7e566b463cbc7bdb1b86a333c1ec906bcf6ddc5bc6f395e",
+        "reference_count": 8449
+      },
+      {
         "database": "analysis/8RI8.sqlite",
         "model_key": "8RI8",
         "source_id": "8RI8",
@@ -466,29 +481,43 @@
         "reference_count": 8385
       },
       {
-        "database": "analysis/7UUR.sqlite",
-        "model_key": "7UUR_unsharpened",
-        "source_id": "7UUR",
-        "family": "huc-hydrogenase",
+        "database": "analysis/6X1Q.sqlite",
+        "model_key": "6X1Q_rawmap",
+        "source_id": "6X1Q",
+        "family": "beta-galactosidase",
         "map_processing": "emdb-va-raw",
         "selected_chains": [
           "A",
-          "B",
           "U",
-          "V",
-          "J",
-          "K",
-          "L",
-          "I",
-          "F",
           "E",
-          "H",
-          "G"
+          "F",
+          "G",
+          "H"
         ],
-        "nominal_emdb_resolution_angstrom": 1.67,
-        "joint_run_id": "53fd6d75-e52a-4fc5-ad9d-a26811042ffb",
-        "snapshot_sha256": "2e74a150ab6ec1134ce63e638b081b1f6b44331e9577c102be78c97742b01f54",
-        "reference_count": 6778
+        "nominal_emdb_resolution_angstrom": 1.8,
+        "joint_run_id": "8dc5fa62-a8a5-41b1-99f7-353a91d1d8bb",
+        "snapshot_sha256": "64c1abe68675142f62a5032c13ca55f86d898f4476f864820ff34724f6f46ba9",
+        "reference_count": 8865
+      },
+      {
+        "database": "analysis/6CVM.sqlite",
+        "model_key": "6CVM_unsharpened",
+        "source_id": "6CVM",
+        "family": "beta-galactosidase",
+        "map_processing": "unsharpened",
+        "selected_chains": [
+          "A",
+          "Y",
+          "E",
+          "F",
+          "G",
+          "H",
+          "I"
+        ],
+        "nominal_emdb_resolution_angstrom": 1.9,
+        "joint_run_id": "7dcfb5ca-6b25-4d82-b031-c204f86eeabb",
+        "snapshot_sha256": "b8909e52b6ce5a537d7fc1e4235edebc8eafa9e846954770c9526ce979d9d5f7",
+        "reference_count": 9220
       },
       {
         "database": "analysis/9HKI.sqlite",
@@ -507,6 +536,20 @@
         "joint_run_id": "dff00a2a-a52c-47f4-b66d-00fbb05bd30d",
         "snapshot_sha256": "88924b68ecac8d5032e1033bf010e72d45f1a1cd0c8287920adf228663c61b10",
         "reference_count": 9146
+      },
+      {
+        "database": "analysis/6DRV.sqlite",
+        "model_key": "6DRV_unsharpened",
+        "source_id": "6DRV",
+        "family": "beta-galactosidase",
+        "map_processing": "unsharpened",
+        "selected_chains": [
+          "A"
+        ],
+        "nominal_emdb_resolution_angstrom": 2.2,
+        "joint_run_id": "06bc7d44-dd28-418b-ba2e-d76029bd3170",
+        "snapshot_sha256": "e1007cee97a38ff762128b85b175865e0b36c3ce68c54a2adf0115cc5fb57fc3",
+        "reference_count": 8182
       }
     ]
   }

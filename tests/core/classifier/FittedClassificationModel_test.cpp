@@ -23,10 +23,10 @@ TEST(FittedClassificationModel, LoadsFrozenReferenceStatesAndExactBinary64Values
     EXPECT_EQ(model.Identities().front().label, 1u);
     EXPECT_EQ(model.Integrated().dimensions, 5u);
     EXPECT_EQ(model.Integrated().priors.back(), 10100. / 41798.);
-    EXPECT_EQ(model.IntegratedCalibration().support, (ClassSupport{14505, 3997, 5807}));
+    EXPECT_EQ(model.IntegratedCalibration().support, (ClassSupport{30964, 8646, 12637}));
     EXPECT_EQ(model.ClassCounts(), (ClassificationClassCounts{24770, 6928, 10100}));
     EXPECT_EQ(model.RejectionMetadata().at("integrated").as_object().at("alpha").as_double(), .05);
-    EXPECT_EQ(model.IntegratedCalibration().cutoffs, (ClassValues{0.2322544940906378, 0.5715290848996684, 0.3864454410298638}));
+    EXPECT_EQ(model.IntegratedCalibration().cutoffs, (ClassValues{0.43205189081279716, 0.7212343527700477, 0.6750258225281478}));
 }
 
 TEST(FittedClassificationModel, RejectsMissingAndMalformedCustomModels)

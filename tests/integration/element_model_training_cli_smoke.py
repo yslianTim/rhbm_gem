@@ -322,7 +322,6 @@ def main():
         evidence = json.loads((source_root / "docs/developer/element-prediction-acceptance.json").read_text())
         assert evidence["formal_model"]["sha256"] == bundled["artifact_sha256"]
         assert evidence["status"]["model_adoption"] == "ADOPTED"
-        assert evidence["status"]["performance_acceptance"] == "PARTIAL"
         passed = failed = 0
         for name, limits in evidence["reference_results"].items():
             actual = evidence["validation"][name]["metrics"]
@@ -342,6 +341,7 @@ def main():
                 failed += gate["status"] == "FAIL"
         assert passed == evidence["status"]["applicable_reference_gates_passed"]
         assert failed == evidence["status"]["applicable_reference_gates_failed"]
+        assert evidence["status"]["performance_acceptance"] == ("PARTIAL" if failed else "PASS")
 
 
 if __name__ == "__main__":

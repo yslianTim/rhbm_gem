@@ -32,7 +32,7 @@ constexpr std::array<std::string_view, 28> kAccessions{
     "8CPU", "8CPV", "8CPW", "8CPX", "8EMQ", "8EN7", "8F49", "8J5A", "8RQB", "8T4Q",
     "9IUY", "9JQC", "9JQD", "9SJR", "9SJS", "9SJU", "9SJV", "9WAL"};
 constexpr std::array<int, 5> kLayout{0, 1, 4, 5, 6};
-constexpr char kModelFile[] = "element_prediction_v6.json";
+constexpr char kModelFile[] = "element_prediction_v7.json";
 
 void Require(bool condition, std::string_view detail)
 {
