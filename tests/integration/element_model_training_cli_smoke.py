@@ -320,8 +320,10 @@ def main():
         assert bundled["model_source"] == "bundled" and bundled["reference_count"] == 41798
         source_root = Path(__file__).resolve().parents[2]
         evidence = json.loads((source_root / "docs/developer/element-prediction-acceptance.json").read_text())
+        assert evidence["formal_model"]["version"] == bundled["model_version"] == "atom-cno-open-set-v7"
         assert evidence["formal_model"]["sha256"] == bundled["artifact_sha256"]
         assert evidence["status"]["model_adoption"] == "ADOPTED"
+        assert set(evidence["pooled_members"]) == {"8DQV", "7UUR", "9EVX"}
         passed = failed = 0
         for name, limits in evidence["reference_results"].items():
             actual = evidence["validation"][name]["metrics"]
