@@ -61,8 +61,11 @@ Ratio GlobalChargeRatio(double charge, double width_median, double amplitude_med
 std::optional<double> NonnegativeSignalMedian(std::vector<double> values);
 AcceptedJointSignal ExtractAcceptedJointSignal(const JointAnalysisResult & joint);
 bool MatchesAcceptedOutputPoint(const LocalStageEstimate & stage, const AcceptedSignalPoint & point);
+IntegratedJointSignal IntegrateModelSignal(double amplitude, double width, double charge);
 IntegratedJointSignal IntegrateAcceptedJointSignal(const AcceptedSignalPoint & point);
 PreparedJointSignal PrepareJointSignalStatistics(const AcceptedJointSignal & run);
+NormalizedJointSignal NormalizeModelSignal(double amplitude, double width, double charge,
+    const IntegratedJointSignal & response, const JointSignalStatistics & statistics);
 NormalizedJointSignal NormalizeJointSignal(int serial, const AcceptedJointSignal & run,
     const PreparedJointSignal & prepared);
 

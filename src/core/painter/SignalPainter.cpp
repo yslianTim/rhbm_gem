@@ -65,7 +65,7 @@ constexpr std::array<std::pair<std::size_t, std::size_t>, 3> kScatterAxes{{ {0, 
 
 using ScatterGraphs = std::map<Element, std::unique_ptr<TGraph>>;
 
-enum class ScatterXRange { Data, Percentile, ChargeFraction };
+enum class ScatterXRange { Data, Percentile };
 
 struct ScatterPage
 {
@@ -97,7 +97,6 @@ void DrawScatterPages(const std::string & file_path, std::span<const ScatterPage
             }
         }
         auto x_range{ painter_internal::ComputePlotRange(x_values, 0.2) };
-        if (page.x_range == ScatterXRange::ChargeFraction) x_range = {-1.05, 1.05};
         if (page.x_range == ScatterXRange::Percentile)
         {
             const auto percentile{ array_helper::ComputeScalingPercentileRangeTuple(x_values, 0.2, 0.1, 0.999) };
@@ -188,7 +187,7 @@ void PaintSignalScatterPlot(const std::vector<SignalPlotPoint> & signal_points,
         for (const auto & [x, y] : kScatterAxes)
         {
             auto & page = pages.emplace_back(ScatterPage{kSignalTitles[x], kSignalTitles[y],
-                "JCE Signal Feature Scatter Plot", x == 2 ? ScatterXRange::ChargeFraction : ScatterXRange::Data});
+                "JCE Signal Feature Scatter Plot"});
             for (const auto & point : signal_points)
                 AddScatterPoint(page.graphs, point.atom->GetElement(), point.values[x], point.values[y]);
         }
@@ -269,8 +268,7 @@ void DrawMainChainSequence(const ModelObject & model, const std::vector<SignalPl
                 root_helper::SetLineAttribute(graph.get(), 1, 1, color);
             }
 
-            const auto [y_min, y_max]{ normalized && row == 2 ? std::tuple{-1.05, 1.05} :
-                painter_internal::ComputePlotRange(values, 0.2) };
+            const auto [y_min, y_max]{ painter_internal::ComputePlotRange(values, 0.2) };
             auto & frame{ frames[row] };
             frame = root_helper::CreateHist2D(Form("sequence_frame_%zu", row), "", 100, x_min, x_max, 100, y_min, y_max);
             frame->SetStats(0);

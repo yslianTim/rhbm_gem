@@ -70,6 +70,7 @@ target_sources(rhbm_gem PRIVATE
     core/painter/GausPainter.cpp
     core/painter/SignalPainter.cpp
     core/painter/detail/PotentialPlotBuilder.cpp
+    core/painter/detail/GroupPlotData.cpp
     core/painter/detail/SignalPlotData.cpp
     ${RHBM_GEM_COMMAND_SOURCES}
 

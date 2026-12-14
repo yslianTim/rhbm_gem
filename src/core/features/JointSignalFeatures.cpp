@@ -43,10 +43,15 @@ Ratio NarrowSignal(const WideSignal & value)
     return {narrowed, RatioStatus::Available};
 }
 
+bool ValidSignalParameters(double amplitude, double width, double charge)
+{
+    return std::isfinite(amplitude) && amplitude >= 0. &&
+        std::isfinite(width) && width > 0. && std::isfinite(charge);
+}
+
 bool ValidSignalPoint(const AcceptedSignalPoint & point)
 {
-    return std::isfinite(point.amplitude) && point.amplitude >= 0. &&
-        std::isfinite(point.width) && point.width > 0. && std::isfinite(point.charge);
+    return ValidSignalParameters(point.amplitude, point.width, point.charge);
 }
 
 Ratio BoundedSignedFraction(const WideSignal & gaussian, const WideSignal & charge)
@@ -150,18 +155,18 @@ bool MatchesAcceptedOutputPoint(const LocalStageEstimate & stage, const Accepted
         stage.point->GetWidth() == point.width && stage.point->GetOffset() == point.charge;
 }
 
-IntegratedJointSignal IntegrateAcceptedJointSignal(const AcceptedSignalPoint & point)
+IntegratedJointSignal IntegrateModelSignal(double amplitude, double width, double coefficient)
 {
-    if (!ValidSignalPoint(point)) return {};
+    if (!ValidSignalParameters(amplitude, width, coefficient)) return {};
     IntegratedJointSignal result;
     const auto [center, gaussian, charge] = EvaluateJointModelResponseFeatures(
-        GaussianModel3D{point.amplitude, point.width, point.charge});
+        GaussianModel3D{amplitude, width, coefficient});
     if (!std::isfinite(gaussian) || !std::isfinite(charge) || gaussian < 0.)
     {
         result.integral_fraction.status = result.integrated_magnitude.status = RatioStatus::InvalidNumerator;
         return result;
     }
-    if ((gaussian == 0. && point.amplitude != 0.) || (charge == 0. && point.charge != 0.))
+    if ((gaussian == 0. && amplitude != 0.) || (charge == 0. && coefficient != 0.))
     {
         result.integral_fraction.status = result.integrated_magnitude.status = RatioStatus::Underflow;
         return result;
@@ -169,6 +174,11 @@ IntegratedJointSignal IntegrateAcceptedJointSignal(const AcceptedSignalPoint & p
     result.integral_fraction = BoundedSignedFraction(WideSignal{gaussian}, WideSignal{charge});
     result.integrated_magnitude = NarrowSignal(WideSignal{gaussian} + std::abs(charge));
     return result;
+}
+
+IntegratedJointSignal IntegrateAcceptedJointSignal(const AcceptedSignalPoint & point)
+{
+    return IntegrateModelSignal(point.amplitude, point.width, point.charge);
 }
 
 PreparedJointSignal PrepareJointSignalStatistics(const AcceptedJointSignal & run)
@@ -200,24 +210,29 @@ PreparedJointSignal PrepareJointSignalStatistics(const AcceptedJointSignal & run
     return prepared;
 }
 
+NormalizedJointSignal NormalizeModelSignal(double amplitude, double tau, double charge,
+    const IntegratedJointSignal & response, const JointSignalStatistics & statistics)
+{
+    const auto & a = statistics.median_amplitude;
+    const auto & width = statistics.median_width;
+    const auto & magnitude = statistics.median_magnitude;
+    return {
+        a ? SignalRatio(amplitude, *a) : Ratio{},
+        width ? SignalRatio(tau, *width) : Ratio{},
+        a && width ? GlobalChargeRatio(charge, *width, *a) : Ratio{},
+        !response.integrated_magnitude.value ? response.integrated_magnitude :
+            magnitude ? SignalRatio(*response.integrated_magnitude.value, *magnitude) : Ratio{},
+        response.integral_fraction,
+    };
+}
+
 NormalizedJointSignal NormalizeJointSignal(int serial, const AcceptedJointSignal & run,
     const PreparedJointSignal & prepared)
 {
     const auto it = prepared.responses.find(serial);
     if (it == prepared.responses.end()) return {};
-    const auto & response = it->second;
     const auto & point = run.points.at(serial);
-    const auto & a = prepared.statistics.median_amplitude;
-    const auto & width = prepared.statistics.median_width;
-    const auto & magnitude = prepared.statistics.median_magnitude;
-    return {
-        a ? SignalRatio(point.amplitude, *a) : Ratio{},
-        width ? SignalRatio(point.width, *width) : Ratio{},
-        a && width ? GlobalChargeRatio(point.charge, *width, *a) : Ratio{},
-        !response.integrated_magnitude.value ? response.integrated_magnitude :
-            magnitude ? SignalRatio(*response.integrated_magnitude.value, *magnitude) : Ratio{},
-        response.integral_fraction,
-    };
+    return NormalizeModelSignal(point.amplitude, point.width, point.charge, it->second, prepared.statistics);
 }
 
 } // namespace rhbm_gem::core::features

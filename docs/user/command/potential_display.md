@@ -24,4 +24,14 @@ The Geometry page uses the complete model's non-hydrogen atoms with finite coord
 
 Each scatter page uses the points available for its feature set. A selected Joint Output target with valid geometry can appear on the Geometry page even when its own-signal features are unavailable. When only geometry is available, `signal_scatter_` contains a single Geometry page.
 
+Charge Fraction axes use the same data-driven padding as the other feature axes in each plot. Where the plot marks zero, the range includes that reference.
+
+### Grouping features
+
+`group_gaus_scatter_` shows three Group Prior parameter pairs, three derived signal feature pairs, and one Geometry pair. Each point represents one group. The side panels show the distribution of group values by main-chain spot.
+
+`group_gaus_amino_acid_main_chain_component_` shows three pages with shared residue positions and member counts. The first shows Amplitude and Width. The second shows Relative Magnitude versus Signed Integrated Charge Fraction, and the third shows Relative Width versus Signed Integrated Charge Fraction. Both derived feature pages mark a ratio of 1 and a charge fraction of 0.
+
+Group signal features use the Group Prior and the complete accepted Joint run's normalization medians, on the same scale as `signal_scatter_`. The prior combines the inferred amplitude and width with the median fixed Joint charge coefficient of eligible group members. The Geometry pair uses the median of each geometry feature across actual fitting members with both values available. The complete finite non-hydrogen model supplies the neighbors. Derived pages omit unavailable points and show group distributions without parameter error bars.
+
 Use `PotentialDisplayRequest.painter_choice = PainterType.SIGNAL` in Python or C++. C++ callers can also call `PaintSignal(model_objects, output_folder)` from `<rhbm_gem/core/PainterFunctions.hpp>`.

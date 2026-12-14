@@ -37,6 +37,17 @@ std::optional<std::array<double, 2>> LocalGeometryContext::Find(const AtomObject
     return std::array{geometry.sum, geometry.distance};
 }
 
+std::optional<std::array<double, 2>> LocalGeometryContext::FindNormalized(const AtomObject & atom) const
+{
+    auto geometry = Find(atom);
+    if (geometry)
+    {
+        DecodeFeatureValues(*geometry);
+        geometry->front() = NormalizeNeighborDistanceSum(geometry->front());
+    }
+    return geometry;
+}
+
 void DecodeFeatureValues(std::span<double> values)
 {
     boost::json::array encoded;

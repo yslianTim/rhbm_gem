@@ -228,6 +228,7 @@ set(CLASSIFICATION_TEST_SOURCES
 set(CORE_FEATURES_TEST_SOURCES
     core/features/JointModelResponse_test.cpp
     core/features/JointSignalFeatures_test.cpp
+    core/painter/GroupPlotData_test.cpp
 )
 
 set(RHBM_GEM_ALL_GTEST_SOURCES

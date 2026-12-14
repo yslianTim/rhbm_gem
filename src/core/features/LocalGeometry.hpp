@@ -57,6 +57,7 @@ class LocalGeometryContext
 public:
     explicit LocalGeometryContext(const ModelObject & model);
     std::optional<std::array<double, 2>> Find(const AtomObject & atom) const;
+    std::optional<std::array<double, 2>> FindNormalized(const AtomObject & atom) const;
 
 private:
     std::unique_ptr<KDNode<const AtomObject>> m_tree;

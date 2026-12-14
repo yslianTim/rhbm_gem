@@ -106,11 +106,8 @@ std::vector<GeometryPlotPoint> CollectGeometryPlotPoints(const ModelObject & mod
     for (const auto * atom : model.GetSelectedAtoms())
     {
         if (atom->GetElement() == Element::HYDROGEN || !GetJointOutputEstimate(*atom)) continue;
-        auto geometry = context.Find(*atom);
-        if (!geometry) continue;
-        features::DecodeFeatureValues(*geometry);
-        geometry->front() = features::NormalizeNeighborDistanceSum(geometry->front());
-        points.push_back({atom, *geometry});
+        if (const auto geometry = context.FindNormalized(*atom))
+            points.push_back({atom, *geometry});
     }
     return points;
 }

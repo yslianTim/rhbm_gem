@@ -101,6 +101,11 @@ TEST(JointSignalFeatures, NormalizesAcceptedOutputAndBufferIncludingWidthBounds)
     EXPECT_EQ(low.magnitude.value, *prepared.responses.at(12).integrated_magnitude.value /
         *prepared.statistics.median_magnitude);
     EXPECT_EQ(low.integral_fraction.value, -1.);
+    const auto model_signal = IntegrateModelSignal(0., 1., -4.);
+    const auto normalized_model = NormalizeModelSignal(0., 1., -4., model_signal, prepared.statistics);
+    EXPECT_EQ(normalized_model.magnitude.value, low.magnitude.value);
+    EXPECT_EQ(normalized_model.width.value, low.width.value);
+    EXPECT_EQ(normalized_model.integral_fraction.value, low.integral_fraction.value);
     const auto high = NormalizeJointSignal(14, run, prepared);
     EXPECT_EQ(high.amplitude.value, 4.);
     EXPECT_EQ(high.charge.value, 12.);
