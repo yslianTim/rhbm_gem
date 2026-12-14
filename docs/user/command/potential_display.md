@@ -7,7 +7,7 @@ RHBM-GEM potential_display --database joint.sqlite --model-keylist example \
   --painter signal --pick-chain A --folder plots
 ```
 
-`--painter signal` (also `SIGNAL` or `5`) uses the saved Joint stage. The default `--painter gaus` (`0`) requires Grouping results and writes seven Grouping diagnostics. Run each painter to get both sets of plots.
+`--painter signal` (also `SIGNAL` or `5`) uses the saved Joint stage. The default `--painter gaus` (`0`) requires Grouping results and writes six diagnostic PDFs. Run each painter to get both sets of plots.
 
 | PDF prefix | Contents |
 | --- | --- |
@@ -28,9 +28,19 @@ Charge Fraction axes use the same data-driven padding as the other feature axes 
 
 ### Grouping features
 
-`group_gaus_scatter_` shows three Group Prior parameter pairs, three derived signal feature pairs, and one Geometry pair. Each point represents one group. The side panels show the distribution of group values by main-chain spot.
+`group_gaus_amino_acid_main_chain_component_` combines seven parameter pairs in one PDF. Each scatter point represents one group. The other panels show the same variables by residue and their marginal distributions by main-chain spot. All pages share the residue positions and member counts.
 
-`group_gaus_amino_acid_main_chain_component_` shows three pages with shared residue positions and member counts. The first shows Amplitude and Width. The second shows Relative Magnitude versus Signed Integrated Charge Fraction, and the third shows Relative Width versus Signed Integrated Charge Fraction. Both derived feature pages mark a ratio of 1 and a charge fraction of 0.
+| Page | X axis | Y axis |
+| --- | --- | --- |
+| 1 | Width | Amplitude |
+| 2 | Charge | Amplitude |
+| 3 | Charge | Width |
+| 4 | Charge Fraction | Relative Magnitude |
+| 5 | Charge Fraction | Relative Width |
+| 6 | Relative Width | Relative Magnitude |
+| 7 | Normalized Neighbor Distance Sum | Closest Neighbor Distance |
+
+The normalized signal axes mark 1 for relative ratios and 0 for charge fraction.
 
 Group signal features use the Group Prior and the complete accepted Joint run's normalization medians, on the same scale as `signal_scatter_`. The prior combines the inferred amplitude and width with the median fixed Joint charge coefficient of eligible group members. The Geometry pair uses the median of each geometry feature across actual fitting members with both values available. The complete finite non-hydrogen model supplies the neighbors. Derived pages omit unavailable points and show group distributions without parameter error bars.
 

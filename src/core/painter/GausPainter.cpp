@@ -45,6 +45,8 @@
 #include <cmath>
 #include <limits>
 #include <map>
+#include <optional>
+#include <span>
 
 namespace rhbm_gem {
 
@@ -89,8 +91,6 @@ private:
     void PaintGroupSamplingAndPeelingComparison(ModelObject * model_object, const std::string & name);
     void PaintGroupPeeledResponseAminoAcidMainChainComponent(ModelObject * model_object, const std::string & name);
 #ifdef HAVE_ROOT
-    void PaintGroupGausScatterPlot(ModelObject * model_object, const std::string & name,
-        const painter_internal::MainChainGroupPlotData & groups);
     void PaintGroupGausAminoAcidMainChainComponent(ModelObject * model_object, const std::string & name,
         const painter_internal::MainChainGroupPlotData & groups);
     void RemodelFrameInPad(::TH2 * frame, ::TPad * pad, double x_tick_length, double y_tick_length);
@@ -127,16 +127,13 @@ void GausPainter::Run()
     {
         auto label{ painter_internal::BuildPainterOutputLabel(*model_object) };
 
-#ifdef HAVE_ROOT
-        const auto groups{ painter_internal::CollectMainChainGroupPlotPoints(*model_object) };
-        PaintGroupGausScatterPlot(model_object, "group_gaus_scatter_"+ label, groups);
-#endif
         PaintPeeledResponseMainChain(model_object, "peeled_response_main_chain_"+ label);
         PaintLocalGausSummary(model_object, "local_gaus_summary_"+ label);
         PaintGroupGausSummary(model_object, "group_gaus_summary_"+ label);
         PaintGroupSamplingAndPeelingComparison(model_object, "group_fitting_comparison_"+ label);
         PaintGroupPeeledResponseAminoAcidMainChainComponent(model_object, "group_peeled_response_amino_acid_main_chain_component_"+ label);
 #ifdef HAVE_ROOT
+        const auto groups{ painter_internal::CollectMainChainGroupPlotPoints(*model_object) };
         PaintGroupGausAminoAcidMainChainComponent(model_object, "group_gaus_amino_acid_main_chain_component_"+ label, groups);
 #endif
     }
@@ -318,239 +315,6 @@ void GausPainter::PaintPeeledResponseMainChain(ModelObject * model_object, const
     Logger::Log(LogLevel::Info, " Output file: " + file_path);
     #endif
 }
-
-#ifdef HAVE_ROOT
-namespace {
-
-enum class GroupPlotFeature
-{
-    Amplitude, Width, Charge, RelativeMagnitude, RelativeWidth, ChargeFraction,
-    NeighborDistanceSum, ClosestNeighborDistance
-};
-
-const char * GroupFeatureTitle(GroupPlotFeature feature)
-{
-    constexpr std::array titles{
-        "Amplitude #font[2]{A}", "Width #font[2]{#tau}", "Charge #font[2]{C}",
-        "Relative Integrated Magnitude", "Relative Width", "Signed Integrated Charge Fraction",
-        "Normalized Neighbor Distance Sum", "Closest Neighbor Distance #[]{#AA}"
-    };
-    return titles.at(static_cast<std::size_t>(feature));
-}
-
-} // namespace
-
-void GausPainter::PaintGroupGausScatterPlot(ModelObject * model_object, const std::string & name,
-    const painter_internal::MainChainGroupPlotData & groups)
-{
-    auto file_path{ m_folder_path + name };
-    Logger::Log(LogLevel::Info, "GausPainter::PaintGroupGausScatterPlot");
-
-    using enum GroupPlotFeature;
-    constexpr std::array axes{
-        std::pair{Amplitude, Width}, std::pair{Charge, Amplitude}, std::pair{Charge, Width},
-        std::pair{RelativeMagnitude, RelativeWidth}, std::pair{ChargeFraction, RelativeMagnitude},
-        std::pair{ChargeFraction, RelativeWidth}, std::pair{NeighborDistanceSum, ClosestNeighborDistance}
-    };
-    const auto & spot_list{ painter_internal::kMainChainGroupSpots };
-    const auto & group_key_list_map{ groups.keys_by_spot };
-    PotentialPlotBuilder plot_builder{model_object};
-
-    gStyle->SetLineScalePS(3.0);
-    gStyle->SetGridColor(kGray);
-
-    auto canvas{ root_helper::CreateCanvas("test","", 1000, 1000) };
-    root_helper::SetCanvasDefaultStyle(canvas.get());
-    root_helper::PrintCanvasOpen(canvas.get(), file_path);
-
-    const int pad_size{ 5 };
-    
-    std::unique_ptr<TPad> pad[pad_size];
-    pad[0] = root_helper::CreatePad("pad0","", 0.00, 0.90, 1.00, 1.00); // The title pad
-    pad[1] = root_helper::CreatePad("pad1","", 0.00, 0.00, 0.80, 0.70); // The main pad
-    pad[2] = root_helper::CreatePad("pad2","", 0.00, 0.70, 0.80, 0.90); // The top pad
-    pad[3] = root_helper::CreatePad("pad3","", 0.80, 0.00, 1.00, 0.70); // The right pad
-    pad[4] = root_helper::CreatePad("pad4","", 0.80, 0.70, 1.00, 0.90); // The legend pad
-
-    for (const auto & [x_feature, y_feature] : axes)
-    {
-        const bool raw{ x_feature <= Charge };
-        const bool geometry{ x_feature == NeighborDistanceSum };
-        std::map<Spot, std::unique_ptr<TGraph>> correlation_graph_map;
-        std::vector<double> x_array, y_array;
-        x_array.reserve(group_key_list_map.at(Spot::CA).size()*4);
-        y_array.reserve(group_key_list_map.at(Spot::CA).size()*4);
-        for (const auto & [spot, group_key_list] : group_key_list_map)
-        {
-            std::unique_ptr<TGraph> correlation_graph;
-            if (raw)
-            {
-                correlation_graph = plot_builder.CreateAtomGausEstimateScatterGraph(group_key_list,
-                    static_cast<int>(x_feature), static_cast<int>(y_feature));
-            }
-            else
-            {
-                correlation_graph = std::make_unique<TGraph>();
-                for (const auto & point : groups.points)
-                {
-                    if (point.spot != spot) continue;
-                    if (geometry && point.geometry)
-                        correlation_graph->AddPoint((*point.geometry)[0], (*point.geometry)[1]);
-                    if (!geometry && point.signal)
-                    {
-                        const auto x = static_cast<std::size_t>(x_feature) - static_cast<std::size_t>(RelativeMagnitude);
-                        const auto y = static_cast<std::size_t>(y_feature) - static_cast<std::size_t>(RelativeMagnitude);
-                        correlation_graph->AddPoint((*point.signal)[x], (*point.signal)[y]);
-                    }
-                }
-            }
-            for (int p = 0; p < correlation_graph->GetN(); p++)
-            {
-                x_array.emplace_back(correlation_graph->GetPointX(p));
-                y_array.emplace_back(correlation_graph->GetPointY(p));
-            }
-            auto spot_color{ painter_internal::GetMainChainSpotColor(spot) };
-            auto spot_marker{ painter_internal::GetMainChainSpotOpenMarker(spot) };
-            auto spot_line{ painter_internal::GetMainChainSpotLineStyle(spot) };
-            root_helper::SetMarkerAttribute(correlation_graph.get(), spot_marker, 1.5f, spot_color);
-            root_helper::SetLineAttribute(correlation_graph.get(), spot_line, 1, spot_color);
-            correlation_graph_map[spot] = std::move(correlation_graph);
-        }
-
-        auto x_range{ painter_internal::ComputePlotRange(x_array, 0.2, raw ? 1.0 : 0.1) };
-        double x_min{ std::get<0>(x_range) };
-        double x_max{ std::get<1>(x_range) };
-
-        auto y_range{ painter_internal::ComputePlotRange(y_array, 0.2, 0.1) };
-        double y_min{ std::get<0>(y_range) };
-        double y_max{ std::get<1>(y_range) };
-
-        std::map<Spot, std::unique_ptr<TH2D>> hist_right_map;
-        std::map<Spot, std::unique_ptr<TH2D>> hist_top_map;
-        auto spot_count{ spot_list.size() };
-        std::vector<std::string> spot_label_list;
-        spot_label_list.reserve(spot_count);
-        for (size_t i = 0; i < spot_count; i++)
-        {
-            auto spot{ spot_list.at(i) };
-            auto spot_label{ painter_internal::GetMainChainSpotLabel(spot) };
-            auto x_value{ static_cast<double>(i) };
-            spot_label_list.emplace_back(spot_label);
-            std::string name_x{ "x_hist_"+ spot_label };
-            std::string name_y{ "y_hist_"+ spot_label };
-            auto x_hist{
-                root_helper::CreateHist2D(
-                    name_x.data(),"",
-                    static_cast<int>(spot_count), -0.5, static_cast<int>(spot_count)-0.5,
-                    100, std::get<0>(y_range), std::get<1>(y_range))
-            };
-            auto y_hist{
-                root_helper::CreateHist2D(
-                    name_y.data(),"",
-                    100, std::get<0>(x_range), std::get<1>(x_range),
-                    static_cast<int>(spot_count), -0.5, static_cast<int>(spot_count)-0.5)
-            };
-            for (int p = 0; p < correlation_graph_map.at(spot)->GetN(); p++)
-            {
-                x_hist->Fill(x_value, correlation_graph_map.at(spot)->GetPointY(p));
-                y_hist->Fill(correlation_graph_map.at(spot)->GetPointX(p), x_value);
-            }
-            auto spot_color{ painter_internal::GetMainChainSpotColor(spot) };
-            root_helper::SetLineAttribute(x_hist.get(), 1, 1, spot_color);
-            root_helper::SetLineAttribute(y_hist.get(), 1, 1, spot_color);
-            root_helper::SetFillAttribute(x_hist.get(), 1001, spot_color, 0.3f);
-            root_helper::SetFillAttribute(y_hist.get(), 1001, spot_color, 0.3f);
-            x_hist->SetBarWidth(0.6f);
-            y_hist->SetBarWidth(0.6f);
-            hist_right_map[spot] = std::move(x_hist);
-            hist_top_map[spot] = std::move(y_hist);
-        }
-
-        canvas->cd();
-        for (int i = 0; i < pad_size; i++)
-        {
-            root_helper::SetPadDefaultStyle(pad[i].get());
-            pad[i]->Draw();
-        }
-
-        pad[0]->cd();
-        auto title_text{ root_helper::CreatePaveText(0.0, 0.0, 1.0, 1.0, "nbNDC ARC", false) };
-        root_helper::SetPaveTextMarginInCanvas(gPad, title_text.get(), 0.04, 0.04, 0.01, 0.01);
-        root_helper::SetPaveTextDefaultStyle(title_text.get());
-        root_helper::SetPaveAttribute(title_text.get(), 0, 0.2);
-        root_helper::SetLineAttribute(title_text.get(), 1, 0);
-        root_helper::SetFillAttribute(title_text.get(), 1001, kAzure-7);
-        root_helper::SetTextAttribute(title_text.get(), 50.0f, 23, 22, 0.0, kYellow-10);
-        title_text->AddText(raw ? "Group-Based Main-Chain Scatter Plot" : geometry ?
-            "Group-Based Local Geometry Scatter Plot" : "Group-Based Signal Feature Scatter Plot");
-        title_text->Draw();
-
-        pad[1]->cd();
-        root_helper::SetPadMarginInCanvas(gPad, 0.15, 0.01, 0.12, 0.02);
-        root_helper::SetPadFrameAttribute(gPad, 0, 0, 4000, 0, 0, 0);
-        auto frame_main{ root_helper::CreateHist2D("frame","", 500, x_min, x_max, 500, y_min, y_max) };
-        RemodelFrameInPad(frame_main.get(), pad[1].get(), 0.03, 0.015);
-        root_helper::SetAxisTitleAttribute(frame_main->GetXaxis(), 50.0f, 1.1f);
-        root_helper::SetAxisTitleAttribute(frame_main->GetYaxis(), 50.0f, 1.4f);
-        root_helper::SetAxisLabelAttribute(frame_main->GetXaxis(), 45.0f, 0.01f);
-        root_helper::SetAxisLabelAttribute(frame_main->GetYaxis(), 45.0f, 0.01f);
-        frame_main->SetStats(0);
-        frame_main->GetXaxis()->SetTitle(GroupFeatureTitle(x_feature));
-        frame_main->GetYaxis()->SetTitle(GroupFeatureTitle(y_feature));
-        frame_main->GetXaxis()->CenterTitle();
-        frame_main->GetYaxis()->CenterTitle();
-        frame_main->Draw();
-        for (auto & [spot, graph] : correlation_graph_map)
-            if (raw || graph->GetN() > 0) graph->Draw(raw ? "P X0" : "P");
-
-        pad[2]->cd();
-        root_helper::SetPadMarginInCanvas(gPad, 0.15, 0.01, 0.02, 0.02);
-        root_helper::SetPadFrameAttribute(gPad, 0, 0, 4000, 0, 0, 0);
-        auto frame_top{ root_helper::CreateHist2D("frame1","", 500, x_min, x_max, 500, y_min, y_max) };
-        RemodelFrameInPad(frame_top.get(), pad[2].get(), 0.0, 0.0);
-        painter_internal::RemodelAxisLabels(frame_top->GetYaxis(), spot_label_list, 0.0, 22);
-        root_helper::SetAxisTitleAttribute(frame_top->GetXaxis(), 0.0f);
-        root_helper::SetAxisTitleAttribute(frame_top->GetYaxis(), 40.0f, 1.2f);
-        root_helper::SetAxisLabelAttribute(frame_top->GetXaxis(), 0.0f);
-        root_helper::SetAxisLabelAttribute(frame_top->GetYaxis(), 35.0f, 0.04f, 103);
-        frame_top->GetXaxis()->SetLimits(x_min, x_max);
-        frame_top->GetYaxis()->SetTitle(raw ? "Element" : "Spot");
-        frame_top->Draw();
-        for (auto & [spot, hist] : hist_top_map) hist->Draw("CANDLEY3 SAME");
-
-        pad[3]->cd();
-        root_helper::SetPadMarginInCanvas(gPad, 0.01, 0.01, 0.12, 0.02);
-        root_helper::SetPadFrameAttribute(gPad, 0, 0, 4000, 0, 0, 0);
-        auto frame_right{ root_helper::CreateHist2D("frame2","", 500, x_min, x_max, 500, y_min, y_max) };
-        RemodelFrameInPad(frame_right.get(), pad[3].get(), 0.0, 0.0);
-        painter_internal::RemodelAxisLabels(frame_right->GetXaxis(), spot_label_list, 0.0, -1);
-        root_helper::SetAxisTitleAttribute(frame_right->GetXaxis(), 40.0f, 1.0f);
-        root_helper::SetAxisTitleAttribute(frame_right->GetYaxis(), 0.0f);
-        root_helper::SetAxisLabelAttribute(frame_right->GetXaxis(), 35.0f, 0.005f, 103);
-        root_helper::SetAxisLabelAttribute(frame_right->GetYaxis(), 0.0f);
-        frame_right->GetXaxis()->SetTitle(raw ? "Element" : "Spot");
-        frame_right->Draw();
-        for (auto & [spot, hist] : hist_right_map) hist->Draw("CANDLE3 SAME");
-
-        pad[4]->cd();
-        auto legend{ root_helper::CreateLegend(0.0, 0.0, 1.0, 1.0, false) };
-        root_helper::SetLegendDefaultStyle(legend.get());
-        root_helper::SetTextAttribute(legend.get(), 40.0f, 133, 12);
-        root_helper::SetFillAttribute(legend.get(), 4000);
-        for (auto & [spot, graph] : correlation_graph_map)
-        {
-            legend->AddEntry(graph.get(),
-                            Form("#font[102]{%s}",
-                                ChemicalDataHelper::GetLabel(spot).data()), "p");
-        }
-        legend->Draw();
-
-        root_helper::PrintCanvasPad(canvas.get(), file_path);
-    }
-    root_helper::PrintCanvasClose(canvas.get(), file_path);
-    Logger::Log(LogLevel::Info, " Output file: " + file_path);
-}
-#endif
 
 void GausPainter::PaintLocalGausSummary(ModelObject * model_object, const std::string & name)
 {
@@ -1599,6 +1363,27 @@ namespace rhbm_gem {
 #ifdef HAVE_ROOT
 namespace {
 
+enum class GroupComponentFeatures { Prior, Signal, Geometry };
+
+struct GroupComponentAxis
+{
+    std::size_t index;
+    const char * title;
+    const char * residue_title;
+    std::optional<double> reference{};
+    float residue_title_size{ 50.0f };
+    float residue_title_offset{ 1.5f };
+    float scatter_title_size{ 40.0f };
+    float scatter_y_title_offset{ 1.2f };
+};
+
+struct GroupComponentPage
+{
+    GroupComponentFeatures features;
+    GroupComponentAxis x;
+    GroupComponentAxis y;
+};
+
 void DrawGroupReference(double x1, double y1, double x2, double y2)
 {
     TLine line;
@@ -1606,11 +1391,11 @@ void DrawGroupReference(double x1, double y1, double x2, double y2)
     line.DrawLine(x1, y1, x2, y2);
 }
 
-void DrawGroupResidueSeries(TGraph & graph, bool signal)
+void DrawGroupResidueSeries(TGraph & graph, bool derived)
 {
     if (graph.GetN() == 0)
     {
-        if (!signal) graph.Draw("PL X0");
+        if (!derived) graph.Draw("PL X0");
         return;
     }
 
@@ -1619,7 +1404,7 @@ void DrawGroupResidueSeries(TGraph & graph, bool signal)
         has_gap |= graph.GetPointX(i) != graph.GetPointX(i - 1) + 1.0;
     if (!has_gap)
     {
-        graph.Draw(signal ? "PL" : "PL X0");
+        graph.Draw(derived ? "PL" : "PL X0");
         return;
     }
 
@@ -1628,7 +1413,7 @@ void DrawGroupResidueSeries(TGraph & graph, bool signal)
     for (int i = 1; i < graph.GetN(); ++i)
         if (graph.GetPointX(i) == graph.GetPointX(i - 1) + 1.0)
             line.DrawLine(graph.GetPointX(i - 1), graph.GetPointY(i - 1), graph.GetPointX(i), graph.GetPointY(i));
-    graph.Draw(signal ? "P" : "P X0");
+    graph.Draw(derived ? "P" : "P X0");
 }
 
 } // namespace
@@ -1671,19 +1456,28 @@ void GausPainter::PaintGroupGausAminoAcidMainChainComponent(
     auto canvas{ root_helper::CreateCanvas("test","", 1500, 750) };
     root_helper::SetCanvasDefaultStyle(canvas.get());
     root_helper::PrintCanvasOpen(canvas.get(), file_path);
-    using enum GroupPlotFeature;
-    for (const auto feature : {Amplitude, RelativeMagnitude, RelativeWidth})
+    constexpr auto spot_title{ "#splitline{Main-chain}{Spot}" };
+    constexpr float spot_title_size{ 23.0f };
+    constexpr GroupComponentAxis amplitude{GaussianModel3D::AmplitudeIndex(), "Amplitude #font[2]{A}", "Amplitude"};
+    constexpr GroupComponentAxis width{GaussianModel3D::WidthIndex(), "Width #font[2]{#tau}", "Width",
+        {}, 50.f, 1.5f, 40.f, 1.7f};
+    constexpr GroupComponentAxis charge{GaussianModel3D::OffsetIndex(), "Charge #font[2]{C}", "Charge"};
+    constexpr GroupComponentAxis relative_magnitude{0, "Relative Magnitude", "#splitline{Relative}{Magnitude}", 1., 28.f, 2.1f};
+    constexpr GroupComponentAxis relative_width{1, "Relative Width", "#splitline{Relative}{Width}", 1., 28.f, 2.1f};
+    constexpr GroupComponentAxis charge_fraction{2, "Charge Fraction", "Charge Fraction", 0., 26.f, 2.9f};
+    constexpr GroupComponentAxis neighbor_sum{0, "Normalized Neighbor Distance Sum",
+        "#splitline{Normalized Neighbor}{Distance Sum}", {}, 25.f, 2.1f, 27.f};
+    constexpr GroupComponentAxis closest_neighbor{1, "Closest Neighbor Distance #[]{#AA}",
+        "#splitline{Closest Neighbor}{Distance #[]{#AA}}", {}, 25.f, 2.6f, 27.f, 2.15f};
+    using enum GroupComponentFeatures;
+    constexpr GroupComponentPage pages[]{
+        {Prior, width, amplitude}, {Prior, charge, amplitude}, {Prior, charge, width},
+        {Signal, charge_fraction, relative_magnitude}, {Signal, charge_fraction, relative_width},
+        {Signal, relative_width, relative_magnitude}, {Geometry, neighbor_sum, closest_neighbor}
+    };
+    for (const auto & [features, x_axis, y_axis] : pages)
     {
-        const bool signal{ feature != Amplitude };
-        const char * residue_title{ "Amplitude" };
-        const char * scatter_title{ GroupFeatureTitle(feature) };
-        if (feature == RelativeMagnitude)
-        {
-            residue_title = "#splitline{Relative}{Magnitude}";
-            scatter_title = "Relative Magnitude";
-        }
-        else if (feature == RelativeWidth)
-            residue_title = "#splitline{Relative}{Width}";
+        const bool derived{ features != Prior };
 
         const int pad_size{ 8 };
 
@@ -1707,71 +1501,93 @@ void GausPainter::PaintGroupGausAminoAcidMainChainComponent(
         frame[5] = root_helper::CreateHist2D("hist_5","", 100, 0.0, 1.0, 100, 0.0, 1.0);
         frame[6] = root_helper::CreateHist2D("hist_6","", 100, 0.0, 1.0, 100, 0.0, 1.0);
 
-        std::map<Spot, std::unique_ptr<TGraph>> amplitude_graph_map;
-        std::map<Spot, std::unique_ptr<TGraph>> width_graph_map;
+        std::map<Spot, std::unique_ptr<TGraph>> y_residue_graphs;
+        std::map<Spot, std::unique_ptr<TGraph>> x_residue_graphs;
         std::map<Spot, std::unique_ptr<TGraph>> correlation_graph_map;
-        std::map<Spot, std::unique_ptr<TH2D>> amplitude_hist_map;
-        std::map<Spot, std::unique_ptr<TH2D>> width_hist_map;
-        std::vector<double> amplitude_array, width_array;
+        std::map<Spot, std::unique_ptr<TH2D>> y_hists;
+        std::map<Spot, std::unique_ptr<TH2D>> x_hists;
+        std::vector<double> y_values, x_values;
 
         for (const auto & [spot, group_key_list] : group_key_list_map)
         {
-            std::unique_ptr<TGraph> amplitude_graph, width_graph, correlation_graph;
-            if (signal)
+            std::unique_ptr<TGraph> y_residue_graph, x_residue_graph, correlation_graph;
+            if (derived)
             {
-                amplitude_graph = std::make_unique<TGraph>();
-                width_graph = std::make_unique<TGraph>();
+                y_residue_graph = std::make_unique<TGraph>();
+                x_residue_graph = std::make_unique<TGraph>();
                 correlation_graph = std::make_unique<TGraph>();
                 for (const auto & point : groups.points)
                 {
-                    if (point.spot != spot || !point.signal) continue;
-                    const auto & [magnitude, relative_width, fraction] = *point.signal;
-                    const auto x{ groups.residue_positions.at(point.residue) };
-                    const auto value{ feature == RelativeWidth ? relative_width : magnitude };
-                    amplitude_graph->AddPoint(x, value);
-                    width_graph->AddPoint(x, fraction);
-                    correlation_graph->AddPoint(fraction, value);
+                    if (point.spot != spot) continue;
+                    std::span<const double> values;
+                    if (features == Signal && point.signal) values = *point.signal;
+                    if (features == Geometry && point.geometry) values = *point.geometry;
+                    if (values.empty()) continue;
+                    const auto residue{ groups.residue_positions.at(point.residue) };
+                    const double x{ values[x_axis.index] }, y{ values[y_axis.index] };
+                    y_residue_graph->AddPoint(residue, y);
+                    x_residue_graph->AddPoint(residue, x);
+                    correlation_graph->AddPoint(x, y);
                 }
             }
             else
             {
-                amplitude_graph = plot_builder.CreateAtomGausEstimateToResidueGraph(group_key_list, 0);
-                width_graph = plot_builder.CreateAtomGausEstimateToResidueGraph(group_key_list, 1);
-                correlation_graph = plot_builder.CreateAtomGausEstimateScatterGraph(group_key_list, 1, 0);
-                for (auto * graph : {amplitude_graph.get(), width_graph.get()})
+                const auto make_residue_graph = [&](int parameter) -> std::unique_ptr<TGraph> {
+                    if (parameter == GaussianModel3D::OffsetIndex())
+                    {
+                        // The usual residue helper displays integrated intensity for this index.
+                        auto graph{ root_helper::CreateGraphErrors() };
+                        for (const auto key : group_key_list)
+                        {
+                            if (!view.HasAtomGroupPrior(key)) continue;
+                            const auto prior{ view.GetAtomGroupPriorWithUncertainty(key) };
+                            const auto x{ groups.residue_positions.at(data_internal::GetResidueFromGroupKey(key)) };
+                            const auto point{ graph->GetN() };
+                            const auto error{ prior.GetModelStandardDeviation(parameter) };
+                            graph->SetPoint(point, x, prior.GetModelParameter(parameter));
+                            graph->SetPointError(point, 0., std::isfinite(error) ? error : 0.);
+                        }
+                        return graph;
+                    }
+                    auto graph{ plot_builder.CreateAtomGausEstimateToResidueGraph(group_key_list, parameter) };
                     for (int i = 0; i < graph->GetN(); ++i)
                     {
                         const auto residue{ static_cast<Residue>(static_cast<int>(graph->GetPointX(i)) + 1) };
                         graph->SetPointX(i, groups.residue_positions.at(residue));
                     }
+                    return graph;
+                };
+                const auto x_parameter{ static_cast<int>(x_axis.index) };
+                const auto y_parameter{ static_cast<int>(y_axis.index) };
+                y_residue_graph = make_residue_graph(y_parameter);
+                x_residue_graph = make_residue_graph(x_parameter);
+                correlation_graph = plot_builder.CreateAtomGausEstimateScatterGraph(
+                    group_key_list, x_parameter, y_parameter);
             }
-            for (int p = 0; p < amplitude_graph->GetN(); p++)
+            for (int p = 0; p < y_residue_graph->GetN(); p++)
             {
-                amplitude_array.push_back(amplitude_graph->GetPointY(p));
-                width_array.push_back(width_graph->GetPointY(p));
+                y_values.push_back(y_residue_graph->GetPointY(p));
+                x_values.push_back(x_residue_graph->GetPointY(p));
             }
             const auto spot_color{ painter_internal::GetMainChainSpotColor(spot) };
             const auto spot_marker{ painter_internal::GetMainChainSpotOpenMarker(spot) };
             const auto spot_line{ painter_internal::GetMainChainSpotLineStyle(spot) };
-            for (auto * graph : {amplitude_graph.get(), width_graph.get(), correlation_graph.get()})
+            for (auto * graph : {y_residue_graph.get(), x_residue_graph.get(), correlation_graph.get()})
             {
                 root_helper::SetMarkerAttribute(graph, spot_marker, 1.5f, spot_color);
                 root_helper::SetLineAttribute(graph, spot_line, 1, spot_color);
             }
 
-            amplitude_graph_map[spot] = std::move(amplitude_graph);
-            width_graph_map[spot] = std::move(width_graph);
+            y_residue_graphs[spot] = std::move(y_residue_graph);
+            x_residue_graphs[spot] = std::move(x_residue_graph);
             correlation_graph_map[spot] = std::move(correlation_graph);
         }
 
-        if (signal)
-        {
-            amplitude_array.push_back(1.0);
-            width_array.push_back(0.0);
-        }
+        if (x_axis.reference) x_values.push_back(*x_axis.reference);
+        if (y_axis.reference) y_values.push_back(*y_axis.reference);
         auto scaling{ 0.3 };
-        auto amplitude_range{ painter_internal::ComputePlotRange(amplitude_array, scaling) };
-        auto width_range{ painter_internal::ComputePlotRange(width_array, scaling) };
+        auto y_range{ painter_internal::ComputePlotRange(y_values, scaling) };
+        auto x_range{ painter_internal::ComputePlotRange(x_values, scaling) };
         auto spot_count{ spot_list.size() };
         std::vector<std::string> spot_label_list;
         spot_label_list.reserve(spot_count);
@@ -1781,37 +1597,37 @@ void GausPainter::PaintGroupGausAminoAcidMainChainComponent(
             auto spot_label{ painter_internal::GetMainChainSpotLabel(spot) };
             auto x_value{ static_cast<double>(i) };
             spot_label_list.emplace_back(spot_label);
-            std::string name_amplitude{ "amplitude_hist_"+ spot_label };
-            std::string name_width{ "width_hist_"+ spot_label };
-            auto amplitude_hist{
+            std::string y_hist_name{ "amplitude_hist_"+ spot_label };
+            std::string x_hist_name{ "width_hist_"+ spot_label };
+            auto y_hist{
                 root_helper::CreateHist2D(
-                    name_amplitude.data(),"",
+                    y_hist_name.data(),"",
                     static_cast<int>(spot_count), -0.5, static_cast<int>(spot_count)-0.5,
-                    100, std::get<0>(amplitude_range), std::get<1>(amplitude_range))
+                    100, std::get<0>(y_range), std::get<1>(y_range))
             };
-            auto width_hist{
+            auto x_hist{
                 root_helper::CreateHist2D(
-                    name_width.data(),"",
-                    100, std::get<0>(width_range), std::get<1>(width_range),
+                    x_hist_name.data(),"",
+                    100, std::get<0>(x_range), std::get<1>(x_range),
                     static_cast<int>(spot_count), -0.5, static_cast<int>(spot_count)-0.5)
             };
-            for (int p = 0; p < amplitude_graph_map.at(spot)->GetN(); p++)
+            for (int p = 0; p < y_residue_graphs.at(spot)->GetN(); p++)
             {
-                amplitude_hist->Fill(x_value, amplitude_graph_map.at(spot)->GetPointY(p));
+                y_hist->Fill(x_value, y_residue_graphs.at(spot)->GetPointY(p));
             }
-            for (int p = 0; p < width_graph_map.at(spot)->GetN(); p++)
+            for (int p = 0; p < x_residue_graphs.at(spot)->GetN(); p++)
             {
-                width_hist->Fill(width_graph_map.at(spot)->GetPointY(p), x_value);
+                x_hist->Fill(x_residue_graphs.at(spot)->GetPointY(p), x_value);
             }
             auto spot_color{ painter_internal::GetMainChainSpotColor(spot) };
-            root_helper::SetLineAttribute(amplitude_hist.get(), 1, 1, spot_color);
-            root_helper::SetLineAttribute(width_hist.get(), 1, 1, spot_color);
-            root_helper::SetFillAttribute(amplitude_hist.get(), 1001, spot_color, 0.3f);
-            root_helper::SetFillAttribute(width_hist.get(), 1001, spot_color, 0.3f);
-            amplitude_hist->SetBarWidth(0.6f);
-            width_hist->SetBarWidth(0.6f);
-            amplitude_hist_map[spot] = std::move(amplitude_hist);
-            width_hist_map[spot] = std::move(width_hist);
+            root_helper::SetLineAttribute(y_hist.get(), 1, 1, spot_color);
+            root_helper::SetLineAttribute(x_hist.get(), 1, 1, spot_color);
+            root_helper::SetFillAttribute(y_hist.get(), 1001, spot_color, 0.3f);
+            root_helper::SetFillAttribute(x_hist.get(), 1001, spot_color, 0.3f);
+            y_hist->SetBarWidth(0.6f);
+            x_hist->SetBarWidth(0.6f);
+            y_hists[spot] = std::move(y_hist);
+            x_hists[spot] = std::move(x_hist);
         }
 
         canvas->cd();
@@ -1830,12 +1646,12 @@ void GausPainter::PaintGroupGausAminoAcidMainChainComponent(
         root_helper::SetPaveTextMarginInCanvas(gPad, resolution_text.get(), 0.28, 0.01, 0.02, 0.02);
         resolution_text->Draw();
 
-        frame[0]->GetYaxis()->SetLimits(std::get<0>(width_range), std::get<1>(width_range));
-        frame[1]->GetYaxis()->SetLimits(std::get<0>(amplitude_range), std::get<1>(amplitude_range));
-        frame[2]->GetYaxis()->SetLimits(std::get<0>(amplitude_range), std::get<1>(amplitude_range));
-        frame[3]->GetXaxis()->SetLimits(std::get<0>(width_range), std::get<1>(width_range));
-        frame[4]->GetYaxis()->SetLimits(std::get<0>(amplitude_range), std::get<1>(amplitude_range));
-        frame[4]->GetXaxis()->SetLimits(std::get<0>(width_range), std::get<1>(width_range));
+        frame[0]->GetYaxis()->SetLimits(std::get<0>(x_range), std::get<1>(x_range));
+        frame[1]->GetYaxis()->SetLimits(std::get<0>(y_range), std::get<1>(y_range));
+        frame[2]->GetYaxis()->SetLimits(std::get<0>(y_range), std::get<1>(y_range));
+        frame[3]->GetXaxis()->SetLimits(std::get<0>(x_range), std::get<1>(x_range));
+        frame[4]->GetYaxis()->SetLimits(std::get<0>(y_range), std::get<1>(y_range));
+        frame[4]->GetXaxis()->SetLimits(std::get<0>(x_range), std::get<1>(x_range));
 
         pad[1]->cd();
         root_helper::SetPadMarginInCanvas(gPad, 0.10, 0.00, 0.11, 0.02);
@@ -1843,14 +1659,15 @@ void GausPainter::PaintGroupGausAminoAcidMainChainComponent(
         RemodelFrameInPad(frame[0].get(), pad[1].get(), 0.0, 0.015);
         painter_internal::RemodelAxisLabels(frame[0]->GetXaxis(), component_id_list, 90.0, 12);
         root_helper::SetAxisTitleAttribute(frame[0]->GetXaxis(), 0.0f);
-        root_helper::SetAxisTitleAttribute(frame[0]->GetYaxis(), signal ? 26.0f : 50.0f, signal ? 2.9f : 1.5f);
+        root_helper::SetAxisTitleAttribute(frame[0]->GetYaxis(), x_axis.residue_title_size, x_axis.residue_title_offset);
         root_helper::SetAxisLabelAttribute(frame[0]->GetXaxis(), 40.0f, 0.13f, 103, kCyan+3);
         root_helper::SetAxisLabelAttribute(frame[0]->GetYaxis(), 45.0f, 0.01f);
-        frame[0]->GetYaxis()->SetTitle(signal ? "Charge Fraction" : "Width");
+        frame[0]->GetYaxis()->SetTitle(x_axis.residue_title);
         frame[0]->Draw();
-        if (signal)
-            DrawGroupReference(frame[0]->GetXaxis()->GetXmin(), 0., frame[0]->GetXaxis()->GetXmax(), 0.);
-        for (auto & [element, graph] : width_graph_map) DrawGroupResidueSeries(*graph, signal);
+        if (x_axis.reference)
+            DrawGroupReference(frame[0]->GetXaxis()->GetXmin(), *x_axis.reference,
+                frame[0]->GetXaxis()->GetXmax(), *x_axis.reference);
+        for (auto & [element, graph] : x_residue_graphs) DrawGroupResidueSeries(*graph, derived);
 
         pad[2]->cd();
         root_helper::SetPadMarginInCanvas(gPad, 0.10, 0.00, 0.02, 0.01);
@@ -1858,39 +1675,37 @@ void GausPainter::PaintGroupGausAminoAcidMainChainComponent(
         RemodelFrameInPad(frame[1].get(), pad[2].get(), 0.0, 0.015);
         painter_internal::RemodelAxisLabels(frame[1]->GetXaxis(), component_id_list, 90.0, 12);
         root_helper::SetAxisTitleAttribute(frame[1]->GetXaxis(), 0.0f);
-        root_helper::SetAxisTitleAttribute(frame[1]->GetYaxis(), signal ? 28.0f : 50.0f, signal ? 2.1f : 1.5f);
+        root_helper::SetAxisTitleAttribute(frame[1]->GetYaxis(), y_axis.residue_title_size, y_axis.residue_title_offset);
         root_helper::SetAxisLabelAttribute(frame[1]->GetXaxis(), 0.0f);
         root_helper::SetAxisLabelAttribute(frame[1]->GetYaxis(), 45.0f, 0.01f);
-        frame[1]->GetYaxis()->SetTitle(residue_title);
+        frame[1]->GetYaxis()->SetTitle(y_axis.residue_title);
         frame[1]->Draw();
-        if (signal)
-            DrawGroupReference(frame[1]->GetXaxis()->GetXmin(), 1., frame[1]->GetXaxis()->GetXmax(), 1.);
-        for (auto & [element, graph] : amplitude_graph_map) DrawGroupResidueSeries(*graph, signal);
+        if (y_axis.reference)
+            DrawGroupReference(frame[1]->GetXaxis()->GetXmin(), *y_axis.reference,
+                frame[1]->GetXaxis()->GetXmax(), *y_axis.reference);
+        for (auto & [element, graph] : y_residue_graphs) DrawGroupResidueSeries(*graph, derived);
 
         pad[3]->cd();
         root_helper::SetPadMarginInCanvas(gPad, 0.09, 0.01, 0.12, 0.02);
         root_helper::SetPadFrameAttribute(gPad, 0, 0, 4000, 0, 0, 0);
         RemodelFrameInPad(frame[4].get(), pad[3].get(), 0.03, 0.015);
-        root_helper::SetAxisTitleAttribute(frame[4]->GetXaxis(), 40.0f, 1.1f);
-        root_helper::SetAxisTitleAttribute(frame[4]->GetYaxis(), 40.0f, 1.2f);
+        root_helper::SetAxisTitleAttribute(frame[4]->GetXaxis(), x_axis.scatter_title_size, 1.1f);
+        root_helper::SetAxisTitleAttribute(frame[4]->GetYaxis(), y_axis.scatter_title_size, y_axis.scatter_y_title_offset);
         root_helper::SetAxisLabelAttribute(frame[4]->GetXaxis(), 40.0f, 0.01f);
         root_helper::SetAxisLabelAttribute(frame[4]->GetYaxis(), 40.0f, 0.01f);
         auto x_tick_length{ root_helper::ConvertGlobalTickLengthToPadTickLength(gPad, 0.03, 0) };
         auto y_tick_length{ root_helper::ConvertGlobalTickLengthToPadTickLength(gPad, 0.015, 1) };
         root_helper::SetAxisTickAttribute(frame[4]->GetXaxis(), static_cast<float>(x_tick_length), 505);
         root_helper::SetAxisTickAttribute(frame[4]->GetYaxis(), static_cast<float>(y_tick_length), 505);
-        frame[4]->GetYaxis()->SetTitle(scatter_title);
-        frame[4]->GetXaxis()->SetTitle(signal ? "Charge Fraction" : GroupFeatureTitle(Width));
+        frame[4]->GetYaxis()->SetTitle(y_axis.title);
+        frame[4]->GetXaxis()->SetTitle(x_axis.title);
         frame[4]->Draw("");
-        if (signal)
-        {
-            const auto [x_min, x_max]{ width_range };
-            const auto [y_min, y_max]{ amplitude_range };
-            DrawGroupReference(x_min, 1., x_max, 1.);
-            DrawGroupReference(0., y_min, 0., y_max);
-        }
+        if (y_axis.reference)
+            DrawGroupReference(std::get<0>(x_range), *y_axis.reference, std::get<1>(x_range), *y_axis.reference);
+        if (x_axis.reference)
+            DrawGroupReference(*x_axis.reference, std::get<0>(y_range), *x_axis.reference, std::get<1>(y_range));
         for (auto & [element, graph] : correlation_graph_map)
-            if (!signal || graph->GetN() > 0) graph->Draw(signal ? "P" : "P X0");
+            if (!derived || graph->GetN() > 0) graph->Draw(derived ? "P" : "P X0");
 
         pad[4]->cd();
         root_helper::SetPadMarginInCanvas(gPad, 0.09, 0.01, 0.02, 0.02);
@@ -1898,25 +1713,25 @@ void GausPainter::PaintGroupGausAminoAcidMainChainComponent(
         RemodelFrameInPad(frame[3].get(), pad[4].get(), 0.0, 0.0);
         painter_internal::RemodelAxisLabels(frame[3]->GetYaxis(), spot_label_list, 0.0, 22);
         root_helper::SetAxisTitleAttribute(frame[3]->GetXaxis(), 0.0f);
-        root_helper::SetAxisTitleAttribute(frame[3]->GetYaxis(), 40.0f, 1.2f);
+        root_helper::SetAxisTitleAttribute(frame[3]->GetYaxis(), spot_title_size, 1.9f);
         root_helper::SetAxisLabelAttribute(frame[3]->GetXaxis(), 0.0f);
         root_helper::SetAxisLabelAttribute(frame[3]->GetYaxis(), 35.0f, 0.04f, 103);
-        frame[3]->GetYaxis()->SetTitle("Element");
+        frame[3]->GetYaxis()->SetTitle(spot_title);
         frame[3]->Draw();
-        for (auto & [element, hist] : width_hist_map) hist->Draw("CANDLEY3 SAME");
+        for (auto & [element, hist] : x_hists) hist->Draw("CANDLEY3 SAME");
 
         pad[5]->cd();
         root_helper::SetPadMarginInCanvas(gPad, 0.01, 0.01, 0.12, 0.02);
         root_helper::SetPadFrameAttribute(gPad, 0, 0, 4000, 0, 0, 0);
         RemodelFrameInPad(frame[2].get(), pad[5].get(), 0.0, 0.0);
         painter_internal::RemodelAxisLabels(frame[2]->GetXaxis(), spot_label_list, 0.0, -1);
-        root_helper::SetAxisTitleAttribute(frame[2]->GetXaxis(), 40.0f, 1.0f);
+        root_helper::SetAxisTitleAttribute(frame[2]->GetXaxis(), spot_title_size, 1.65f);
         root_helper::SetAxisTitleAttribute(frame[2]->GetYaxis(), 0.0f);
         root_helper::SetAxisLabelAttribute(frame[2]->GetXaxis(), 35.0f, 0.005f, 103);
         root_helper::SetAxisLabelAttribute(frame[2]->GetYaxis(), 0.0f);
-        frame[2]->GetXaxis()->SetTitle("Element");
+        frame[2]->GetXaxis()->SetTitle(spot_title);
         frame[2]->Draw();
-        for (auto & [element, hist] : amplitude_hist_map) hist->Draw("CANDLE3 SAME");
+        for (auto & [element, hist] : y_hists) hist->Draw("CANDLE3 SAME");
 
         pad[6]->cd();
         root_helper::SetPadMarginInCanvas(gPad, 0.02, 0.02, 0.20, 0.20);
@@ -1930,7 +1745,7 @@ void GausPainter::PaintGroupGausAminoAcidMainChainComponent(
         {
             auto spot_label{ painter_internal::GetMainChainSpotLabel(spot) };
             legend->AddEntry(
-                amplitude_graph_map.at(spot).get(), spot_label.data(), "lp");
+                y_residue_graphs.at(spot).get(), spot_label.data(), "lp");
         }
         legend->SetNColumns(1);
         legend->SetMargin(0.65f);

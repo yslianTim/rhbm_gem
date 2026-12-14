@@ -151,8 +151,8 @@ TEST(GroupPlotData, UsesOnePriorPerGroupAndCompleteAcceptedJointScales)
     gROOT->SetBatch(kTRUE);
     command_test::ScopedTempDir output("group_plot_features");
     ASSERT_NO_THROW(core::PaintGaus({&model}, output.path().string()));
-    EXPECT_EQ(CountPdfPages(output.path() / "group_gaus_scatter_group_test.pdf"), 7);
-    EXPECT_EQ(CountPdfPages(output.path() / "group_gaus_amino_acid_main_chain_component_group_test.pdf"), 3);
+    EXPECT_FALSE(std::filesystem::exists(output.path() / "group_gaus_scatter_group_test.pdf"));
+    EXPECT_EQ(CountPdfPages(output.path() / "group_gaus_amino_acid_main_chain_component_group_test.pdf"), 7);
 #endif
 
     model.SelectAtoms([](const auto & atom) { return atom.GetSerialID() == 1; });
