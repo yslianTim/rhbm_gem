@@ -3,6 +3,7 @@
 #include "core/classifier/ClassificationEvaluation.hpp"
 #include "core/classifier/ClassificationProvenance.hpp"
 #include "core/classifier/ElementClassifier.hpp"
+#include "core/features/LocalGeometry.hpp"
 #include "utils/domain/FileFingerprint.hpp"
 
 #include <rhbm_gem/data/io/DataRepository.hpp>
@@ -310,7 +311,7 @@ void WriteClassificationOutput(const ElementPredictionRequest & request, const M
             {"geometry","local-geometry-with-normalized-distance-sum"},{"signal","integrated-jce-own-signal"},
             {"feature_names",json::array{"normalized_neighbor_distance_sum","closest_neighbor_distance",
                 "relative_integrated_magnitude","relative_width","signed_integrated_charge_fraction"}},
-            {"neighbor_radius_angstrom",kClassificationNeighborRadius},
+            {"neighbor_radius_angstrom",features::kLocalGeometryRadius},
             {"geometry_candidates",kClassificationCandidates},
             {"voting_neighbors",kClassificationNeighbors},{"prior_alpha",kClassificationPriorAlpha},
             {"signal_weight",1.},{"geometry_weight",1.},{"voting_policy",kClassificationVotingPolicy}}},

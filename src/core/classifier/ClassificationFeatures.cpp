@@ -7,8 +7,6 @@
 #include <rhbm_gem/data/object/ModelAnalysisView.hpp>
 #include <rhbm_gem/data/object/ModelObject.hpp>
 
-#include <boost/json.hpp>
-
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -96,28 +94,17 @@ FeatureVector DecodeClassificationFeatures(const std::array<double, 2> & geometr
     const auto dimensions = geometry.size() + signal.size();
     if (dimensions > FeatureVector{}.size())
         throw std::invalid_argument("Incorrect number of classification features.");
-    boost::json::array encoded;
-    encoded.reserve(dimensions);
-    for (std::size_t i = 0; i < dimensions; ++i)
-    {
-        const auto raw = i < geometry.size() ? geometry[i] : signal[i - geometry.size()];
-        if (!std::isfinite(raw)) throw std::runtime_error("Nonfinite classification feature.");
-        encoded.emplace_back(raw);
-    }
-    // The frozen fit consumed a decimal cache through Boost.JSON's imprecise
-    // number decoder. Reproduce that boundary for fresh binary64 features.
-    boost::json::parse_options options;
-    options.numbers = boost::json::number_precision::imprecise;
-    const auto decoded = boost::json::parse(boost::json::serialize(encoded), {}, options);
     FeatureVector packed{};
-    for (std::size_t i = 0; i < dimensions; ++i) packed[i] = decoded.as_array()[i].as_double();
+    const auto remaining = std::ranges::copy(geometry, packed.begin()).out;
+    std::ranges::copy(signal, remaining);
+    features::DecodeFeatureValues(std::span{packed}.first(dimensions));
     return packed;
 }
 
 FeatureVector DecodeElementFeatures(const std::array<double, 2> & geometry, std::span<const double> signal)
 {
     auto encoded = DecodeClassificationFeatures(geometry, signal);
-    encoded[0] /= kClassificationNeighborRadius;
+    encoded[0] = features::NormalizeNeighborDistanceSum(encoded[0]);
     return encoded;
 }
 
@@ -136,14 +123,11 @@ PreparedClassificationFeatures PrepareClassificationFeatures(const ModelObject &
 {
     const auto start = Clock::now();
     AtomInventory atoms, output;
-    std::vector<const AtomObject *> context;
     for (const auto & atom : model.GetAtomList())
     {
         if (atom->GetElement() == Element::HYDROGEN) continue;
         if (!atoms.emplace(atom->GetSerialID(), atom.get()).second)
             throw std::invalid_argument("Duplicate Model atom serial in the non-hydrogen inventory.");
-        if (std::ranges::all_of(atom->GetPositionRef(), [](double x) { return std::isfinite(x); }))
-            context.push_back(atom.get());
     }
     for (const auto * atom : model.GetSelectedAtoms())
         if (atom->GetElement() != Element::HYDROGEN) output.emplace(atom->GetSerialID(), atom);
@@ -157,16 +141,11 @@ PreparedClassificationFeatures PrepareClassificationFeatures(const ModelObject &
         throw std::invalid_argument("Targets must be unique canonical serials from the non-hydrogen Output scope.");
 
     PreparedClassificationFeatures prepared;
-    const auto tree = KDTreeAlgorithm<const AtomObject>::BuildKDTree(context);
+    const features::LocalGeometryContext context{model};
     for (const auto serial : selected)
     {
         ClassificationFeatures row{ .serial = serial };
-        const auto * atom = output.at(serial);
-        if (std::ranges::all_of(atom->GetPositionRef(), [](double x) { return std::isfinite(x); }))
-        {
-            const auto g = features::FindLocalGeometry<const AtomObject>(tree.get(), atom, context.size());
-            if (std::isfinite(g.sum) && std::isfinite(g.distance)) row.geometry = {g.sum, g.distance};
-        }
+        row.geometry = context.Find(*output.at(serial));
         prepared.targets.push_back(std::move(row));
     }
     const auto joint_start = Clock::now();

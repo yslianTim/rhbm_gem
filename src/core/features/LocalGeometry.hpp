@@ -3,10 +3,20 @@
 #include <rhbm_gem/utils/algorithm/KDTreeAlgorithm.hpp>
 #include <rhbm_gem/utils/math/ArrayHelper.hpp>
 
+#include <array>
 #include <limits>
+#include <optional>
+#include <span>
 #include <vector>
 
+namespace rhbm_gem {
+class AtomObject;
+class ModelObject;
+}
+
 namespace rhbm_gem::core::features {
+
+inline constexpr double kLocalGeometryRadius = 2.;
 
 struct LocalGeometry
 {
@@ -21,7 +31,7 @@ LocalGeometry FindLocalGeometry(const KDNode<Atom> * tree, const Atom * atom, st
     std::vector<int> * member_ids = nullptr)
 {
     using Tree = KDTreeAlgorithm<Atom>;
-    const auto neighbors = Tree::RangeSearch(tree, atom, 2.0);
+    const auto neighbors = Tree::RangeSearch(tree, atom, kLocalGeometryRadius);
     auto closest = Tree::KNearestNeighbors(tree, atom, std::min(std::size_t{2}, size));
     std::erase(closest, atom);
     const auto & position = atom->GetPositionRef();
@@ -40,6 +50,24 @@ LocalGeometry FindLocalGeometry(const KDNode<Atom> * tree, const Atom * atom, st
     }
     if (member_ids) std::ranges::sort(*member_ids);
     return result;
+}
+
+class LocalGeometryContext
+{
+public:
+    explicit LocalGeometryContext(const ModelObject & model);
+    std::optional<std::array<double, 2>> Find(const AtomObject & atom) const;
+
+private:
+    std::unique_ptr<KDNode<const AtomObject>> m_tree;
+    std::size_t m_size{};
+};
+
+void DecodeFeatureValues(std::span<double> values);
+
+inline double NormalizeNeighborDistanceSum(double decoded_sum)
+{
+    return decoded_sum / kLocalGeometryRadius;
 }
 
 } // namespace rhbm_gem::core::features

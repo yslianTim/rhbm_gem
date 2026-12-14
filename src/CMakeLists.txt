@@ -55,6 +55,7 @@ target_sources(rhbm_gem PRIVATE
     core/classifier/ClassificationModelTrainer.cpp
     core/classifier/ClassificationProvenance.cpp
     core/features/JointSignalFeatures.cpp
+    core/features/LocalGeometry.cpp
     core/classifier/FittedClassificationModel.cpp
     core/classifier/ElementClassifier.cpp
     core/features/FeatureScaler.cpp

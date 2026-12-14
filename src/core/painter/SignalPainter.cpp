@@ -27,6 +27,7 @@
 #include <iomanip>
 #include <map>
 #include <set>
+#include <span>
 #include <sstream>
 #endif
 
@@ -64,8 +65,19 @@ constexpr std::array<std::pair<std::size_t, std::size_t>, 3> kScatterAxes{{ {0, 
 
 using ScatterGraphs = std::map<Element, std::unique_ptr<TGraph>>;
 
-void DrawScatterPages(const std::string & file_path, const std::array<ScatterGraphs, 3> & pages,
-    const std::array<const char *, 3> & titles, const char * title, bool normalized)
+enum class ScatterXRange { Data, Percentile, ChargeFraction };
+
+struct ScatterPage
+{
+    const char * x_title;
+    const char * y_title;
+    const char * heading;
+    ScatterXRange x_range{ ScatterXRange::Data };
+    bool joint_parameter_style{};
+    ScatterGraphs graphs{};
+};
+
+void DrawScatterPages(const std::string & file_path, std::span<const ScatterPage> pages)
 {
     gStyle->SetLineScalePS(1.5);
     gStyle->SetGridColor(kGray);
@@ -73,11 +85,10 @@ void DrawScatterPages(const std::string & file_path, const std::array<ScatterGra
     root_helper::SetCanvasDefaultStyle(canvas.get());
     root_helper::PrintCanvasOpen(canvas.get(), file_path);
 
-    for (std::size_t page = 0; page < pages.size(); ++page)
+    for (const auto & page : pages)
     {
-        const auto [x_axis, y_axis]{ kScatterAxes[page] };
         std::vector<double> x_values, y_values;
-        for (const auto & [element, graph] : pages[page])
+        for (const auto & [element, graph] : page.graphs)
         {
             for (int p = 0; p < graph->GetN(); ++p)
             {
@@ -86,8 +97,8 @@ void DrawScatterPages(const std::string & file_path, const std::array<ScatterGra
             }
         }
         auto x_range{ painter_internal::ComputePlotRange(x_values, 0.2) };
-        if (normalized && x_axis == 2) x_range = {-1.05, 1.05};
-        if (!normalized)
+        if (page.x_range == ScatterXRange::ChargeFraction) x_range = {-1.05, 1.05};
+        if (page.x_range == ScatterXRange::Percentile)
         {
             const auto percentile{ array_helper::ComputeScalingPercentileRangeTuple(x_values, 0.2, 0.1, 0.999) };
             const auto [low, high]{ percentile };
@@ -105,8 +116,8 @@ void DrawScatterPages(const std::string & file_path, const std::array<ScatterGra
         root_helper::SetAxisLabelAttribute(frame->GetXaxis(), 45.0f, 0.01f);
         root_helper::SetAxisLabelAttribute(frame->GetYaxis(), 45.0f, 0.01f);
         frame->SetStats(0);
-        frame->GetXaxis()->SetTitle(titles[x_axis]);
-        frame->GetYaxis()->SetTitle(titles[y_axis]);
+        frame->GetXaxis()->SetTitle(page.x_title);
+        frame->GetYaxis()->SetTitle(page.y_title);
         frame->GetXaxis()->CenterTitle();
         frame->GetYaxis()->CenterTitle();
         frame->Draw();
@@ -115,14 +126,14 @@ void DrawScatterPages(const std::string & file_path, const std::array<ScatterGra
         root_helper::SetLegendDefaultStyle(legend.get());
         root_helper::SetTextAttribute(legend.get(), 40.0f, 133, 12);
         root_helper::SetFillAttribute(legend.get(), 4000);
-        for (const auto & [element, graph] : pages[page])
+        for (const auto & [element, graph] : page.graphs)
         {
             const auto light{ ChemicalDataHelper::GetAtomicNumber(element) <= 8 };
-            const auto color{ normalized || ChemicalDataHelper::IsStandardElement(element)
+            const auto color{ !page.joint_parameter_style || ChemicalDataHelper::IsStandardElement(element)
                 ? ChemicalDataHelper::GetDisplayColor(element) : static_cast<short>(kRed) };
             root_helper::SetMarkerAttribute(graph.get(), ChemicalDataHelper::GetDisplayMarker(element),
                 light ? 1.2f : 2.0f, color, light ? 0.2f : 1.0f);
-            graph->Draw(normalized ? "P" : "P X0");
+            graph->Draw(page.joint_parameter_style ? "P X0" : "P");
             legend->AddEntry(graph.get(),
                 Form("#font[102]{%s} (%d)", ChemicalDataHelper::GetLabel(element).c_str(), graph->GetN()), "p");
         }
@@ -134,7 +145,7 @@ void DrawScatterPages(const std::string & file_path, const std::array<ScatterGra
         root_helper::SetLineAttribute(heading.get(), 1, 0);
         root_helper::SetFillAttribute(heading.get(), 1001, kAzure-7);
         root_helper::SetTextAttribute(heading.get(), 50.0f, 23, 22, 0.0, kYellow-10);
-        heading->AddText(title);
+        heading->AddText(page.heading);
         heading->Draw();
         root_helper::PrintCanvasPad(canvas.get(), file_path);
     }
@@ -146,32 +157,50 @@ void DrawScatterPages(const std::string & file_path, const std::array<ScatterGra
 void PaintGausScatterPlot(ModelObject & model, const std::string & file_path)
 {
     PotentialPlotBuilder builder{ &model };
-    std::array<ScatterGraphs, 3> pages;
-    for (std::size_t page = 0; page < pages.size(); ++page)
+    std::vector<ScatterPage> pages;
+    for (std::size_t index = 0; index < kScatterAxes.size(); ++index)
     {
+        const auto [x, y]{ kScatterAxes[index] };
+        auto & page = pages.emplace_back(ScatterPage{kParameterTitles[x], kParameterTitles[y],
+            "Atom-Based JCE Parameter Scatter Plot", ScatterXRange::Percentile, true});
         for (const auto & [element, name] : ChemicalDataHelper::GetElementLabelMap())
         {
-            auto graph{ builder.CreateJointStageParameterScatterGraph(element, static_cast<int>(page)) };
-            if (graph->GetN() > 0) pages[page].emplace(element, std::move(graph));
+            auto graph{ builder.CreateJointStageParameterScatterGraph(element, static_cast<int>(index)) };
+            if (graph->GetN() > 0) page.graphs.emplace(element, std::move(graph));
         }
     }
-    DrawScatterPages(file_path, pages, kParameterTitles, "Atom-Based JCE Parameter Scatter Plot", false);
+    DrawScatterPages(file_path, pages);
 }
 
-void PaintSignalScatterPlot(const std::vector<SignalPlotPoint> & points, const std::string & file_path)
+void AddScatterPoint(ScatterGraphs & graphs, Element element, double x, double y)
 {
-    std::array<ScatterGraphs, 3> pages;
-    for (std::size_t page = 0; page < pages.size(); ++page)
+    auto & graph{ graphs[element] };
+    if (!graph) graph = std::make_unique<TGraph>();
+    graph->SetPoint(graph->GetN(), x, y);
+}
+
+void PaintSignalScatterPlot(const std::vector<SignalPlotPoint> & signal_points,
+    const std::vector<painter_internal::GeometryPlotPoint> & geometry_points, const std::string & file_path)
+{
+    std::vector<ScatterPage> pages;
+    if (!signal_points.empty())
     {
-        const auto [x, y]{ kScatterAxes[page] };
-        for (const auto & point : points)
+        for (const auto & [x, y] : kScatterAxes)
         {
-            auto & graph{ pages[page][point.atom->GetElement()] };
-            if (!graph) graph = std::make_unique<TGraph>();
-            graph->SetPoint(graph->GetN(), point.values[x], point.values[y]);
+            auto & page = pages.emplace_back(ScatterPage{kSignalTitles[x], kSignalTitles[y],
+                "JCE Signal Feature Scatter Plot", x == 2 ? ScatterXRange::ChargeFraction : ScatterXRange::Data});
+            for (const auto & point : signal_points)
+                AddScatterPoint(page.graphs, point.atom->GetElement(), point.values[x], point.values[y]);
         }
     }
-    DrawScatterPages(file_path, pages, kSignalTitles, "JCE Signal Feature Scatter Plot", true);
+    if (!geometry_points.empty())
+    {
+        auto & page = pages.emplace_back(ScatterPage{"Normalized Neighbor Distance Sum",
+            "Closest Neighbor Distance #[]{#AA}", "Local Geometry Feature Scatter Plot"});
+        for (const auto & point : geometry_points)
+            AddScatterPoint(page.graphs, point.atom->GetElement(), point.values[0], point.values[1]);
+    }
+    if (!pages.empty()) DrawScatterPages(file_path, pages);
 }
 
 void DrawMainChainSequence(const ModelObject & model, const std::vector<SignalPlotPoint> & points,
@@ -539,10 +568,11 @@ void SignalPainter::Run(const core::ModelObjectList & models) const
             m_folder_path + "local_gaus_to_sequence_amino_acid_main_chain_" + label);
 
         const auto points{ painter_internal::CollectNormalizedSignalPlotPoints(*model) };
-        if (points.empty()) continue;
-        PaintLocalSignalToSequenceAminoAcidMainChain(*model, points,
-            m_folder_path + "local_signal_to_sequence_amino_acid_main_chain_" + label);
-        PaintSignalScatterPlot(points, m_folder_path + "signal_scatter_" + label);
+        if (!points.empty())
+            PaintLocalSignalToSequenceAminoAcidMainChain(*model, points,
+                m_folder_path + "local_signal_to_sequence_amino_acid_main_chain_" + label);
+        const auto geometry{ painter_internal::CollectGeometryPlotPoints(*model) };
+        PaintSignalScatterPlot(points, geometry, m_folder_path + "signal_scatter_" + label);
     }
 #endif
 }

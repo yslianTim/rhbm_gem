@@ -1,6 +1,7 @@
 #include "SignalPlotData.hpp"
 
 #include "core/features/JointSignalFeatures.hpp"
+#include "core/features/LocalGeometry.hpp"
 
 #include <rhbm_gem/data/object/AtomObject.hpp>
 #include <rhbm_gem/data/object/ModelAnalysisView.hpp>
@@ -93,6 +94,24 @@ std::vector<SignalPlotPoint> CollectNormalizedSignalPlotPoints(const ModelObject
     }
     for (const auto & [reason, count] : omitted)
         Logger::Log(LogLevel::Warning, "SignalPainter: excluded " + std::to_string(count) + " output atom(s) for " + reason + ".");
+    return points;
+}
+
+std::vector<GeometryPlotPoint> CollectGeometryPlotPoints(const ModelObject & model)
+{
+    namespace features = core::features;
+    const features::LocalGeometryContext context{model};
+    std::vector<GeometryPlotPoint> points;
+    points.reserve(model.GetSelectedAtomCount());
+    for (const auto * atom : model.GetSelectedAtoms())
+    {
+        if (atom->GetElement() == Element::HYDROGEN || !GetJointOutputEstimate(*atom)) continue;
+        auto geometry = context.Find(*atom);
+        if (!geometry) continue;
+        features::DecodeFeatureValues(*geometry);
+        geometry->front() = features::NormalizeNeighborDistanceSum(geometry->front());
+        points.push_back({atom, *geometry});
+    }
     return points;
 }
 

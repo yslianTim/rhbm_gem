@@ -21,6 +21,18 @@
 namespace rhbm_gem::core::features {
 namespace {
 
+#ifdef HAVE_ROOT
+int CountPdfPages(const std::filesystem::path & path)
+{
+    std::ifstream pdf(path, std::ios::binary);
+    EXPECT_TRUE(pdf) << path;
+    int count{};
+    for (std::string line; std::getline(pdf, line);)
+        if (line == "/Type /Page") ++count;
+    return count;
+}
+#endif
+
 TEST(JointSignalFeatures, PreservesSignedSignalAndDistinguishesZeroAndUnderflow)
 {
     using Boundary = joint_component::WidthBoundaryStatus;
@@ -136,7 +148,7 @@ TEST(JointSignalFeatures, SignalPainterUsesJointOnlyPointsAndSelectionIndependen
     joint.assembled_state = state;
     auto & evidence = component.target_evidence.emplace();
     std::vector<std::unique_ptr<AtomObject>> atoms;
-    for (int serial = 1; serial <= 4; ++serial)
+    for (int serial = 1; serial <= 6; ++serial)
     {
         auto & atom = atoms.emplace_back(std::make_unique<AtomObject>());
         atom->SetSerialID(serial);
@@ -146,6 +158,16 @@ TEST(JointSignalFeatures, SignalPainterUsesJointOnlyPointsAndSelectionIndependen
         atom->SetElement(serial == 3 ? Element::OXYGEN : Element::CARBON);
         atom->SetSpot(serial == 3 ? Spot::O : Spot::CA);
         atom->SetPosition(serial, 0., serial);
+        if (serial == 5)
+        {
+            atom->SetElement(Element::SULFUR);
+            atom->SetPosition(3., 0., 4.75);
+        }
+        if (serial == 6)
+        {
+            atom->SetElement(Element::HYDROGEN);
+            atom->SetPosition(3.1, 0., 3.);
+        }
         if (serial <= 3)
         {
             auto & point = evidence.point_atoms.emplace_back();
@@ -174,6 +196,13 @@ TEST(JointSignalFeatures, SignalPainterUsesJointOnlyPointsAndSelectionIndependen
     const auto run = ExtractAcceptedJointSignal(joint);
     const auto expected = NormalizeJointSignal(3, run, PrepareJointSignalStatistics(run));
     EXPECT_EQ(all[1].values, (std::array{*expected.magnitude.value, *expected.width.value, *expected.integral_fraction.value}));
+    const auto geometry = painter_internal::CollectGeometryPlotPoints(model);
+    ASSERT_EQ(geometry.size(), 2u);
+    EXPECT_EQ(geometry[0].atom, all[0].atom);
+    EXPECT_EQ(geometry[1].atom, all[1].atom);
+    EXPECT_DOUBLE_EQ(geometry[0].values[0], std::sqrt(2.) / 2.);
+    EXPECT_DOUBLE_EQ(geometry[1].values[0], (2. * std::sqrt(2.) + 1.75) / 2.);
+    EXPECT_DOUBLE_EQ(geometry[1].values[1], std::sqrt(2.));
     for (auto selection : std::array<bool (*)(const AtomObject &), 3>{
         [](const auto & atom) { return atom.GetChainID() == "B"; },
         [](const auto & atom) { return atom.GetResidue() == Residue::GLY; },
@@ -184,6 +213,10 @@ TEST(JointSignalFeatures, SignalPainterUsesJointOnlyPointsAndSelectionIndependen
         ASSERT_EQ(selected.size(), 1u);
         EXPECT_EQ(selected[0].atom, all[1].atom);
         EXPECT_EQ(selected[0].values, all[1].values);
+        const auto selected_geometry = painter_internal::CollectGeometryPlotPoints(model);
+        ASSERT_EQ(selected_geometry.size(), 1u);
+        EXPECT_EQ(selected_geometry[0].atom, geometry[1].atom);
+        EXPECT_EQ(selected_geometry[0].values, geometry[1].values);
     }
 
     model.SelectAllAtoms();
@@ -195,17 +228,12 @@ TEST(JointSignalFeatures, SignalPainterUsesJointOnlyPointsAndSelectionIndependen
     const std::map<std::string, int> pages{
         {"atom_position_", 1}, {"gaus_scatter_", 3}, {"average_qscore_to_sequence_summary_", 2},
         {"local_gaus_to_sequence_amino_acid_main_chain_", 2},
-        {"local_signal_to_sequence_amino_acid_main_chain_", 2}, {"signal_scatter_", 3}};
+        {"local_signal_to_sequence_amino_acid_main_chain_", 2}, {"signal_scatter_", 4}};
     EXPECT_EQ(command_test::CountFilesWithExtension(output.path(), ".pdf"), pages.size());
     for (const auto & [prefix, count] : pages)
     {
         SCOPED_TRACE(prefix);
-        std::ifstream pdf(output.path() / (prefix + "signal_test.pdf"), std::ios::binary);
-        ASSERT_TRUE(pdf);
-        int actual{};
-        for (std::string line; std::getline(pdf, line);)
-            if (line == "/Type /Page") ++actual;
-        EXPECT_EQ(actual, count);
+        EXPECT_EQ(CountPdfPages(output.path() / (prefix + "signal_test.pdf")), count);
     }
 #endif
 
@@ -216,6 +244,25 @@ TEST(JointSignalFeatures, SignalPainterUsesJointOnlyPointsAndSelectionIndependen
     ASSERT_EQ(valid.size(), 1u);
     EXPECT_EQ(valid[0].atom->GetSerialID(), 3);
     EXPECT_EQ(painter_internal::CollectJointParameterPlotPoints(model).size(), 2u);
+
+    model.SelectAtoms([](const auto & atom) { return atom.GetChainID() == "A"; });
+    EXPECT_TRUE(painter_internal::CollectNormalizedSignalPlotPoints(model).empty());
+    const auto geometry_only = painter_internal::CollectGeometryPlotPoints(model);
+    ASSERT_EQ(geometry_only.size(), 1u);
+    EXPECT_EQ(geometry_only[0].values, geometry[0].values);
+#ifdef HAVE_ROOT
+    command_test::ScopedTempDir geometry_output("signal_painter_geometry_only");
+    ASSERT_NO_THROW(PaintSignal({&model}, geometry_output.path().string()));
+    EXPECT_EQ(CountPdfPages(geometry_output.path() / "signal_scatter_signal_test.pdf"), 1);
+    EXPECT_FALSE(std::filesystem::exists(geometry_output.path() / "local_signal_to_sequence_amino_acid_main_chain_signal_test.pdf"));
+#endif
+
+    model.FindAtomPtr(1)->SetPosition(std::numeric_limits<double>::quiet_NaN(), 0., 1.);
+    state.ac[1] = -4.;
+    joint.assembled_state = state;
+    model.EditAnalysis().ApplyJointResult(joint, "missing-geometry-run");
+    ASSERT_EQ(painter_internal::CollectNormalizedSignalPlotPoints(model).size(), 1u);
+    EXPECT_TRUE(painter_internal::CollectGeometryPlotPoints(model).empty());
 }
 
 TEST(JointSignalFeatures, KeepsPerColumnAvailabilityWithZeroOrUnrepresentableScales)

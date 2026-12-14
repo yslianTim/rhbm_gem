@@ -16,8 +16,12 @@ RHBM-GEM potential_display --database joint.sqlite --model-keylist example \
 | `average_qscore_to_sequence_summary_` | Available standard and Joint-peeled residue Q-scores |
 | `local_gaus_to_sequence_amino_acid_main_chain_` | Amplitude, width and charge coefficient for main-chain C, CA, N and O, one page per chain |
 | `local_signal_to_sequence_amino_acid_main_chain_` | Relative integrated magnitude, relative width and signed integrated charge fraction, one page per chain |
-| `signal_scatter_` | Three pairwise projections of the signal features, colored by the model's original elements |
+| `signal_scatter_` | Three pairwise projections of the signal features followed by normalized neighbor distance sum versus closest neighbor distance, colored by the model's original elements |
 
-The signal feature PDFs use the same three own-signal values as Element Prediction before its fitted scaling. The run-local medians use the complete accepted Joint fitting population, including unselected Output and accepted Buffer targets. Only selected non-hydrogen Output targets with all three values available appear in these two PDFs. Chain, residue and element filters leave each retained atom's feature values unchanged. These plots require a saved accepted Joint run. The painter logs unavailable features and omits the corresponding points.
+The own-signal sequence plot and first three scatter pages use the same values as Element Prediction before fitted scaling. The run-local medians use the complete accepted Joint fitting population, including unselected Output and accepted Buffer targets. These plots require a saved accepted Joint run and show selected non-hydrogen Output targets with all three own-signal values available. The painter logs unavailable own-signal features and omits the corresponding points.
+
+The Geometry page uses the complete model's non-hydrogen atoms with finite coordinates as the neighbor context. Its X axis sums distances within 2 Å and divides by 2 Å. Its Y axis shows the nearest non-hydrogen neighbor distance in Å, even when that neighbor is beyond 2 Å. Both axes use the classifier's values before fitted scaling. Chain, residue and element filters leave each retained atom's signal and geometry values unchanged.
+
+Each scatter page uses the points available for its feature set. A selected Joint Output target with valid geometry can appear on the Geometry page even when its own-signal features are unavailable. When only geometry is available, `signal_scatter_` contains a single Geometry page.
 
 Use `PotentialDisplayRequest.painter_choice = PainterType.SIGNAL` in Python or C++. C++ callers can also call `PaintSignal(model_objects, output_folder)` from `<rhbm_gem/core/PainterFunctions.hpp>`.
