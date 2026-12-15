@@ -191,6 +191,11 @@ bool ExecutePreparedRequest(const PotentialDisplayRequest & request)
             PaintSignal(model_objects, output_folder);
             break;
         }
+        case PainterType::COLLECTIVE:
+        {
+            PaintCollective(model_objects, BuildReferenceModelGroupMap(inputs->reference_model_groups), output_folder);
+            break;
+        }
         case PainterType::COMPARISON:
         {
             const auto reference_model_groups{
@@ -223,7 +228,8 @@ bool ExecutePreparedRequest(const PotentialDisplayRequest & request)
                         "  [2] ComparisonPainter\n"
                         "  [3] DemoPainter\n"
                         "  [4] AtomPainter\n"
-                        "  [5] SignalPainter");
+                        "  [5] SignalPainter\n"
+                        "  [6] CollectivePainter");
             break;
     }
     return true;

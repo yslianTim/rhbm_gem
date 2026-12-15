@@ -113,6 +113,8 @@ int main()
 
     static_assert(static_cast<int>(PainterType::SIGNAL) == 5);
     PaintSignal({}, ".");
+    static_assert(static_cast<int>(PainterType::COLLECTIVE) == 6);
+    PaintCollective({}, {}, ".");
 
     return 0;
 }

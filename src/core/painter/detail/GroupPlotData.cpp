@@ -33,7 +33,7 @@ bool MatchesJointRun(const ModelObject & model, const GroupParameterSummary & su
 
 } // namespace
 
-MainChainGroupPlotData CollectMainChainGroupPlotPoints(const ModelObject & model)
+MainChainGroupPlotData CollectMainChainGroupPlotPoints(const ModelObject & model, bool include_geometry)
 {
     MainChainGroupPlotData data;
     const auto view = model.GetAnalysisView();
@@ -41,7 +41,8 @@ MainChainGroupPlotData CollectMainChainGroupPlotPoints(const ModelObject & model
     const auto & joint = view.GetJointResult();
     const auto run = joint ? features::ExtractAcceptedJointSignal(*joint) : features::AcceptedJointSignal{};
     const auto statistics = features::PrepareJointSignalStatistics(run).statistics;
-    const features::LocalGeometryContext geometry_context{model};
+    std::optional<features::LocalGeometryContext> geometry_context;
+    if (include_geometry) geometry_context.emplace(model);
     std::map<std::string, std::size_t> unavailable;
     for (const auto residue : ChemicalDataHelper::GetStandardAminoAcidList())
         data.residue_positions.try_emplace(residue);
@@ -70,7 +71,7 @@ MainChainGroupPlotData CollectMainChainGroupPlotPoints(const ModelObject & model
                 continue;
             }
 
-            GroupPlotPoint point{key, residue, spot, {}, {}};
+            auto & point = data.points.emplace_back(GroupPlotPoint{key, residue, spot, width, {}, {}});
             if (!run.complete)
                 ++unavailable["complete accepted Joint population unavailable"];
             else if (!MatchesJointRun(model, *summary, run))
@@ -90,12 +91,13 @@ MainChainGroupPlotData CollectMainChainGroupPlotPoints(const ModelObject & model
                     ++unavailable[std::string(features::RatioStatusName(!m.value ? m.status : !w.value ? w.status : f.status))];
             }
 
+            if (!geometry_context) continue;
             std::vector<double> sums, distances;
             for (const int id : summary->member_ids)
             {
                 const auto * atom = model.FindAtomPtr(id);
                 if (atom->GetElement() == Element::HYDROGEN) continue;
-                if (const auto geometry = geometry_context.FindNormalized(*atom))
+                if (const auto geometry = geometry_context->FindNormalized(*atom))
                 {
                     sums.push_back((*geometry)[0]);
                     distances.push_back((*geometry)[1]);
@@ -104,13 +106,12 @@ MainChainGroupPlotData CollectMainChainGroupPlotPoints(const ModelObject & model
             if (!sums.empty())
                 point.geometry = std::array{*features::NonnegativeSignalMedian(std::move(sums)),
                     *features::NonnegativeSignalMedian(std::move(distances))};
-            data.points.push_back(std::move(point));
         }
     }
     int position{};
     for (auto & [residue, x] : data.residue_positions) x = position++;
     for (const auto & [reason, count] : unavailable)
-        Logger::Log(LogLevel::Warning, "GausPainter: excluded " + std::to_string(count) +
+        Logger::Log(LogLevel::Warning, "GroupPlotData: excluded " + std::to_string(count) +
             " group(s) from signal features for " + reason + ".");
     return data;
 }

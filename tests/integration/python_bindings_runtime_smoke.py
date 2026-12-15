@@ -173,6 +173,9 @@ def assert_request_objects_are_usable() -> None:
     assert int(m.PainterType.SIGNAL) == 5
     display.painter_choice = m.PainterType.SIGNAL
     assert display.painter_choice == m.PainterType.SIGNAL
+    assert int(m.PainterType.COLLECTIVE) == 6
+    display.painter_choice = m.PainterType.COLLECTIVE
+    assert display.painter_choice == m.PainterType.COLLECTIVE
 
     if UMAP_ENABLED:
         umap = m.AtomFeatureEmbeddingRequest()

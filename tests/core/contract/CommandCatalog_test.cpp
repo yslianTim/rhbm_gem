@@ -72,10 +72,12 @@ template <>
 struct EnumMappingTraits<PainterType>
 {
     static constexpr std::string_view kFirstBindingToken{ "GAUS" };
-    static constexpr std::array<EnumMappingExpectation<PainterType>, 3> kExpectations{{
+    static constexpr std::array<EnumMappingExpectation<PainterType>, 5> kExpectations{{
         { "gaus", PainterType::GAUS },
         { "0", PainterType::GAUS },
         { "atom", PainterType::ATOM },
+        { "collective", PainterType::COLLECTIVE },
+        { "6", PainterType::COLLECTIVE },
     }};
 };
 

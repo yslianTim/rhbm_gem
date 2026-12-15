@@ -45,3 +45,32 @@ The normalized signal axes mark 1 for relative ratios and 0 for charge fraction.
 Group signal features use the Group Prior and the complete accepted Joint run's normalization medians, on the same scale as `signal_scatter_`. The prior combines the inferred amplitude and width with the median fixed Joint charge coefficient of eligible group members. The Geometry pair uses the median of each geometry feature across actual fitting members with both values available. The complete finite non-hydrogen model supplies the neighbors. Derived pages omit unavailable points and show group distributions without parameter error bars.
 
 Use `PotentialDisplayRequest.painter_choice = PainterType.SIGNAL` in Python or C++. C++ callers can also call `PaintSignal(model_objects, output_folder)` from `<rhbm_gem/core/PainterFunctions.hpp>`.
+
+### Compare group signals across maps
+
+Use `--painter collective` (`COLLECTIVE` or `6`) with saved Joint and Grouping results. Supply model keys separated by spaces or commas. Omit `--ref-group` for input models alone, or repeat it to compare named sets.
+
+```bash
+RHBM-GEM potential_display --database joint.sqlite --painter collective \
+  --model-keylist 6z6u 8dqv 9evx \
+  --ref-group family=beta01,beta02 --ref-group simulated=sim01,sim02 \
+  --folder plots
+```
+
+Each run writes three single-page PDFs for the whole collection. Columns show CA, C, N and O. The two signal comparisons have three rows showing relative integrated magnitude, relative width and signed integrated charge fraction. The width–FSC plot shows mean Group Prior width in Å in a single row. Filled markers show the input models. Each reference group has its own open markers, ordered by group name.
+
+| PDF | X coordinate | Horizontal error |
+| --- | --- | --- |
+| `collective_group_signal_to_fsc_comparison.pdf` | Saved FSC resolution (Å) | Zero |
+| `collective_group_signal_to_width_comparison.pdf` | Mean Group Prior width (Å) | Sample SD of Group Prior widths |
+| `collective_width_to_fsc_correlation.pdf` | Saved FSC resolution (Å) | Zero |
+
+Both FSC plots use the same models and amino acid groups. They require a positive finite resolution and a saved method identifying FSC. The axis specifies 0.143 only when all plotted models explicitly report that cutoff. Models with simulation blur, diffraction or unknown methods remain eligible only for the signal comparison against width. A page with no eligible points explains the omission.
+
+Each point summarizes one model key at one spot. The painter converts each valid standard amino acid Group Prior to the three signal features using that model's complete accepted Joint population, as in the Grouping plots. It then averages the features with equal weight per amino acid type. Both axes use the same available types for that spot. Display filters such as `--pick-chain` leave the saved populations unchanged.
+
+Vertical bars show the sample standard deviation across amino acid types (denominator `n - 1`). This measures variation between types. It does not estimate uncertainty in the mean. The painter skips spots with fewer than two valid types. Use `--verbose 3` to see the residue list and count per model and spot, including skipped spots.
+
+In the second row of the signal comparison against width, mean relative width equals mean Group Prior width divided by that model's Joint median width. The same scaling applies to the SD. The two axes therefore share a mathematical dependence.
+
+Use `PainterType.COLLECTIVE` in Python or `PainterType::COLLECTIVE` in C++ for `PotentialDisplayRequest.painter_choice`. The direct C++ API is `rhbm_gem::core::PaintCollective(model_objects, reference_model_groups, output_folder)` in `<rhbm_gem/core/PainterFunctions.hpp>`.

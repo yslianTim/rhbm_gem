@@ -65,11 +65,13 @@ target_sources(rhbm_gem PRIVATE
     core/TestDataFactory.cpp
     core/command/CommandSystem.cpp
     core/painter/AtomPainter.cpp
+    core/painter/CollectivePainter.cpp
     core/painter/ComparisonPainter.cpp
     core/painter/DemoPainter.cpp
     core/painter/GausPainter.cpp
     core/painter/SignalPainter.cpp
     core/painter/detail/PotentialPlotBuilder.cpp
+    core/painter/detail/CollectivePlotData.cpp
     core/painter/detail/GroupPlotData.cpp
     core/painter/detail/SignalPlotData.cpp
     ${RHBM_GEM_COMMAND_SOURCES}

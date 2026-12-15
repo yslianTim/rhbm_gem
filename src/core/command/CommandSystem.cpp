@@ -155,6 +155,14 @@ void BindVectorCliField(
 {
     using ElementType = typename VectorTraits<FieldType>::Element;
     static constexpr char kCsvListDelimiter{ ',' };
+    if constexpr (std::is_same_v<Request, PotentialDisplayRequest> && std::is_same_v<ElementType, std::string>)
+    {
+        if (field.member == &PotentialDisplayRequest::model_key_tag_list)
+        {
+            command.add_option(field.cli_flags, request->*(field.member), field.help)->delimiter(kCsvListDelimiter);
+            return;
+        }
+    }
     auto & option{
         *command.add_option_function<std::string>(
             field.cli_flags,

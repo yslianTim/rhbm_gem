@@ -1,4 +1,5 @@
 #include "core/features/JointSignalFeatures.hpp"
+#include "core/painter/detail/CollectivePlotData.hpp"
 #include "core/painter/detail/GroupPlotData.hpp"
 #include "data/detail/AtomClassifier.hpp"
 
@@ -58,7 +59,7 @@ JointAnalysisResult MakeJointResult()
     return joint;
 }
 
-ModelObject MakeGroupModel(const JointAnalysisResult & joint)
+ModelObject MakeGroupModel(const JointAnalysisResult & joint, bool three_ca_groups = false)
 {
     constexpr std::array positions{0., 4., 9., 10., 12., 1.5, 4.5, -1., .1};
     std::vector<std::unique_ptr<AtomObject>> atoms;
@@ -67,8 +68,8 @@ ModelObject MakeGroupModel(const JointAnalysisResult & joint)
         auto & atom = atoms.emplace_back(std::make_unique<AtomObject>());
         const auto id = static_cast<int>(index + 1);
         const bool gly = id == 4 || id == 5;
-        const auto residue = gly ? Residue::GLY : Residue::ALA;
-        const auto spot = gly ? Spot::C : Spot::CA;
+        const auto residue = gly ? Residue::GLY : three_ca_groups && id == 3 ? Residue::SER : Residue::ALA;
+        const auto spot = gly && !three_ca_groups ? Spot::C : Spot::CA;
         atom->SetSerialID(id);
         atom->SetSequenceID(id);
         atom->SetChainID(id == 2 ? "B" : "A");
@@ -117,6 +118,62 @@ int CountPdfPages(const std::filesystem::path & path)
 }
 #endif
 
+TEST(GroupPlotData, CollectiveUsesTransformedPriorsWithEqualWeightEvenAfterSelection)
+{
+    const auto joint = MakeJointResult();
+    auto model = MakeGroupModel(joint, true);
+    model.SetKeyTag("experiment");
+    model.SetResolution(1.25);
+    model.SetResolutionMethod("FSC 0.143 CUT-OFF");
+    SetPrior(model, kAla, {1, 2}, GaussianModel3D{12., 3., -2.});
+    SetPrior(model, data_internal::GetMainChainGroupKey(0, Residue::SER), {3}, GaussianModel3D{3., 2., .5});
+    SetPrior(model, data_internal::GetMainChainGroupKey(0, Residue::GLY), {4, 5}, GaussianModel3D{6., 1., 0.});
+    model.SelectAtoms([](const auto & atom) { return atom.GetChainID() == "B"; });
+    const auto data = PrepareCollectivePlotData({&model}, {});
+    ASSERT_EQ(data.size(), 1u);
+    const auto & stats = data.front().models.front();
+    EXPECT_EQ(stats.model_key, "experiment");
+    EXPECT_TRUE(stats.fsc_0143);
+    const auto & ca = stats.spots[0];
+    EXPECT_EQ(ca.residue_support, (std::vector{Residue::ALA, Residue::GLY, Residue::SER}));
+    EXPECT_DOUBLE_EQ(ca.width.mean, 2.);
+    ASSERT_TRUE(ca.width.standard_deviation);
+    EXPECT_DOUBLE_EQ(*ca.width.standard_deviation, 1.);
+
+    using namespace core::features;
+    const auto scales = PrepareJointSignalStatistics(ExtractAcceptedJointSignal(joint)).statistics;
+    const auto a = IntegrateModelSignal(12., 3., -2.);
+    const auto b = IntegrateModelSignal(3., 2., .5);
+    const auto c = IntegrateModelSignal(6., 1., 0.);
+    const double mean = (*a.integrated_magnitude.value + *b.integrated_magnitude.value +
+        *c.integrated_magnitude.value) / (3. * *scales.median_magnitude);
+    EXPECT_DOUBLE_EQ(ca.signal[0].mean, mean);
+    EXPECT_NE(ca.signal[0].mean, *IntegrateModelSignal(7., 2., -.5).integrated_magnitude.value /
+        *scales.median_magnitude);
+    EXPECT_DOUBLE_EQ(ca.signal[1].mean, ca.width.mean / *scales.median_width);
+    ASSERT_TRUE(ca.signal[1].standard_deviation);
+    EXPECT_DOUBLE_EQ(*ca.signal[1].standard_deviation, *ca.width.standard_deviation / *scales.median_width);
+    EXPECT_NEAR(ca.signal[2].mean, (*a.integral_fraction.value + *b.integral_fraction.value) / 3., 1.e-15);
+
+#ifdef HAVE_ROOT
+    gROOT->SetBatch(kTRUE);
+    command_test::ScopedTempDir output("collective_plots");
+    auto simulation = model;
+    simulation.SetKeyTag("simulation");
+    simulation.ApplySimulationMetadata(.4);
+    for (const core::ReferenceModelGroupMap & refs : std::vector<core::ReferenceModelGroupMap>{
+        {}, {{"sim", {&simulation}}}, {{"sim", {&simulation}}, {"other", {&model}}}})
+    {
+        const auto folder = output.path() / std::to_string(refs.size());
+        std::filesystem::create_directories(folder);
+        core::PaintCollective({&model}, refs, folder.string());
+        EXPECT_EQ(CountPdfPages(folder / "collective_group_signal_to_fsc_comparison.pdf"), 1);
+        EXPECT_EQ(CountPdfPages(folder / "collective_group_signal_to_width_comparison.pdf"), 1);
+        EXPECT_EQ(CountPdfPages(folder / "collective_width_to_fsc_correlation.pdf"), 1);
+    }
+#endif
+}
+
 TEST(GroupPlotData, UsesOnePriorPerGroupAndCompleteAcceptedJointScales)
 {
     const auto joint = MakeJointResult();
@@ -128,6 +185,8 @@ TEST(GroupPlotData, UsesOnePriorPerGroupAndCompleteAcceptedJointScales)
     ASSERT_EQ(data.points.size(), 2u);
     EXPECT_EQ(data.points[0].key, kAla);
     EXPECT_EQ(data.points[1].key, kGly);
+    EXPECT_EQ(data.points[0].width, 3.);
+    EXPECT_EQ(data.points[1].width, 2.);
     EXPECT_EQ(data.residue_positions.at(Residue::ALA), 0);
     EXPECT_EQ(data.residue_positions.at(Residue::GLY), 7);
 
@@ -146,6 +205,14 @@ TEST(GroupPlotData, UsesOnePriorPerGroupAndCompleteAcceptedJointScales)
     // and other non-hydrogen atoms contribute to their geometry.
     EXPECT_EQ(data.points[0].geometry, (std::array{.75, .75}));
     EXPECT_EQ(data.points[1].geometry, (std::array{1.25, 1.5}));
+    const auto signal_only = CollectMainChainGroupPlotPoints(model, false);
+    ASSERT_EQ(signal_only.points.size(), data.points.size());
+    for (std::size_t i = 0; i < data.points.size(); ++i)
+    {
+        EXPECT_EQ(signal_only.points[i].signal, data.points[i].signal);
+        EXPECT_EQ(signal_only.points[i].width, data.points[i].width);
+        EXPECT_FALSE(signal_only.points[i].geometry);
+    }
 
 #ifdef HAVE_ROOT
     gROOT->SetBatch(kTRUE);

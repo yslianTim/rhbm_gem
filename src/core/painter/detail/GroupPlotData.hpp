@@ -19,6 +19,7 @@ struct GroupPlotPoint
     GroupKey key;
     Residue residue;
     Spot spot;
+    double width;
     std::optional<std::array<double, 3>> signal;
     std::optional<std::array<double, 2>> geometry;
 };
@@ -30,7 +31,7 @@ struct MainChainGroupPlotData
     std::vector<GroupPlotPoint> points;
 };
 
-MainChainGroupPlotData CollectMainChainGroupPlotPoints(const ModelObject & model);
+MainChainGroupPlotData CollectMainChainGroupPlotPoints(const ModelObject & model, bool include_geometry = true);
 
 } // namespace painter_internal
 } // namespace rhbm_gem

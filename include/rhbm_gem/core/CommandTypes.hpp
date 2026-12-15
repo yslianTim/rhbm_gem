@@ -17,7 +17,8 @@ enum class PainterType : int
     COMPARISON = 2,
     DEMO       = 3,
     ATOM       = 4,
-    SIGNAL     = 5
+    SIGNAL     = 5,
+    COLLECTIVE = 6
 };
 
 enum class PrinterType : int

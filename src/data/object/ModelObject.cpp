@@ -51,6 +51,7 @@ namespace rhbm_gem {
 
 ModelObject::ModelObject() :
     m_key_tag{ "" }, m_pdb_id{ "" }, m_emd_id{ "" },
+    m_resolution{ -1.0 },
     m_standard_average_qscore{ 0.0 },
     m_reference_height{ 0.0 }, m_reference_offset{ 0.0 },
     m_derived_state{ std::make_unique<ModelDerivedState>() },
@@ -61,6 +62,7 @@ ModelObject::ModelObject() :
 ModelObject::ModelObject(std::vector<std::unique_ptr<AtomObject>> atom_object_list) :
     m_atom_list{ std::move(atom_object_list) },
     m_key_tag{ "" }, m_pdb_id{ "" }, m_emd_id{ "" },
+    m_resolution{ -1.0 },
     m_standard_average_qscore{ 0.0 },
     m_reference_height{ 0.0 }, m_reference_offset{ 0.0 },
     m_derived_state{ std::make_unique<ModelDerivedState>() },

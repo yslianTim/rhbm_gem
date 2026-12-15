@@ -473,6 +473,18 @@ TEST(CommandApiPipelineTest, JointPersistsSmallSelectionCalibrationFailureAndExp
 #endif
     }
     repository.SaveModel(*loaded,"joint_model");
+    const auto collective = directory.path() / "collective";
+    EXPECT_EQ(RunCli({"RHBM-GEM", "potential_display", "--database", request.database_path.string(),
+        "--painter", "collective", "--model-keylist", request.saved_key_tag, "joint_model,missing",
+        "--ref-group", "arbitrary=joint_model,missing", "--pick-chain", "B",
+        "--folder", collective.string(), "--verbose", "0"}), 0);
+#ifdef HAVE_ROOT
+    EXPECT_TRUE(std::filesystem::exists(collective / "collective_group_signal_to_fsc_comparison.pdf"));
+    EXPECT_TRUE(std::filesystem::exists(collective / "collective_group_signal_to_width_comparison.pdf"));
+    EXPECT_TRUE(std::filesystem::exists(collective / "collective_width_to_fsc_correlation.pdf"));
+#else
+    EXPECT_EQ(command_test::CountFilesWithExtension(collective, ".pdf"), 0u);
+#endif
     dump.printer_choice=rgc::PrinterType::JOINT_ESTIMATES;
     dump.model_key_tag_list={request.saved_key_tag,"joint_model"};
     EXPECT_FALSE(rgc::RunCommand(dump).succeeded);
