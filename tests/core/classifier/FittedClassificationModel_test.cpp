@@ -17,16 +17,16 @@ TEST(FittedClassificationModel, LoadsFrozenReferenceStatesAndExactBinary64Values
     const auto model = FittedClassificationModel::LoadBundled();
     EXPECT_EQ(model.Version(), kClassificationModelVersion);
     EXPECT_EQ(model.ArtifactSha256(), kClassificationArtifactSha256);
-    ASSERT_EQ(model.Identities().size(), 41798u);
+    ASSERT_EQ(model.Identities().size(), 94045u);
     EXPECT_EQ(model.Identities().front().accession, "22FX");
     EXPECT_EQ(model.Identities().front().serial, 1);
     EXPECT_EQ(model.Identities().front().label, 1u);
     EXPECT_EQ(model.Integrated().dimensions, 5u);
-    EXPECT_EQ(model.Integrated().priors.back(), 10100. / 41798.);
-    EXPECT_EQ(model.IntegratedCalibration().support, (ClassSupport{30964, 8646, 12637}));
-    EXPECT_EQ(model.ClassCounts(), (ClassificationClassCounts{24770, 6928, 10100}));
+    EXPECT_EQ(model.Integrated().priors.back(), 22737. / 94045.);
+    EXPECT_EQ(model.IntegratedCalibration().support, (ClassificationClassCounts{55734, 15574, 22737}));
+    EXPECT_EQ(model.ClassCounts(), model.IntegratedCalibration().support);
     EXPECT_EQ(model.RejectionMetadata().at("integrated").as_object().at("alpha").as_double(), .05);
-    EXPECT_EQ(model.IntegratedCalibration().cutoffs, (ClassValues{0.43205189081279716, 0.7212343527700477, 0.6750258225281478}));
+    EXPECT_EQ(model.IntegratedCalibration().cutoffs, (ClassValues{0.12536494925533892, 0.22341142454375382, 0.263292174285965}));
 }
 
 TEST(FittedClassificationModel, RejectsMissingAndMalformedCustomModels)

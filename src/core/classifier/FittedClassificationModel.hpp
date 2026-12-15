@@ -13,12 +13,12 @@ namespace rhbm_gem::core::classifier {
 
 inline constexpr std::size_t kClassificationNeighbors = 15, kClassificationCandidates = 30;
 inline constexpr double kClassificationPriorAlpha = .5;
-inline constexpr int kClassificationFormatVersion = 6;
+inline constexpr int kClassificationFormatVersion = 7;
 inline constexpr std::string_view kClassificationFeatureContract = "local-geometry-integrated-own-signal-mad-v1";
-inline constexpr std::string_view kClassificationModelVersion = "atom-cno-open-set-v7";
+inline constexpr std::string_view kClassificationModelVersion = "atom-cno-open-set-v8";
 inline constexpr std::string_view kClassificationVotingPolicy = "uniform";
 inline constexpr std::string_view kClassificationArtifactSha256 =
-    "1c492a2b24e13f28be523a22e15be0ee81dc6a5c37a3ec28cab9950ceb267630";
+    "e11bd5a9a3618e910a8bf9583ce47bc7221ba85a4f2eac328b3d95749a647b2e";
 
 struct ClassificationReferenceIdentity
 {
@@ -70,7 +70,6 @@ private:
     boost::json::object m_provenance;
     FittedClassificationState m_integrated;
     RejectionCalibration m_integrated_calibration;
-    boost::json::object m_calibration_provenance;
     std::vector<ClassificationReferenceIdentity> m_identities;
 };
 

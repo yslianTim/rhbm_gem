@@ -22,29 +22,31 @@ For experimental map fitting, JCE uses a common Gaussian and charge-kernel model
 
 The bundled model uses **Integrated Class-conditional Weighted Empirical Quantile Rejection**. For each CNO class, its Integrated nonconformity is the minimum squared Euclidean distance over the complete same-class reference population in the frozen five-dimensional coordinate space. The Geometry candidate list is used for voting only.
 
-Each calibration reconstruction supplies its own run-local signal medians before transformation by the frozen reference MAD scaler. For each class, assign each reconstruction equal mass within its family, and give each family equal mass in the mixture. A reconstruction in a family of size \(m\) among \(F\) families assigns each of its \(n_e\) class-\(e\) scores mass \(1/(F m n_e)\). The cutoff is the smallest observed score whose cumulative mass reaches \(19/20\) at common \(\alpha=0.05\). Exact integer mass comparison preserves a step at exactly 95%. Tied scores share the same CDF step. Each source must have positive support for all three classes.
+During training, each reconstruction supplies its own run-local signal medians. A single Robust MAD scaler fitted on all references defines the coordinates used for calibration and prediction. Leave-one-reconstruction-out (LORO) calibration scores each training atom once. For atom \(i\) of class \(y_i\) from reconstruction \(g_i\), the score is \(\min_{j:y_j=y_i,\,g_j\ne g_i} \sum_{k=1}^{5}(z_{ik}-z_{jk})^2\). The trainer partitions the frozen coordinates by reconstruction and class for an exact scan. Inference restores all references.
 
-The six β-galactosidase reconstructions each contribute 1/6 of the class-specific calibration mass.
+Only the calibration ECDF uses family weights. For each class, assign each reconstruction equal mass within its family, and give each family equal mass in the mixture. A reconstruction in a family of size \(m\) among \(F\) families assigns each of its \(n_e\) class-\(e\) scores mass \(1/(F m n_e)\). The cutoff is the smallest observed score whose cumulative mass reaches \(19/20\) at common \(\alpha=0.05\). Exact integer mass comparison preserves a step at exactly 95%. Tied scores share the same CDF step. Each source must have positive support for all three classes.
 
-| Class | 43LS | 8RI8 | 6X1Q | 6CVM | 9HKI | 6DRV | Cutoff |
-|---|---:|---:|---:|---:|---:|---:|---:|
-| C | 5,139 | 5,166 | 5,078 | 5,198 | 5,184 | 5,199 | 0.43205189081279716 |
-| N | 1,437 | 1,443 | 1,412 | 1,450 | 1,450 | 1,454 | 0.7212343527700477 |
-| O | 1,873 | 1,776 | 2,375 | 2,572 | 2,512 | 1,529 | 0.6750258225281478 |
+The bundled ECDF gives each Apoferritin reconstruction weight 1/56 and each β-galactosidase reconstruction weight 1/12. LORO excludes the query map while retaining related reconstructions. The shared scaler and these correlations preclude a guarantee of 95% coverage on new families.
+
+| Class | Apoferritin | β-galactosidase | LORO scores | Cutoff |
+|---|---:|---:|---:|---:|
+| C | 24,770 | 30,964 | 55,734 | 0.12536494925533892 |
+| N | 6,928 | 8,646 | 15,574 | 0.22341142454375382 |
+| O | 10,100 | 12,637 | 22,737 | 0.263292174285965 |
 
 An element is compatible if its observed distance is at or below its cutoff. A compatible voting candidate yields Predicted. A nonempty compatible set with an incompatible candidate yields Ambiguous. An empty set yields Unknown. Missing Geometry or Own Signal yields Unavailable. The class compatibility value \(q/(q+D)\) equals 0.5 when the cutoff and distance are both zero. AUROC ranks by maximum class compatibility. OSCR ranks by candidate-class compatibility. These values describe cutoff-relative distances and have no probability or nominal coverage interpretation.
 
 ## Model artifact and reproducibility
 
-The default `atom-cno-open-set-v7` artifact is installed as `share/RHBM_GEM/models/element_prediction_v7.json`. Format 6 records the weighted-quantile method, family weighting policy, common α and three cutoffs. Its source provenance includes each family, class support and effective weight as `1 / weight_denominator`. It retains ordered identities, frozen MAD coordinates and priors, and uniform voting. Scientific values use hexadecimal binary64 encoding. The payload SHA-256 covers the compact serialization without the digest field. The bundled model additionally pins the complete file SHA-256. Custom training requires at least 30 references in total and representation of every CNO class.
+The default `atom-cno-open-set-v8` artifact is installed as `share/RHBM_GEM/models/element_prediction_v8.json`. Format 7 records the weighted-quantile rejection method, `rejection.calibration_method` set to `leave-one-reconstruction-out`, family weighting, common α and three cutoffs. Each entry in `provenance.training_sources` supplies both reference and score provenance, including family, class support and weight as `1 / weight_denominator`. The loader matches per-source support to ordered reference identities and total score support to class counts. Fitted coordinates, MAD parameters and priors use hexadecimal binary64 encoding. The payload SHA-256 covers the compact serialization without the digest field. The bundled model additionally pins the complete file SHA-256.
 
-Custom models use the same format 6 contract and load through `--element-model-file`. A single calibration source receives the full weight and uses the same 95% empirical CDF.
+Custom models load through `--element-model-file`. Retrain older formats with the [training command](../user/command/element_model_training.md). Training requires at least 30 qualified references across at least two distinct reconstructions. Every source must have a unique ID, Joint run and map SHA-256, a nonempty family and at least one qualified atom of each class.
 
-Training uses 28 qualified Apoferritin reconstructions and all 41,798 CNO references (24,770 C, 6,928 N, and 10,100 O). Their nominal EMDB resolutions span 1.09–2.08 Å. The population includes 24 original VA Raw Maps, two resolution-matched VA Raw LPF maps, and two depositor unsharpened maps. The resolution span describes the training data.
+The 34 reconstructions supply 94,045 references at nominal EMDB resolutions of 1.09–2.20 Å. The population includes 28 original VA Raw Maps, two resolution-matched VA Raw LPF maps and four depositor unsharpened maps.
 
 Prefer an author-provided unsharpened map, then VA Raw. Use qualified raw data as supplied. Resolution-matched LPF is used only when warranted by signal quality and followed by full JCE qualification. Apply it once and preserve the original maps. The training policy does not add sharpening, masking, or resampling. [JCE map selection policy](commands/potential_analysis.md#unsharpened-map-selection-policy)
 
-Copy the [training manifest](../../resources/models/element_prediction_training.json) to a working directory, with the specified read-only SQLite v28 snapshots in its relative `analysis/` subdirectory. The manifest pins snapshot digests, Joint run IDs, and qualified support, including the corrected 22FX snapshot. Rebuild with `RHBM-GEM element_model_training --training-manifest element_prediction_training.json -o fitted -j 4`. Training also emits a sidecar of sorted per-source CNO calibration scores keyed to the artifact's payload digest. [Published calibration scores](../../resources/models/element_prediction_v7_calibration_scores.json) · [Training and validation provenance](element-prediction-acceptance.json)
+Copy the [training manifest](../../resources/models/element_prediction_training.json) to a working directory, with the specified read-only SQLite v28 snapshots in its relative `analysis/` subdirectory. The manifest pins snapshot digests, Joint run IDs, and qualified support, including the corrected 22FX snapshot. Rebuild with `RHBM-GEM element_model_training --training-manifest element_prediction_training.json -o fitted -j 4`. Training also emits a sidecar of sorted per-source CNO calibration scores keyed to the artifact's payload digest. [Published calibration scores](../../resources/models/element_prediction_v8_calibration_scores.json) · [Training and validation provenance](element-prediction-acceptance.json)
 
 ## Reporting and acceptance
 
@@ -52,4 +54,4 @@ Copy the [training manifest](../../resources/models/element_prediction_training.
 
 Output metadata format 4 records model and CSV integrity, cutoffs, provenance, count and timing data. The `classifier` object identifies the feature groups as `local-geometry-with-normalized-distance-sum` and `integrated-jce-own-signal`. Its `feature_names` array lists the five feature identifiers in the order above. The top-level `feature_contract` field identifies the serialized contract of the fitted model.
 
-The v7 policy fixes α and the six-source β-galactosidase calibration before evaluation. The fixed VA Raw benchmarks are 8DQV and 7UUR from Huc hydrogenase and 9EVX from Photosystem II. Training uses Apoferritin. Calibration, validation and training use distinct protein families. Unknown false acceptance and per-element recall depend on the query population. [Acceptance results and dataset relationships](element-prediction-acceptance.md)
+The v8 policy fixes the training population, LORO method and α before prediction. The fixed VA Raw regression benchmarks are 8DQV and 7UUR from Huc hydrogenase and 9EVX from Photosystem II. These families remain outside training. Repeated use for model comparison limits interpretation as a blind test. [Acceptance results and dataset relationships](element-prediction-acceptance.md)

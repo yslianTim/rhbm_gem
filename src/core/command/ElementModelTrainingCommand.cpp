@@ -37,15 +37,13 @@ void TrainElementModel(const ElementModelTrainingRequest & request)
     const auto & manifest = document.as_object();
     const auto version = NonEmptyString(manifest, "model_version");
     const auto & datasets = manifest.at("datasets").as_array();
-    if (datasets.empty()) throw std::invalid_argument("Training manifest must contain at least one dataset.");
+    if (datasets.size() < 2) throw std::invalid_argument("Training manifest requires at least two reconstructions.");
     const auto * calibration = manifest.if_contains("calibration");
     if (!calibration || !calibration->is_object())
         throw std::invalid_argument("Training manifest requires Integrated calibration.");
     const auto & settings = calibration->as_object();
-    const auto * sources = settings.if_contains("integrated");
-    if (settings.size() != 3 || !settings.contains("alpha") ||
-        !sources || !sources->is_array() || sources->as_array().empty())
-        throw std::invalid_argument("Training manifest requires a common alpha and Integrated calibration sources.");
+    if (settings.size() != 3 || !settings.contains("alpha") || NonEmptyString(settings, "method") != kLoroCalibrationMethod)
+        throw std::invalid_argument("Training manifest requires leave-one-reconstruction-out calibration.");
     if (NonEmptyString(settings, "weighting") != kFamilyBalancedWeighting)
         throw std::invalid_argument("Unsupported Integrated calibration weighting in the training manifest.");
     if (settings.at("alpha").to_number<double>() != kFamilyBalancedAlpha)
@@ -56,12 +54,13 @@ void TrainElementModel(const ElementModelTrainingRequest & request)
 
     const auto base = request.training_manifest.parent_path();
     ClassificationModelTrainer trainer;
-    const auto read_dataset = [&](const json::value & value, bool calibration_source)
+    for (const auto & value : datasets)
     {
         const auto & dataset = value.as_object();
         const auto database = base / NonEmptyString(dataset, "database");
         const auto key = NonEmptyString(dataset, "model_key");
         const auto source = dataset.contains("source_id") ? NonEmptyString(dataset, "source_id") : key;
+        const auto family = NonEmptyString(dataset, "family");
         try
         {
             if (!fs::is_regular_file(database))
@@ -82,27 +81,23 @@ void TrainElementModel(const ElementModelTrainingRequest & request)
                 Logger::Log(LogLevel::Warning, "Training source " + source + " uses a simulated map.");
             const auto map_processing = dataset.contains("map_processing") ?
                 NonEmptyString(dataset, "map_processing") : "unknown";
-            const auto report = calibration_source ? trainer.AddCalibrationDataset(source, *model, serials, map_processing,
-                NonEmptyString(dataset, "family")) :
-                trainer.AddDataset(source, *model, serials, map_processing);
+            const auto report = trainer.AddDataset(source, *model, serials, map_processing, family);
             if (const auto * count = dataset.if_contains("reference_count"); count &&
                 count->to_number<std::size_t>() != report.qualified_count)
                 throw std::invalid_argument("Qualified CNO support does not match the manifest.");
             for (const auto & warning : report.warnings)
                 Logger::Log(LogLevel::Warning, "Training source " + source + ": " + warning);
             std::ostringstream log;
-            log << (calibration_source ? "Calibration source " : "Training source ") << source << " qualified " << report.qualified_count << " / "
+            log << "Training source " << source << " qualified " << report.qualified_count << " / "
                 << report.requested_count << " targets";
             for (const auto & [reason, count] : report.excluded) log << '\n' << "  Excluded " << reason << ": " << count;
             Logger::Log(LogLevel::Info, log.str());
         }
         catch (const std::exception & error)
         {
-            throw std::runtime_error(std::string(calibration_source ? "Calibration source " : "Training source ") + source + ": " + error.what());
+            throw std::runtime_error("Training source " + source + ": " + error.what());
         }
-    };
-    for (const auto & dataset : datasets) read_dataset(dataset, false);
-    for (const auto & source : sources->as_array()) read_dataset(source, true);
+    }
 
     json::object distributions;
     const auto model = trainer.Fit(version, request.job_count, distributions);

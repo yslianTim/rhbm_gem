@@ -76,6 +76,21 @@ ClassValues ScoreIntegratedRejection(const FeatureVector & query, std::span<cons
     return result;
 }
 
+double ScoreTrainingNonconformity(const FeatureVector & query, std::span<const ReconstructionReferences> sources,
+    std::size_t held_out, std::size_t label)
+{
+    if (held_out >= sources.size()) throw std::invalid_argument("Invalid held-out reconstruction.");
+    double minimum = std::numeric_limits<double>::infinity();
+    for (std::size_t i = 0; i < sources.size(); ++i)
+    {
+        if (i == held_out) continue;
+        for (const auto & point : sources[i].at(label))
+            AccumulateIntegrated(query, point, GeometrySquaredDistance(query, point), minimum);
+    }
+    if (!std::isfinite(minimum)) throw std::invalid_argument("Missing same-class LORO reference support.");
+    return minimum;
+}
+
 std::vector<std::size_t> FamilyWeightDenominators(std::span<const std::string> families)
 {
     std::map<std::string_view, std::size_t> counts;

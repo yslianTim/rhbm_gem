@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <fstream>
 #include <limits>
+#include <set>
 #include <tuple>
 
 #ifdef _WIN32
@@ -25,14 +26,15 @@ namespace {
 namespace fs = std::filesystem;
 namespace json = boost::json;
 
-constexpr std::size_t kReferenceCount = 41798;
-constexpr ClassificationClassCounts kClassCounts{24770, 6928, 10100};
-constexpr std::array<std::string_view, 28> kAccessions{
-    "22FX", "39JJ", "6S61", "6Z6U", "7A4M", "7KOD", "7R5O", "7VD8", "8CPM", "8CPT",
-    "8CPU", "8CPV", "8CPW", "8CPX", "8EMQ", "8EN7", "8F49", "8J5A", "8RQB", "8T4Q",
-    "9IUY", "9JQC", "9JQD", "9SJR", "9SJS", "9SJU", "9SJV", "9WAL"};
+constexpr std::size_t kReferenceCount = 94045;
+constexpr ClassificationClassCounts kClassCounts{55734, 15574, 22737};
+constexpr std::array<std::string_view, 34> kAccessions{
+    "22FX", "39JJ", "43LS", "6CVM", "6DRV", "6S61", "6X1Q", "6Z6U", "7A4M", "7KOD",
+    "7R5O", "7VD8", "8CPM", "8CPT", "8CPU", "8CPV", "8CPW", "8CPX", "8EMQ", "8EN7",
+    "8F49", "8J5A", "8RI8", "8RQB", "8T4Q", "9HKI", "9IUY", "9JQC", "9JQD", "9SJR",
+    "9SJS", "9SJU", "9SJV", "9WAL"};
 constexpr std::array<int, 5> kLayout{0, 1, 4, 5, 6};
-constexpr char kModelFile[] = "element_prediction_v7.json";
+constexpr char kModelFile[] = "element_prediction_v8.json";
 
 void Require(bool condition, std::string_view detail)
 {
@@ -93,30 +95,30 @@ RejectionCalibration ReadCalibration(const json::object & view)
     return result;
 }
 
-void ValidateWeightedCalibration(const json::array & sources, ClassSupport remaining)
+void ValidateWeightedCalibration(const json::array & sources, std::span<const ClassificationReferenceIdentity> identities)
 {
+    Require(sources.size() >= 2, "LORO calibration requires at least two reconstructions");
     std::vector<std::string> families;
-    std::string_view previous_id;
+    std::set<std::string_view> runs, maps;
+    std::size_t row = 0;
     for (const auto & item : sources)
     {
         const auto & source = item.as_object();
-        const auto & id = source.at("source_id").as_string();
-        Require(id > previous_id, "invalid calibration source order or duplicate source ID");
-        previous_id = id;
+        const std::string_view id = source.at("source_id").as_string();
+        const auto & run = source.at("joint_run_id").as_string();
+        const auto & map = source.at("map_sha256").as_string();
+        Require(!run.empty() && !map.empty() && !source.at("model_sha256").as_string().empty() &&
+            runs.emplace(run).second && maps.emplace(map).second, "missing or duplicate training reconstruction");
         families.emplace_back(source.at("family").as_string());
-        auto qualified = source.at("qualified_count").to_number<std::size_t>();
-        const auto & support = source.at("class_support").as_array();
-        Require(support.size() == remaining.size(), "invalid source class support");
-        for (std::size_t label = 0; label < remaining.size(); ++label)
-        {
-            const auto n = support[label].to_number<std::size_t>();
-            Require(n && n <= qualified && n <= remaining[label], "invalid source class support");
-            qualified -= n;
-            remaining[label] -= n;
-        }
-        Require(qualified == 0, "source class support differs from qualified count");
+        ClassSupport support{};
+        const auto first = row;
+        while (row < identities.size() && identities[row].accession == id)
+            ++support[identities[row++].label];
+        Require(std::ranges::all_of(support, [](auto n) { return n > 0; }) &&
+            source.at("class_support") == json::value_from(support) &&
+            source.at("qualified_count").to_number<std::size_t>() == row - first, "invalid source class support");
     }
-    Require(remaining == ClassSupport{}, "Integrated calibration support differs from provenance");
+    Require(row == identities.size(), "missing training source provenance");
     const auto denominators = FamilyWeightDenominators(families);
     for (std::size_t i = 0; i < sources.size(); ++i)
         Require(sources[i].as_object().at("weight_denominator").to_number<std::size_t>() == denominators[i],
@@ -336,7 +338,7 @@ FittedClassificationModel FittedClassificationModel::Load(const fs::path & path,
     auto & artifact = document.as_object();
     const auto version = artifact.at("format_version").as_int64();
     Require(version == kClassificationFormatVersion,
-        "unsupported artifact format version. Expected format 6. Retrain using element_model_training.");
+        "unsupported artifact format version. Expected format 7. Retrain using element_model_training.");
     const auto & model_version = artifact.at("model_version").as_string();
     Require(!model_version.empty() && (!bundled || model_version == kClassificationModelVersion), "invalid model identity");
     Require(artifact.at("feature_contract").as_string() == kClassificationFeatureContract &&
@@ -379,10 +381,10 @@ FittedClassificationModel FittedClassificationModel::Load(const fs::path & path,
     Require(calibration.size() == 4 && calibration.at("method").as_string() == kFamilyBalancedRejectionMethod &&
         calibration.at("weighting").as_string() == kFamilyBalancedWeighting, "invalid weighted calibration policy");
     model.m_integrated_calibration = ReadCalibration(calibration.at("integrated").as_object());
-    model.m_calibration_provenance = calibration.at("provenance").as_object();
-    const auto & sources = model.m_calibration_provenance.at("integrated").as_array();
-    Require(model.m_calibration_provenance.size() == 1 && !sources.empty(), "invalid Integrated calibration provenance");
-    ValidateWeightedCalibration(sources, model.m_integrated_calibration.support);
+    Require(calibration.at("calibration_method").as_string() == kLoroCalibrationMethod,
+        "incompatible calibration method");
+    Require(model.m_integrated_calibration.support == model.m_class_counts, "LORO support differs from class counts");
+    ValidateWeightedCalibration(model.m_provenance.at("training_sources").as_array(), model.m_identities);
     Require(model.m_provenance.at("class_counts") == json::value_from(model.m_class_counts),
         "training class support differs from provenance");
     model.ValidateGeometryActivity();
@@ -397,7 +399,8 @@ FittedClassificationModel FittedClassificationModel::Load(const fs::path & path,
 json::object FittedClassificationModel::RejectionMetadata() const
 {
     return {{"method", kFamilyBalancedRejectionMethod},
-        {"provenance", m_calibration_provenance},
+        {"calibration_method", kLoroCalibrationMethod},
+        {"provenance", json::object{{"integrated", m_provenance.at("training_sources")}}},
         {"integrated", json::object{{"neighbors", kIntegratedRejectionNeighbors}, {"alpha", kFamilyBalancedAlpha},
             {"support", json::value_from(m_integrated_calibration.support)},
             {"cutoffs", json::value_from(m_integrated_calibration.cutoffs)}}},
@@ -441,7 +444,7 @@ void FittedClassificationModel::Save(const fs::path & path, const json::object &
         {"provenance", m_provenance}, {"identities", std::move(identities)},
         {"states", json::object{{"integrated", WriteState(m_integrated)}}},
         {"rejection", json::object{{"method", kFamilyBalancedRejectionMethod},
-            {"provenance", m_calibration_provenance},
+            {"calibration_method", kLoroCalibrationMethod},
             {"integrated", WriteCalibration(m_integrated_calibration)}, {"weighting", kFamilyBalancedWeighting}}}};
     artifact["payload_sha256"] = Digest(json::serialize(artifact));
 

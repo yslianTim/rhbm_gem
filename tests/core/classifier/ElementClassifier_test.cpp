@@ -93,6 +93,19 @@ TEST(OpenSetRejection, UsesTheCompleteClassPopulationAndKeepsExactCutoffTies)
     EXPECT_THROW(ScoreIntegratedRejection({}, std::span(references).first(60), std::span(labels).first(60)), std::invalid_argument);
 }
 
+TEST(OpenSetRejection, ExcludesTheEntireReconstructionAndOtherClassesDuringTraining)
+{
+    std::array<ReconstructionReferences, 3> sources;
+    sources[0][0] = {{}, {.1}};
+    sources[1][0] = {{2.}};
+    sources[1][1] = {{}};
+    sources[2][0] = {{0., 0., 0., 0., 1.}};
+    EXPECT_EQ(ScoreTrainingNonconformity({}, sources, 0, 0), 1.);
+    EXPECT_THROW(ScoreTrainingNonconformity({}, sources, 1, 1), std::invalid_argument);
+    EXPECT_THROW(ScoreTrainingNonconformity({1.e200}, sources, 0, 0), std::runtime_error);
+    EXPECT_THROW(ScoreTrainingNonconformity({1.e-200}, sources, 0, 0), std::runtime_error);
+}
+
 TEST(OpenSetRejection, UsesEqualFamilyMassAtAnExactCdfBoundary)
 {
     const std::array<std::string, 3> families{"lacZ", "huc", "lacZ"};

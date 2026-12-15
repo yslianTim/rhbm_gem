@@ -19,7 +19,7 @@ namespace rhbm_gem::core::classifier {
 namespace json = boost::json;
 
 ClassificationTrainingReport ClassificationModelTrainer::AddDataset(std::string source_id,
-    const ModelObject & model, std::span<const int> serials, std::string_view map_processing)
+    const ModelObject & model, std::span<const int> serials, std::string_view map_processing, std::string_view family)
 {
     if (source_id.empty() || m_sources.contains(source_id))
         throw std::invalid_argument("Training source IDs must be nonempty and unique: " + source_id);
@@ -48,20 +48,17 @@ ClassificationTrainingReport ClassificationModelTrainer::AddDataset(std::string 
     report.qualified_count = references.size();
 
     const auto reconstruction = ReadClassificationSource(model, prepared.joint_run_id);
+    if (reconstruction.joint_run_id.empty() || reconstruction.model_sha256.empty() || reconstruction.map_sha256.empty())
+        throw std::invalid_argument("Training snapshot requires a Joint run and Model/Map fingerprints.");
     for (const auto & [existing_id, provenance] : m_sources)
     {
-        if (!SameClassificationReconstruction(reconstruction, ReadClassificationSource(provenance))) continue;
-        const auto duplicate = std::ranges::find_if(m_references, [&](const auto & row) {
-            return row.identity.accession == existing_id &&
-                std::ranges::binary_search(references, row.identity.serial, {}, [](const auto & ref) { return ref.identity.serial; });
-        });
-        if (duplicate != m_references.end())
-            throw std::invalid_argument("Duplicate training atom " + std::to_string(duplicate->identity.serial) +
-                " from the same reconstruction as source " + existing_id + ".");
+        const auto previous = ReadClassificationSource(provenance);
+        if (reconstruction.joint_run_id == previous.joint_run_id || reconstruction.map_sha256 == previous.map_sha256)
+            throw std::invalid_argument("Duplicate training reconstruction from source " + existing_id + ".");
     }
 
     json::object source{
-        {"source_id", source_id}, {"model_key", model.GetKeyTag()}, {"pdb_id", model.GetPdbID()},
+        {"source_id", source_id}, {"family", family}, {"model_key", model.GetKeyTag()}, {"pdb_id", model.GetPdbID()},
         {"emdb_id", model.GetEmdID()}, {"target_scope", serials.empty() ? "stored-non-hydrogen-output" : "explicit-output-serials"},
         {"requested_count", report.requested_count}, {"qualified_count", report.qualified_count},
         {"excluded", json::value_from(report.excluded)}, {"joint_run_id", prepared.joint_run_id},
@@ -87,61 +84,15 @@ ClassificationTrainingReport ClassificationModelTrainer::AddDataset(std::string 
     return report;
 }
 
-ClassificationTrainingReport ClassificationModelTrainer::AddCalibrationDataset(std::string source_id,
-    const ModelObject & model, std::span<const int> serials, std::string_view map_processing, std::string family)
-{
-    if (source_id.empty() || m_calibration.contains(source_id))
-        throw std::invalid_argument("Calibration source IDs must be nonempty and unique: " + source_id);
-    auto prepared = PrepareClassificationFeatures(model, serials);
-    const auto identity = ReadClassificationSource(model, prepared.joint_run_id);
-    if (identity.joint_run_id.empty() && (identity.model_sha256.empty() || identity.map_sha256.empty()))
-        throw std::invalid_argument("Calibration snapshot requires a reconstruction identity.");
-    for (const auto & [id, source] : m_calibration)
-        if (SameClassificationReconstruction(identity, ReadClassificationSource(source.provenance)))
-            throw std::invalid_argument("Calibration snapshot duplicates reconstruction " + id + ".");
-    ClassificationTrainingReport report{.requested_count = prepared.targets.size()};
-    std::vector<CalibrationObservation> observations;
-    std::set<std::string> chains;
-    for (auto & target : prepared.targets)
-    {
-        const auto & atom = *model.FindAtomPtr(target.serial);
-        chains.insert(atom.GetChainID());
-        const auto label = ClassificationLabel(atom.GetElement());
-        if (!label) ++report.excluded["outside-cno"];
-        else if (!target.geometry) ++report.excluded["geometry-unavailable"];
-        else if (!target.own_signal) ++report.excluded["signal-unavailable"];
-        else observations.push_back({*label, std::move(target)});
-    }
-    report.qualified_count = observations.size();
-    json::object provenance{{"source_id", source_id}, {"model_key", model.GetKeyTag()},
-        {"pdb_id", identity.pdb_id}, {"emdb_id", model.GetEmdID()}, {"joint_run_id", identity.joint_run_id},
-        {"model_sha256", identity.model_sha256}, {"map_sha256", identity.map_sha256}, {"map_processing", map_processing},
-        {"selected_chains", json::value_from(chains)}, {"target_serials", json::value_from(serials)},
-        {"requested_count", report.requested_count}, {"qualified_count", report.qualified_count}};
-    provenance["family"] = family;
-    provenance["excluded"] = json::value_from(report.excluded);
-    provenance["median_width_angstrom"] = json::value_from(prepared.median_width);
-    provenance["median_integrated_magnitude"] = json::value_from(prepared.median_magnitude);
-    m_calibration.emplace(std::move(source_id), CalibrationSource{std::move(provenance), std::move(observations), std::move(family)});
-    return report;
-}
-
 FittedClassificationModel ClassificationModelTrainer::Fit(std::string model_version, int jobs,
     json::object & distributions)
 {
     if (model_version.empty() || jobs < 1)
         throw std::invalid_argument("Training requires a model version and a positive worker count.");
-    if (m_calibration.empty()) throw std::invalid_argument("Training requires an Integrated calibration source.");
+    if (m_sources.size() < 2)
+        throw std::invalid_argument("LORO calibration requires at least two training reconstructions.");
     std::vector<std::string> families;
-    for (const auto & [id, source] : m_calibration)
-    {
-        const auto calibration_identity = ReadClassificationSource(source.provenance);
-        for (const auto & [reference_id, reference] : m_sources)
-            if (SameClassificationReconstruction(calibration_identity, ReadClassificationSource(reference)))
-                throw std::invalid_argument("Integrated calibration source " + id +
-                    " overlaps reference reconstruction " + reference_id + ".");
-        families.push_back(source.family);
-    }
+    for (const auto & [id, source] : m_sources) families.emplace_back(source.at("family").as_string());
     const auto denominators = FamilyWeightDenominators(families);
     std::ranges::sort(m_references, [](const auto & left, const auto & right) {
         return std::tie(left.identity.accession, left.identity.serial) <
@@ -184,58 +135,61 @@ FittedClassificationModel ClassificationModelTrainer::Fit(std::string model_vers
 
     model.ValidateGeometryActivity();
 
-    std::vector<std::size_t> labels;
-    labels.reserve(model.m_identities.size());
-    for (const auto & id : model.m_identities) labels.push_back(id.label);
-    json::array provenance;
-    std::vector<CalibrationClassScores> scores_by_source;
-    distributions.clear();
-    for (const auto & [id, source] : m_calibration)
+    // Identities and sources share the same accession order. Partition the frozen
+    // coordinates once so that an entire reconstruction can be skipped per query.
+    std::vector<ReconstructionReferences> partitions(m_sources.size());
+    json::array sources;
+    std::size_t row = 0;
+    for (const auto & [id, source] : m_sources)
     {
-        const auto & observations = source.observations;
-        std::vector<double> scores(observations.size());
-        std::vector<std::exception_ptr> calibration_errors(observations.size());
-#ifdef USE_OPENMP
-        #pragma omp parallel for num_threads(jobs) schedule(static)
-#endif
-        for (std::size_t i = 0; i < observations.size(); ++i)
+        const auto index = sources.size();
+        auto & classes = partitions[index];
+        while (row < model.m_identities.size() && model.m_identities[row].accession == id)
         {
-            try
-            {
-                const auto & row = observations[i];
-                const auto coordinates = integrated.Transform(*row.features.geometry, *row.features.own_signal);
-                scores[i] = ScoreIntegratedRejection(coordinates, integrated.references, labels)[row.label];
-            }
-            catch (...) { calibration_errors[i] = std::current_exception(); }
+            classes[model.m_identities[row].label].push_back(integrated.references[row]);
+            ++row;
         }
-        auto & samples = scores_by_source.emplace_back();
-        for (std::size_t i = 0; i < observations.size(); ++i)
-        {
-            if (calibration_errors[i]) std::rethrow_exception(calibration_errors[i]);
-            samples[observations[i].label].push_back(scores[i]);
-        }
-        auto entry = source.provenance;
         ClassSupport support{};
-        json::object source_scores;
-        for (std::size_t label = 0; label < samples.size(); ++label)
+        for (std::size_t label = 0; label < classes.size(); ++label)
         {
-            support[label] = samples[label].size();
+            support[label] = classes[label].size();
             if (!support[label])
-                throw std::invalid_argument("Calibration source " + id + " lacks support for " +
+                throw std::invalid_argument("Training source " + id + " lacks support for " +
                     std::string(kClassificationClasses[label]) + ".");
-            std::ranges::sort(samples[label]);
-            source_scores[kClassificationClasses[label]] = json::value_from(samples[label]);
         }
+        auto entry = source;
         entry["class_support"] = json::value_from(support);
-        entry["weight_denominator"] = denominators[provenance.size()];
-        distributions[id] = std::move(source_scores);
-        provenance.emplace_back(std::move(entry));
+        entry["weight_denominator"] = denominators[index];
+        sources.emplace_back(std::move(entry));
+    }
+
+    distributions.clear();
+    std::vector<CalibrationClassScores> scores_by_source(partitions.size());
+    for (std::size_t held_out = 0; held_out < partitions.size(); ++held_out)
+    {
+        json::object source_scores;
+        for (std::size_t label = 0; label < kClassificationClasses.size(); ++label)
+        {
+            const auto & queries = partitions[held_out][label];
+            auto & scores = scores_by_source[held_out][label];
+            scores.resize(queries.size());
+            std::vector<std::exception_ptr> scoring_errors(queries.size());
+#ifdef USE_OPENMP
+            #pragma omp parallel for num_threads(jobs) schedule(static)
+#endif
+            for (std::size_t i = 0; i < queries.size(); ++i)
+            {
+                try { scores[i] = ScoreTrainingNonconformity(queries[i], partitions, held_out, label); }
+                catch (...) { scoring_errors[i] = std::current_exception(); }
+            }
+            for (const auto & error : scoring_errors)
+                if (error) std::rethrow_exception(error);
+            std::ranges::sort(scores);
+            source_scores[kClassificationClasses[label]] = json::value_from(scores);
+        }
+        distributions[sources[held_out].as_object().at("source_id").as_string()] = std::move(source_scores);
     }
     model.m_integrated_calibration = FitFamilyBalancedRejectionCalibration(scores_by_source, denominators);
-    model.m_calibration_provenance["integrated"] = std::move(provenance);
-
-    json::array sources;
-    for (const auto & [id, source] : m_sources) sources.emplace_back(source);
     model.m_provenance = {{"training_sources", std::move(sources)}, {"class_counts", json::value_from(model.m_class_counts)}};
     return model;
 }

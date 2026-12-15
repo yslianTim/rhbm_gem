@@ -1,11 +1,12 @@
 {
-  "model_version": "atom-cno-open-set-v7",
+  "model_version": "atom-cno-open-set-v8",
   "voting_policy": "uniform",
   "datasets": [
     {
       "database": "analysis/8RQB.sqlite",
       "model_key": "8rqb",
       "source_id": "8RQB",
+      "family": "apoferritin",
       "map_processing": "emdb-va-raw-low-pass",
       "selected_chains": [
         "A",
@@ -21,6 +22,7 @@
       "database": "analysis/39JJ.sqlite",
       "model_key": "39jj",
       "source_id": "39JJ",
+      "family": "apoferritin",
       "map_processing": "emdb-va-raw-low-pass",
       "selected_chains": [
         "A",
@@ -36,6 +38,7 @@
       "database": "analysis/8J5A.sqlite",
       "model_key": "8j5a",
       "source_id": "8J5A",
+      "family": "apoferritin",
       "map_processing": "emdb-va-raw",
       "selected_chains": [
         "A",
@@ -51,6 +54,7 @@
       "database": "analysis/7A4M.sqlite",
       "model_key": "7a4m",
       "source_id": "7A4M",
+      "family": "apoferritin",
       "map_processing": "emdb-va-raw",
       "selected_chains": [
         "A",
@@ -67,6 +71,7 @@
       "database": "analysis/22FX-corrected.sqlite",
       "model_key": "22fx",
       "source_id": "22FX",
+      "family": "apoferritin",
       "map_processing": "emdb-va-raw",
       "selected_chains": [
         "A",
@@ -83,6 +88,7 @@
       "database": "analysis/6Z6U.sqlite",
       "model_key": "6z6u",
       "source_id": "6Z6U",
+      "family": "apoferritin",
       "map_processing": "unsharpened",
       "selected_chains": [
         "A",
@@ -98,6 +104,7 @@
       "database": "analysis/9IUY.sqlite",
       "model_key": "9iuy",
       "source_id": "9IUY",
+      "family": "apoferritin",
       "map_processing": "emdb-va-raw",
       "selected_chains": [
         "A",
@@ -112,6 +119,7 @@
       "database": "analysis/7R5O.sqlite",
       "model_key": "7r5o",
       "source_id": "7R5O",
+      "family": "apoferritin",
       "map_processing": "emdb-va-raw",
       "selected_chains": [
         "A",
@@ -126,6 +134,7 @@
       "database": "analysis/7KOD.sqlite",
       "model_key": "7kod",
       "source_id": "7KOD",
+      "family": "apoferritin",
       "map_processing": "unsharpened",
       "selected_chains": [
         "A",
@@ -140,6 +149,7 @@
       "database": "analysis/8EMQ.sqlite",
       "model_key": "8emq",
       "source_id": "8EMQ",
+      "family": "apoferritin",
       "map_processing": "emdb-va-raw",
       "selected_chains": [
         "A",
@@ -155,6 +165,7 @@
       "database": "analysis/9WAL.sqlite",
       "model_key": "9wal",
       "source_id": "9WAL",
+      "family": "apoferritin",
       "map_processing": "emdb-va-raw",
       "selected_chains": [
         "A",
@@ -169,6 +180,7 @@
       "database": "analysis/8EN7.sqlite",
       "model_key": "8en7",
       "source_id": "8EN7",
+      "family": "apoferritin",
       "map_processing": "emdb-va-raw",
       "selected_chains": [
         "A",
@@ -184,6 +196,7 @@
       "database": "analysis/9JQC.sqlite",
       "model_key": "9jqc",
       "source_id": "9JQC",
+      "family": "apoferritin",
       "map_processing": "emdb-va-raw",
       "selected_chains": [
         "A",
@@ -199,6 +212,7 @@
       "database": "analysis/8CPU.sqlite",
       "model_key": "8cpu",
       "source_id": "8CPU",
+      "family": "apoferritin",
       "map_processing": "emdb-va-raw",
       "selected_chains": [
         "A",
@@ -216,6 +230,7 @@
       "database": "analysis/8CPV.sqlite",
       "model_key": "8cpv",
       "source_id": "8CPV",
+      "family": "apoferritin",
       "map_processing": "emdb-va-raw",
       "selected_chains": [
         "A",
@@ -233,6 +248,7 @@
       "database": "analysis/8CPX.sqlite",
       "model_key": "8cpx",
       "source_id": "8CPX",
+      "family": "apoferritin",
       "map_processing": "emdb-va-raw",
       "selected_chains": [
         "A",
@@ -250,6 +266,7 @@
       "database": "analysis/8CPT.sqlite",
       "model_key": "8cpt",
       "source_id": "8CPT",
+      "family": "apoferritin",
       "map_processing": "emdb-va-raw",
       "selected_chains": [
         "A",
@@ -267,6 +284,7 @@
       "database": "analysis/8CPW.sqlite",
       "model_key": "8cpw",
       "source_id": "8CPW",
+      "family": "apoferritin",
       "map_processing": "emdb-va-raw",
       "selected_chains": [
         "A",
@@ -284,6 +302,7 @@
       "database": "analysis/8F49.sqlite",
       "model_key": "8f49",
       "source_id": "8F49",
+      "family": "apoferritin",
       "map_processing": "emdb-va-raw",
       "selected_chains": [
         "A"
@@ -297,6 +316,7 @@
       "database": "analysis/9JQD.sqlite",
       "model_key": "9jqd",
       "source_id": "9JQD",
+      "family": "apoferritin",
       "map_processing": "emdb-va-raw",
       "selected_chains": [
         "A",
@@ -313,6 +333,7 @@
       "database": "analysis/8CPM.sqlite",
       "model_key": "8cpm",
       "source_id": "8CPM",
+      "family": "apoferritin",
       "map_processing": "emdb-va-raw",
       "selected_chains": [
         "A",
@@ -330,6 +351,7 @@
       "database": "analysis/6S61.sqlite",
       "model_key": "6s61",
       "source_id": "6S61",
+      "family": "apoferritin",
       "map_processing": "emdb-va-raw",
       "selected_chains": [
         "A",
@@ -346,6 +368,7 @@
       "database": "analysis/9SJV.sqlite",
       "model_key": "9sjv",
       "source_id": "9SJV",
+      "family": "apoferritin",
       "map_processing": "emdb-va-raw",
       "selected_chains": [
         "A",
@@ -360,6 +383,7 @@
       "database": "analysis/7VD8.sqlite",
       "model_key": "7vd8",
       "source_id": "7VD8",
+      "family": "apoferritin",
       "map_processing": "emdb-va-raw",
       "selected_chains": [
         "A",
@@ -387,6 +411,7 @@
       "database": "analysis/9SJR.sqlite",
       "model_key": "9sjr",
       "source_id": "9SJR",
+      "family": "apoferritin",
       "map_processing": "emdb-va-raw",
       "selected_chains": [
         "A",
@@ -401,6 +426,7 @@
       "database": "analysis/9SJS.sqlite",
       "model_key": "9sjs",
       "source_id": "9SJS",
+      "family": "apoferritin",
       "map_processing": "emdb-va-raw",
       "selected_chains": [
         "A",
@@ -415,6 +441,7 @@
       "database": "analysis/8T4Q.sqlite",
       "model_key": "8t4q",
       "source_id": "8T4Q",
+      "family": "apoferritin",
       "map_processing": "emdb-va-raw",
       "selected_chains": [
         "A",
@@ -430,6 +457,7 @@
       "database": "analysis/9SJU.sqlite",
       "model_key": "9sju",
       "source_id": "9SJU",
+      "family": "apoferritin",
       "map_processing": "emdb-va-raw",
       "selected_chains": [
         "A",
@@ -439,118 +467,141 @@
       "joint_run_id": "dda5849c-efc9-48d6-b061-6a166289f6bf",
       "snapshot_sha256": "47433d9ba1fb215eff639f1440ee8b46168737cbe629bf3eb77ca651b9310ffa",
       "reference_count": 1410
+    },
+    {
+      "database": "analysis/43LS-raw.sqlite",
+      "model_key": "43LS",
+      "source_id": "43LS",
+      "family": "beta-galactosidase",
+      "map_processing": "emdb-va-raw",
+      "selected_chains": [
+        "A",
+        "E"
+      ],
+      "nominal_emdb_resolution_angstrom": 1.36,
+      "joint_run_id": "23fe87db-2a68-4cad-b09c-d91d87fbe5b5",
+      "snapshot_sha256": "b264078c4c5ac135586d43eaadecd1d763e0199126add8226913af04c1cead95",
+      "reference_count": 8449,
+      "v7_provenance": {
+        "snapshot_sha256": "d5a17f256c29c4b5d7e566b463cbc7bdb1b86a333c1ec906bcf6ddc5bc6f395e",
+        "joint_run_id": "2ae67b65-8b8b-4b0c-8860-c8f5c8d07eca"
+      }
+    },
+    {
+      "database": "analysis/8RI8.sqlite",
+      "model_key": "8RI8",
+      "source_id": "8RI8",
+      "family": "beta-galactosidase",
+      "map_processing": "emdb-va-raw",
+      "selected_chains": [
+        "A",
+        "Y",
+        "E",
+        "F",
+        "G",
+        "H",
+        "I"
+      ],
+      "nominal_emdb_resolution_angstrom": 1.42,
+      "joint_run_id": "026eaef8-ef03-466d-8c92-47648b4b8cf2",
+      "snapshot_sha256": "0e76df2a19a6a4f2152c88562eab55fb066c5cddbd8aa35b42d726e1750f6cd6",
+      "reference_count": 8385,
+      "v7_provenance": {
+        "snapshot_sha256": "6d7ede6fcaa5368dc2ad094fe6428e8a64820073cb230a3ede7ad3efff1395cc",
+        "joint_run_id": "cbde9157-5c92-4eda-abd9-e61e92f8b061"
+      }
+    },
+    {
+      "database": "analysis/6X1Q.sqlite",
+      "model_key": "6X1Q_rawmap",
+      "source_id": "6X1Q",
+      "family": "beta-galactosidase",
+      "map_processing": "emdb-va-raw",
+      "selected_chains": [
+        "A",
+        "U",
+        "E",
+        "F",
+        "G",
+        "H"
+      ],
+      "nominal_emdb_resolution_angstrom": 1.8,
+      "joint_run_id": "8dc5fa62-a8a5-41b1-99f7-353a91d1d8bb",
+      "snapshot_sha256": "050a6b3de8764f596d930ac4f366938476bab3b40f7b76c09b7e9239e5606222",
+      "reference_count": 8865,
+      "v7_provenance": {
+        "snapshot_sha256": "64c1abe68675142f62a5032c13ca55f86d898f4476f864820ff34724f6f46ba9",
+        "joint_run_id": "8dc5fa62-a8a5-41b1-99f7-353a91d1d8bb"
+      }
+    },
+    {
+      "database": "analysis/6CVM.sqlite",
+      "model_key": "6CVM_unsharpened",
+      "source_id": "6CVM",
+      "family": "beta-galactosidase",
+      "map_processing": "unsharpened",
+      "selected_chains": [
+        "A",
+        "Y",
+        "E",
+        "F",
+        "G",
+        "H",
+        "I"
+      ],
+      "nominal_emdb_resolution_angstrom": 1.9,
+      "joint_run_id": "7dcfb5ca-6b25-4d82-b031-c204f86eeabb",
+      "snapshot_sha256": "5f1b26b09ecf96fe7fe6c0210b10f12e9992f1d136522a8994954b198ebd0677",
+      "reference_count": 9220,
+      "v7_provenance": {
+        "snapshot_sha256": "b8909e52b6ce5a537d7fc1e4235edebc8eafa9e846954770c9526ce979d9d5f7",
+        "joint_run_id": "7dcfb5ca-6b25-4d82-b031-c204f86eeabb"
+      }
+    },
+    {
+      "database": "analysis/9HKI.sqlite",
+      "model_key": "9HKI_rawmap",
+      "source_id": "9HKI",
+      "family": "beta-galactosidase",
+      "map_processing": "emdb-va-raw",
+      "selected_chains": [
+        "A",
+        "Q",
+        "E",
+        "F",
+        "G"
+      ],
+      "nominal_emdb_resolution_angstrom": 1.9,
+      "joint_run_id": "dff00a2a-a52c-47f4-b66d-00fbb05bd30d",
+      "snapshot_sha256": "415c658f24ab3404117e3907a9e3198a525befbea721059a31ff00bbbb109c8e",
+      "reference_count": 9146,
+      "v7_provenance": {
+        "snapshot_sha256": "88924b68ecac8d5032e1033bf010e72d45f1a1cd0c8287920adf228663c61b10",
+        "joint_run_id": "dff00a2a-a52c-47f4-b66d-00fbb05bd30d"
+      }
+    },
+    {
+      "database": "analysis/6DRV.sqlite",
+      "model_key": "6DRV_unsharpened",
+      "source_id": "6DRV",
+      "family": "beta-galactosidase",
+      "map_processing": "unsharpened",
+      "selected_chains": [
+        "A"
+      ],
+      "nominal_emdb_resolution_angstrom": 2.2,
+      "joint_run_id": "06bc7d44-dd28-418b-ba2e-d76029bd3170",
+      "snapshot_sha256": "77ac8aa9d333a109eb540fa908ada62ecdab76e51d4c79c498408044a10f1d0d",
+      "reference_count": 8182,
+      "v7_provenance": {
+        "snapshot_sha256": "e1007cee97a38ff762128b85b175865e0b36c3ce68c54a2adf0115cc5fb57fc3",
+        "joint_run_id": "06bc7d44-dd28-418b-ba2e-d76029bd3170"
+      }
     }
   ],
   "calibration": {
+    "method": "leave-one-reconstruction-out",
     "alpha": 0.05,
-    "weighting": "protein-family-balanced",
-    "integrated": [
-      {
-        "database": "analysis/43LS-raw.sqlite",
-        "model_key": "43LS",
-        "source_id": "43LS",
-        "family": "beta-galactosidase",
-        "map_processing": "emdb-va-raw",
-        "selected_chains": [
-          "A",
-          "E"
-        ],
-        "nominal_emdb_resolution_angstrom": 1.36,
-        "joint_run_id": "2ae67b65-8b8b-4b0c-8860-c8f5c8d07eca",
-        "snapshot_sha256": "d5a17f256c29c4b5d7e566b463cbc7bdb1b86a333c1ec906bcf6ddc5bc6f395e",
-        "reference_count": 8449
-      },
-      {
-        "database": "analysis/8RI8.sqlite",
-        "model_key": "8RI8",
-        "source_id": "8RI8",
-        "family": "beta-galactosidase",
-        "map_processing": "emdb-va-raw",
-        "selected_chains": [
-          "A",
-          "Y",
-          "E",
-          "F",
-          "G",
-          "H",
-          "I"
-        ],
-        "nominal_emdb_resolution_angstrom": 1.42,
-        "joint_run_id": "cbde9157-5c92-4eda-abd9-e61e92f8b061",
-        "snapshot_sha256": "6d7ede6fcaa5368dc2ad094fe6428e8a64820073cb230a3ede7ad3efff1395cc",
-        "reference_count": 8385
-      },
-      {
-        "database": "analysis/6X1Q.sqlite",
-        "model_key": "6X1Q_rawmap",
-        "source_id": "6X1Q",
-        "family": "beta-galactosidase",
-        "map_processing": "emdb-va-raw",
-        "selected_chains": [
-          "A",
-          "U",
-          "E",
-          "F",
-          "G",
-          "H"
-        ],
-        "nominal_emdb_resolution_angstrom": 1.8,
-        "joint_run_id": "8dc5fa62-a8a5-41b1-99f7-353a91d1d8bb",
-        "snapshot_sha256": "64c1abe68675142f62a5032c13ca55f86d898f4476f864820ff34724f6f46ba9",
-        "reference_count": 8865
-      },
-      {
-        "database": "analysis/6CVM.sqlite",
-        "model_key": "6CVM_unsharpened",
-        "source_id": "6CVM",
-        "family": "beta-galactosidase",
-        "map_processing": "unsharpened",
-        "selected_chains": [
-          "A",
-          "Y",
-          "E",
-          "F",
-          "G",
-          "H",
-          "I"
-        ],
-        "nominal_emdb_resolution_angstrom": 1.9,
-        "joint_run_id": "7dcfb5ca-6b25-4d82-b031-c204f86eeabb",
-        "snapshot_sha256": "b8909e52b6ce5a537d7fc1e4235edebc8eafa9e846954770c9526ce979d9d5f7",
-        "reference_count": 9220
-      },
-      {
-        "database": "analysis/9HKI.sqlite",
-        "model_key": "9HKI_rawmap",
-        "source_id": "9HKI",
-        "family": "beta-galactosidase",
-        "map_processing": "emdb-va-raw",
-        "selected_chains": [
-          "A",
-          "Q",
-          "E",
-          "F",
-          "G"
-        ],
-        "nominal_emdb_resolution_angstrom": 1.9,
-        "joint_run_id": "dff00a2a-a52c-47f4-b66d-00fbb05bd30d",
-        "snapshot_sha256": "88924b68ecac8d5032e1033bf010e72d45f1a1cd0c8287920adf228663c61b10",
-        "reference_count": 9146
-      },
-      {
-        "database": "analysis/6DRV.sqlite",
-        "model_key": "6DRV_unsharpened",
-        "source_id": "6DRV",
-        "family": "beta-galactosidase",
-        "map_processing": "unsharpened",
-        "selected_chains": [
-          "A"
-        ],
-        "nominal_emdb_resolution_angstrom": 2.2,
-        "joint_run_id": "06bc7d44-dd28-418b-ba2e-d76029bd3170",
-        "snapshot_sha256": "e1007cee97a38ff762128b85b175865e0b36c3ce68c54a2adf0115cc5fb57fc3",
-        "reference_count": 8182
-      }
-    ]
+    "weighting": "protein-family-balanced"
   }
 }

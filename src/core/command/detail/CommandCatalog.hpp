@@ -220,7 +220,7 @@ struct RequestFieldCatalog<ElementModelTrainingRequest>
     {
         using Self = ElementModelTrainingRequest;
         VisitFieldList(visitor,
-            RequestField{"training_manifest", "--training-manifest", "JSON manifest of reference and calibration snapshots",
+            RequestField{"training_manifest", "--training-manifest", "JSON manifest of training reconstructions and protein families",
                 &Self::training_manifest});
     }
 };
@@ -379,7 +379,7 @@ inline constexpr auto kStableCommands = std::tuple{
     },
     CommandEntry<ElementModelTrainingRequest>{
         "element_model_training",
-        "Fit a CNO open-set element model with separate calibration snapshots",
+        "Fit a CNO open-set element model with leave-one-reconstruction-out calibration",
         "ElementModelTrainingRequest",
         ExecuteElementModelTrainingCommand
     },

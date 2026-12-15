@@ -1,12 +1,16 @@
-"""Train on two saved Joint runs and validate on a separate reconstruction."""
+"""Check LORO calibration on saved Joint runs and predict a separate reconstruction."""
 from __future__ import annotations
 
+from bisect import bisect_left, bisect_right
 import csv
+from fractions import Fraction
 import hashlib
 import json
+import math
 from pathlib import Path
 import shutil
 import sqlite3
+import struct
 import subprocess
 import sys
 import tempfile
@@ -45,6 +49,49 @@ def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def binary64(bits):
+    return struct.unpack(">d", bytes.fromhex(bits))[0]
+
+
+def check_calibration(model, sidecar, *, brute_force=False):
+    artifact = json.loads(model.read_text())
+    saved = json.loads(sidecar.read_text())
+    assert saved["model_payload_sha256"] == artifact["payload_sha256"]
+    calibration = artifact["rejection"]["integrated"]
+    assert calibration["support"] == artifact["provenance"]["class_counts"]
+    sources = artifact["provenance"]["training_sources"]
+    assert list(saved["sources"]) == [s["source_id"] for s in sources]
+    if brute_force:
+        points = [list(map(binary64, row)) for row in artifact["states"]["integrated"]["references"]]
+        rows = list(zip(artifact["identities"], points, strict=True))
+
+        def distance(a, b):
+            total = 0.
+            for x, y in zip(a, b, strict=True):
+                total += (x - y) * (x - y)
+            return total
+
+    for label, element in enumerate("CNO"):
+        cutoff = binary64(calibration["cutoffs"][label])
+        below = through = Fraction()
+        count = 0
+        for source in sources:
+            key = source["source_id"]
+            scores = saved["sources"][key][element]
+            assert scores == sorted(scores) and len(scores) == source["class_support"][label]
+            assert all(math.isfinite(score) and score >= 0 for score in scores)
+            count += len(scores)
+            mass = Fraction(1, source["weight_denominator"] * len(scores))
+            below += bisect_left(scores, cutoff) * mass
+            through += bisect_right(scores, cutoff) * mass
+            if brute_force:
+                eligible = [p for (other, _, y), p in rows if other != key and y == label]
+                assert scores == sorted(min(distance(q, p) for p in eligible)
+                                        for (src, _, y), q in rows if src == key and y == label)
+        assert count == calibration["support"][label]
+        assert below < Fraction(19, 20) <= through
+
+
 def main():
     executable = Path(sys.argv[1]).resolve()
     with tempfile.TemporaryDirectory(prefix="rhbm_element_cli_") as directory:
@@ -52,19 +99,19 @@ def main():
         train_a = make_snapshot(executable, root, "train_a", 1)
         train_b = make_snapshot(executable, root, "train_b", 2)
         query = make_snapshot(executable, root, "query", 3)
-        calibration = make_snapshot(executable, root, "calibration", 4)
-        input_digests = {path: digest(path) for path in (train_a, train_b, query, calibration)}
+        train_c = make_snapshot(executable, root, "train_c", 4)
+        input_digests = {path: digest(path) for path in (train_a, train_b, query, train_c)}
         ids = root / "training_ids.txt"
         ids.write_text("".join(f"{i}\n" for i in range(38, 0, -1)))
         manifest = root / "training.json"
         datasets = [
-            {"database": train_b.name, "model_key": "train_b", "source_id": "B"},
-            {"database": train_a.name, "model_key": "train_a", "source_id": "A", "atom_ids": ids.name,
+            {"database": train_b.name, "model_key": "train_b", "source_id": "B", "family": "first"},
+            {"database": train_a.name, "model_key": "train_a", "source_id": "A", "family": "first", "atom_ids": ids.name,
              "map_processing": "unsharpened"},
         ]
 
-        reference = {"database": calibration.name, "model_key": "calibration", "family": "A"}
-        calibrated = {"alpha": 0.05, "weighting": "protein-family-balanced", "integrated": [reference]}
+        calibrated = {"alpha": 0.05, "weighting": "protein-family-balanced",
+                      "method": "leave-one-reconstruction-out"}
 
         def train(folder, jobs, inputs, success=True, calibration_inputs=calibrated):
             payload = {"model_version": "smoke-v1", "datasets": inputs}
@@ -76,19 +123,22 @@ def main():
 
         assert "requires Integrated calibration" in train(
             "missing_calibration", 1, datasets, success=False, calibration_inputs=None)
-        assert "overlaps reference reconstruction" in train("overlapping_calibration", 1, datasets,
-            success=False, calibration_inputs={**calibrated, "integrated": [{**datasets[0], "family": "A"}]})
+        assert "at least two" in train("single", 1, datasets[:1], success=False)
+        for family in ("", None):
+            assert "family" in train("invalid_family", 1, [datasets[0] | {"family": family}, datasets[1]], success=False)
+        no_family = {k: v for k, v in datasets[0].items() if k != "family"}
+        assert "family" in train("missing_family", 1, [no_family, datasets[1]], success=False)
         for extra, error in (
             ({"snapshot_sha256": "0" * 64}, "snapshot SHA-256"),
             ({"joint_run_id": "different-run"}, "Joint run ID"),
             ({"reference_count": 1}, "Qualified CNO support"),
         ):
-            assert error in train("incorrect_manifest_provenance", 1, [datasets[0] | extra], success=False)
-        for extra in ({"alpha": 0.035}, {"weighting": "unsupported"}, {"geometry": [reference]},
-                      {"integrated": [{**reference, "family": ""}]}):
+            assert error in train("incorrect_manifest_provenance", 1, [datasets[0] | extra, datasets[1]], success=False)
+        for extra in ({"alpha": 0.035}, {"weighting": "unsupported"}, {"method": "leave-one-atom-out"},
+                      {"integrated": datasets}, {"geometry": datasets}):
             train("invalid_calibration", 1, datasets, success=False, calibration_inputs=calibrated | extra)
-        train("missing_weighting", 1, datasets, success=False,
-              calibration_inputs={"alpha": 0.05, "integrated": [reference]})
+        train("legacy_calibration", 1, datasets, success=False,
+              calibration_inputs={"alpha": 0.05, "weighting": calibrated["weighting"], "integrated": datasets})
         log = train("fit", 1, [datasets[0] | {"snapshot_sha256": digest(train_b), "reference_count": 30}, datasets[1]])
         model = root / "fit" / "custom_element_model.json"
         model_digest = digest(model)
@@ -103,21 +153,22 @@ def main():
         copied = root / "copied.sqlite"
         shutil.copyfile(train_b, copied)
         duplicate = {**datasets[0], "database": copied.name, "source_id": "B-copy"}
-        assert "Duplicate training atom" in train("duplicate_copy", 1, [datasets[0], duplicate], success=False)
+        assert "Duplicate training reconstruction" in train("duplicate_copy", 1, [datasets[0], duplicate], success=False)
         assert not (root / "duplicate_copy" / model.name).exists()
         rerun = root / "rerun.sqlite"
         run(executable, "potential_analysis", "--select-chain", "A", "-a", root / "train_b.cif",
             "-m", next((root / "train_b").glob("*.map")), "-d", rerun, "-k", "rerun", "-j", 1, "-v", 0)
         duplicate = {**duplicate, "database": rerun.name, "model_key": "rerun"}
-        assert "Duplicate training atom" in train("duplicate_rerun", 1, [datasets[0], duplicate], success=False)
+        assert "Duplicate training reconstruction" in train("duplicate_rerun", 1, [datasets[0], duplicate], success=False)
         disjoint_ids = root / "disjoint.txt"
         disjoint_ids.write_text("39\n")
         disjoint = {**datasets[1], "source_id": "A-disjoint", "atom_ids": disjoint_ids.name}
-        assert "Qualified references: 60" in train("disjoint", 1, [*datasets, disjoint])
+        assert "Duplicate training reconstruction" in train("disjoint", 1, [*datasets, disjoint], success=False)
         ids.write_text("".join(f"{i}\n" for i in range(1, 40) if i % 4 in (1, 2)))
         missing_oxygen = [{**dataset, "atom_ids": ids.name} for dataset in datasets]
         assert "insufficient support in a CNO class" in train("missing_class", 1, missing_oxygen, success=False)
         assert not (root / "missing_class" / model.name).exists()
+        assert "lacks support for O" in train("missing_fold_class", 1, [datasets[0], missing_oxygen[1]], success=False)
         minimum_ids = root / "minimum_ids.txt"
         minimum = [datasets[0], {**datasets[1], "atom_ids": minimum_ids.name}]
         minimum_ids.write_text("".join(f"{i}\n" for i in range(1, 21)))
@@ -128,13 +179,14 @@ def main():
         limited = [dict(dataset, atom_ids=minimum_ids.name) for dataset in datasets]
         assert "must contain at least 30 references" in train("below_minimum", 1, limited, success=False)
         artifact = json.loads(model.read_text())
-        assert artifact["format_version"] == 6
+        assert artifact["format_version"] == 7
         assert artifact["configuration"]["voting_policy"] == "uniform"
         assert artifact["rejection"]["weighting"] == calibrated["weighting"]
-        assert set(artifact["rejection"]["provenance"]) == {"integrated"}
-        single_source, = artifact["rejection"]["provenance"]["integrated"]
-        assert single_source["weight_denominator"] == 1
-        assert single_source["class_support"] == [10, 10, 10]
+        assert artifact["rejection"]["calibration_method"] == calibrated["method"]
+        sources = artifact["provenance"]["training_sources"]
+        assert [s["weight_denominator"] for s in sources] == [2, 2]
+        assert [s["class_support"] for s in sources] == [[10, 10, 9], [10, 10, 10]]
+        check_calibration(model, model.parent / "calibration_scores.json", brute_force=True)
         assert (model.parent / "calibration_scores.json").read_bytes() == (
             root / "fit_parallel" / "calibration_scores.json").read_bytes()
         assert artifact["configuration"]["geometry_candidates"] == 30
@@ -154,37 +206,23 @@ def main():
         assert len({s["joint_run_id"] for s in artifact["provenance"]["training_sources"]}) == 2
         assert artifact["states"]["integrated"]["columns"][0]["active"] is False
 
-        weighted = {**calibrated, "integrated": [
-            reference,
-            {"database": query.name, "model_key": "query", "family": "B"},
-        ]}
         ids.write_text("".join(f"{i}\n" for i in range(38, 0, -1)))
-        train("weighted", 1, datasets, calibration_inputs=weighted)
-        train("weighted_parallel", 4, datasets[::-1],
-              calibration_inputs={**weighted, "integrated": weighted["integrated"][::-1]})
+        weighted = [*datasets, {"database": train_c.name, "model_key": "train_c", "family": "second"}]
+        train("weighted", 1, weighted)
+        train("weighted_parallel", 4, weighted[::-1])
         weighted_model = root / "weighted" / model.name
         distributions = root / "weighted" / "calibration_scores.json"
+        train("weighted", 1, weighted, success=False)
         for path in (weighted_model, distributions):
             assert path.read_bytes() == (root / "weighted_parallel" / path.name).read_bytes()
         weighted_artifact = json.loads(weighted_model.read_text())
-        assert weighted_artifact["format_version"] == 6
-        for key in ("configuration", "provenance", "identities", "states"):
-            assert weighted_artifact[key] == artifact[key]
-        assert weighted_artifact["rejection"]["weighting"] == weighted["weighting"]
-        weighted_sources = weighted_artifact["rejection"]["provenance"]["integrated"]
-        assert [source["weight_denominator"] for source in weighted_sources] == [2, 2]
-        assert [source["class_support"] for source in weighted_sources] == [[10, 10, 10]] * 2
-        saved_scores = json.loads(distributions.read_text())
-        assert saved_scores["model_payload_sha256"] == weighted_artifact["payload_sha256"]
-        assert list(saved_scores["sources"]) == ["calibration", "query"]
-        for source in saved_scores["sources"].values():
-            assert all(len(scores) == 10 and scores == sorted(scores) for scores in source.values())
-        assert "duplicates reconstruction" in train("duplicate_calibration", 1, datasets, success=False,
-            calibration_inputs={**weighted, "integrated": [weighted["integrated"][0],
-                {**weighted["integrated"][0], "source_id": "duplicate"}]})
-        train("weighted", 1, datasets, success=False, calibration_inputs=weighted)
-        assert weighted_model.read_bytes() == (root / "weighted_parallel" / model.name).read_bytes()
-        assert distributions.read_bytes() == (root / "weighted_parallel" / distributions.name).read_bytes()
+        assert [s["weight_denominator"] for s in weighted_artifact["provenance"]["training_sources"]] == [4, 4, 2]
+        check_calibration(weighted_model, distributions, brute_force=True)
+        train("single_family", 1, [dataset | {"family": "first"} for dataset in weighted])
+        single_family = root / "single_family" / model.name
+        single_artifact = json.loads(single_family.read_text())
+        for key in ("configuration", "identities", "states"):
+            assert weighted_artifact[key] == single_artifact[key]
 
         def predict(folder, *options, database=query, key="query", success=True):
             return run(executable, "element_prediction", "-d", database, "-k", key,
@@ -201,7 +239,8 @@ def main():
         for jobs in (1, 4):
             predict(f"weighted_{jobs}", "--element-model-file", weighted_model, "-j", jobs)
         assert csv_path("weighted_1").read_bytes() == csv_path("weighted_4").read_bytes()
-        for old, new in zip(csv.DictReader(original.decode().splitlines()),
+        predict("single_family_prediction", "--element-model-file", single_family)
+        for old, new in zip(csv.DictReader(csv_path("single_family_prediction").read_text().splitlines()),
                             csv.DictReader(csv_path("weighted_1").read_text().splitlines()), strict=True):
             assert old["candidate_element"] == new["candidate_element"]
         metadata = json.loads((root / "prediction" / "query_element_prediction_metadata.json").read_text())
@@ -276,6 +315,7 @@ def main():
         assert "missing rejection calibration" in predict("missing", "--element-model-file", missing, success=False)
         for name, field, value in (
             ("method", "method", "unsupported"),
+            ("calibration_method", "calibration_method", "leave-one-atom-out"),
             ("alpha", "alpha", "3ff0000000000000"),
             ("nonfinite_cutoff", "cutoffs", ["7ff0000000000000"] * 3),
             ("support", "support", [0, 10, 10]),
@@ -283,7 +323,7 @@ def main():
         ):
             payload = json.loads(model.read_text())
             rejection = payload["rejection"]
-            if field != "method":
+            if field not in ("method", "calibration_method"):
                 rejection = rejection["integrated"]
             if value is None:
                 del rejection[field]
@@ -292,13 +332,23 @@ def main():
             invalid.write_text(json.dumps(payload))
             predict(name, "--element-model-file", invalid, success=False)
             assert not csv_path(name).exists()
+        for field, value, message in (
+            ("class_support", [9, 10, 10], "invalid source class support"),
+            ("weight_denominator", 1, "invalid calibration source weight"),
+            ("joint_run_id", sources[1]["joint_run_id"], "duplicate training reconstruction"),
+            ("map_sha256", sources[1]["map_sha256"], "duplicate training reconstruction"),
+        ):
+            payload = json.loads(model.read_text())
+            payload["provenance"]["training_sources"][0][field] = value
+            invalid.write_text(json.dumps(payload))
+            assert message in predict(field, "--element-model-file", invalid, success=False)
         invalid.write_text(json.dumps({**artifact, "configuration": artifact["configuration"] | {"voting_policy": "unsupported"}}))
         assert "unsupported voting policy" in predict("unsupported_voting", "--element-model-file", invalid, success=False)
-        for version in (4, 5, 7):
+        for version in (4, 5, 6, 8):
             name = f"unsupported_v{version}"
             invalid.write_text(json.dumps({"format_version": version}))
             log = predict(name, "--element-model-file", invalid, success=False)
-            assert "Expected format 6" in log and "element_model_training" in log, log
+            assert "Expected format 7" in log and "element_model_training" in log, log
             assert not csv_path(name).exists()
 
         stale = root / "stale_geometry_candidates.json"
@@ -317,11 +367,30 @@ def main():
 
         predict("bundled")
         bundled = json.loads((root / "bundled" / "query_element_prediction_metadata.json").read_text())
-        assert bundled["model_source"] == "bundled" and bundled["reference_count"] == 41798
+        assert bundled["model_source"] == "bundled" and bundled["reference_count"] == 94045
         source_root = Path(__file__).resolve().parents[2]
         evidence = json.loads((source_root / "docs/developer/element-prediction-acceptance.json").read_text())
-        assert evidence["formal_model"]["version"] == bundled["model_version"] == "atom-cno-open-set-v7"
+        assert evidence["formal_model"]["version"] == bundled["model_version"] == "atom-cno-open-set-v8"
         assert evidence["formal_model"]["sha256"] == bundled["artifact_sha256"]
+        formal = evidence["formal_model"]
+        sidecar = evidence["calibration"]["score_distributions"]
+        assert digest(source_root / sidecar["file"]) == sidecar["sha256"]
+        check_calibration(source_root / formal["file"], source_root / sidecar["file"])
+        official = source_root / formal["training_manifest"]
+        assert digest(official) == formal["training_manifest_sha256"]
+        manifest_data = json.loads(official.read_text())
+        assert manifest_data["calibration"] == calibrated
+        inventory = {s["source_id"]: s for s in manifest_data["datasets"]}
+        assert len(manifest_data["datasets"]) == len(inventory) == 34
+        assert not inventory.keys() & set(evidence["pooled_members"])
+        assert sum(s["reference_count"] for s in inventory.values()) == 94045
+        assert bundled["rejection"]["calibration_method"] == calibrated["method"]
+        for source in bundled["rejection"]["provenance"]["integrated"]:
+            entry = inventory[source["source_id"]]
+            assert all(entry[key] == source[key] for key in ("model_key", "family", "joint_run_id", "map_processing"))
+            assert set(entry["selected_chains"]) == set(source["selected_chains"])
+            assert entry["reference_count"] == source["qualified_count"]
+            assert source["weight_denominator"] == {"apoferritin": 56, "beta-galactosidase": 12}[source["family"]]
         assert evidence["status"]["model_adoption"] == "ADOPTED"
         assert set(evidence["pooled_members"]) == {"8DQV", "7UUR", "9EVX"}
         passed = failed = 0
