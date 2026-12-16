@@ -1,0 +1,42 @@
+{
+  "reference": "docs/developer/element-prediction-acceptance.json",
+  "seeds": [
+    188,
+    189,
+    190,
+    191,
+    192
+  ],
+  "sigma_angstrom": [
+    0.01,
+    0.02,
+    0.03,
+    0.04,
+    0.05,
+    0.1,
+    0.2
+  ],
+  "threads": 4,
+  "pdb": "9KAY",
+  "model_file": "9KAY.cif",
+  "map_file": "emd_62216_rawmap.map",
+  "map_sha256": "a46b0f4ff8f5dde9f70e4875ac9dbc3764385e3fb573e49a85c93f99a900109b",
+  "selected_chains": [
+    "A"
+  ],
+  "output_targets": 1257,
+  "output_serial_sha256": "46f4ce4cba5da38f8a6966a794f97061395a568ad2a8cf21d6804a9e86b45ed3",
+  "solver": {
+    "search_method": "gauss-seidel-bcd",
+    "contract_version": "joint-solver-provenance-v6",
+    "sparse_backend": "EIGEN",
+    "bcd_core_atoms": 12,
+    "bcd_policy_version": "gauss-seidel-bcd-production-v1",
+    "bcd_maximum_sweeps": 300,
+    "bcd_order": "forward",
+    "bcd_local_search": "active-set-lm"
+  },
+  "classifier_sha256": "e11bd5a9a3618e910a8bf9583ce47bc7221ba85a4f2eac328b3d95749a647b2e",
+  "model_sha256": "aa74acbdf36fd3f0a04cce2ee0e51431ae8197423fc0b96c6d2c02d3b351d2ee",
+  "output_labels_sha256": "5ead52c3aae419465fe6b082bedf5b51dacd503c9c90271c926d038d91214e89"
+}

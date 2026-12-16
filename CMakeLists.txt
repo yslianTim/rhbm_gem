@@ -59,3 +59,13 @@ add_subdirectory(src)
 
 include(RHBMGemInstall)
 include(RHBMGemDevTools)
+
+add_executable(coordinate_diagnostics EXCLUDE_FROM_ALL
+    resources/tools/research/coordinate_perturbation/diagnostics.cpp)
+target_link_libraries(coordinate_diagnostics PRIVATE rhbm_gem CompilerFlags)
+target_include_directories(coordinate_diagnostics PRIVATE src)
+
+add_executable(coordinate_knn_comparison EXCLUDE_FROM_ALL
+    resources/tools/research/coordinate_perturbation/compare_knn.cpp)
+target_link_libraries(coordinate_knn_comparison PRIVATE rhbm_gem CompilerFlags)
+target_include_directories(coordinate_knn_comparison PRIVATE src)
