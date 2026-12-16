@@ -1,5 +1,5 @@
 {
-  "model_version": "atom-cno-open-set-v8",
+  "model_version": "atom-cno-open-set-v9",
   "voting_policy": "uniform",
   "datasets": [
     {

@@ -12,9 +12,7 @@
     0.02,
     0.03,
     0.04,
-    0.05,
-    0.1,
-    0.2
+    0.05
   ],
   "threads": 4,
   "pdb": "9KAY",
@@ -36,7 +34,11 @@
     "bcd_order": "forward",
     "bcd_local_search": "active-set-lm"
   },
-  "classifier_sha256": "e11bd5a9a3618e910a8bf9583ce47bc7221ba85a4f2eac328b3d95749a647b2e",
+  "classifier_sha256": "9b13de99be9450780a85a398fa454caf37b166196552504a0ba175a1783eb189",
   "model_sha256": "aa74acbdf36fd3f0a04cce2ee0e51431ae8197423fc0b96c6d2c02d3b351d2ee",
-  "output_labels_sha256": "5ead52c3aae419465fe6b082bedf5b51dacd503c9c90271c926d038d91214e89"
+  "output_labels_sha256": "5ead52c3aae419465fe6b082bedf5b51dacd503c9c90271c926d038d91214e89",
+  "replay_builds": [
+    "6c2b87609dc98ac7705780c42c56c72ac0e96d216008688b33e64a2183df981f",
+    "b89ae2cb5b53c7f5d42aa25de57be0f19138eb418168d951c7b3ec4e5e76e2fc"
+  ]
 }

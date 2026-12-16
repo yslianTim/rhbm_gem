@@ -3,6 +3,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cmath>
 #include <limits>
 
@@ -34,6 +35,32 @@ TEST(ElementClassifier, ReproducesFrozenDecimalFeatureBoundary)
     auto expected = DecodeClassificationFeatures(geometry, signal);
     expected[0] /= 2.;
     EXPECT_EQ(DecodeElementFeatures(geometry, signal), expected);
+}
+
+TEST(ElementClassifier, UniformVotesMatchGlobalFiveDimensionalFullSort)
+{
+    const ElementClassifier classifier(FittedClassificationModel::LoadBundled());
+    const auto & model = classifier.Model();
+    const auto & state = model.Integrated();
+    const auto query = FrozenQuery();
+    const auto x = state.Transform(*query.geometry, *query.own_signal);
+    std::vector<std::pair<double, std::size_t>> distances;
+    for (const auto & point : state.references)
+    {
+        double squared{};
+        for (std::size_t i = 0; i < x.size(); ++i)
+        {
+            const auto delta = x[i] - point[i];
+            squared += delta * delta;
+        }
+        distances.emplace_back(squared, distances.size());
+    }
+    std::ranges::sort(distances);
+    ClassValues votes{};
+    for (std::size_t i = 0; i < 15; ++i)
+        ++votes[model.Identities()[distances[i].second].label];
+    for (auto & vote : votes) vote /= 15.;
+    EXPECT_EQ(classifier.Predict(query).raw_votes, votes);
 }
 
 TEST(ElementClassifier, KeepsScientificFieldsAndInputOrderAcrossWorkerCounts)
@@ -72,7 +99,7 @@ TEST(OpenSetRejection, UsesTheCompleteClassPopulationAndKeepsExactCutoffTies)
             references.push_back({static_cast<double>(label), 0., static_cast<double>(i), 0., 0.});
             labels.push_back(label);
         }
-    // The nearest reference in the five-dimensional view can be outside the Geometry candidates.
+    // Matching both geometry coordinates does not imply a small integrated distance.
     references.insert(references.begin(), 30, FeatureVector{0., 0., 10., 0., 0.});
     labels.insert(labels.begin(), 30, 0);
     const auto scores = ScoreIntegratedRejection({}, references, labels);

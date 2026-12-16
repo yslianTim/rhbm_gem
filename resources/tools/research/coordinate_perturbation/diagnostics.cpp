@@ -35,12 +35,12 @@ int main(int argc, char ** argv) try
     if (argc != 7) throw std::invalid_argument("Expected model.json key baseline.db current.db pass|fail output.csv");
     const ElementClassifier classifier{FittedClassificationModel::Load(argv[1])};
     const auto & fit = classifier.Model();
-    if (fit.ArtifactSha256() != kClassificationArtifactSha256) throw std::runtime_error("Expected frozen v8");
+    if (fit.ArtifactSha256() != kClassificationArtifactSha256) throw std::runtime_error("Expected frozen v9");
     std::vector<std::size_t> labels;
     for (const auto & id : fit.Identities()) labels.push_back(id.label);
     std::vector<std::size_t> order(labels.size());
     std::iota(order.begin(), order.end(), 0);
-    const auto knn = KnnClassifier::Fit(fit.Integrated().references, labels, order, 2, kClassificationClasses.size());
+    const auto knn = KnnClassifier::Fit(fit.Integrated().references, labels, order, fit.Integrated().dimensions, kClassificationClasses.size());
 
     const auto load = [&](const char * path) {
         return DataRepository(path, DataRepository::Access::ReadOnly).LoadModel(argv[2]);
@@ -72,7 +72,7 @@ int main(int argc, char ** argv) try
     out.exceptions(std::ios::badbit | std::ios::failbit);
     out.open(argv[6]);
     out << std::setprecision(17);
-    out << "atom_serial_id,Z,main,count,nearest,members,top30,support,sum2,distance,magnitude,relative_width,fraction,"
+    out << "atom_serial_id,Z,main,count,nearest,members,top15,support,x0,x1,x2,x3,x4,sum2,distance,magnitude,relative_width,fraction,"
            "amplitude,width,charge,donor_rate,p10_vote,p10_element,p10_status,p01_vote,p01_element,p01_status\n";
     std::vector<std::string> rows;
     for (std::size_t i = 0; i < ids.size(); ++i)
@@ -85,22 +85,28 @@ int main(int argc, char ** argv) try
         const auto g = features::FindLocalGeometry<const AtomObject>(tree.get(), &atom, atoms.size(), &members);
         const std::array geometry{g.sum, g.distance};
         if (passed && current[i].geometry != geometry) throw std::runtime_error("Geometry mismatch");
-        const auto candidates = knn.Nearest(fit.Integrated().Transform(geometry), kClassificationCandidates);
-        if (candidates.rows.size() != kClassificationCandidates) throw std::runtime_error("Incomplete candidates");
         const auto label = ClassificationLabel(atom.GetElement());
         std::ostringstream row;
         row << std::setprecision(17) << ids[i] << ',' << static_cast<int>(atom.GetElement()) << ','
             << atom.IsMainChainAtom() << ',' << g.count << ',' << g.nearest << ',';
         for (int id : members) row << id << ' ';
         row << ',';
-        int support = 0;
-        for (const auto & candidate : candidates.rows)
+        if (passed && current[i].own_signal)
         {
-            row << candidate.sample_index << ' ';
-            support += candidate.label == label;
+            const auto x = fit.Integrated().Transform(geometry, *current[i].own_signal);
+            const auto neighbors = knn.Nearest(x, kClassificationNeighbors);
+            if (!neighbors.failure.empty()) throw std::runtime_error(neighbors.failure);
+            int support = 0;
+            for (const auto & neighbor : neighbors.rows)
+            {
+                row << neighbor.sample_index << ' ';
+                support += neighbor.label == label;
+            }
+            row << ',';
+            if (label) row << static_cast<double>(support) / kClassificationNeighbors;
+            for (double value : x) row << ',' << value;
         }
-        row << ',';
-        if (label) row << static_cast<double>(support) / kClassificationCandidates;
+        else row << ",,,,,,";
         row << ',' << g.sum / features::kLocalGeometryRadius << ',' << g.distance;
         if (passed && current[i].own_signal)
             for (double value : *current[i].own_signal) row << ',' << value;

@@ -16,7 +16,7 @@ REF = json.loads(Path(STUDY['reference']).read_text())
 MODEL = Path(REF['formal_model']['file'])
 CLI = Path('build/release/bin/RHBM-GEM')
 DRIVER = CLI.with_name('coordinate_diagnostics')
-OUT = Path('output/coordinate_perturbation') / STUDY['pdb']
+OUT = Path('output/coordinate_perturbation_v9') / STUDY['pdb']
 
 
 def write(path, record):
@@ -66,7 +66,8 @@ def qualification(db, inputs, code):
     if code and not reasons:
         reasons = [joint['initialization']['reason']] + [c['stop_reason'] for c in components]
     return dict(exit_code=code, qualified=passed, available=code == 0, reasons=reasons,
-                sweeps=[c['search_sweeps'] for c in components], evidence=joint['evidence'],
+                sweeps=[c['search_sweeps'] for c in components],
+                stop_reasons=[c['stop_reason'] for c in components], evidence=joint['evidence'],
                 residual_norm=math.sqrt(2 * joint['objective']) if not code else None,
                 software=meta['software'], normalization=meta['map_normalization'],
                 snapshot_sha256=sha(db))
@@ -76,7 +77,22 @@ def directory(seed, sigma):
     return OUT / (f'{seed}_{sigma:.2f}' if seed else 'baseline')
 
 
-def run(data, seed, sigma):
+def reuse_snapshot(source, folder, inputs):
+    saved = json.loads((source / 'inputs.json').read_text())
+    if any(saved[k] != inputs[k] for k in ('pdb', 'seed', 'sigma', 'model', 'map', 'targets', 'chains')):
+        raise ValueError(f'Incompatible JCE inputs in {source}')
+    receipt = json.loads((source / 'qualification.json').read_text())
+    db = source / 'snapshot.sqlite'
+    state = qualification(db, inputs, receipt['exit_code'])
+    if (state['software']['build_sha256'] not in STUDY['replay_builds']
+            or any(receipt[k] != state[k] for k in ('snapshot_sha256', 'software', 'available', 'sweeps'))):
+        raise ValueError(f'Unverified JCE snapshot in {source}')
+    state.update(seconds=receipt['seconds'], replayed_from=str(source))
+    (folder / db.name).symlink_to(db.resolve())
+    return state
+
+
+def run(data, seed, sigma, reuse=None):
     pdb = STUDY['pdb']
     ref = STUDY
     folder = directory(seed, sigma)
@@ -109,6 +125,9 @@ def run(data, seed, sigma):
         previous = json.loads(state.read_text())
         if sha(db) != previous['snapshot_sha256']:
             raise ValueError(f'Snapshot changed in {folder}')
+    elif reuse:
+        previous = reuse_snapshot(reuse / folder.name, folder, inputs)
+        write(state, previous)
     else:
         print(folder, flush=True)
         code = execute(folder, 'potential_analysis', ['-k', pdb, '-m', density, '-a', model,
@@ -147,9 +166,10 @@ def matrix(seeds):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('data', type=Path)
+    parser.add_argument('--reuse-jce', type=Path, help='Read verified 9KAY snapshots from this study directory')
     parser.add_argument('--pilot', action='store_true')
     args = parser.parse_args()
-    os.environ.update(OMP_NUM_THREADS='4', OPENBLAS_NUM_THREADS='1', VECLIB_MAXIMUM_THREADS='1')
+    os.environ.update(OMP_NUM_THREADS='4', OMP_THREAD_LIMIT='4', OPENBLAS_NUM_THREADS='1', VECLIB_MAXIMUM_THREADS='1')
     formal = REF['formal_model']
     if (sha(MODEL) != STUDY['classifier_sha256'] or formal['sha256'] != sha(MODEL)
             or sha(Path(formal['training_manifest'])) != formal['training_manifest_sha256']):
@@ -159,7 +179,7 @@ if __name__ == '__main__':
             raise ValueError(f'{kind} input mismatch')
     seeds = STUDY['seeds'][:1] if args.pilot else STUDY['seeds']
     for seed, sigma in matrix(seeds):
-        run(args.data, seed, sigma)
+        run(args.data, seed, sigma, args.reuse_jce)
         if not seed:
             from analyze_sensitivity import verify_baseline
             verify_baseline()

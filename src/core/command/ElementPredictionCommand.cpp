@@ -312,7 +312,8 @@ void WriteClassificationOutput(const ElementPredictionRequest & request, const M
             {"feature_names",json::array{"normalized_neighbor_distance_sum","closest_neighbor_distance",
                 "relative_integrated_magnitude","relative_width","signed_integrated_charge_fraction"}},
             {"neighbor_radius_angstrom",features::kLocalGeometryRadius},
-            {"geometry_candidates",kClassificationCandidates},
+            {"dimensions",fitted.Integrated().dimensions},{"candidate_pool","all-references"},
+            {"search","exact-squared-distance"},
             {"voting_neighbors",kClassificationNeighbors},{"prior_alpha",kClassificationPriorAlpha},
             {"signal_weight",1.},{"geometry_weight",1.},{"voting_policy",kClassificationVotingPolicy}}},
         {"score_semantics","prior-adjusted vote scores and cutoff-relative compatibility; neither is a probability"},
@@ -321,7 +322,7 @@ void WriteClassificationOutput(const ElementPredictionRequest & request, const M
             {"geometry",features.geometry_seconds},{"joint_statistics",features.joint_statistics_seconds},
             {"features",features.feature_seconds},{"inference_wall",inference_seconds},
             {"transformation_worker_sum",timing.transformation},
-            {"candidate_worker_sum",timing.candidate_search},{"rerank_worker_sum",timing.reranking},
+            {"integrated_search_worker_sum",timing.integrated_search},
             {"voting_worker_sum",timing.voting},{"rejection_worker_sum",timing.rejection},
             {"csv_and_checksum",std::chrono::duration<double>(Clock::now() - write_start).count()},
             {"total_to_metadata",std::chrono::duration<double>(Clock::now() - start).count()}}}};
@@ -383,6 +384,8 @@ CommandResult ExecuteElementPredictionCommand(const ElementPredictionRequest & r
             const auto features = PrepareClassificationFeatures(*model, serials);
             const auto inference_start = Clock::now();
             ClassificationPredictionTimings timing;
+            Logger::Log(LogLevel::Debug, "Global 5D KNN: " + std::to_string(kClassificationNeighbors) +
+                " neighbors from " + std::to_string(classifier.Model().Identities().size()) + " references.");
             const auto predictions = classifier.Predict(features.targets, options.job_count, &timing);
             const auto inference_seconds = std::chrono::duration<double>(Clock::now() - inference_start).count();
             if (options.evaluate_labels)

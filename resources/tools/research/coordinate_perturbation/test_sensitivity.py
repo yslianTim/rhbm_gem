@@ -6,8 +6,7 @@ import gemmi
 import numpy as np
 import pandas as pd
 
-from compare_knn import crossovers
-from analyze_sensitivity import jaccard, metrics
+from analyze_sensitivity import FEATURES, diagnostics, jaccard, metrics, paired
 from perturb_atomic_model import perturb, sites
 from run_sensitivity_study import matrix, STUDY
 
@@ -71,18 +70,26 @@ O 1 2 3 . 1
         self.assertEqual(jaccard('', ''), 1)
         self.assertEqual(jaccard('1 2', '2 3'), 1/3)
 
-    def test_crossovers(self):
-        changes = list(crossovers(pd.Series({.03: -1, .01: -3, .02: 1, .04: 0, .05: 2})))
-        self.assertEqual([row[:2] for row in changes], [(.01, .02), (.02, .03), (.04, .04)])
-        self.assertAlmostEqual(changes[0][-1], .0175)
-        gap = list(crossovers(pd.Series({.02: -1, .03: np.nan, .04: 2})))
-        self.assertEqual(gap[0][:2], (.02, .04))
-        self.assertEqual(list(crossovers(pd.Series({0: 1, .01: 2}))), [])
+    def test_global_support_and_unavailable_are_distinct(self):
+        base = pd.DataFrame(dict(Z=[6]*5, main=[1]*5, truth=['C']*5, nearest=[2]*5,
+                                 members=['2']*5, count=[1]*5, top15=['1 2 3']*5))
+        for name in FEATURES:
+            base[name] = 1.
+        d = base.assign(top15=[None, '1 2 4', '1 2 3', '1 2 3', '1 2 3'],
+                        support=[np.nan, 0, .2, .8, 1], ratio=[np.nan, 2, 2, 2, .5],
+                        p11_vote=['', 'N', 'O', 'C', 'C'],
+                        p11_status=['unavailable', 'unknown', 'ambiguous', 'unknown', 'predicted'])
+        result = diagnostics(paired(base, d), {})
+        self.assertTrue(np.isnan(d.top15_jaccard.iloc[0]))
+        self.assertEqual(result['absent'], .25)
+        self.assertEqual(result['top15_jaccard'], .875)
+        for stage in ('no_vote', 'missing_class', 'wrong_with_support', 'correct_abstained', 'correct_accepted'):
+            self.assertEqual(result[stage], 1)
 
-    def test_extended_matrix(self):
-        expected = {(s, a) for s in range(188, 193) for a in (.01, .02, .03, .04, .05, .10, .20)}
+    def test_fixed_matrix(self):
+        expected = {(s, a) for s in range(188, 193) for a in (.01, .02, .03, .04, .05)}
         runs = list(matrix(STUDY['seeds']))
-        self.assertEqual(len(runs), 36)
+        self.assertEqual(len(runs), 26)
         self.assertEqual(set(runs), expected | {(0, 0)})
 
 

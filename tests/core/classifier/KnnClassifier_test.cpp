@@ -102,22 +102,4 @@ TEST(KnnClassifierTest, ReportsUnsafeDistancesAndMasksInactiveCoordinates)
     EXPECT_THROW(KnnClassifier::Fit(points, labels, labels, 2, 2), std::invalid_argument);
 }
 
-TEST(KnnClassifierTest, WeightedRerankingMatchesAnalyticOracleAndChecksRange)
-{
-    const std::array<FeatureVector, 4> points{{{1., 4.}, {-1., 4.}, {2., 0.}, {-2., 0.}}};
-    const std::array<KnnNeighbor, 4> candidates{{{1., 0, 1}, {1., 1, 0}, {4., 2, 0}, {4., 3, 1}}};
-    const std::array scales{1., .5};
-    const auto rank = [&](const FeatureVector & query) {
-        return RerankKnnCandidates(candidates, 3, query, points, scales);
-    };
-    EXPECT_EQ(rank({}).rows, (std::vector<KnnNeighbor>{{4., 2, 0}, {4., 3, 1}, {5., 0, 1}}));
-    EXPECT_EQ(rank({std::numeric_limits<double>::max()}).failure, "squared-distance-bound-overflow");
-    EXPECT_EQ(rank({0., std::numeric_limits<double>::min()}).failure,
-        "nonzero-coordinate-gap-squares-below-normal-range");
-    EXPECT_EQ(RerankKnnCandidates(candidates, 3, {}, std::span(points).first(3), scales).failure,
-        "missing-geometry-candidate");
-    EXPECT_EQ(RerankKnnCandidates(std::span(candidates).first(2), 3, {}, points, scales).failure,
-        "insufficient-eligible-geometry-candidates");
-}
-
 } // namespace rhbm_gem::core::classifier

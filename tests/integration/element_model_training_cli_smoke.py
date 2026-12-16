@@ -177,9 +177,16 @@ def main():
         assert "Qualified references: 44" in train("smaller_population", 1, minimum)
         minimum_ids.write_text("1\n2\n3\n")
         limited = [dict(dataset, atom_ids=minimum_ids.name) for dataset in datasets]
-        assert "must contain at least 30 references" in train("below_minimum", 1, limited, success=False)
+        boundary = root / "boundary.txt"
+        boundary.write_text("".join(f"{i}\n" for i in range(1, 17)))
+        assert "Qualified references: 15" in train("exact_minimum", 1,
+            [limited[0], dict(datasets[1], atom_ids=boundary.name)])
+        boundary.write_text("".join(f"{i}\n" for i in range(1, 15)))
+        assert "must contain at least 15 references" in train("one_short", 1,
+            [limited[0], dict(datasets[1], atom_ids=boundary.name)], success=False)
+        assert "must contain at least 15 references" in train("below_minimum", 1, limited, success=False)
         artifact = json.loads(model.read_text())
-        assert artifact["format_version"] == 7
+        assert artifact["format_version"] == 8
         assert artifact["configuration"]["voting_policy"] == "uniform"
         assert artifact["rejection"]["weighting"] == calibrated["weighting"]
         assert artifact["rejection"]["calibration_method"] == calibrated["method"]
@@ -189,7 +196,9 @@ def main():
         check_calibration(model, model.parent / "calibration_scores.json", brute_force=True)
         assert (model.parent / "calibration_scores.json").read_bytes() == (
             root / "fit_parallel" / "calibration_scores.json").read_bytes()
-        assert artifact["configuration"]["geometry_candidates"] == 30
+        assert artifact["configuration"]["dimensions"] == 5
+        assert artifact["configuration"]["candidate_pool"] == "all-references"
+        assert "geometry_candidates" not in artifact["configuration"]
         assert artifact["configuration"]["neighbors"] == 15
         assert artifact["feature_contract"] == "local-geometry-integrated-own-signal-mad-v1"
         for column in artifact["states"]["integrated"]["columns"]:
@@ -249,7 +258,10 @@ def main():
         assert metadata["reference_count"] == 59
         assert metadata["artifact_sha256"] == model_digest
         assert metadata["integrated_count"] == 40
-        assert metadata["classifier"]["geometry_candidates"] == 30
+        assert metadata["classifier"]["dimensions"] == 5
+        assert metadata["classifier"]["candidate_pool"] == "all-references"
+        assert "geometry_candidates" not in metadata["classifier"]
+        assert "integrated_search_worker_sum" in metadata["seconds"]
         for jobs in (1, 2, 4):
             log = predict("evaluated", *custom, "--evaluate-labels", "-j", jobs)
             assert "Element Prediction Performance" in log and "All atoms" in log, log
@@ -344,18 +356,19 @@ def main():
             assert message in predict(field, "--element-model-file", invalid, success=False)
         invalid.write_text(json.dumps({**artifact, "configuration": artifact["configuration"] | {"voting_policy": "unsupported"}}))
         assert "unsupported voting policy" in predict("unsupported_voting", "--element-model-file", invalid, success=False)
-        for version in (4, 5, 6, 8):
+        for version in (4, 5, 6, 7, 9):
             name = f"unsupported_v{version}"
             invalid.write_text(json.dumps({"format_version": version}))
             log = predict(name, "--element-model-file", invalid, success=False)
-            assert "Expected format 7" in log and "element_model_training" in log, log
+            assert "Expected format 8" in log and "element_model_training" in log, log
             assert not csv_path(name).exists()
 
-        stale = root / "stale_geometry_candidates.json"
-        stale.write_text(json.dumps({**artifact, "configuration": {**artifact["configuration"], "geometry_candidates": 51}}))
-        log = predict("stale_geometry_candidates", "--element-model-file", stale, success=False)
-        assert "incompatible geometry_candidates (found 51, requires 30)" in log and "element_model_training" in log, log
-        assert not csv_path("stale_geometry_candidates").exists()
+        for key, value in (("geometry_candidates", 30), ("candidate_pool", "signal-qualified-geometry"),
+                           ("dimensions", 2), ("neighbors", 16)):
+            invalid.write_text(json.dumps({**artifact, "configuration": artifact["configuration"] | {key: value}}))
+            log = predict("invalid_" + key, "--element-model-file", invalid, success=False)
+            assert "invalid inference configuration" in log, log
+            assert not csv_path("invalid_" + key).exists()
 
         for state in artifact["states"].values():
             deactivate(state, 1)
@@ -370,7 +383,7 @@ def main():
         assert bundled["model_source"] == "bundled" and bundled["reference_count"] == 94045
         source_root = Path(__file__).resolve().parents[2]
         evidence = json.loads((source_root / "docs/developer/element-prediction-acceptance.json").read_text())
-        assert evidence["formal_model"]["version"] == bundled["model_version"] == "atom-cno-open-set-v8"
+        assert evidence["formal_model"]["version"] == bundled["model_version"] == "atom-cno-open-set-v9"
         assert evidence["formal_model"]["sha256"] == bundled["artifact_sha256"]
         formal = evidence["formal_model"]
         sidecar = evidence["calibration"]["score_distributions"]

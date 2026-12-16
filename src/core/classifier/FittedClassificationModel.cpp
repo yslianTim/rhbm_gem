@@ -34,7 +34,7 @@ constexpr std::array<std::string_view, 34> kAccessions{
     "8F49", "8J5A", "8RI8", "8RQB", "8T4Q", "9HKI", "9IUY", "9JQC", "9JQD", "9SJR",
     "9SJS", "9SJU", "9SJV", "9WAL"};
 constexpr std::array<int, 5> kLayout{0, 1, 4, 5, 6};
-constexpr char kModelFile[] = "element_prediction_v8.json";
+constexpr char kModelFile[] = "element_prediction_v9.json";
 
 void Require(bool condition, std::string_view detail)
 {
@@ -274,15 +274,15 @@ ClassificationClassCounts FittedClassificationModel::ValidateIdentities(
     }
     Require(std::ranges::all_of(counts, [](auto count) { return count >= kIntegratedRejectionNeighbors; }),
         "reference population has insufficient support in a CNO class");
-    Require(identities.size() >= kClassificationCandidates, "reference population must contain at least " +
-        std::to_string(kClassificationCandidates) + " references");
+    Require(identities.size() >= kClassificationNeighbors, "reference population must contain at least " +
+        std::to_string(kClassificationNeighbors) + " references");
     return counts;
 }
 
 FeatureVector FittedClassificationState::Transform(const std::array<double, 2> & geometry,
     std::span<const double> signal) const
 {
-    if (!signal.empty() && geometry.size() + signal.size() != dimensions)
+    if (geometry.size() + signal.size() != dimensions)
         throw std::invalid_argument("Incorrect number of classification features.");
     auto packed = DecodeElementFeatures(geometry, signal);
     for (std::size_t i = 0; i < geometry.size() + signal.size(); ++i)
@@ -315,7 +315,7 @@ std::vector<std::string> FittedClassificationModel::FeatureActivityWarnings() co
     }
     if (!inactive.empty()) warnings.push_back("Inactive features in integrated state: " + inactive + ".");
     if (std::ranges::none_of(std::span{m_integrated.mad}.subspan(2), &features::MadColumn::active))
-        warnings.emplace_back("All integrated own-signal features are inactive, so integrated reranking uses geometry only.");
+        warnings.emplace_back("All integrated own-signal features are inactive, so integrated search uses geometry only.");
     return warnings;
 }
 
@@ -338,7 +338,7 @@ FittedClassificationModel FittedClassificationModel::Load(const fs::path & path,
     auto & artifact = document.as_object();
     const auto version = artifact.at("format_version").as_int64();
     Require(version == kClassificationFormatVersion,
-        "unsupported artifact format version. Expected format 7. Retrain using element_model_training.");
+        "unsupported artifact format version. Expected format 8. Retrain using element_model_training.");
     const auto & model_version = artifact.at("model_version").as_string();
     Require(!model_version.empty() && (!bundled || model_version == kClassificationModelVersion), "invalid model identity");
     Require(artifact.at("feature_contract").as_string() == kClassificationFeatureContract &&
@@ -351,14 +351,11 @@ FittedClassificationModel FittedClassificationModel::Load(const fs::path & path,
     for (std::size_t i = 0; i < classes.size(); ++i)
         Require(classes[i].as_string() == kClassificationClasses[i], "invalid class order");
     const auto & config = artifact.at("configuration").as_object();
-    const auto candidates = config.at("geometry_candidates").as_int64();
-    Require(candidates == static_cast<std::int64_t>(kClassificationCandidates),
-        "incompatible geometry_candidates (found " + std::to_string(candidates) + ", requires " +
-        std::to_string(kClassificationCandidates) + "). Retrain using element_model_training.");
-    Require(config.at("neighbors").as_int64() == kClassificationNeighbors &&
+    Require(config.size() == 10 && config.at("dimensions").as_int64() == kLayout.size() &&
+        config.at("neighbors").as_int64() == kClassificationNeighbors &&
         ReadBinary64(config.at("prior_alpha")) == kClassificationPriorAlpha &&
         ReadBinary64(config.at("geometry_weight")) == 1. && ReadBinary64(config.at("signal_weight")) == 1. &&
-        config.at("candidate_pool").as_string() == "signal-qualified-geometry" &&
+        config.at("candidate_pool").as_string() == "all-references" &&
         config.at("search").as_string() == "exact-squared-distance" &&
         config.at("ties").as_string() == "accession-serial-and-class-order" &&
         config.at("missing_signal").as_string() == "unavailable", "invalid inference configuration");
@@ -435,10 +432,10 @@ void FittedClassificationModel::Save(const fs::path & path, const json::object &
         {"class_order", json::value_from(kClassificationClasses)}, {"numeric_encoding", "ieee754-binary64-hex-bits"},
         {"coordinate_contract", "standardized-unweighted"}, {"query_feature_encoding", "boost-json-imprecise-v1"},
         {"configuration", json::object{
-            {"neighbors", kClassificationNeighbors}, {"geometry_candidates", kClassificationCandidates},
+            {"neighbors", kClassificationNeighbors}, {"dimensions", kLayout.size()},
             {"prior_alpha", WriteBinary64(kClassificationPriorAlpha)}, {"geometry_weight", WriteBinary64(1.)},
             {"signal_weight", WriteBinary64(1.)},
-            {"candidate_pool", "signal-qualified-geometry"}, {"search", "exact-squared-distance"},
+            {"candidate_pool", "all-references"}, {"search", "exact-squared-distance"},
             {"ties", "accession-serial-and-class-order"}, {"missing_signal", "unavailable"},
             {"voting_policy", kClassificationVotingPolicy}}},
         {"provenance", m_provenance}, {"identities", std::move(identities)},

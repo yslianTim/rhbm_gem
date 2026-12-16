@@ -22,7 +22,7 @@ def read_run(seed, sigma):
     csv = folder / 'diagnostics.csv'
     if sha(csv) != json.loads((folder / 'diagnostics.json').read_text())['csv']:
         raise ValueError(f'Changed diagnostics in {folder}')
-    d = pd.read_csv(csv, index_col='atom_serial_id', dtype={'p01_vote': str, 'p01_element': str})
+    d = pd.read_csv(csv, index_col='atom_serial_id', dtype={'p01_vote': str, 'p01_element': str, 'top15': str})
     serials = ''.join(f'{x}\n' for x in d.index)
     if hashlib.sha256(serials.encode()).hexdigest() != STUDY['output_serial_sha256']:
         raise ValueError(f'Changed canonical Output serials in {folder}')
@@ -31,7 +31,7 @@ def read_run(seed, sigma):
     d['pdb'] = pdb
     run = dict(pdb=pdb, seed=seed, sigma=sigma, targets=len(d), donor_rate=d.donor_rate.iloc[0],
                **{k: q[k] for k in ['exit_code', 'qualified', 'available', 'seconds', 'reasons',
-                                    'sweeps', 'residual_norm', 'snapshot_sha256']})
+                                    'sweeps', 'stop_reasons', 'residual_norm', 'snapshot_sha256']})
     if seed:
         info = json.loads((folder / (pdb + '.json')).read_text())
         run.update({k: info[k] for k in ['mean', 'rms', 'p95', 'eligible', 'vectors_sha256']})
@@ -40,7 +40,8 @@ def read_run(seed, sigma):
     if q['available']:
         stem = folder / (pdb + '_element_prediction')
         meta = json.loads((folder / (stem.name + '_metadata.json')).read_text())
-        if sha(stem.with_suffix('.csv')) != meta['csv_sha256']:
+        if (sha(stem.with_suffix('.csv')) != meta['csv_sha256']
+                or meta['artifact_sha256'] != STUDY['classifier_sha256']):
             raise ValueError(f'Changed predictions in {folder}')
         pop = meta['joint_population']
         run.update(pop, boundary_rate=(pop['lower_width_bound'] + pop['upper_width_bound']) /
@@ -121,8 +122,9 @@ def paired(base, d):
         raise ValueError('Changed targets, labels or chain groups')
     for c in FEATURES:
         d['delta_' + c] = d[c] - base[c]
-    for c in ['members', 'top30']:
+    for c in ['members', 'top15']:
         d[c + '_jaccard'] = [jaccard(x, y) for x, y in zip(base[c].fillna(''), d[c].fillna(''))]
+    d['top15_jaccard'] = d.top15_jaccard.where(d.top15.notna() & base.top15.notna())
     d['switch'] = d.nearest != base.nearest
     d['gain'] = d['count'] > base['count']
     d['loss'] = d['count'] < base['count']
@@ -143,7 +145,7 @@ def frozen_scales():
 
 
 def diagnostics(d, scales):
-    fields = ['gain', 'loss', 'same', 'switch', 'members_jaccard', 'top30_jaccard', 'support',
+    fields = ['gain', 'loss', 'same', 'switch', 'members_jaccard', 'top15_jaccard', 'support',
               'absent', 'incompatible', 'correct_vote_incompatible']
     result = d[fields].mean().to_dict()
     known = d.truth != 'Other'

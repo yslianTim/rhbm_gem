@@ -20,7 +20,7 @@ struct ElementPrediction
 
 struct ClassificationPredictionTimings
 {
-    double transformation{}, candidate_search{}, reranking{}, voting{}, rejection{};
+    double transformation{}, integrated_search{}, voting{}, rejection{};
 };
 
 class ElementClassifier
@@ -36,7 +36,7 @@ public:
 private:
     FittedClassificationModel m_model;
     std::vector<std::size_t> m_labels;
-    KnnClassifier m_geometry;
+    KnnClassifier m_integrated_knn;
 };
 
 } // namespace rhbm_gem::core::classifier

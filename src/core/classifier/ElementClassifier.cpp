@@ -19,7 +19,8 @@ ElementClassifier::ElementClassifier(FittedClassificationModel model) : m_model(
     std::iota(order.begin(), order.end(), 0u);
     m_labels.reserve(identities.size());
     for (const auto & identity : identities) m_labels.push_back(identity.label);
-    m_geometry = KnnClassifier::Fit(m_model.Integrated().references, m_labels, order, 2, kClassificationClasses.size());
+    m_integrated_knn = KnnClassifier::Fit(m_model.Integrated().references, m_labels, order, m_model.Integrated().dimensions,
+        kClassificationClasses.size());
 }
 
 ElementPrediction ElementClassifier::Predict(const ClassificationFeatures & features, ClassificationPredictionTimings * timing) const
@@ -36,18 +37,12 @@ ElementPrediction ElementClassifier::Predict(const ClassificationFeatures & feat
     const auto transform_start = Clock::now();
     const auto coordinates = integrated.Transform(*features.geometry, *features.own_signal);
     const auto search_start = Clock::now();
-    const auto candidates = m_geometry.Nearest(coordinates, kClassificationCandidates);
-    if (!candidates.failure.empty())
-        throw std::runtime_error("Classification Geometry candidate search failed: " + candidates.failure);
-
-    const auto rerank_start = Clock::now();
-    const auto neighbors = RerankKnnCandidates(candidates.rows, kClassificationNeighbors, coordinates,
-        integrated.references, integrated.metric_scales);
+    const auto neighbors = m_integrated_knn.Nearest(coordinates, kClassificationNeighbors);
     if (!neighbors.failure.empty())
-        throw std::runtime_error("Classification Integrated reranking failed: " + neighbors.failure);
+        throw std::runtime_error("Classification integrated search failed: " + neighbors.failure);
 
     const auto vote_start = Clock::now();
-    const auto votes = m_geometry.Vote(neighbors, kClassificationNeighbors);
+    const auto votes = m_integrated_knn.Vote(neighbors, kClassificationNeighbors);
     if (!votes.predicted_class) throw std::runtime_error("Classification voting failed: " + votes.failure);
     std::ranges::copy(votes.proportions, result.raw_votes.begin());
     result.adjusted_scores = result.raw_votes;
@@ -66,8 +61,7 @@ ElementPrediction ElementClassifier::Predict(const ClassificationFeatures & feat
     if (timing)
     {
         timing->transformation += std::chrono::duration<double>(search_start - transform_start).count();
-        timing->candidate_search += std::chrono::duration<double>(rerank_start - search_start).count();
-        timing->reranking += std::chrono::duration<double>(vote_start - rerank_start).count();
+        timing->integrated_search += std::chrono::duration<double>(vote_start - search_start).count();
         timing->voting += std::chrono::duration<double>(rejection_start - vote_start).count();
         timing->rejection += std::chrono::duration<double>(Clock::now() - rejection_start).count();
     }
@@ -97,8 +91,7 @@ std::vector<ElementPrediction> ElementClassifier::Predict(std::span<const Classi
         for (const auto & row : timings)
         {
             timing->transformation += row.transformation;
-            timing->candidate_search += row.candidate_search;
-            timing->reranking += row.reranking;
+            timing->integrated_search += row.integrated_search;
             timing->rejection += row.rejection;
             timing->voting += row.voting;
         }

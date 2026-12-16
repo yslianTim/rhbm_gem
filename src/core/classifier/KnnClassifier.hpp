@@ -29,10 +29,6 @@ struct KnnVote
     bool tie{};
 };
 
-KnnNeighbors RerankKnnCandidates(std::span<const KnnNeighbor> candidates, std::size_t k,
-    const FeatureVector & query, std::span<const FeatureVector> references,
-    std::span<const double> scales);
-
 void AdjustKnnPriors(std::span<double> scores, std::span<const double> priors, double alpha);
 
 class KnnClassifier

@@ -8,7 +8,7 @@ import pandas as pd
 
 from run_sensitivity_study import OUT, STUDY, directory
 
-COLORS = ['#19658b', '#c46220', '#068576', '#624998', '#a04363', '#987500', '#356037', '#262a33']
+COLORS = ['#19658b', '#c46220', '#068576', '#624998', '#a04363', '#987500']
 GROUPS = ['all', 'main_chain', 'side_chain']
 SIGMAS = [0] + STUDY['sigma_angstrom']
 plt.rcParams.update({'axes.spines.top': False, 'axes.spines.right': False,
@@ -33,8 +33,6 @@ def curves(table, name, panels, series, percent=True):
         ax.grid(axis='y', alpha=.2)
         if name == 'effects':
             ax.yaxis.set_major_formatter(FuncFormatter(lambda v, _: f'{100*v:g} pp'))
-        elif metric == 'top30_jaccard':
-            ax.set_yscale('log')
         elif percent:
             ax.yaxis.set_major_formatter(PercentFormatter(xmax=1))
         ax.legend(frameon=False, fontsize=8)
@@ -79,7 +77,7 @@ if __name__ == '__main__':
     curves(stability, 'features',
            [('sum2_rmse', 'Normalized distance sum · RMSE'), ('distance_rmse', 'Nearest distance · RMSE (Å)'),
             ('magnitude_rmse', 'Relative magnitude · RMSE'), ('relative_width_rmse', 'Relative width · RMSE'),
-            ('fraction_rmse', 'Signed charge fraction · RMSE'), ('top30_jaccard', 'Geometry top-30 · Jaccard')],
+            ('fraction_rmse', 'Signed charge fraction · RMSE'), ('top15_jaccard', 'Global top-15 · Jaccard')],
            GROUPS, percent=False)
     effects = pd.read_csv(OUT / 'effects_summary.csv')
     curves(effects[effects.scope == 'conditional'], 'effects',
