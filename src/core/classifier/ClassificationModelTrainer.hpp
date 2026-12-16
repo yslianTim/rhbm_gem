@@ -21,7 +21,7 @@ class ClassificationModelTrainer
 {
 public:
     ClassificationTrainingReport AddDataset(std::string source_id, const ModelObject & model,
-        std::span<const int> serials, std::string_view map_processing, std::string_view family);
+        std::span<const int> serials, std::string_view map_processing, std::string_view family = {});
     FittedClassificationModel Fit(std::string model_version, int jobs, boost::json::object & distributions);
 
 private:

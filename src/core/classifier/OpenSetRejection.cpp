@@ -1,12 +1,8 @@
 #include "core/classifier/OpenSetRejection.hpp"
 
-#include <boost/multiprecision/cpp_int.hpp>
-
 #include <algorithm>
 #include <cmath>
 #include <limits>
-#include <map>
-#include <numeric>
 #include <stdexcept>
 
 namespace rhbm_gem::core::classifier {
@@ -91,70 +87,28 @@ double ScoreTrainingNonconformity(const FeatureVector & query, std::span<const R
     return minimum;
 }
 
-std::vector<std::size_t> FamilyWeightDenominators(std::span<const std::string> families)
+RejectionCalibration FitEmpiricalRejectionCalibration(std::span<const CalibrationClassScores> sources)
 {
-    std::map<std::string_view, std::size_t> counts;
-    for (const auto & family : families)
-    {
-        if (family.empty()) throw std::invalid_argument("Each family-balanced calibration source requires a family.");
-        ++counts[family];
-    }
-    std::vector<std::size_t> result;
-    for (const auto & family : families) result.push_back(counts.size() * counts.at(family));
-    return result;
-}
-
-RejectionCalibration FitFamilyBalancedRejectionCalibration(std::span<const CalibrationClassScores> sources,
-    std::span<const std::size_t> weight_denominators)
-{
-    using boost::multiprecision::cpp_int;
-    if (sources.empty() || sources.size() != weight_denominators.size())
-        throw std::invalid_argument("Weighted calibration requires one weight per source.");
-
+    if (sources.empty()) throw std::invalid_argument("Calibration requires LORO scores.");
     RejectionCalibration result;
     for (std::size_t label = 0; label < kClassificationClasses.size(); ++label)
     {
-        std::vector<std::pair<double, std::size_t>> scores;
-        std::vector<std::size_t> denominators;
-        cpp_int common_denominator = 1;
-        for (std::size_t i = 0; i < sources.size(); ++i)
+        std::vector<double> scores;
+        for (const auto & source : sources)
         {
-            const auto & samples = sources[i][label];
-            if (samples.empty() || weight_denominators[i] == 0 ||
-                samples.size() > std::numeric_limits<std::size_t>::max() / weight_denominators[i])
-                throw std::invalid_argument("Weighted calibration requires positive CNO support and valid weights per source.");
-            const auto denominator = samples.size() * weight_denominators[i];
-            denominators.push_back(denominator);
-            const auto remainder = (common_denominator % denominator).convert_to<std::size_t>();
-            common_denominator *= denominator / std::gcd(denominator, remainder);
-            for (const auto score : samples)
+            if (source[label].empty())
+                throw std::invalid_argument("Calibration requires positive CNO support per source.");
+            for (const auto score : source[label])
             {
                 if (!std::isfinite(score) || score < 0.)
-                    throw std::invalid_argument("Weighted calibration requires finite nonnegative scores.");
-                scores.emplace_back(score == 0. ? 0. : score, i);
+                    throw std::invalid_argument("Calibration requires finite nonnegative scores.");
+                scores.push_back(score == 0. ? 0. : score);
             }
         }
-
-        std::vector<cpp_int> weights;
-        cpp_int total = 0;
-        for (std::size_t i = 0; i < sources.size(); ++i)
-        {
-            weights.emplace_back(common_denominator / denominators[i]);
-            total += weights.back() * sources[i][label].size();
-        }
-        if (total != common_denominator) throw std::invalid_argument("Calibration source weights must sum to one.");
-
-        // Compare exact integer masses to 19/20, including a CDF step at exactly 95%.
         std::ranges::sort(scores);
-        const cpp_int threshold = (19 * total + 19) / 20;
-        cpp_int cumulative = 0;
-        for (const auto & [score, source] : scores)
-        {
-            cumulative += weights[source];
-            if (cumulative < threshold) continue;
-            result.cutoffs[label] = score;
-            break;
-        }
+        // Exact one-based ceil(19 N / 20), with one observation per atom.
+        const auto rank = scores.size() - scores.size() / 20;
+        result.cutoffs[label] = scores[rank - 1];
         result.support[label] = scores.size();
     }
     return result;

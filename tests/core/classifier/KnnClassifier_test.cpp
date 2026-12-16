@@ -78,7 +78,7 @@ TEST(KnnClassifierTest, FiveDimensionsMatchFullSortAcrossSizesAndReversedTrainin
     {
         FeatureVector query;
         for (auto & coordinate : query) coordinate = draw(engine);
-        for (const auto k : {std::size_t{1}, std::size_t{15}, points.size()})
+        for (const auto k : {std::size_t{1}, std::size_t{15}, std::size_t{30}, std::size_t{50}, std::size_t{100}, points.size()})
         {
             const auto oracle = FullSort(points, labels, ids, query, 5, k);
             EXPECT_EQ(model.Nearest(query, k).rows, oracle);

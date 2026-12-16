@@ -42,12 +42,12 @@ void TrainElementModel(const ElementModelTrainingRequest & request)
     if (!calibration || !calibration->is_object())
         throw std::invalid_argument("Training manifest requires Integrated calibration.");
     const auto & settings = calibration->as_object();
-    if (settings.size() != 3 || !settings.contains("alpha") || NonEmptyString(settings, "method") != kLoroCalibrationMethod)
+    if (settings.contains("weighting"))
+        throw std::invalid_argument("Remove calibration.weighting. LORO calibration assigns equal mass to each atom.");
+    if (settings.size() != 2 || !settings.contains("alpha") || NonEmptyString(settings, "method") != kLoroCalibrationMethod)
         throw std::invalid_argument("Training manifest requires leave-one-reconstruction-out calibration.");
-    if (NonEmptyString(settings, "weighting") != kFamilyBalancedWeighting)
-        throw std::invalid_argument("Unsupported Integrated calibration weighting in the training manifest.");
-    if (settings.at("alpha").to_number<double>() != kFamilyBalancedAlpha)
-        throw std::invalid_argument("Family-balanced calibration requires alpha 0.05.");
+    if (settings.at("alpha").to_number<double>() != kCalibrationAlpha)
+        throw std::invalid_argument("LORO calibration requires alpha 0.05.");
     if (const auto * voting = manifest.if_contains("voting_policy");
         voting && (!voting->is_string() || voting->as_string() != kClassificationVotingPolicy))
         throw std::invalid_argument("Unsupported voting policy in the training manifest.");
@@ -60,7 +60,7 @@ void TrainElementModel(const ElementModelTrainingRequest & request)
         const auto database = base / NonEmptyString(dataset, "database");
         const auto key = NonEmptyString(dataset, "model_key");
         const auto source = dataset.contains("source_id") ? NonEmptyString(dataset, "source_id") : key;
-        const auto family = NonEmptyString(dataset, "family");
+        const auto family = dataset.contains("family") ? NonEmptyString(dataset, "family") : "";
         try
         {
             if (!fs::is_regular_file(database))

@@ -6,12 +6,22 @@ import gemmi
 import numpy as np
 import pandas as pd
 
+from analyze_knn_sweep import select
 from analyze_sensitivity import FEATURES, diagnostics, jaccard, metrics, paired
 from perturb_atomic_model import perturb, sites
 from run_sensitivity_study import matrix, STUDY
 
 
 class SensitivityTest(unittest.TestCase):
+    def test_knn_selection(self):
+        scores = pd.DataFrame(dict(K=[15, 30, 50], Q=[.895, .900, .910],
+                                   V=[.89, .90, .91], R=[.90, .90, .91], passed=[44, 44, 43]))
+        self.assertEqual(select(scores), (30, 15))
+        scores.loc[0, ['V', 'R']] = [.889, .901]
+        self.assertEqual(select(scores), (30, 30))
+        scores.passed = 43
+        self.assertEqual(select(scores), (50, 50))
+
     def test_pairing_and_metadata(self):
         with tempfile.TemporaryDirectory() as temp:
             source = Path(temp) / 'original.cif'

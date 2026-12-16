@@ -35,7 +35,7 @@ int main(int argc, char ** argv) try
     if (argc != 7) throw std::invalid_argument("Expected model.json key baseline.db current.db pass|fail output.csv");
     const ElementClassifier classifier{FittedClassificationModel::Load(argv[1])};
     const auto & fit = classifier.Model();
-    if (fit.ArtifactSha256() != kClassificationArtifactSha256) throw std::runtime_error("Expected frozen v9");
+    if (fit.ArtifactSha256() != kClassificationArtifactSha256) throw std::runtime_error("Expected frozen v10");
     std::vector<std::size_t> labels;
     for (const auto & id : fit.Identities()) labels.push_back(id.label);
     std::vector<std::size_t> order(labels.size());

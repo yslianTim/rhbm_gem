@@ -133,31 +133,25 @@ TEST(OpenSetRejection, ExcludesTheEntireReconstructionAndOtherClassesDuringTrain
     EXPECT_THROW(ScoreTrainingNonconformity({1.e-200}, sources, 0, 0), std::runtime_error);
 }
 
-TEST(OpenSetRejection, UsesEqualFamilyMassAtAnExactCdfBoundary)
+TEST(OpenSetRejection, PoolsAtomsAcrossUnequalSourcesAndIncludesExactQuantileBoundary)
 {
-    const std::array<std::string, 3> families{"lacZ", "huc", "lacZ"};
-    const auto weights = FamilyWeightDenominators(families);
-    ASSERT_EQ(weights, (std::vector<std::size_t>{4, 2, 4}));
-    std::array<CalibrationClassScores, 3> sources;
-    for (std::size_t label = 0; label < 3; ++label)
+    std::array<CalibrationClassScores, 2> sources;
+    for (auto & label : sources[0]) label.assign(19, 1.);
+    for (auto & label : sources[1]) label = {9.};
+    const auto boundary = FitEmpiricalRejectionCalibration(sources);
+    EXPECT_EQ(boundary.cutoffs, (ClassValues{1., 1., 1.}));
+    EXPECT_EQ(boundary.support, (ClassSupport{20, 20, 20}));
+    sources[0][0].pop_back();
+    std::swap(sources[0], sources[1]);
+    EXPECT_EQ(FitEmpiricalRejectionCalibration(sources).cutoffs, (ClassValues{9., 1., 1.}));
+    sources[0][1].clear();
+    EXPECT_THROW(FitEmpiricalRejectionCalibration(sources), std::invalid_argument);
+    for (double invalid : {-1., std::numeric_limits<double>::infinity(), std::numeric_limits<double>::quiet_NaN()})
     {
-        sources[0][label].assign(100, 1.);
-        sources[1][label] = {8., 2., 2., 2., 2., 2., 2., 2., 2., 2.};
-        sources[2][label] = {1., 2., 2.};
+        sources[0][1] = {invalid};
+        EXPECT_THROW(FitEmpiricalRejectionCalibration(sources), std::invalid_argument);
     }
-    // The mass at score 2 is exactly 0.95. The larger source cannot pull it down to 1.
-    const auto boundary = FitFamilyBalancedRejectionCalibration(sources, weights);
-    EXPECT_EQ(boundary.cutoffs, (ClassValues{2., 2., 2.}));
-    EXPECT_EQ(boundary.support, (ClassSupport{113, 113, 113}));
-    sources[1][0].pop_back();
-    EXPECT_EQ(FitFamilyBalancedRejectionCalibration(sources, weights).cutoffs, (ClassValues{8., 2., 2.}));
-    std::swap(sources[0], sources[2]);
-    EXPECT_EQ(FitFamilyBalancedRejectionCalibration(sources, weights).cutoffs, (ClassValues{8., 2., 2.}));
-    EXPECT_THROW(FitFamilyBalancedRejectionCalibration(sources, std::array<std::size_t, 3>{4, 4, 4}), std::invalid_argument);
-    sources[0][0].clear();
-    EXPECT_THROW(FitFamilyBalancedRejectionCalibration(sources, weights), std::invalid_argument);
-    sources[0][0].push_back(std::numeric_limits<double>::quiet_NaN());
-    EXPECT_THROW(FitFamilyBalancedRejectionCalibration(sources, weights), std::invalid_argument);
+    EXPECT_THROW(FitEmpiricalRejectionCalibration({}), std::invalid_argument);
 }
 
 TEST(OpenSetRejection, MatchesTheUnweightedQuantileForOneSource)
@@ -166,9 +160,9 @@ TEST(OpenSetRejection, MatchesTheUnweightedQuantileForOneSource)
         10., 9., 8., 7., 6., 5., 4., 3., 2., 1.};
     const std::vector<double> samples(scores.begin(), scores.end());
     const std::array<CalibrationClassScores, 1> sources{CalibrationClassScores{samples, samples, samples}};
-    const auto weighted = FitFamilyBalancedRejectionCalibration(sources, std::array<std::size_t, 1>{1});
-    EXPECT_EQ(weighted.cutoffs, (ClassValues{19., 19., 19.}));
-    EXPECT_EQ(weighted.support, (ClassSupport{20, 20, 20}));
+    const auto calibration = FitEmpiricalRejectionCalibration(sources);
+    EXPECT_EQ(calibration.cutoffs, (ClassValues{19., 19., 19.}));
+    EXPECT_EQ(calibration.support, (ClassSupport{20, 20, 20}));
 }
 
 } // namespace

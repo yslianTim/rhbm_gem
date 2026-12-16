@@ -9,10 +9,9 @@ namespace rhbm_gem::core::classifier {
 
 inline constexpr std::array<std::string_view, 3> kClassificationClasses{"C", "N", "O"};
 inline constexpr std::size_t kIntegratedRejectionNeighbors = 1;
-inline constexpr std::string_view kFamilyBalancedRejectionMethod = "integrated-class-conditional-weighted-empirical-quantile";
-inline constexpr std::string_view kFamilyBalancedWeighting = "protein-family-balanced";
+inline constexpr std::string_view kEmpiricalRejectionMethod = "integrated-class-conditional-empirical-quantile";
 inline constexpr std::string_view kLoroCalibrationMethod = "leave-one-reconstruction-out";
-inline constexpr double kFamilyBalancedAlpha = .05;
+inline constexpr double kCalibrationAlpha = .05;
 
 using ClassValues = std::array<double, kClassificationClasses.size()>;
 using ClassSupport = std::array<std::size_t, kClassificationClasses.size()>;
@@ -38,9 +37,7 @@ ClassValues ScoreIntegratedRejection(const FeatureVector & query, std::span<cons
     std::span<const std::size_t> labels);
 double ScoreTrainingNonconformity(const FeatureVector & query, std::span<const ReconstructionReferences> sources,
     std::size_t held_out, std::size_t label);
-std::vector<std::size_t> FamilyWeightDenominators(std::span<const std::string> families);
-RejectionCalibration FitFamilyBalancedRejectionCalibration(std::span<const CalibrationClassScores> sources,
-    std::span<const std::size_t> weight_denominators);
+RejectionCalibration FitEmpiricalRejectionCalibration(std::span<const CalibrationClassScores> sources);
 RejectionDecision DecideIntegratedRejection(const ClassValues & scores, std::size_t candidate,
     const RejectionCalibration & calibration);
 

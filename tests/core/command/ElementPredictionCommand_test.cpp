@@ -58,7 +58,7 @@ TEST(ElementPredictionCommand, CliDefaultsToOpenSetAndWritesVerifiedReadOnlyResu
     std::ifstream sidecar(results / "query_element_prediction_metadata.json");
     const auto metadata = json::parse(sidecar).as_object();
     EXPECT_EQ(metadata.at("output_format_version").to_number<int>(), 4);
-    EXPECT_EQ(metadata.at("model_format_version").to_number<int>(), 8);
+    EXPECT_EQ(metadata.at("model_format_version").to_number<int>(), 9);
     const auto & rejection = metadata.at("rejection").as_object();
     EXPECT_EQ(rejection.at("calibration_method").as_string(), "leave-one-reconstruction-out");
     EXPECT_EQ(rejection.at("provenance").as_object().at("integrated").as_array().size(), 34u);

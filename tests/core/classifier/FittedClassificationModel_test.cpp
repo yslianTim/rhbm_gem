@@ -26,7 +26,26 @@ TEST(FittedClassificationModel, LoadsFrozenReferenceStatesAndExactBinary64Values
     EXPECT_EQ(model.IntegratedCalibration().support, (ClassificationClassCounts{55734, 15574, 22737}));
     EXPECT_EQ(model.ClassCounts(), model.IntegratedCalibration().support);
     EXPECT_EQ(model.RejectionMetadata().at("integrated").as_object().at("alpha").as_double(), .05);
-    EXPECT_EQ(model.IntegratedCalibration().cutoffs, (ClassValues{0.12536494925533892, 0.22341142454375382, 0.263292174285965}));
+    EXPECT_EQ(model.IntegratedCalibration().cutoffs, (ClassValues{0.13040226625960094, 0.22791637900132242, 0.2710897075816659}));
+}
+
+TEST(FittedClassificationModel, BundledCutoffsMatchPooledLoroScoresExactly)
+{
+    std::ifstream input(command_test::ProjectRootPath() / "resources/models/element_prediction_v10_calibration_scores.json");
+    const auto saved = boost::json::parse(input, {}, {.numbers = boost::json::number_precision::precise});
+    std::vector<CalibrationClassScores> scores;
+    for (const auto & item : saved.at("sources").as_object())
+    {
+        auto & source = scores.emplace_back();
+        for (std::size_t label = 0; label < source.size(); ++label)
+            for (const auto & value : item.value().at(kClassificationClasses[label]).as_array())
+                source[label].push_back(value.to_number<double>());
+    }
+    ASSERT_EQ(scores.size(), 34u);
+    const auto calibration = FitEmpiricalRejectionCalibration(scores);
+    const auto model = FittedClassificationModel::LoadBundled();
+    EXPECT_EQ(calibration.support, model.ClassCounts());
+    EXPECT_EQ(calibration.cutoffs, model.IntegratedCalibration().cutoffs);
 }
 
 TEST(FittedClassificationModel, RejectsMissingAndMalformedCustomModels)

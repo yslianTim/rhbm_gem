@@ -1,5 +1,5 @@
 {
-  "model_version": "atom-cno-open-set-v9",
+  "model_version": "atom-cno-open-set-v10",
   "voting_policy": "uniform",
   "datasets": [
     {
@@ -601,7 +601,6 @@
   ],
   "calibration": {
     "method": "leave-one-reconstruction-out",
-    "alpha": 0.05,
-    "weighting": "protein-family-balanced"
+    "alpha": 0.05
   }
 }

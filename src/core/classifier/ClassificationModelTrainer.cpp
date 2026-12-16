@@ -58,13 +58,14 @@ ClassificationTrainingReport ClassificationModelTrainer::AddDataset(std::string 
     }
 
     json::object source{
-        {"source_id", source_id}, {"family", family}, {"model_key", model.GetKeyTag()}, {"pdb_id", model.GetPdbID()},
+        {"source_id", source_id}, {"model_key", model.GetKeyTag()}, {"pdb_id", model.GetPdbID()},
         {"emdb_id", model.GetEmdID()}, {"target_scope", serials.empty() ? "stored-non-hydrogen-output" : "explicit-output-serials"},
         {"requested_count", report.requested_count}, {"qualified_count", report.qualified_count},
         {"excluded", json::value_from(report.excluded)}, {"joint_run_id", prepared.joint_run_id},
         {"selected_chains", json::value_from(selected_chains)}, {"map_processing", map_processing},
         {"median_width_angstrom", json::value_from(prepared.median_width)},
         {"median_integrated_magnitude", json::value_from(prepared.median_magnitude)}};
+    if (!family.empty()) source["family"] = family;
     if (!serials.empty()) source["target_serials"] = std::move(selected_serials);
     if (const auto & joint = model.GetAnalysisView().GetJointResult())
     {
@@ -91,9 +92,6 @@ FittedClassificationModel ClassificationModelTrainer::Fit(std::string model_vers
         throw std::invalid_argument("Training requires a model version and a positive worker count.");
     if (m_sources.size() < 2)
         throw std::invalid_argument("LORO calibration requires at least two training reconstructions.");
-    std::vector<std::string> families;
-    for (const auto & [id, source] : m_sources) families.emplace_back(source.at("family").as_string());
-    const auto denominators = FamilyWeightDenominators(families);
     std::ranges::sort(m_references, [](const auto & left, const auto & right) {
         return std::tie(left.identity.accession, left.identity.serial) <
             std::tie(right.identity.accession, right.identity.serial);
@@ -159,7 +157,6 @@ FittedClassificationModel ClassificationModelTrainer::Fit(std::string model_vers
         }
         auto entry = source;
         entry["class_support"] = json::value_from(support);
-        entry["weight_denominator"] = denominators[index];
         sources.emplace_back(std::move(entry));
     }
 
@@ -189,7 +186,7 @@ FittedClassificationModel ClassificationModelTrainer::Fit(std::string model_vers
         }
         distributions[sources[held_out].as_object().at("source_id").as_string()] = std::move(source_scores);
     }
-    model.m_integrated_calibration = FitFamilyBalancedRejectionCalibration(scores_by_source, denominators);
+    model.m_integrated_calibration = FitEmpiricalRejectionCalibration(scores_by_source);
     model.m_provenance = {{"training_sources", std::move(sources)}, {"class_counts", json::value_from(model.m_class_counts)}};
     return model;
 }

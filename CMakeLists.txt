@@ -64,3 +64,8 @@ add_executable(coordinate_diagnostics EXCLUDE_FROM_ALL
     resources/tools/research/coordinate_perturbation/diagnostics.cpp)
 target_link_libraries(coordinate_diagnostics PRIVATE rhbm_gem CompilerFlags)
 target_include_directories(coordinate_diagnostics PRIVATE src)
+
+add_executable(coordinate_knn_sweep EXCLUDE_FROM_ALL
+    resources/tools/research/coordinate_perturbation/knn_sweep.cpp)
+target_link_libraries(coordinate_knn_sweep PRIVATE rhbm_gem CompilerFlags)
+target_include_directories(coordinate_knn_sweep PRIVATE src)
