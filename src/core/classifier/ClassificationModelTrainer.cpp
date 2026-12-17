@@ -39,11 +39,11 @@ ClassificationTrainingReport ClassificationModelTrainer::AddDataset(std::string 
             ++report.excluded["outside-cno"];
         else if (!target.geometry)
             ++report.excluded["geometry-unavailable"];
-        else if (!target.own_signal)
+        else if (!target.signal)
             ++report.excluded["signal-" + target.signal_unavailable_reason];
         else
             references.push_back({{source_id, target.serial, *label},
-                DecodeElementFeatures(*target.geometry, *target.own_signal)});
+                DecodeElementFeatures(*target.geometry, *target.signal)});
     }
     report.qualified_count = references.size();
 

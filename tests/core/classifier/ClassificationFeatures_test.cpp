@@ -1,5 +1,6 @@
 #include "core/classifier/ClassificationFeatures.hpp"
 #include "core/features/LocalGeometry.hpp"
+#include "core/features/OriginalMapMedianRatio.hpp"
 
 #include <rhbm_gem/data/object/AtomObject.hpp>
 #include <rhbm_gem/data/object/ModelObject.hpp>
@@ -10,6 +11,43 @@
 
 namespace rhbm_gem::core::classifier {
 namespace {
+
+TEST(ClassificationFeatures, UsesSignedOriginalShellValuesOncePerGridIndex)
+{
+    JointAnalysisMetadata grid;
+    grid.grid_size = {9, 1, 1};
+    grid.grid_spacing = {.5, 1., 1.};
+    grid.origin = {0., 0., 0.};
+    PostFitPeelingResult first, second;
+    // At x = 0 include indices 3,4. At x = .5 include indices 4,5.
+    const std::array raw{50., 50., 50., -8., -6., 12.};
+    for (std::size_t i = 0; i < raw.size(); ++i)
+    {
+        const double x = double(i) * .5;
+        if (i < 5)
+            first.samples.push_back({.observation = {.global_grid_index = i, .squared_distance = x * x, .map_value = raw[i]}});
+        second.samples.push_back({.observation = {.global_grid_index = i,
+            .squared_distance = (x - .5) * (x - .5), .map_value = raw[i]}});
+    }
+    features::OriginalMapMedians medians;
+    medians.Add(1, first, grid, {0., 0., 0.});
+    medians.Add(2, second, grid, {.5, 0., 0.});
+    ASSERT_TRUE(medians.reason.empty());
+    EXPECT_EQ(medians.local.at(1), -7.);
+    EXPECT_EQ(medians.local.at(2), 3.);
+    EXPECT_EQ(medians.voxels.size(), 3u);
+    EXPECT_EQ(medians.UnionMedian(), -6.);
+
+    second.samples[4].observation.map_value = 99.;
+    medians.Add(3, second, grid, {.5, 0., 0.});
+    EXPECT_EQ(medians.reason, "conflicting-voxel-value");
+    EXPECT_FALSE(medians.UnionMedian());
+    first.samples.erase(first.samples.begin());
+    features::OriginalMapMedians incomplete;
+    incomplete.Add(1, first, grid, {0., 0., 0.});
+    EXPECT_EQ(incomplete.reason, "incomplete-grid");
+    EXPECT_FALSE(incomplete.UnionMedian());
+}
 
 TEST(ClassificationFeatures, UsesFullFiniteNonHydrogenContextAndStableScope)
 {
@@ -36,7 +74,7 @@ TEST(ClassificationFeatures, UsesFullFiniteNonHydrogenContextAndStableScope)
     EXPECT_EQ(data.targets[0].serial, 3);
     EXPECT_EQ(data.targets[1].serial, 4);
     EXPECT_EQ(data.targets[1].geometry, (std::array{3., 3.75, 7. / 3., 1.5}));
-    EXPECT_FALSE(data.targets[1].own_signal);
+    EXPECT_FALSE(data.targets[1].signal);
     EXPECT_EQ(data.targets[1].signal_unavailable_reason, "missing-point");
     EXPECT_FALSE(data.targets[2].geometry);
     EXPECT_EQ(data.targets[3].geometry, (std::array{0., 8.25, 7., 6.5}));
@@ -70,7 +108,7 @@ TEST(ClassificationFeatures, RequiresFourOtherAtomsAndRetainsCoincidentNeighbors
 TEST(ClassificationFeatures, GeometryDecodesIdenticallyWithOrWithoutOwnSignal)
 {
     const std::array raw{4.0928179957585975, 2.2265276189307805, 1.82, 1.43};
-    const std::array signal{0.4301278736790587, 1.0726611183595278, -0.05139071765723284};
+    const std::array signal{0.4301278736790587, 1.0726611183595278, -0.05139071765723284, -2.31};
     auto plotted = raw;
     features::DecodeFeatureValues(plotted);
     plotted[0] = features::NormalizeNeighborDistanceSum(plotted[0]);

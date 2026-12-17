@@ -34,7 +34,7 @@ int main(int argc, char ** argv) try
     const auto current = PrepareClassificationFeatures(*model).targets;
     const auto original = baseline ? current : PrepareClassificationFeatures(*load(argv[3])).targets;
     if (current.size() != original.size()) throw std::runtime_error("Changed target count");
-    std::cout << "serial,Z,main,arm,x0,x1,x2,x3,x4,x5,x6,C,N,O,k15,k30,k50,k100,neighbors\n";
+    std::cout << "serial,Z,main,arm,x0,x1,x2,x3,x4,x5,x6,x7,C,N,O,k15,k30,k50,k100,neighbors\n";
     std::vector<std::string> rows(current.size());
     std::vector<std::exception_ptr> errors(rows.size());
 #ifdef USE_OPENMP
@@ -77,12 +77,12 @@ int main(int argc, char ** argv) try
                 for (const auto & neighbor : top.rows) out << neighbor.sample_index << ' ';
                 out << '\n';
             };
-            if (baseline) evaluate("P00", now.geometry, now.own_signal);
+            if (baseline) evaluate("P00", now.geometry, now.signal);
             else
             {
-                evaluate("P10", now.geometry, base.own_signal);
-                evaluate("P01", base.geometry, now.own_signal);
-                evaluate("P11", now.geometry, now.own_signal);
+                evaluate("P10", now.geometry, base.signal);
+                evaluate("P01", base.geometry, now.signal);
+                evaluate("P11", now.geometry, now.signal);
             }
             rows[i] = out.str();
         }

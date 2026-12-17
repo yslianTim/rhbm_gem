@@ -10,7 +10,7 @@ import pandas as pd
 from run_sensitivity_study import MODEL, OUT, REF, STUDY, directory, matrix, sha
 
 PDB = STUDY['pdb']
-FEATURES = ['sum2', 'mean4', 'mean3', 'mean2', 'magnitude', 'relative_width', 'fraction', 'distance', 'amplitude', 'width', 'charge']
+FEATURES = ['sum2', 'mean4', 'mean3', 'mean2', 'magnitude', 'relative_width', 'fraction', 'map_ratio', 'distance', 'amplitude', 'width', 'charge']
 CNO = list('CNO')
 GROUPS = ['all', 'main_chain', 'side_chain']
 
@@ -141,7 +141,7 @@ def frozen_scales():
 
     state = json.loads(MODEL.read_text())['states']['integrated']
     return {name: number(col['multiplier']) / number(col['mad_denominator'])
-            for name, col in zip(FEATURES[:7], state['columns'], strict=True)}
+            for name, col in zip(FEATURES[:8], state['columns'], strict=True)}
 
 
 def diagnostics(d, scales):

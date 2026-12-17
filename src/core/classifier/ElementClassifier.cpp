@@ -26,8 +26,8 @@ ElementClassifier::ElementClassifier(FittedClassificationModel model) : m_model(
 ElementPrediction ElementClassifier::Predict(const ClassificationFeatures & features, ClassificationPredictionTimings * timing) const
 {
     ElementPrediction result{.serial = features.serial, .geometry_available = features.geometry.has_value(),
-        .signal_available = features.own_signal.has_value()};
-    if (!features.geometry || !features.own_signal)
+        .signal_available = features.signal.has_value()};
+    if (!features.geometry || !features.signal)
     {
         result.failure_reason = features.geometry ? "query-signal-unavailable" : "query-geometry-unavailable";
         return result;
@@ -35,7 +35,7 @@ ElementPrediction ElementClassifier::Predict(const ClassificationFeatures & feat
 
     const auto & integrated = m_model.Integrated();
     const auto transform_start = Clock::now();
-    const auto coordinates = integrated.Transform(*features.geometry, *features.own_signal);
+    const auto coordinates = integrated.Transform(*features.geometry, *features.signal);
     const auto search_start = Clock::now();
     const auto neighbors = m_integrated_knn.Nearest(coordinates, kClassificationNeighbors);
     if (!neighbors.failure.empty())

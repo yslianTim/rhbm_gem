@@ -64,7 +64,7 @@ Ratio BoundedSignedFraction(const WideSignal & gaussian, const WideSignal & char
 } // namespace
 
 // Average the two middle values without overflowing.
-std::optional<double> NonnegativeSignalMedian(std::vector<double> values)
+std::optional<double> SignalMedian(std::vector<double> values)
 {
     if (values.empty()) return {};
     const auto middle = values.begin() + static_cast<std::ptrdiff_t>(values.size() / 2);
@@ -191,9 +191,9 @@ PreparedJointSignal PrepareJointSignalStatistics(const AcceptedJointSignal & run
     }
     if (run.complete && widths.size() == run.points.size())
     {
-        statistics.median_width = NonnegativeSignalMedian(std::move(widths));
+        statistics.median_width = SignalMedian(std::move(widths));
         if (magnitudes.size() == run.points.size())
-            statistics.median_magnitude = NonnegativeSignalMedian(std::move(magnitudes));
+            statistics.median_magnitude = SignalMedian(std::move(magnitudes));
     }
     return prepared;
 }

@@ -57,7 +57,7 @@ struct NormalizedJointSignal
 
 std::string_view RatioStatusName(RatioStatus);
 Ratio SignalRatio(double numerator, double denominator);
-std::optional<double> NonnegativeSignalMedian(std::vector<double> values);
+std::optional<double> SignalMedian(std::vector<double> values);
 AcceptedJointSignal ExtractAcceptedJointSignal(const JointAnalysisResult & joint);
 bool MatchesAcceptedOutputPoint(const LocalStageEstimate & stage, const AcceptedSignalPoint & point);
 IntegratedJointSignal IntegrateModelSignal(double amplitude, double width, double charge);

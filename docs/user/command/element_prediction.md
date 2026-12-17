@@ -1,13 +1,13 @@
 # Element Prediction
 
-`element_prediction` predicts carbon, nitrogen or oxygen from Local Geometry Features and Integrated Own Signal Features computed from a SQLite v28 analysis snapshot. The default model is `atom-cno-open-set-v11`. The command reads the analysis database in read-only mode.
+`element_prediction` predicts carbon, nitrogen or oxygen from local geometry, integrated own signal and original map observations computed from a SQLite v28 analysis snapshot. The default model is `atom-cno-open-set-v12`. The command reads the analysis database in read-only mode.
 
 ```sh
 RHBM-GEM element_prediction -d joint.sqlite -k example \
     --evaluate-labels -o results -j 4
 ```
 
-The default target scope is all stored non-hydrogen Output atoms. Pass `--atom-ids FILE` to select targets by canonical atom serial, one per line. Geometry uses the full finite non-hydrogen model. Signal normalization uses the accepted Output and Buffer points from the Joint Component Estimator (JCE). Pass `--element-model-file FILE` to load a custom format 10 artifact. [Training command](element_model_training.md)
+The default target scope is all stored non-hydrogen Output atoms. Pass `--atom-ids FILE` to select targets by canonical atom serial, one per line. Geometry uses the full finite non-hydrogen model. Own-signal normalization uses the accepted Output and Buffer points from the Joint Component Estimator (JCE). Pass `--element-model-file FILE` to load a custom format 11 artifact. [Training command](element_model_training.md)
 
 | Feature group | Feature | Definition |
 |---|---|---|
@@ -18,17 +18,20 @@ The default target scope is all stored non-hydrogen Output atoms. Pass `--atom-i
 | Integrated Own Signal | Relative Integrated Magnitude | Own-signal magnitude divided by the Joint run median. |
 | Integrated Own Signal | Relative Width | Fitted width divided by the Joint run median. |
 | Integrated Own Signal | Signed Integrated Charge Fraction | Signed charge-kernel integral divided by own-signal magnitude. |
+| Original Map | Union Median Ratio | Median of the atom’s 1–2 Å shell divided by the median of the union of all Output shells. |
 
-The three means use Euclidean distances over the complete finite non-hydrogen model, including atoms outside the requested selection. The 2 Å cutoff applies only to the sum. Exclude the query by identity and retain distinct atoms at coincident coordinates. Fewer than four neighbors makes geometry unavailable. Training excludes that reference and prediction reports `unavailable`.
+The map feature uses signed `map_value` observations stored in the original grid (`original-grid-v3`), including samples without a peeled response. Both medians use the shell `1 < r ≤ 2 Å`. The denominator includes every stored non-hydrogen Output atom, including non-CNO atoms, and counts each `global_grid_index` once across shells. Buffer and External Halo atoms do not contribute. Target filters leave the denominator unchanged. A negative denominator retains its sign. Missing or incomplete 2 Å grids, conflicting voxel values, an empty union or a zero denominator make the map signal unavailable for the entire run. An empty target shell or an unrepresentable ratio makes that target unavailable.
 
-The own-signal magnitude is the Gaussian integral plus the absolute signed charge-kernel integral within a 1 Å sphere centered on the atom. The fitted model applies frozen Robust MAD Scaling directly to each of the seven features. Global-15 searches all references by equal-weight squared Euclidean distance across the seven standardized features. Each of the 15 nearest references casts one vote. Class vote fractions are divided by the square root of the empirical class prior. The Integrated rejection step searches the complete same-class reference population for the nearest neighbor and compares its squared distance with the corresponding class cutoff.
+The three means use Euclidean distances over the complete finite non-hydrogen model, including atoms outside the requested selection. Among geometry features, only the sum has a 2 Å cutoff. Exclude the query by identity and retain distinct atoms at coincident coordinates. Fewer than four neighbors makes geometry unavailable. Training excludes that reference and prediction reports `unavailable`.
+
+The own-signal magnitude is the Gaussian integral plus the absolute signed charge-kernel integral within a 1 Å sphere centered on the atom. The fitted model applies frozen Robust MAD Scaling directly to each of the eight features. Global-15 searches all references by equal-weight squared Euclidean distance across the eight standardized features. Each of the 15 nearest references casts one vote. Class vote fractions are divided by the square root of the empirical class prior. The Integrated rejection step searches the complete same-class reference population for the nearest neighbor and compares its squared distance with the corresponding class cutoff.
 
 | Status | Meaning |
 |---|---|
 | `predicted` | The voting candidate is compatible with its class cutoff. |
 | `unknown` | No CNO class is compatible with its cutoff. |
 | `ambiguous` | Another class is compatible and the voting candidate is incompatible. |
-| `unavailable` | Geometry or JCE Own Signal was unavailable. |
+| `unavailable` | Geometry, JCE own signal or original map signal was unavailable. |
 
 `--evaluate-labels` prints per-element support, recall, precision, one-vs-rest balanced accuracy and one-vs-rest accuracy for All atoms, Main-chain and Side-chain. Main-chain uses `AtomObject::IsMainChainAtom()` for each output target, including recognized protein and nucleic-acid backbone spots. Side-chain contains the remaining output targets, including unrecognized spots. Waters, ligands and ions follow the same predicate. Undefined rates appear as `N/A`.
 
@@ -38,7 +41,7 @@ The Other row groups valid non-hydrogen ground-truth elements outside CNO. An Un
 
 The command writes `<model-key>_element_prediction.csv` and `<model-key>_element_prediction_metadata.json`. The CSV includes the atom serial, chain, residue and atom name, the original candidate, the final element when predicted, the status, and the compatible class set. A comma-separated set is CSV-quoted and follows C, N, O order. Nonconformity, compatibility, vote proportions and prior-adjusted scores are present for Integrated rows. Compatibility values describe distance relative to the fitted cutoffs.
 
-The JSON sidecar uses output metadata format 4. It records model and input identity, the rejection policy and calibration provenance, class and status totals, timings, and the CSV SHA-256. In `classifier`, `geometry` is `normalized-distance-sum-and-neighbor-means`, `signal` is `integrated-jce-own-signal`, and `feature_names` lists the machine-readable feature identifiers in the table order. Output publication verifies paths and stages both files before replacement.
+The JSON sidecar uses output metadata format 4. It records model and input identity, the rejection policy and calibration provenance, class and status totals, timings, and the CSV SHA-256. In `classifier`, `geometry` is `normalized-distance-sum-and-neighbor-means`, `signal` is `integrated-jce-own-signal`, `map_signal` is `original-grid-v3`, and `feature_names` lists the machine-readable feature identifiers in the table order. The signed map denominator is recorded in `joint_population.original_map_union_median_1_2a`. Output publication verifies paths and stages both files before replacement.
 
 ## C++ and Python
 

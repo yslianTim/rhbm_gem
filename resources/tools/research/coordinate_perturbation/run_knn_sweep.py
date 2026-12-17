@@ -1,4 +1,4 @@
-"""Read the fixed validation snapshots and deployed v11 outputs. Never run JCE."""
+"""Read the fixed validation snapshots and deployed v12 outputs. Never run JCE."""
 import argparse
 import json
 from pathlib import Path

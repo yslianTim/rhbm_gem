@@ -45,7 +45,7 @@ TEST(JointSignalFeatures, PreservesSignedSignalAndDistinguishesZeroAndUnderflow)
     EXPECT_EQ(empty.integrated_magnitude.value, 0.);
     EXPECT_EQ(empty.integral_fraction.status, RatioStatus::ZeroDenominator);
     EXPECT_EQ(SignalRatio(std::numeric_limits<double>::denorm_min(), 4.).status, RatioStatus::Underflow);
-    EXPECT_EQ(NonnegativeSignalMedian({0., 2., 3., 4.}), 2.5);
+    EXPECT_EQ(SignalMedian({0., 2., 3., 4.}), 2.5);
 }
 
 TEST(JointSignalFeatures, NormalizesAcceptedOutputAndBufferIncludingWidthBounds)

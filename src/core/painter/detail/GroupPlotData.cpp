@@ -104,8 +104,8 @@ MainChainGroupPlotData CollectMainChainGroupPlotPoints(const ModelObject & model
                 }
             }
             if (!sums.empty())
-                point.geometry = std::array{*features::NonnegativeSignalMedian(std::move(sums)),
-                    *features::NonnegativeSignalMedian(std::move(distances))};
+                point.geometry = std::array{*features::SignalMedian(std::move(sums)),
+                    *features::SignalMedian(std::move(distances))};
         }
     }
     int position{};

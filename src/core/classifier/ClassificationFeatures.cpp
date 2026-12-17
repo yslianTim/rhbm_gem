@@ -1,6 +1,7 @@
 #include "core/classifier/ClassificationFeatures.hpp"
 #include "core/features/JointSignalFeatures.hpp"
 #include "core/features/LocalGeometry.hpp"
+#include "core/features/OriginalMapMedianRatio.hpp"
 
 #include <rhbm_gem/data/object/AtomLocalPotentialView.hpp>
 #include <rhbm_gem/data/object/AtomObject.hpp>
@@ -92,7 +93,7 @@ features::AcceptedJointSignal PrepareJointSignal(const JointAnalysisResult & joi
 FeatureVector DecodeClassificationFeatures(const features::ClassificationGeometry & geometry, std::span<const double> signal)
 {
     const auto dimensions = geometry.size() + signal.size();
-    if (dimensions > FeatureVector{}.size())
+    if (dimensions != FeatureVector{}.size())
         throw std::invalid_argument("Incorrect number of classification features.");
     FeatureVector packed{};
     const auto remaining = std::ranges::copy(geometry, packed.begin()).out;
@@ -166,6 +167,23 @@ PreparedClassificationFeatures PrepareClassificationFeatures(const ModelObject &
     prepared.accepted_buffer = statistics.accepted_buffer;
     prepared.lower_bound = statistics.lower_bound;
     prepared.upper_bound = statistics.upper_bound;
+    features::OriginalMapMedians medians;
+    if (run.complete)
+    {
+        // Normalize over the entire Output, independent of labels and requested serials.
+        for (const auto & [serial, atom] : output)
+        {
+            const auto & peeling = AtomLocalPotentialView::For(*atom).GetPostFitPeeling();
+            if (!peeling)
+            {
+                medians.reason = "missing-grid";
+                break;
+            }
+            medians.Add(serial, *peeling, joint->metadata, atom->GetPosition());
+            if (!medians.reason.empty()) break;
+        }
+        prepared.map_union_median = medians.UnionMedian();
+    }
     const auto feature_start = Clock::now();
     for (auto & target : prepared.targets)
     {
@@ -173,11 +191,24 @@ PreparedClassificationFeatures PrepareClassificationFeatures(const ModelObject &
         const auto & relative_magnitude = signal.magnitude;
         const auto & relative_width = signal.width;
         const auto & fraction = signal.integral_fraction;
-        if (relative_magnitude.value && relative_width.value && fraction.value)
-            target.own_signal = {*relative_magnitude.value, *relative_width.value, *fraction.value};
-        else
+        if (!relative_magnitude.value || !relative_width.value || !fraction.value)
             target.signal_unavailable_reason = features::RatioStatusName(!relative_magnitude.value ? relative_magnitude.status :
                 !relative_width.value ? relative_width.status : fraction.status);
+        else if (!prepared.map_union_median)
+            target.signal_unavailable_reason = medians.reason.empty() ? "empty-output-shell" : medians.reason;
+        else if (*prepared.map_union_median == 0.)
+            target.signal_unavailable_reason = "zero-output-median";
+        else if (!medians.local.contains(target.serial))
+            target.signal_unavailable_reason = "empty-atom-shell";
+        else
+        {
+            const double local = medians.local.at(target.serial);
+            const double ratio = local / *prepared.map_union_median;
+            if (!std::isfinite(ratio) || (ratio == 0. && local != 0.))
+                target.signal_unavailable_reason = "unrepresentable-map-ratio";
+            else
+                target.signal = {*relative_magnitude.value, *relative_width.value, *fraction.value, ratio};
+        }
     }
     prepared.geometry_seconds = std::chrono::duration<double>(joint_start - start).count();
     prepared.joint_statistics_seconds = std::chrono::duration<double>(feature_start - joint_start).count();

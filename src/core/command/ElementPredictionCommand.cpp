@@ -306,12 +306,16 @@ void WriteClassificationOutput(const ElementPredictionRequest & request, const M
             {"accepted_output",features.accepted_output},{"accepted_buffer",features.accepted_buffer},
             {"fixed_halo",features.fixed_halo},{"lower_width_bound",features.lower_bound},
             {"upper_width_bound",features.upper_bound},{"median_width_angstrom",json::value_from(features.median_width)},
-            {"median_integrated_magnitude",json::value_from(features.median_magnitude)}}},
+            {"median_integrated_magnitude",json::value_from(features.median_magnitude)},
+            {"original_map_union_median_1_2a",json::value_from(features.map_union_median)}}},
         {"classifier",json::object{{"classes",json::value_from(kClassificationClasses)},
             {"geometry","normalized-distance-sum-and-neighbor-means"},{"signal","integrated-jce-own-signal"},
             {"feature_names",json::array{"normalized_neighbor_distance_sum","mean_4nn_distance",
                 "mean_3nn_distance","mean_2nn_distance",
-                "relative_integrated_magnitude","relative_width","signed_integrated_charge_fraction"}},
+                "relative_integrated_magnitude","relative_width","signed_integrated_charge_fraction",
+                "original_map_union_median_ratio_1_2a"}},
+            {"map_signal","original-grid-v3"},{"denominator","all-output-unique-grid-index-median"},
+            {"map_range_angstrom","1 < r <= 2"},
             {"neighbor_radius_angstrom",features::kLocalGeometryRadius},
             {"dimensions",fitted.Integrated().dimensions},{"candidate_pool","all-references"},
             {"search","exact-squared-distance"},
@@ -375,7 +379,7 @@ CommandResult ExecuteElementPredictionCommand(const ElementPredictionRequest & r
             const bool has_bundled_evidence = classifier.Model().ArtifactSha256() == kClassificationArtifactSha256;
             const auto & joint = model->GetAnalysisView().GetJointResult();
             if (!joint)
-                warn("No saved Joint result. Prediction requires JCE Own Signal.");
+                warn("No saved Joint result. Prediction requires JCE Own Signal and original map observations.");
             else if (joint->metadata.simulation)
                 warn(has_bundled_evidence ?
                     "The saved map is a simulation, outside the bundled model's historical experimental domain." :
@@ -385,7 +389,7 @@ CommandResult ExecuteElementPredictionCommand(const ElementPredictionRequest & r
             const auto features = PrepareClassificationFeatures(*model, serials);
             const auto inference_start = Clock::now();
             ClassificationPredictionTimings timing;
-            Logger::Log(LogLevel::Debug, "Global 7D KNN: " + std::to_string(kClassificationNeighbors) +
+            Logger::Log(LogLevel::Debug, "Global 8D KNN: " + std::to_string(kClassificationNeighbors) +
                 " neighbors from " + std::to_string(classifier.Model().Identities().size()) + " references.");
             const auto predictions = classifier.Predict(features.targets, options.job_count, &timing);
             const auto inference_seconds = std::chrono::duration<double>(Clock::now() - inference_start).count();

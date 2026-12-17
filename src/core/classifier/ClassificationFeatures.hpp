@@ -17,7 +17,8 @@ class ModelObject;
 namespace core::classifier {
 
 inline constexpr std::size_t kGeometryDimensions = features::ClassificationGeometry{}.size();
-using FeatureVector = std::array<double, kGeometryDimensions + 3>;
+using ClassificationSignal = std::array<double, 4>;
+using FeatureVector = std::array<double, kGeometryDimensions + ClassificationSignal{}.size()>;
 
 FeatureVector DecodeClassificationFeatures(const features::ClassificationGeometry & geometry, std::span<const double> signal);
 FeatureVector DecodeElementFeatures(const features::ClassificationGeometry & geometry, std::span<const double> signal);
@@ -28,7 +29,7 @@ struct ClassificationFeatures
 {
     int serial{};
     std::optional<features::ClassificationGeometry> geometry;
-    std::optional<std::array<double, 3>> own_signal;
+    std::optional<ClassificationSignal> signal;
     std::string signal_unavailable_reason;
 };
 
@@ -37,7 +38,7 @@ struct PreparedClassificationFeatures
     std::vector<ClassificationFeatures> targets;
     std::string joint_run_id;
     std::size_t accepted_output{}, accepted_buffer{}, fixed_halo{}, lower_bound{}, upper_bound{};
-    std::optional<double> median_width, median_magnitude;
+    std::optional<double> median_width, median_magnitude, map_union_median;
     double geometry_seconds{}, joint_statistics_seconds{}, feature_seconds{};
 };
 
