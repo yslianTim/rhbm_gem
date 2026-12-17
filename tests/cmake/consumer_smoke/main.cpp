@@ -57,7 +57,7 @@ int main()
     solver.sparse_backend = "EIGEN";
     solver.bcd_core_atoms = 12;
     solver.bcd_policy_version = std::string(BcdPolicyContractVersion);
-    solver.bcd_maximum_sweeps = 300;
+    solver.bcd_maximum_sweeps = 1000;
     solver.bcd_order = "forward";
     solver.bcd_local_search = std::string(BcdBoundedLocalSearchName);
 

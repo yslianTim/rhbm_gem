@@ -530,7 +530,7 @@ TEST(PureHaloSupportExclusionTest, ProductionInitializedEntryRejectsUnavailableC
     ASSERT_TRUE(decoded.metadata.solver);
     EXPECT_EQ(decoded.metadata.solver->search_method,"gauss-seidel-bcd");
     EXPECT_EQ(decoded.metadata.solver->contract_version,"joint-solver-provenance-v6");
-    EXPECT_EQ(decoded.metadata.solver->bcd_policy_version,"gauss-seidel-bcd-production-v1");
+    EXPECT_EQ(decoded.metadata.solver->bcd_policy_version,"gauss-seidel-bcd-production-v3");
     EXPECT_FALSE(IsQualifiedJointAnalysisResult(decoded));
     const auto saved_calibration=std::find_if(decoded.evidence.begin(),decoded.evidence.end(),[](const auto & check) {
         return check.name=="global-width-calibration";
@@ -725,7 +725,7 @@ TEST(PureHaloSupportExclusionTest, PersistsVersionedDualDomainAndMedianProvenanc
     solver.sparse_backend="EIGEN";
     solver.bcd_core_atoms=12;
     solver.bcd_policy_version=std::string(BcdPolicyContractVersion);
-    solver.bcd_maximum_sweeps=300;
+    solver.bcd_maximum_sweeps=1000;
     solver.bcd_order="forward";
     solver.bcd_local_search=std::string(BcdBoundedLocalSearchName);
     snapshot.contributor_reconstruction=core::detail::BuildContributorReconstruction(
@@ -880,7 +880,7 @@ TEST(PureHaloSupportExclusionTest, RunsPureWorkflowWithoutHalos)
     EXPECT_TRUE(result->contributor_reconstruction->replacements.empty());
 }
 
-TEST(PureHaloSupportExclusionTest, ExtendedSearchQualifiesAssemblyAndFeedsEveryDownstreamStage)
+TEST(PureHaloSupportExclusionTest, QualifiedAssemblyFeedsEveryDownstreamStage)
 {
     auto fixture=WorkflowFixture(true,true);
     namespace n=core::joint_component;
@@ -898,17 +898,17 @@ TEST(PureHaloSupportExclusionTest, ExtendedSearchQualifiesAssemblyAndFeedsEveryD
     ASSERT_TRUE(bounded.available)<<bounded.reason;
     n::BcdExecutionPolicy policy; policy.width_bounds.upper=calibration.eta_max4;
     n::BcdSearchPolicy search;
-    search.core_atoms=1; search.nominal_sweeps=35; search.maximum_sweeps=100;
+    search.core_atoms=1; search.maximum_sweeps=100;
     policy.search_policy_for_testing=&search;
-    auto extended=n::FitBcdComponents(*fit.problem,bounded.tau_values,policy);
-    extended.initialization=std::move(initialization);
+    auto bounded_fit=n::FitBcdComponents(*fit.problem,bounded.tau_values,policy);
+    bounded_fit.initialization=std::move(initialization);
     for(const auto & check:fit.evidence)
         if(check.name=="global-width-calibration" || check.name=="qualified-initial-stage-donor-coverage")
-            extended.evidence.push_back(check);
-    extended.evidence.push_back({"bounded-initialization-projection",JointCheckStatus::Passed,
+            bounded_fit.evidence.push_back(check);
+    bounded_fit.evidence.push_back({"bounded-initialization-projection",JointCheckStatus::Passed,
         JointEvidenceScope::AssembledGlobal,static_cast<double>(bounded.projection_count),{},"test-start-projection"});
 
-    auto snapshot=core::CaptureJointAnalysisResult(std::move(extended));
+    auto snapshot=core::CaptureJointAnalysisResult(std::move(bounded_fit));
     ASSERT_TRUE(IsQualifiedJointAnalysisResult(snapshot));
     core::detail::JointPostprocessingMetrics metrics;
     ASSERT_NO_THROW(core::detail::CompletePotentialFittingWorkflow(

@@ -16,7 +16,8 @@ REF = json.loads(Path(STUDY['reference']).read_text())
 MODEL = Path(REF['formal_model']['file'])
 CLI = Path('build/release/bin/RHBM-GEM')
 DRIVER = CLI.with_name('coordinate_diagnostics')
-OUT = Path('output/coordinate_perturbation_v10') / STUDY['pdb']
+ARCHIVE = Path('output/coordinate_perturbation_v10') / STUDY['pdb']
+OUT = Path('output/coordinate_perturbation_v10_bcd_v3') / STUDY['pdb']
 
 
 def write(path, record):
@@ -123,8 +124,9 @@ def run(data, seed, sigma, reuse=None):
     state = folder / 'qualification.json'
     if state.exists():
         previous = json.loads(state.read_text())
-        if sha(db) != previous['snapshot_sha256']:
-            raise ValueError(f'Snapshot changed in {folder}')
+        verified = qualification(db, inputs, previous['exit_code'])
+        if any(previous[k] != value for k, value in verified.items()):
+            raise ValueError(f'Snapshot or qualification changed in {folder}')
     elif reuse:
         previous = reuse_snapshot(reuse / folder.name, folder, inputs)
         write(state, previous)

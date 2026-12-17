@@ -1,5 +1,4 @@
 #include "GaussSeidelBcd.hpp"
-#include "ComponentSweepBudget.hpp"
 #include "LocalConditioning.hpp"
 #include "Problem.hpp"
 #include "ResourceWork.hpp"
@@ -658,8 +657,7 @@ BcdSearchResult SearchBcdComponent(
     bool stop=false;
     std::size_t next_certification_retry_sweep{};
     std::vector<std::size_t> block_failure_visits(partition.cores.size());
-    ComponentSweepBudget budget(policy.nominal_sweeps,policy.maximum_sweeps,policy.convergence_criteria);
-    for(std::size_t sweep_index=0;!stop && budget.AllowsNextSweep();++sweep_index)
+    for(std::size_t sweep_index=0;!stop && sweep_index<policy.maximum_sweeps;++sweep_index)
     {
         const auto sweep_started=Clock::now(); BcdSweepRecord sweep; sweep.sweep=sweep_index+1;
         sweep.objective_before=out.state.objective;
@@ -990,7 +988,6 @@ BcdSearchResult SearchBcdComponent(
         sweep.objective_after=replay.objective;
         sweep.objective_cache_refreshed=true;
         out.final_sweep=sweep;
-        budget.Observe(sweep.global_ac_kkt,stationarity_eta_gradient,sweep_had_block_failure);
         if(policy.production_progress) policy.production_progress(sweep);
         const auto stationarity=sweep_had_block_failure ? BcdStationarityState::NotStationary :
             ClassifyBcdStationarity(sweep.global_ac_kkt,stationarity_eta_gradient,
@@ -1029,8 +1026,7 @@ BcdSearchResult SearchBcdComponent(
     {
         const bool recovery_pending=std::any_of(block_failure_visits.begin(),block_failure_visits.end(),
             [](std::size_t visits){return visits>0;});
-        out.reason=recovery_pending ? "block-recovery-sweep-budget" :
-            budget.HardLimitReached() ? "block-hard-sweep-budget" : "block-sweep-budget";
+        out.reason=recovery_pending ? "block-recovery-sweep-budget" : "block-sweep-budget";
         if(!recovery_pending && out.sweep_count &&
             out.certification_sweep!=out.sweep_count)
         {
@@ -1177,13 +1173,11 @@ BcdComponentResult SolveBcdComponent(
     BcdSearchPolicy policy;
     policy.core_atoms=ProductionBcdCoreAtoms;
     policy.maximum_sweeps=ProductionBcdMaximumSweeps;
-    policy.nominal_sweeps=ProductionBcdNominalSweeps;
 #ifdef RHBM_GEM_TEST_INSTRUMENTATION
     if(const auto * test_policy=production_policy.search_policy_for_testing)
     {
         policy.core_atoms=test_policy->core_atoms;
         policy.maximum_sweeps=test_policy->maximum_sweeps;
-        policy.nominal_sweeps=test_policy->nominal_sweeps;
         policy.global_state_memory_budget_for_testing=test_policy->global_state_memory_budget_for_testing;
         policy.force_width_failure_for_testing=test_policy->force_width_failure_for_testing;
         policy.candidate_fault_for_testing=test_policy->candidate_fault_for_testing;

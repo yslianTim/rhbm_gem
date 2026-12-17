@@ -488,7 +488,7 @@ RecoveryAssemblyRun RunRecoveryAssembly(bool inject,bool persistent=false,std::s
     const core::JointProblem problem(std::move(input));
     n::BcdExecutionPolicy policy; policy.width_bounds.upper=std::log(2.2);
     n::BcdSearchPolicy search;
-    search.core_atoms=1; search.maximum_sweeps=sweeps; search.nominal_sweeps=n::ProductionBcdNominalSweeps;
+    search.core_atoms=1; search.maximum_sweeps=sweeps;
     search.force_width_failure_for_testing=[&](std::size_t block,std::size_t sweep) {
         if(inject && block==0 && (persistent || sweep==0)) {++out.injected; return true;}
         return false;
@@ -768,8 +768,7 @@ TEST(JointComponentRuntimeTest, CanonicalReasonReachesComponentProgressAndCaptur
         n::BcdExecutionPolicy policy; policy.width_bounds.upper=std::log(2.2);
         n::BcdSearchPolicy search;
         search.maximum_sweeps=n::ProductionBcdMaximumSweeps;
-        search.nominal_sweeps=n::ProductionBcdNominalSweeps;
-        if(variant==1 || variant==2) {search.maximum_sweeps=1; search.nominal_sweeps=0;}
+        if(variant==1 || variant==2) search.maximum_sweeps=1;
         if(variant==2 || variant==3)
         {
             search.core_atoms=1;

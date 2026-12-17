@@ -132,7 +132,7 @@ ctest --test-dir build -L 'joint:(contract|workflow|numerical)' --parallel 4 --o
 [Runtime](../docs/developer/joint-component-runtime.md),
 [Numerics](../docs/developer/joint-component-numerics.md) and
 [Stage Integration](../docs/developer/joint-stage-integration.md) describe the
-contracts covered by these tests. Full CTest covers adaptive sweep budgets,
+contracts covered by these tests. Full CTest covers convergence,
 conditioning, strict local certificates, projected width KKT, endpoint/replay,
 rank/near-singular recovery, persistence, Halo/peeling and workflow behavior.
 The Eigen scope test group sets its required two-thread environment.

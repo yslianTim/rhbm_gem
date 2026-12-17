@@ -30,8 +30,8 @@ features::AcceptedJointSignal PrepareJointSignal(const JointAnalysisResult & joi
         !normalization->requested || !normalization->applied || !std::isfinite(normalization->divisor) ||
         normalization->divisor <= 0. || !metadata.software || !solver ||
         solver->contract_version != JointSolverProvenanceContractVersion || solver->sparse_backend != "EIGEN" ||
-        solver->search_method != "gauss-seidel-bcd" || solver->bcd_policy_version != BcdPolicyContractVersion ||
-        solver->bcd_core_atoms != 12 || solver->bcd_maximum_sweeps != 300 || solver->bcd_order != "forward" ||
+        solver->search_method != "gauss-seidel-bcd" || !HasSupportedBcdSweepPolicy(*solver) ||
+        solver->bcd_core_atoms != 12 || solver->bcd_order != "forward" ||
         solver->bcd_local_search != BcdBoundedLocalSearchName)
         throw std::invalid_argument("Incompatible Joint Model/Map, solver or normalization provenance.");
 

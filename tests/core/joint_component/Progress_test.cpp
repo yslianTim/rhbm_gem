@@ -281,7 +281,7 @@ joint::JointProgressEvent MakeBcdEvent(joint::JointProgressPhase phase)
     event.elapsed_seconds = 12.5;
     event.bcd = joint::JointBcdProgress{
         .sweep = 18,
-        .maximum_sweeps = 200,
+        .maximum_sweeps = 1000,
         .block_solves = 8,
         .accepted_blocks = 3,
         .local_accepted_updates = 5,
@@ -333,7 +333,7 @@ TEST(JointProgressTest, BoundedSyntheticFitUsesBcdContract)
     EXPECT_EQ(actual.solver_provenance.bcd_core_atoms, 12u);
     EXPECT_EQ(actual.solver_provenance.bcd_policy_version,
         rhbm_gem::BcdPolicyContractVersion);
-    EXPECT_EQ(actual.solver_provenance.bcd_maximum_sweeps, 300u);
+    EXPECT_EQ(actual.solver_provenance.bcd_maximum_sweeps, 1000u);
     EXPECT_EQ(actual.solver_provenance.bcd_order, "forward");
     EXPECT_EQ(actual.solver_provenance.bcd_local_search, "active-set-lm");
     EXPECT_EQ(actual.RuntimeConvergence(), expected.RuntimeConvergence());
@@ -357,7 +357,7 @@ TEST(JointProgressTest, BcdUsesConfiguredQualifiedDefaults)
     EXPECT_EQ(fit.solver_provenance.bcd_core_atoms,12u);
     EXPECT_EQ(fit.solver_provenance.bcd_policy_version,
         rhbm_gem::BcdPolicyContractVersion);
-    EXPECT_EQ(fit.solver_provenance.bcd_maximum_sweeps,300u);
+    EXPECT_EQ(fit.solver_provenance.bcd_maximum_sweeps,1000u);
     EXPECT_EQ(fit.solver_provenance.bcd_order,"forward");
     EXPECT_EQ(fit.solver_provenance.bcd_local_search,"active-set-lm");
     ASSERT_TRUE(fit.assembled_state);
@@ -466,6 +466,7 @@ TEST(JointProgressTest, InfoProgressIsCompactAndThrottlesAcceptedUpdateRefreshes
 
     EXPECT_EQ(CountOccurrences(stdout_text, "\r"), 4u);
     EXPECT_EQ(CountOccurrences(stdout_text, "obj="), 5u); // Four progress rows and the summary.
+    EXPECT_EQ(CountOccurrences(stdout_text, "sweep=18/1000"), 4u);
     EXPECT_EQ(CountOccurrences(stdout_text, "ac-kkt="), 4u);
     EXPECT_EQ(CountOccurrences(stdout_text, "eta-grad="), 4u);
     EXPECT_EQ(CountOccurrences(stdout_text, "eta-projected-kkt=4.000e-07"), 4u);

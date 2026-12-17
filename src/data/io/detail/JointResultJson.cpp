@@ -571,8 +571,7 @@ void ValidateMetadata(const JointAnalysisMetadata & m)
             p.contract_version==std::optional<std::string>{std::string(JointSolverProvenanceContractVersion)} &&
             p.sparse_backend==std::optional<std::string>{"EIGEN"} &&
             p.bcd_core_atoms==std::optional<std::size_t>{12} &&
-            p.bcd_policy_version==std::optional<std::string>{std::string(BcdPolicyContractVersion)} &&
-            p.bcd_maximum_sweeps==std::optional<std::size_t>{300} &&
+            HasSupportedBcdSweepPolicy(p) &&
             p.bcd_order==std::optional<std::string>{"forward"} &&
             p.bcd_local_search==std::optional<std::string>{std::string(BcdBoundedLocalSearchName)},
             "invalid current BCD provenance");

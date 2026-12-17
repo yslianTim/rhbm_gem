@@ -400,8 +400,8 @@ TEST(JointComponentPartialSelectionTest, CopyAndMoveCapturePreserveComponentPers
     auto & unqualified_component=unqualified_fit.components.front();
     unqualified_component.search_completed=false;
     unqualified_component.stop_reason="block-sweep-budget";
-    unqualified_component.search_sweeps=200;
-    unqualified_component.endpoint_certification_sweep=200;
+    unqualified_component.search_sweeps=1000;
+    unqualified_component.endpoint_certification_sweep=1000;
     unqualified_component.state.reset();
     ASSERT_TRUE(unqualified_component.candidate_diagnostic);
     unqualified_component.candidate_diagnostic->certification_status=rhbm_gem::JointCheckStatus::Unavailable;

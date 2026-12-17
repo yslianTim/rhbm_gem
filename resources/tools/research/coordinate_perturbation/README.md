@@ -1,6 +1,6 @@
 # Atomic Coordinate Perturbation Sensitivity Analysis
 
-本研究使用 9KAY 的 mmCIF label chain A（auth chain Aa）與 emd_62216_rawmap.map。目標為 1,257 顆原子，包含 C 789、N 229、O 233、S 6。研究以 [正式驗收資料](../../../../docs/developer/element-prediction-acceptance.json) 的 v10 模型和校準值為準，實驗條件與檔案指紋見 [study_manifest.json](study_manifest.json)。每組結果寫入 `output/coordinate_perturbation_v10/9KAY/`。
+本研究使用 9KAY 的 mmCIF label chain A（auth chain Aa）與 emd_62216_rawmap.map。目標為 1,257 顆原子，包含 C 789、N 229、O 233、S 6。研究以 [正式驗收資料](../../../../docs/developer/element-prediction-acceptance.json) 的 v10 模型和校準值為準，實驗條件與檔案指紋見 [study_manifest.json](study_manifest.json)。使用目前的 BCD v3 求解政策，結果寫入 `output/coordinate_perturbation_v10_bcd_v3/9KAY/`。
 
 固定 26 組，包含一次原始對照及每軸 σ = 0.01、0.02、0.03、0.04、0.05 Å 各五次擾動（seed 188–192）。各組使用同一份 Global-15 及逐類 LORO 門檻，無依擾動強度切換的規則。
 
@@ -23,13 +23,13 @@ python3.11 "$D/plot_sensitivity.py"
 python3.11 "$D/verify_study.py" "$HOME/data/test_set/9KAY.cif"
 ```
 
-若已有原始 9KAY 研究快照，在首次執行 runner 時改用下列命令，其餘步驟相同。
+若已有符合新版政策及核准建置的 9KAY 研究快照並另存於封存目錄，在首次執行 runner 時改用下列命令，其餘步驟相同。
 
 ```sh
-python3.11 "$D/run_sensitivity_study.py" "$HOME/data/test_set" --reuse-jce output/coordinate_perturbation/9KAY
+python3.11 "$D/run_sensitivity_study.py" "$HOME/data/test_set" --reuse-jce "$HOME/archive/9KAY_bcd_v3"
 ```
 
-重播會從原始座標重建擾動輸入，檢查每份模型與 map 的 SHA-256、選鏈、求解政策、核准的歷史建置指紋、數值認證和 SQLite 指紋。新目錄只連結既有快照，請保留原目錄。舊預測不會複製，v10 對可用組重新分類，未通過的組保留停止原因。無快照時省略 --reuse-jce，會逐次執行完整 JCE。舊版比較工具、模型及重現指令保存在 Git 版本 `f2658a20`。
+重播會從原始座標重建擾動輸入，檢查每份模型與 map 的 SHA-256、選鏈、求解政策、核准的歷史建置指紋、數值認證和 SQLite 指紋。新目錄只連結既有快照，請保留原目錄。舊預測不會複製，v10 對可用組重新分類，未通過的組保留停止原因。無快照時省略 --reuse-jce，會重新執行完整 JCE。舊版比較工具、模型及重現指令保存在 Git 版本 `f2658a20`。
 
 重跑相同命令時會檢查既有輸入、執行命令及快照指紋。若程序中斷留下沒有執行紀錄的 SQLite，請先將該組資料夾移至別處保存，避免覆寫未驗證資料。runner 與分析程式支援 `--pilot`，pilot 與完整研究共用 seed 188 的快照。分析程式重建相同名稱的彙總表，完整研究後再次執行 pilot 分析會將彙總範圍縮小。
 
@@ -59,7 +59,7 @@ python3.11 "$D/perturb_atomic_model.py" --input 9KAY.cif --output 9KAY_sigma_0.0
 
 ## v10 的 K 值比較
 
-此研究固定採用驗收 JSON 的 `knn_study.runs` 內列出的 29 份 SQLite 快照與對應 v9 預測。需保留本機封存資料夾 `output/coordinate_perturbation_v9/9KAY` 、`output/coordinate_perturbation/{8DQV,7UUR}/baseline` 和 `output/element-v9/{8DQV,7UUR,9EVX}`。Git 版本 `71654163` 保存原模型與設定。重播前檢查快照和原始 CSV 的 SHA-256。上面的 9KAY v10 重播完成後，在同一工作目錄及環境執行下列命令。四組基準的 CLI 輸出需使用空目錄，已有結果時可跳過迴圈。
+此研究固定採用驗收 JSON 的 `knn_study.runs` 內列出的 29 份 SQLite 快照與對應 v9 預測。需保留本機封存資料夾 `output/coordinate_perturbation_v9/9KAY` 、`output/coordinate_perturbation/{8DQV,7UUR}/baseline` 和 `output/element-v9/{8DQV,7UUR,9EVX}`。Git 版本 `71654163` 保存原模型與設定。重播前檢查快照和原始 CSV 的 SHA-256。此處使用舊政策的封存推論及診斷 `output/coordinate_perturbation_v10/9KAY`，可由 Git 版本 `79b1c0e1` 重現。在同一工作目錄及環境執行下列命令。四組基準的 CLI 輸出需使用空目錄，已有結果時可跳過迴圈。
 
 ```sh
 V=output/element-v10

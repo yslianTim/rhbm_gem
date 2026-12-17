@@ -23,7 +23,16 @@ struct JointSolverProvenance
     std::optional<std::size_t> bcd_maximum_sweeps;
 };
 inline constexpr std::string_view JointSolverProvenanceContractVersion="joint-solver-provenance-v6";
-inline constexpr std::string_view BcdPolicyContractVersion="gauss-seidel-bcd-production-v1";
+inline constexpr std::string_view BcdPolicyContractVersion="gauss-seidel-bcd-production-v3";
+
+// Retain the exact policy/limit pair when reading archived estimates.
+inline bool HasSupportedBcdSweepPolicy(const JointSolverProvenance & solver)
+{
+    return (solver.bcd_policy_version==BcdPolicyContractVersion && solver.bcd_maximum_sweeps==1000) ||
+        (solver.bcd_policy_version=="gauss-seidel-bcd-production-v2" && solver.bcd_maximum_sweeps==500) ||
+        (solver.bcd_policy_version=="gauss-seidel-bcd-production-v1" && solver.bcd_maximum_sweeps==300);
+}
+
 inline constexpr std::string_view BcdBoundedLocalSearchName="active-set-lm";
 struct JointAnalysisMetadata
 {

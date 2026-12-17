@@ -200,7 +200,6 @@ set(JOINT_COMPONENT_WORKFLOW_TEST_SOURCES
 set(JOINT_COMPONENT_NUMERICAL_TEST_SOURCES
     core/joint_component/InitialStage_test.cpp
     core/joint_component/GaussSeidelBcd_test.cpp
-    core/joint_component/ComponentSweepBudget_test.cpp
     core/joint_component/LocalConditioning_test.cpp
     core/joint_component/Numerics_test.cpp
     core/joint_component/WidthCalibration_test.cpp

@@ -156,13 +156,10 @@ The `strict-v2` thresholds are `1e-10` and `1e-12`, respectively.
 Confirmation needs at least two completed sweeps and a confirming sweep
 without block failures.
 
-The budget is 200 sweeps with a hard cap of 300. At the nominal limit,
-the last 20 values of `q = max(AC_KKT/1e-7, width_KKT/1e-9)` must all be
-finite and nonnegative, with no pending recovery. Extend only when the best
-of the latest ten is at most 10 and at most 95% of the earlier ten's best,
-which must exceed 1. The extension continues the same state and policy.
-Budget exhaustion can report `block-sweep-budget`,
-`block-hard-sweep-budget`, or `block-recovery-sweep-budget`.
+Each component runs at most 1,000 sweeps. Search stops early on a
+qualified stationary endpoint or a terminal failure. At exhaustion the
+solver reports `block-recovery-sweep-budget` for unresolved recovery and
+`block-sweep-budget` otherwise, subject to the final certification below.
 
 Endpoint Verification evaluates the accepted coefficients and widths.
 Independent Replay separately traverses recorded supports to verify
@@ -211,9 +208,8 @@ explicit reasons. Publication and
 - [ComponentOrchestration.cpp](../../src/core/estimator/joint_component/ComponentOrchestration.cpp),
   [ComponentAssembly.cpp](../../src/core/estimator/joint_component/ComponentAssembly.cpp),
   [GaussSeidelBcd.cpp](../../src/core/estimator/joint_component/GaussSeidelBcd.cpp),
-  [BcdPolicy.hpp](../../src/core/estimator/joint_component/BcdPolicy.hpp) and
-  [ComponentSweepBudget.hpp](../../src/core/estimator/joint_component/ComponentSweepBudget.hpp)
-  own execution, assembly, production settings and budget decisions.
+  and [BcdPolicy.hpp](../../src/core/estimator/joint_component/BcdPolicy.hpp)
+  own execution, assembly and production settings.
 - [Numerics.cpp](../../src/core/estimator/joint_component/Numerics.cpp),
   [BoundedLmDriver.hpp](../../src/core/estimator/joint_component/BoundedLmDriver.hpp)
   and [ResourceWork.cpp](../../src/core/estimator/joint_component/ResourceWork.cpp)

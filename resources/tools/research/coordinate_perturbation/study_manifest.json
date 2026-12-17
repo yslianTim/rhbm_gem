@@ -29,8 +29,8 @@
     "contract_version": "joint-solver-provenance-v6",
     "sparse_backend": "EIGEN",
     "bcd_core_atoms": 12,
-    "bcd_policy_version": "gauss-seidel-bcd-production-v1",
-    "bcd_maximum_sweeps": 300,
+    "bcd_policy_version": "gauss-seidel-bcd-production-v3",
+    "bcd_maximum_sweeps": 1000,
     "bcd_order": "forward",
     "bcd_local_search": "active-set-lm"
   },
@@ -38,7 +38,6 @@
   "model_sha256": "aa74acbdf36fd3f0a04cce2ee0e51431ae8197423fc0b96c6d2c02d3b351d2ee",
   "output_labels_sha256": "5ead52c3aae419465fe6b082bedf5b51dacd503c9c90271c926d038d91214e89",
   "replay_builds": [
-    "6c2b87609dc98ac7705780c42c56c72ac0e96d216008688b33e64a2183df981f",
-    "b89ae2cb5b53c7f5d42aa25de57be0f19138eb418168d951c7b3ec4e5e76e2fc"
+    "f7e80252d5d933b09eba8496c1a05fde8fdb1a345278dbca68a315201da32394"
   ]
 }

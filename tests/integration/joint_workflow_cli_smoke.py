@@ -105,8 +105,8 @@ def main() -> int:
             "contract_version": "joint-solver-provenance-v6",
             "sparse_backend": "EIGEN",
             "bcd_core_atoms": 12,
-            "bcd_policy_version": "gauss-seidel-bcd-production-v1",
-            "bcd_maximum_sweeps": 300,
+            "bcd_policy_version": "gauss-seidel-bcd-production-v3",
+            "bcd_maximum_sweeps": 1000,
             "bcd_order": "forward",
             "bcd_local_search": "active-set-lm",
         }
@@ -149,7 +149,7 @@ def main() -> int:
             assert component["search_completed"]
             assert component["state"] is not None
             assert component["stop_reason"] == "block-stationary"
-            assert 0 < component["search_sweeps"] <= 300
+            assert 0 < component["search_sweeps"] <= 1000
             diagnostic = component["candidate_diagnostic"]
             assert diagnostic["convergence_criteria_id"] == "practical-v2"
             assert diagnostic["global_ac_kkt_threshold"] == 1e-7

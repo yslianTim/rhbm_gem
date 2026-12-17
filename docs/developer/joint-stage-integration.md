@@ -275,7 +275,9 @@ and exports replacement parameters in dedicated reconstruction columns.
 
 Every saved Joint result, including pre-search failures, requires the
 configured solver identity. The reader rejects missing, unknown or mixed
-solver fields. Results that reach the solver require passing
+solver fields. New fits record the v3 policy and 1,000 sweeps. Archived
+v1 and v2 estimates remain readable with their respective original limits
+of 300 and 500 sweeps. Results that reach the solver require passing
 `global-width-calibration` evidence with policy `global-initial-stage-q50-k4`,
 the qualified Output donor count in the reason, the donor median as the
 value and `4 × q50` as the threshold. The codec validates the policy and
@@ -287,8 +289,8 @@ threshold and checks each saved endpoint and candidate against that bound.
   "contract_version": "joint-solver-provenance-v6",
   "sparse_backend": "EIGEN",
   "bcd_core_atoms": 12,
-  "bcd_policy_version": "gauss-seidel-bcd-production-v1",
-  "bcd_maximum_sweeps": 300,
+  "bcd_policy_version": "gauss-seidel-bcd-production-v3",
+  "bcd_maximum_sweeps": 1000,
   "bcd_order": "forward",
   "bcd_local_search": "active-set-lm"
 }

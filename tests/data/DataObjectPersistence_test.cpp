@@ -465,7 +465,7 @@ rg::JointAnalysisResult CurrentJointExample(bool with_halo=true)
     solver.contract_version=std::string(rg::JointSolverProvenanceContractVersion);
     solver.sparse_backend="EIGEN";
     solver.bcd_policy_version=std::string(rg::BcdPolicyContractVersion);
-    solver.bcd_maximum_sweeps=300;
+    solver.bcd_maximum_sweeps=1000;
     solver.bcd_order="forward";
     solver.bcd_local_search=std::string(rg::BcdBoundedLocalSearchName);
     result.atom_ids=with_halo ? std::vector<std::string>{"1","2"} : std::vector<std::string>{"1"};
@@ -889,7 +889,7 @@ TEST(DataObjectPersistenceTest, JointSolverProvenanceRoundTripsAndMissingFieldIs
     EXPECT_EQ(decoded.metadata.solver->bcd_core_atoms,12u);
     EXPECT_EQ(decoded.metadata.solver->bcd_local_search,"active-set-lm");
     EXPECT_EQ(decoded.metadata.solver->contract_version,"joint-solver-provenance-v6");
-    EXPECT_EQ(decoded.metadata.solver->bcd_policy_version,"gauss-seidel-bcd-production-v1");
+    EXPECT_EQ(decoded.metadata.solver->bcd_policy_version,"gauss-seidel-bcd-production-v3");
 
     auto old=boost::json::parse(io::Encode(bcd)).as_object();
     old.at("metadata").as_object().erase("solver");
@@ -926,7 +926,7 @@ TEST(DataObjectPersistenceTest, BcdFailureEvidenceAndSweepCountsRoundTrip)
         "resource-limit:bcd-preparation:size-overflow",
         "resource-limit:bcd-preparation:estimated-peak-exceeds-budget",
         "invalid-width-upper-bound","invalid-global-width-bound","bounded-initial-width-infeasible",
-        "block-stationary","block-sweep-budget","block-hard-sweep-budget","block-recovery-sweep-budget",
+        "block-stationary","block-sweep-budget","block-recovery-sweep-budget",
         "block-recovery-exhausted","block-inner-invalid","block-cache-replay-failed",
         "block-objective-replay-failed","invalid-primary",
         "resource-limit:endpoint-verification:estimated-peak-exceeds-budget"})
@@ -956,7 +956,7 @@ TEST(DataObjectPersistenceTest, CurrentBcdSolverProvenanceRoundTrips)
     bcd_provenance.contract_version=rg::JointSolverProvenanceContractVersion;
     bcd_provenance.sparse_backend="EIGEN";
     bcd_provenance.bcd_policy_version=rg::BcdPolicyContractVersion;
-    bcd_provenance.bcd_maximum_sweeps=300;
+    bcd_provenance.bcd_maximum_sweeps=1000;
     bcd_provenance.bcd_order="forward";
     bcd_provenance.bcd_local_search="active-set-lm";
     bcd.metadata.solver=bcd_provenance;
@@ -971,7 +971,7 @@ TEST(DataObjectPersistenceTest, CurrentBcdSolverProvenanceRoundTrips)
     ASSERT_TRUE(bcd_decoded.metadata.solver);
     EXPECT_EQ(bcd_decoded.metadata.solver->contract_version,rg::JointSolverProvenanceContractVersion);
     EXPECT_EQ(bcd_decoded.metadata.solver->sparse_backend,"EIGEN");
-    EXPECT_EQ(bcd_decoded.metadata.solver->bcd_maximum_sweeps,300u);
+    EXPECT_EQ(bcd_decoded.metadata.solver->bcd_maximum_sweeps,1000u);
     EXPECT_EQ(bcd_decoded.metadata.solver->bcd_order,"forward");
     EXPECT_EQ(bcd_decoded.metadata.solver->bcd_local_search,"active-set-lm");
 
@@ -995,7 +995,7 @@ TEST(DataObjectPersistenceTest, MalformedCurrentSolverProvenanceIsRejected)
     provenance.contract_version=rg::JointSolverProvenanceContractVersion;
     provenance.sparse_backend="EIGEN";
     provenance.bcd_policy_version=rg::BcdPolicyContractVersion;
-    provenance.bcd_maximum_sweeps=300;
+    provenance.bcd_maximum_sweeps=1000;
     provenance.bcd_order="forward";
     provenance.bcd_local_search="active-set-lm";
     bcd.metadata.solver=provenance;
@@ -1006,6 +1006,18 @@ TEST(DataObjectPersistenceTest, MalformedCurrentSolverProvenanceIsRejected)
     old_policy["bcd_maximum_sweeps"]=200;
     EXPECT_THROW(io::Decode(boost::json::serialize(historical)),std::invalid_argument);
     old_policy["bcd_maximum_sweeps"]=300;
+    EXPECT_THROW(io::Decode(boost::json::serialize(historical)),std::invalid_argument);
+    old_policy["bcd_policy_version"]="gauss-seidel-bcd-production-v3";
+    EXPECT_THROW(io::Decode(boost::json::serialize(historical)),std::invalid_argument);
+    old_policy["bcd_policy_version"]="gauss-seidel-bcd-production-v1";
+    const auto archived=io::Decode(boost::json::serialize(historical));
+    EXPECT_EQ(archived.metadata.solver->bcd_maximum_sweeps,300u);
+    EXPECT_EQ(archived.metadata.solver->bcd_policy_version,"gauss-seidel-bcd-production-v1");
+    old_policy["bcd_maximum_sweeps"]=500;
+    EXPECT_THROW(io::Decode(boost::json::serialize(historical)),std::invalid_argument);
+    old_policy["bcd_policy_version"]="gauss-seidel-bcd-production-v2";
+    EXPECT_EQ(io::Decode(boost::json::serialize(historical)).metadata.solver->bcd_maximum_sweeps,500u);
+    old_policy["bcd_maximum_sweeps"]=1000;
     EXPECT_THROW(io::Decode(boost::json::serialize(historical)),std::invalid_argument);
 
     auto malformed=boost::json::parse(io::Encode(bcd)).as_object();

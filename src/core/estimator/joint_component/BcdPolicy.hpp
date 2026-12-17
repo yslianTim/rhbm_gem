@@ -12,8 +12,7 @@ struct BcdSearchPolicy;
 #endif
 
 inline constexpr std::size_t ProductionBcdCoreAtoms{ 12 };
-inline constexpr std::size_t ProductionBcdNominalSweeps{ 200 };
-inline constexpr std::size_t ProductionBcdMaximumSweeps{ 300 };
+inline constexpr std::size_t ProductionBcdMaximumSweeps{ 1000 };
 
 // Component execution supplies the calibrated width bound and failure-log identity.
 // Block search settings remain in BcdSearchPolicy.

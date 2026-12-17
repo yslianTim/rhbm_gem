@@ -6,7 +6,7 @@ import numpy as np
 import pandas as pd
 
 from analyze_knn_sweep import CNO, DEST, KS, decisions
-from run_sensitivity_study import MODEL, OUT, REF, sha
+from run_sensitivity_study import ARCHIVE, MODEL, REF, sha
 
 
 def verify():
@@ -33,7 +33,7 @@ def verify():
             digest = sha(deployed / 'j4' / name)
             assert digest == sha(deployed / 'j1' / name) == REF['verification']['regression_replay'][pdb]['v10_csv']
             if pdb == '9KAY':
-                assert digest == sha(OUT / 'baseline' / name)
+                assert digest == sha(ARCHIVE / 'baseline' / name)
         frame = pd.read_csv(DEST / (stem + '.csv'), index_col='serial')
         d = frame[frame.neighbors.notna()]
         ids = np.array([np.fromstring(row.strip(), sep=' ', dtype=int) for row in d.neighbors])
@@ -54,7 +54,7 @@ def verify():
             samples += 1
         total += len(d)
         if pdb == '9KAY':
-            folder = OUT / (stem[5:] if seed else 'baseline')
+            folder = ARCHIVE / (stem[5:] if seed else 'baseline')
         else:
             folder = DEST / pdb / 'j4'
         frame['truth'] = frame.Z.map({6: 'C', 7: 'N', 8: 'O'}).fillna('Other')
