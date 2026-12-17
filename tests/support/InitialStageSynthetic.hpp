@@ -36,13 +36,16 @@ inline std::unique_ptr<rhbm_gem::MapObject> InitialStageSyntheticMap(const rhbm_
     auto values=std::make_unique<double[]>(count);
     for (int z=0;z<dims[2];++z) for (int y=0;y<dims[1];++y) for (int x=0;x<dims[0];++x)
     {
-        const std::array<double,3> p{origin[0]+x*spacing,origin[1]+y*spacing,origin[2]+z*spacing};
-        double value=1e-4*std::sin(2.13*x+1.57*y+.73*z);
+        const std::array<double,3> p{std::fma(x,spacing,origin[0]),std::fma(y,spacing,origin[1]),
+            std::fma(z,spacing,origin[2])};
+        double value=1e-4*std::sin(std::fma(.73,z,std::fma(2.13,x,1.57*y)));
         for (std::size_t i=0;i<model.GetAtomList().size();++i)
         {
             const auto q=model.GetAtomList()[i]->GetPosition(); double square=0;
-            for (std::size_t k=0;k<3;++k) square+=(p[k]-q[k])*(p[k]-q[k]);
-            value+=(1.5+.02*static_cast<double>(i))*n::EvaluateKernel(square,.35+.005*static_cast<double>(i),2.5).gaussian;
+            for (std::size_t k=0;k<3;++k) square=std::fma(p[k]-q[k],p[k]-q[k],square);
+            const double amplitude=std::fma(.02,static_cast<double>(i),1.5);
+            const double tau=std::fma(.005,static_cast<double>(i),.35);
+            value=std::fma(amplitude,n::EvaluateKernel(square,tau,2.5).gaussian,value);
         }
         const auto index=static_cast<std::size_t>(x)+static_cast<std::size_t>(dims[0])*(static_cast<std::size_t>(y)+static_cast<std::size_t>(dims[1])*static_cast<std::size_t>(z));
         values[index]=value;

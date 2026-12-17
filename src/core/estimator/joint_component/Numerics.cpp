@@ -23,6 +23,17 @@ void AddCompensatedProduct(double left,double right,double & sum,double & compen
     AddCompensated(product,sum,compensation);
     AddCompensated(std::fma(left,right,-product),sum,compensation);
 }
+
+double ProjectedAcKkt(const Vector & u,const Vector & gradient)
+{
+    // u - P(u - g) is min(u,g) for A >= 0 and g for unconstrained C.
+    // Subtracting g from a large u first can round the whole step away.
+    if(!u.allFinite() || !gradient.allFinite()) return unavailable;
+    double kkt{};
+    for(Eigen::Index k=0;k<u.size();++k)
+        kkt=std::max(kkt,std::abs(k%2 ? gradient(k) : std::min(u(k),gradient(k))));
+    return kkt;
+}
 }
 WidthBoundKkt CalculateWidthBoundKkt(const Vector & eta,const Vector & gradient,const WidthBounds & bounds)
 {
@@ -180,13 +191,13 @@ Certificate CertifyConstrainedAcSolution(const Sparse & x,VectorRef y,const Eige
     const double s=observation_scale>0 ? observation_scale : std::max(1.0,y.norm());
     const Eigen::VectorXd u=norms.array()*beta.array()/s;
     const Eigen::VectorXd gradient=StableTransposeProduct(x,residual).array()/norms.array()/s;
-    Eigen::VectorXd projected=u-gradient; std::vector<Eigen::Index> active_amplitude_atom_indices; bool feasible=true;
+    std::vector<Eigen::Index> active_amplitude_atom_indices; bool feasible=true;
     for (Eigen::Index k=0;k<beta.size();k+=2)
     {
-        feasible &= beta(k)>=0; projected(k)=std::max(0.0,projected(k));
+        feasible &= beta(k)>=0;
         if (beta(k)==0) active_amplitude_atom_indices.push_back(k/2);
     }
-    const double kkt=(u-projected).lpNorm<Eigen::Infinity>();
+    const double kkt=ProjectedAcKkt(u,gradient);
     out.available=true; out.feasible=feasible; out.projected_kkt=kkt; out.kkt_passed=feasible && kkt<=1e-10;
     out.rss=residual.squaredNorm(); out.objective=.5*residual.squaredNorm();
     out.residual_scale=residual.squaredNorm()/static_cast<double>(y.size());
@@ -417,17 +428,15 @@ Evaluation EvaluateStateStreaming(const Domain & domain,VectorRef y,const Vector
     const double certificate_scale=context.scale>0 ? context.scale : std::max(1.0,y.norm());
     const Vector scaled_beta=norms.array()*beta.array()/certificate_scale;
     const Vector scaled_gradient=ac_gradient.array()/norms.array()/certificate_scale;
-    Vector projected=scaled_beta-scaled_gradient;
     Certificate certificate; certificate.evaluated=true;
     bool feasible=true;
     for(Eigen::Index atom=0;atom<eta.size();++atom)
     {
         const Eigen::Index amplitude=2*atom;
         feasible &= beta(amplitude)>=0;
-        projected(amplitude)=std::max(0.0,projected(amplitude));
         if(beta(amplitude)==0) certificate.active_amplitude_atom_indices.push_back(atom);
     }
-    certificate.projected_kkt=(scaled_beta-projected).lpNorm<Eigen::Infinity>();
+    certificate.projected_kkt=ProjectedAcKkt(scaled_beta,scaled_gradient);
     certificate.available=true; certificate.feasible=feasible;
     certificate.kkt_passed=feasible && certificate.projected_kkt<=1e-10;
     certificate.rss=out.residual.squaredNorm(); certificate.objective=.5*certificate.rss;
@@ -502,9 +511,7 @@ TrustEvidence CheckReplay(const Domain & domain,VectorRef y,const Evaluation & e
     for (Eigen::Index k=0;k<e.x.cols();++k) norms(k)=e.x.col(k).norm();
     const Vector u=norms.array()*e.beta.array()/scale;
     const Vector gradient=StableTransposeProduct(e.x,replay_residual).array()/norms.array()/scale;
-    Vector projected=u-gradient;
-    for (Eigen::Index k=0;k<e.beta.size();k+=2) projected(k)=std::max(0.0,projected(k));
-    const double kkt=(u-projected).lpNorm<Eigen::Infinity>();
+    const double kkt=ProjectedAcKkt(u,gradient);
     Vector eta_gradient=Vector::Zero(e.eta.size());
     for (Eigen::Index a=0;a<e.eta.size();++a)
     {
@@ -666,13 +673,12 @@ IndependentReplayEvidence CheckIndependentReplay(const Domain & domain,VectorRef
 
     const Vector scaled_beta=column_norms.array()*e.beta.array()/scale;
     const Vector scaled_gradient=ac_gradient.array()/column_norms.array()/scale;
-    Vector projected=scaled_beta-scaled_gradient;
     bool feasible=true;
     for(Eigen::Index atom=0;atom<atoms;++atom)
-    {feasible &= e.beta(2*atom)>=0; projected(2*atom)=std::max(0.0,projected(2*atom));}
+        feasible &= e.beta(2*atom)>=0;
     out.available=true; out.valid=true; out.feasible=feasible;
     out.primary_ac_kkt=e.certificate.projected_kkt;
-    out.independent_ac_kkt=(scaled_beta-projected).lpNorm<Eigen::Infinity>();
+    out.independent_ac_kkt=ProjectedAcKkt(scaled_beta,scaled_gradient);
     out.primary_eta_gradient=e.gradient.lpNorm<Eigen::Infinity>();
     out.independent_eta_gradient=eta_gradient.lpNorm<Eigen::Infinity>();
     if(policy.width_bounds.upper)

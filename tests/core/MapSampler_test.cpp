@@ -112,6 +112,11 @@ TEST(MapSamplerTest, GridSamplerProducesMapSamples)
     EXPECT_DOUBLE_EQ(0.5, sampling_data.front().point.position.at(2));
 }
 
+TEST(MapSamplerTest, CubicInterpolationPreservesLinearRampRounding)
+{
+    EXPECT_EQ(detail::CubicInterpolate(.1, .2, .3, .4, .4), .24);
+}
+
 TEST(MapSamplerTest, SpiralAtomSamplesUseInitialStageMaskAndTricubicResponses)
 {
     auto map{ MakeMapObject() };

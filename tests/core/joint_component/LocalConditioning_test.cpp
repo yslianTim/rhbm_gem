@@ -79,10 +79,23 @@ TEST(JointLocalConditioningTest, ExactSingularityIsReportedWithoutInventingACond
     EXPECT_FALSE(result.evidence.free_ac_condition);
     EXPECT_EQ(result.evidence.free_ac_status,"rank-deficient");
     EXPECT_EQ(result.evidence.conditioning_classification,"Singular");
-    ASSERT_TRUE(result.evidence.projected_width_rank);
-    EXPECT_EQ(*result.evidence.projected_width_rank,2u);
-    EXPECT_TRUE(result.evidence.projected_width_condition);
     EXPECT_NE(result.evidence.profile_status,"full-rank");
+
+    // Projection removes the charge derivative. The remaining columns are
+    // proportional up to roundoff, so the second singular value straddles the cutoff.
+    const auto & e=result.evidence;
+    ASSERT_TRUE(e.projected_width_sigma_min && e.projected_width_sigma_max);
+    const double threshold=5*std::numeric_limits<double>::epsilon()*e.projected_width_sigma_max.value();
+    EXPECT_EQ(e.projected_width_rank_threshold,threshold);
+    EXPECT_TRUE(e.projected_width_threshold_sensitive.value_or(false));
+    const bool full_rank=*e.projected_width_sigma_min>threshold;
+    EXPECT_EQ(e.projected_width_rank,full_rank ? 2u : 1u);
+    EXPECT_EQ(e.projected_width_condition.has_value(),full_rank);
+
+    beta<<1.,.2,1.,.2;
+    const auto identical=Assess(domain,y,eta,beta,context);
+    EXPECT_EQ(identical.evidence.projected_width_rank,1u);
+    EXPECT_FALSE(identical.evidence.projected_width_condition);
 }
 
 TEST(JointLocalConditioningTest, FullRankButIllConditionedBlockIsClassifiedSeparately)

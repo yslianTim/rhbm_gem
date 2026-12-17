@@ -911,6 +911,9 @@ TEST(PureHaloSupportExclusionTest, QualifiedAssemblyFeedsEveryDownstreamStage)
     auto snapshot=core::CaptureJointAnalysisResult(std::move(bounded_fit));
     ASSERT_TRUE(IsQualifiedJointAnalysisResult(snapshot));
     core::detail::JointPostprocessingMetrics metrics;
+    const auto keys=fixture.model.GetAnalysisView().CollectAtomGroupKeys();
+    ASSERT_FALSE(keys.empty());
+    for(auto key:keys) fixture.model.EditAnalysis().SetAtomGroupAlphaG(key,.25);
     ASSERT_NO_THROW(core::detail::CompletePotentialFittingWorkflow(
         fixture.map,fixture.model,*fit.problem,std::move(snapshot),options,metrics));
     const auto result=fixture.model.GetAnalysisView().GetJointResult();
@@ -934,7 +937,14 @@ TEST(PureHaloSupportExclusionTest, QualifiedAssemblyFeedsEveryDownstreamStage)
         EXPECT_TRUE(target.GetPostJointLocalResult());
     }
     EXPECT_GT(metrics.local_mdpde_fitting_seconds,0.0);
-    EXPECT_GT(metrics.group_alpha_training_seconds,0.0);
+    // No group qualifies for training, so the default alpha can return within one clock tick.
+    EXPECT_TRUE(std::isfinite(metrics.group_alpha_training_seconds));
+    EXPECT_GE(metrics.group_alpha_training_seconds,0.0);
+    for(auto key:keys)
+    {
+        EXPECT_EQ(fixture.model.GetAnalysisView().GetAtomAlphaG(key),0.0);
+        EXPECT_TRUE(fixture.model.GetAnalysisView().GetGroupParameterSummary(key));
+    }
 }
 
 TEST(PureHaloSupportExclusionTest, SkipsDownstreamWhenJointQualificationFails)

@@ -36,9 +36,10 @@ inline constexpr auto CubicInterpolate = [](double p0, double p1, double p2, dou
     {
         double a0{ p1 };
         double a1{ 0.5 * (p2 - p0) };
-        double a2{ 0.5 * (-p3 + 4.0 * p2 - 5.0 * p1 + 2.0 * p0) };
-        double a3{ 0.5 * (p3 - 3.0 * p2 + 3.0 * p1 - p0) };
-        return a3 * t * t * t + a2 * t * t + a1 * t + a0;
+        // Keep the same rounding order for scalar and vectorized stencils.
+        double a2{ 0.5 * std::fma(2.0, p0, std::fma(-5.0, p1, std::fma(4.0, p2, -p3))) };
+        double a3{ 0.5 * (std::fma(3.0, p1, std::fma(-3.0, p2, p3)) - p0) };
+        return std::fma(a1, t, std::fma(a3 * t * t, t, a2 * t * t)) + a0;
     };
 
 

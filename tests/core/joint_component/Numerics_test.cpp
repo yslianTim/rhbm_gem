@@ -5,6 +5,7 @@
 #include "core/estimator/joint_component/ConstrainedAcLeastSquares.hpp"
 #include "core/estimator/joint_component/CompactSvd.hpp"
 #include "core/estimator/joint_component/Problem.hpp"
+#include "support/JointNumericalBaseline.hpp"
 #include "support/JointSyntheticWorkload.hpp"
 #include "support/JointTestNumerics.hpp"
 #include <array>
@@ -507,6 +508,24 @@ TEST(JointComponentNumericsTest, SparseConstrainedSolvePreservesInteriorBoundary
     EXPECT_FALSE(rejected.valid); EXPECT_EQ(rejected.reason,"rank-deficient"); EXPECT_EQ(rejected.rank,3);
 }
 
+TEST(JointComponentNumericsTest, AcCertificatePreservesSubUlpGradientsOnLargeCoefficients)
+{
+    // Both columns have unit norm. The prediction cancels exactly, so each
+    // gradient equals -y even when subtracting it from beta rounds back to beta.
+    Matrix x=Matrix::Zero(3,2);
+    x(0,0)=x(0,1)=1.;
+    const n::Sparse sparse=x.sparseView();
+    const Vector beta=(Vector(2)<<0x1p23,-0x1p23).finished();
+    for(double residual:{-0x1p-33,0x1p-33,0x1p-34})
+    {
+        const Vector y=(Vector(3)<<-residual,0.,0.).finished();
+        const auto certificate=n::CertifyConstrainedAcSolution(sparse,y,beta);
+        ASSERT_TRUE(certificate.available);
+        EXPECT_EQ(certificate.projected_kkt,std::abs(residual));
+        EXPECT_EQ(certificate.kkt_passed,std::abs(residual)<=1e-10);
+    }
+}
+
 TEST(JointComponentNumericsTest, ConstrainedAcLeastSquaresPreservesRecordedNumericalBaseline)
 {
     namespace n=p::runtime;
@@ -590,16 +609,27 @@ TEST(JointComponentNumericsTest, ConstrainedAcLeastSquaresPreservesRecordedNumer
     EXPECT_LT(large_certificate.objective,1e-27);
     EXPECT_LT(large_certificate.projected_kkt,2e-16);
 
-    struct RefinementBaseline {double delta,a,c,b,d,objective,kkt; std::size_t successes,failures; int solves;};
-    const std::array<RefinementBaseline,4> refinement_baselines{{
-        {1e-8,1000000.001636615,-1000000.001636615,.39999999996198982,-.19999999997244269,
-            2.9245477447186279e-20,7.0582428790544327e-11,1,0,5},
+    // The first and third candidates used to pass because u-(u-g) rounded to zero.
+    // Exact projection of the returned binary64 solutions passes only for delta=1e-10.
+    struct RefinementBaseline {double delta,a,c,b,d,objective,kkt; int solves;};
+    using Cases=std::array<RefinementBaseline,4>;
+    const auto refinement_baselines=joint_component_test::gcc16_darwin_arm64_release ? Cases{{
+        {1e-8,1000000.0223143114,-1000000.0223143109,.39999999973270534,-.1999999995335465,
+            1.9491201373643165e-19,2.8519405680775556e-10,9},
+        {1e-10,999999.86950177175,-999999.86950177175,.40000000000915253,-.20000000001303686,
+            1.2527616680914018e-20,1.964443692959528e-11,3},
+        {1e-12,1000297.6873187263,-1000297.6873187256,.39999999964106625,-.19999999934243062,
+            5.1658223148618712e-19,6.2497386681103525e-10,9},
+        {1e-14,1017229.3508144574,-1017229.3508144571,.39999999977817008,-.19999999958902234,
+            1.3894278693503177e-19,1.8701651502459929e-10,1}}} : Cases{{
+        {1e-8,1000000.0226409145,-1000000.0226409143,.39999999975315792,-.19999999952590036,
+            4.1642235598318632e-19,6.7607571687723309e-10,9},
         {1e-10,999999.86949451349,-999999.86949451349,.40000000000915337,-.20000000001303836,
-            1.2527628537315677e-20,1.9641177573248569e-11,1,0,2},
-        {1e-12,999966.90945700917,-999966.90945700917,.40000000001083835,-.20000000004484161,
-            2.4204223979307309e-20,8.9422913518433234e-11,1,0,2},
+            1.2527628537315677e-20,1.9641176708062788e-11,2},
+        {1e-12,1000293.6200591634,-1000293.6200591626,.39999999963056654,-.19999999933381421,
+            9.9290707367493449e-19,1.0826394565186755e-9,9},
         {1e-14,1015378.31601107,-1015378.3160110699,.39999999977109302,-.19999999958936632,
-            5.232877687860051e-19,9.3132257461547852e-10,0,1,1}}};
+            5.232877687860051e-19,7.9304547062398706e-10,1}}};
     for(const auto & baseline:refinement_baselines)
     {
         constexpr Eigen::Index rows=32;
@@ -618,8 +648,9 @@ TEST(JointComponentNumericsTest, ConstrainedAcLeastSquaresPreservesRecordedNumer
         ASSERT_TRUE(solved.valid); EXPECT_EQ(solved.reason,"solved"); EXPECT_EQ(solved.rank,4);
         EXPECT_EQ(solved.active_set_iterations,1u); EXPECT_EQ(solved.working_set_releases,0);
         EXPECT_EQ(solved.refinement_eligibility_count,1u); EXPECT_EQ(solved.refinement_trigger_count,1u);
-        EXPECT_EQ(solved.refinement_success_count,baseline.successes);
-        EXPECT_EQ(solved.refinement_failure_count,baseline.failures);
+        const bool passes=baseline.delta==1e-10;
+        EXPECT_EQ(solved.refinement_success_count,passes ? 1u : 0u);
+        EXPECT_EQ(solved.refinement_failure_count,passes ? 0u : 1u);
         EXPECT_EQ(solved.refinement_factorizations,1u); EXPECT_EQ(solved.solves,baseline.solves);
         EXPECT_TRUE(relative_match(solved.beta(0),baseline.a,1e-12));
         EXPECT_TRUE(relative_match(solved.beta(1),baseline.c,1e-12));
@@ -627,7 +658,7 @@ TEST(JointComponentNumericsTest, ConstrainedAcLeastSquaresPreservesRecordedNumer
         EXPECT_TRUE(relative_match(solved.beta(3),baseline.d,1e-12));
         EXPECT_TRUE(relative_match(certificate.objective,baseline.objective,1e-11));
         EXPECT_TRUE(relative_match(certificate.projected_kkt,baseline.kkt,1e-11));
-        EXPECT_EQ(certificate.kkt_passed,baseline.failures==0);
+        EXPECT_EQ(certificate.kkt_passed,passes);
     }
 }
 

@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 #include "support/InitialStageSynthetic.hpp"
+#include "support/JointNumericalBaseline.hpp"
 #include "support/CommandTestHelpers.hpp"
 #include "core/estimator/InitialStage.hpp"
 #include "core/estimator/PotentialFittingWorkflow.hpp"
@@ -34,7 +35,22 @@ j::object Baseline()
     std::ifstream stream(path);
     if(!stream.good()) throw std::runtime_error("Missing InitialStage regression fixture");
     j::parse_options options; options.numbers=j::number_precision::precise;
-    return j::parse(std::string(std::istreambuf_iterator<char>(stream),{}),{},options).as_object();
+    auto baseline=j::parse(std::string(std::istreambuf_iterator<char>(stream),{}),{},options).as_object();
+    if constexpr(joint_component_test::gcc16_darwin_arm64_release)
+    {
+        // Only the floating-point fit values vary. Keep the original sampling,
+        // peeling, qualification and stopping expectations on both toolchains.
+        const auto & values=baseline.at("gcc16_darwin_arm64_release").as_object();
+        for(auto key:{"p50","bound"}) baseline.at("calibration").at(key)=values.at(key);
+        for(auto key:{"objective","tau","ac","eta_gradient"}) baseline.at("joint").at(key)=values.at(key);
+        for(std::size_t i=0;i<baseline.at("atoms").as_array().size();++i)
+        {
+            baseline.at("atoms").at(i).at("mdpde")=values.at("mdpde").at(i);
+            for(auto key:{"ols","mdpde"})
+                baseline.at("downstream").at(i).at(key)=values.at("downstream").at(i).at(key);
+        }
+    }
+    return baseline;
 }
 
 j::array Checks(const std::vector<JointCheck> & checks)
@@ -127,9 +143,9 @@ TEST(InitialStageTest, ExactProductionBaselineAndCertifiedEndpoint)
         EXPECT_EQ(component.stop_reason,j::value_to<std::string>(reference.at("stop")));
         EXPECT_EQ(Checks(component.evidence),expected.at("component_checks"));
     }
-    // The original Debug correlation differs from Release by one ULP.
+    // GCC contracts the correlation sums and matches the recorded Debug value.
 #ifdef NDEBUG
-    const auto qscore_key="qscore";
+    const auto qscore_key=joint_component_test::gcc16_darwin_arm64_release ? "qscore_debug" : "qscore";
 #else
     const auto qscore_key="qscore_debug";
 #endif

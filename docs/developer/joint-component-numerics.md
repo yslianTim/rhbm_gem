@@ -33,6 +33,9 @@ Let `d_j = ||X_j||₂`, `u_j = d_j beta_j / s`, and
 `g_j = X_jᵀ(X beta - y_eff) / (d_j s)`, with the fixed parent scale `s`.
 Local feasibility and `||u - P(u - g)||∞ ≤ 1e-10` are required, where `P`
 clips amplitude coordinates at zero and leaves charge coordinates alone.
+For each amplitude the certificate evaluates the projected step as
+`min(u_j, g_j)`. For each charge it uses `g_j` directly. These equivalent
+expressions preserve small gradients when `u_j - g_j` would round to `u_j`.
 When the certificate is available but fails, the solver may refine on the
 same normalized face with full-rank pivoted dense QR and up to eight
 corrections. The dense face is capped at one million elements. The solver
