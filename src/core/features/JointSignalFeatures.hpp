@@ -40,7 +40,7 @@ struct IntegratedJointSignal
 
 struct JointSignalStatistics
 {
-    std::optional<double> median_amplitude, median_width, median_magnitude;
+    std::optional<double> median_width, median_magnitude;
     std::size_t accepted_output{}, accepted_buffer{}, lower_bound{}, upper_bound{};
 };
 
@@ -52,20 +52,19 @@ struct PreparedJointSignal
 
 struct NormalizedJointSignal
 {
-    Ratio amplitude, width, charge, magnitude, integral_fraction;
+    Ratio magnitude, width, integral_fraction;
 };
 
 std::string_view RatioStatusName(RatioStatus);
 Ratio SignalRatio(double numerator, double denominator);
-Ratio GlobalChargeRatio(double charge, double width_median, double amplitude_median);
 std::optional<double> NonnegativeSignalMedian(std::vector<double> values);
 AcceptedJointSignal ExtractAcceptedJointSignal(const JointAnalysisResult & joint);
 bool MatchesAcceptedOutputPoint(const LocalStageEstimate & stage, const AcceptedSignalPoint & point);
 IntegratedJointSignal IntegrateModelSignal(double amplitude, double width, double charge);
 IntegratedJointSignal IntegrateAcceptedJointSignal(const AcceptedSignalPoint & point);
 PreparedJointSignal PrepareJointSignalStatistics(const AcceptedJointSignal & run);
-NormalizedJointSignal NormalizeModelSignal(double amplitude, double width, double charge,
-    const IntegratedJointSignal & response, const JointSignalStatistics & statistics);
+NormalizedJointSignal NormalizeModelSignal(double width, const IntegratedJointSignal & response,
+    const JointSignalStatistics & statistics);
 NormalizedJointSignal NormalizeJointSignal(int serial, const AcceptedJointSignal & run,
     const PreparedJointSignal & prepared);
 

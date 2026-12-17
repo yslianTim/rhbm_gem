@@ -27,19 +27,16 @@ if(RHBM_GEM_DEP_PROVIDER STREQUAL "FETCH")
     include(FetchContent)
 endif()
 
-function(rhbm_gem_declare_content dep_name dep_url dep_hash)
+function(rhbm_gem_populate_content dep_name dep_url dep_hash)
     FetchContent_Declare(${dep_name}
         URL "${dep_url}"
         URL_HASH "${dep_hash}"
         DOWNLOAD_EXTRACT_TIMESTAMP TRUE
     )
-endfunction()
-
-function(rhbm_gem_populate_content dep_name dep_url dep_hash out_source_dir)
-    rhbm_gem_declare_content(${dep_name} "${dep_url}" "${dep_hash}")
     FetchContent_MakeAvailable(${dep_name})
-    FetchContent_GetProperties(${dep_name})
-    set(${out_source_dir} "${${dep_name}_SOURCE_DIR}" PARENT_SCOPE)
+    if(ARGC GREATER 3)
+        set(${ARGV3} "${${dep_name}_SOURCE_DIR}" PARENT_SCOPE)
+    endif()
 endfunction()
 
 function(rhbm_gem_validate_eigen3_dependency)
@@ -70,9 +67,6 @@ function(rhbm_gem_prepare_openmp_for_appleclang)
     endif()
 
     if(DEFINED OpenMP_ROOT)
-        if(EXISTS "${OpenMP_ROOT}/include/omp.h")
-            return()
-        endif()
         return()
     endif()
 
@@ -101,28 +95,6 @@ function(rhbm_gem_prepare_openmp_for_appleclang)
     endif()
 endfunction()
 
-function(rhbm_gem_link_boost_dependency target_name)
-    if(RHBM_GEM_DEP_PROVIDER STREQUAL "SYSTEM")
-        message(STATUS "Using system Boost package")
-        if(TARGET Boost::headers)
-            target_link_libraries(${target_name} INTERFACE Boost::headers)
-        elseif(TARGET Boost::boost)
-            target_link_libraries(${target_name} INTERFACE Boost::boost)
-        elseif(Boost_INCLUDE_DIRS)
-            target_include_directories(${target_name} SYSTEM INTERFACE ${Boost_INCLUDE_DIRS})
-        else()
-            message(FATAL_ERROR
-                "System Boost package was configured but no Boost include target/directory was exported.")
-        endif()
-    else()
-        message(STATUS "Using fetched Boost fallback (v${RHBM_GEM_BOOST_FALLBACK_VERSION})")
-        target_include_directories(${target_name} SYSTEM INTERFACE
-            "$<BUILD_INTERFACE:${RHBM_GEM_BOOST_INCLUDE_DIR}>"
-            "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>"
-        )
-    endif()
-endfunction()
-
 add_library(rhbm_gem_dependencies INTERFACE)
 set(RHBM_GEM_WITH_OPENMP FALSE)
 set(RHBM_GEM_WITH_ROOT FALSE)
@@ -146,11 +118,14 @@ if(RHBM_GEM_DEP_PROVIDER STREQUAL "SYSTEM")
     else()
         find_package(Boost 1.90 REQUIRED)
     endif()
-    if(NOT TARGET Boost::headers
-       AND NOT TARGET Boost::boost
-       AND NOT Boost_INCLUDE_DIRS)
-        message(FATAL_ERROR
-            "System Boost is required when RHBM_GEM_DEP_PROVIDER=SYSTEM.")
+    if(TARGET Boost::headers)
+        target_link_libraries(rhbm_gem_dependencies INTERFACE Boost::headers)
+    elseif(TARGET Boost::boost)
+        target_link_libraries(rhbm_gem_dependencies INTERFACE Boost::boost)
+    elseif(Boost_INCLUDE_DIRS)
+        target_include_directories(rhbm_gem_dependencies SYSTEM INTERFACE ${Boost_INCLUDE_DIRS})
+    else()
+        message(FATAL_ERROR "System Boost did not provide a header target or include directory.")
     endif()
 
     if(TARGET SQLite3::SQLite3)
@@ -167,29 +142,6 @@ if(RHBM_GEM_DEP_PROVIDER STREQUAL "SYSTEM")
         CLI11::CLI11
         ${_rhbm_gem_sqlite_target}
     )
-
-    if(BUILD_PYTHON_BINDINGS)
-        set(PYBIND11_FINDPYTHON ON)
-        find_package(Python REQUIRED COMPONENTS Interpreter Development.Module)
-        if(NOT TARGET Python::Interpreter OR NOT TARGET Python::Module)
-            message(FATAL_ERROR
-                "Python interpreter and development module are required "
-                "when BUILD_PYTHON_BINDINGS=ON.")
-        endif()
-        find_package(pybind11 CONFIG REQUIRED)
-        if(NOT TARGET pybind11::module)
-            message(FATAL_ERROR
-                "System pybind11 is required when RHBM_GEM_DEP_PROVIDER=SYSTEM.")
-        endif()
-    endif()
-
-    if(BUILD_TESTING)
-        find_package(GTest REQUIRED)
-        if(NOT TARGET GTest::gtest)
-            message(FATAL_ERROR
-                "System GoogleTest is required when RHBM_GEM_DEP_PROVIDER=SYSTEM.")
-        endif()
-    endif()
 else()
     message(STATUS "Dependency provider: FETCH")
 
@@ -224,6 +176,7 @@ else()
             "does not contain sqlite3.c/sqlite3.h.")
     endif()
 
+    message(STATUS "Using fetched Boost (v${RHBM_GEM_BOOST_FALLBACK_VERSION})")
     rhbm_gem_populate_content(
         rhbm_gem_boost
         "${RHBM_GEM_BOOST_URL}"
@@ -249,19 +202,36 @@ else()
     )
 endif()
 
-rhbm_gem_link_boost_dependency(rhbm_gem_dependencies)
+# Boost.Multiprecision calls libquadmath only on GCC targets with float128 support.
+if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+    include(CheckCXXSourceCompiles)
+    include(CMakePushCheckState)
+    cmake_push_check_state(RESET)
+    set(CMAKE_REQUIRED_INCLUDES "${RHBM_GEM_BOOST_INCLUDE_DIR}" "${Boost_INCLUDE_DIRS}")
+    check_cxx_source_compiles([=[
+        #include <boost/config.hpp>
+        #include <quadmath.h>
+        #ifndef BOOST_HAS_FLOAT128
+        #error Boost float128 is disabled
+        #endif
+        int main() { return 0; }
+    ]=] RHBM_GEM_BOOST_HAS_FLOAT128)
+    cmake_pop_check_state()
+    if(RHBM_GEM_BOOST_HAS_FLOAT128)
+        set(RHBM_GEM_QUADMATH_LIBRARY quadmath)
+    endif()
+endif()
 
 set(_rhbm_gem_min_openmp_version "4.5")
 if(RHBM_GEM_OPENMP_MODE STREQUAL "OFF")
     message(STATUS "OpenMP features disabled by RHBM_GEM_OPENMP_MODE=OFF")
-elseif(RHBM_GEM_OPENMP_MODE STREQUAL "AUTO")
-    rhbm_gem_prepare_openmp_for_appleclang()
-    find_package(OpenMP QUIET COMPONENTS CXX)
-elseif(RHBM_GEM_OPENMP_MODE STREQUAL "ON")
-    rhbm_gem_prepare_openmp_for_appleclang()
-    find_package(OpenMP REQUIRED COMPONENTS CXX)
 else()
-    message(FATAL_ERROR "Unsupported RHBM_GEM_OPENMP_MODE='${RHBM_GEM_OPENMP_MODE}'")
+    rhbm_gem_prepare_openmp_for_appleclang()
+    if(RHBM_GEM_OPENMP_MODE STREQUAL "ON")
+        find_package(OpenMP REQUIRED COMPONENTS CXX)
+    else()
+        find_package(OpenMP QUIET COMPONENTS CXX)
+    endif()
 endif()
 
 if(OpenMP_CXX_FOUND)
@@ -308,34 +278,33 @@ endif()
 
 if(BUILD_PYTHON_BINDINGS)
     set(PYBIND11_FINDPYTHON ON)
-    if(NOT RHBM_GEM_DEP_PROVIDER STREQUAL "SYSTEM")
-        find_package(Python REQUIRED COMPONENTS Interpreter Development.Module)
+    find_package(Python REQUIRED COMPONENTS Interpreter Development.Module)
+    if(RHBM_GEM_DEP_PROVIDER STREQUAL "SYSTEM")
+        find_package(pybind11 CONFIG REQUIRED)
+    else()
         set(PYBIND11_TEST OFF CACHE BOOL "Disable pybind11 tests" FORCE)
-        FetchContent_Declare(rhbm_gem_pybind11
-            URL "${RHBM_GEM_PYBIND11_URL}"
-            URL_HASH "${RHBM_GEM_PYBIND11_URL_HASH}"
-            DOWNLOAD_EXTRACT_TIMESTAMP TRUE
-        )
-        message(STATUS "Fetching pybind11 (v3.0.2) via FetchContent")
-        FetchContent_MakeAvailable(rhbm_gem_pybind11)
+        rhbm_gem_populate_content(rhbm_gem_pybind11
+            "${RHBM_GEM_PYBIND11_URL}" "${RHBM_GEM_PYBIND11_URL_HASH}")
+    endif()
+    if(NOT TARGET pybind11::module)
+        message(FATAL_ERROR "Python bindings require the pybind11::module target.")
     endif()
 endif()
 
 if(BUILD_TESTING)
-    # Do not export test framework artifacts in normal project installs.
-    set(INSTALL_GTEST OFF CACHE BOOL "Disable GoogleTest install targets" FORCE)
-    set(INSTALL_GMOCK OFF CACHE BOOL "Disable GoogleMock install targets" FORCE)
-
-    if(NOT RHBM_GEM_DEP_PROVIDER STREQUAL "SYSTEM")
+    if(RHBM_GEM_DEP_PROVIDER STREQUAL "SYSTEM")
+        find_package(GTest REQUIRED)
+    else()
+        # Do not export test framework artifacts in normal project installs.
+        set(INSTALL_GTEST OFF CACHE BOOL "Disable GoogleTest install targets" FORCE)
+        set(INSTALL_GMOCK OFF CACHE BOOL "Disable GoogleMock install targets" FORCE)
         if(MSVC)
             set(gtest_force_shared_crt ON CACHE BOOL "" FORCE)
         endif()
-        FetchContent_Declare(rhbm_gem_googletest
-            URL "${RHBM_GEM_GTEST_URL}"
-            URL_HASH "${RHBM_GEM_GTEST_URL_HASH}"
-            DOWNLOAD_EXTRACT_TIMESTAMP TRUE
-        )
-        message(STATUS "Fetching GoogleTest (v1.17.0) via FetchContent")
-        FetchContent_MakeAvailable(rhbm_gem_googletest)
+        rhbm_gem_populate_content(rhbm_gem_googletest
+            "${RHBM_GEM_GTEST_URL}" "${RHBM_GEM_GTEST_URL_HASH}")
+    endif()
+    if(NOT TARGET GTest::gtest)
+        message(FATAL_ERROR "Tests require the GTest::gtest target.")
     endif()
 endif()

@@ -91,24 +91,18 @@ TEST(JointSignalFeatures, NormalizesAcceptedOutputAndBufferIncludingWidthBounds)
     EXPECT_EQ(prepared.statistics.upper_bound, 1u);
     EXPECT_EQ(run.points.at(12).boundary, Boundary::LowerBound);
     EXPECT_EQ(run.points.at(14).boundary, Boundary::UpperBound);
-    EXPECT_EQ(prepared.statistics.median_amplitude, 2.);
     EXPECT_EQ(prepared.statistics.median_width, 2.);
     ASSERT_TRUE(prepared.statistics.median_magnitude);
     const auto low = NormalizeJointSignal(12, run, prepared);
-    EXPECT_EQ(low.amplitude.value, 0.);
     EXPECT_EQ(low.width.value, 0.5);
-    EXPECT_EQ(low.charge.value, -8.);
     EXPECT_EQ(low.magnitude.value, *prepared.responses.at(12).integrated_magnitude.value /
         *prepared.statistics.median_magnitude);
     EXPECT_EQ(low.integral_fraction.value, -1.);
     const auto model_signal = IntegrateModelSignal(0., 1., -4.);
-    const auto normalized_model = NormalizeModelSignal(0., 1., -4., model_signal, prepared.statistics);
+    const auto normalized_model = NormalizeModelSignal(1., model_signal, prepared.statistics);
     EXPECT_EQ(normalized_model.magnitude.value, low.magnitude.value);
     EXPECT_EQ(normalized_model.width.value, low.width.value);
     EXPECT_EQ(normalized_model.integral_fraction.value, low.integral_fraction.value);
-    const auto high = NormalizeJointSignal(14, run, prepared);
-    EXPECT_EQ(high.amplitude.value, 4.);
-    EXPECT_EQ(high.charge.value, 12.);
     EXPECT_EQ(NormalizeJointSignal(13, run, prepared).integral_fraction.value, 0.);
     EXPECT_EQ(NormalizeJointSignal(15, run, prepared).magnitude.status, RatioStatus::MissingPoint);
 
@@ -117,7 +111,6 @@ TEST(JointSignalFeatures, NormalizesAcceptedOutputAndBufferIncludingWidthBounds)
     EXPECT_TRUE(incomplete.structurally_valid);
     ASSERT_FALSE(incomplete.complete);
     const auto partial = PrepareJointSignalStatistics(incomplete);
-    EXPECT_FALSE(partial.statistics.median_amplitude);
     EXPECT_FALSE(partial.statistics.median_width);
     EXPECT_FALSE(partial.statistics.median_magnitude);
     const auto individual = NormalizeJointSignal(12, incomplete, partial);
@@ -274,22 +267,11 @@ TEST(JointSignalFeatures, KeepsPerColumnAvailabilityWithZeroOrUnrepresentableSca
 {
     using Boundary = joint_component::WidthBoundaryStatus;
     constexpr auto maximum = std::numeric_limits<double>::max();
-    constexpr auto minimum = std::numeric_limits<double>::denorm_min();
-    EXPECT_EQ(GlobalChargeRatio(maximum, 2., maximum).value, 4.);
-    EXPECT_EQ(GlobalChargeRatio(maximum, 2., 1.).status, RatioStatus::Overflow);
-    EXPECT_EQ(GlobalChargeRatio(minimum, 0.25, 1.).status, RatioStatus::Underflow);
-    EXPECT_EQ(GlobalChargeRatio(1., 2., 0.).status, RatioStatus::ZeroDenominator);
-    EXPECT_EQ(GlobalChargeRatio(1., 0., 2.).status, RatioStatus::InvalidDenominator);
-    EXPECT_EQ(GlobalChargeRatio(std::numeric_limits<double>::infinity(), 2., 1.).status,
-        RatioStatus::InvalidNumerator);
-
     AcceptedJointSignal run;
     run.complete = true;
     run.points.emplace(1, AcceptedSignalPoint{0., 1., -1., FittingRole::OutputTarget, Boundary::Interior});
     auto prepared = PrepareJointSignalStatistics(run);
     auto features = NormalizeJointSignal(1, run, prepared);
-    EXPECT_EQ(features.amplitude.status, RatioStatus::ZeroDenominator);
-    EXPECT_EQ(features.charge.status, RatioStatus::ZeroDenominator);
     EXPECT_EQ(features.width.value, 1.);
     EXPECT_EQ(features.magnitude.value, 1.);
     EXPECT_EQ(features.integral_fraction.value, -1.);

@@ -6,13 +6,12 @@
 #include <numeric>
 #include <stdexcept>
 #include <tuple>
-#include <vector>
+#include <utility>
 
 namespace rhbm_gem::core::features {
 namespace {
 
-template<class Real>
-auto FindMiddleValues(std::span<Real> values)
+auto FindMiddleValues(std::span<double> values)
 {
     const auto middle = values.begin() + static_cast<std::ptrdiff_t>(values.size() / 2);
     std::nth_element(values.begin(), middle, values.end());
@@ -20,45 +19,40 @@ auto FindMiddleValues(std::span<Real> values)
     return std::pair{lower, *middle};
 }
 
-template<class Real>
-Real ScaleExponent(Real raw, const MadColumn & column)
+double ScaleExponent(double raw, const MadColumn & column)
 {
     const auto scaled = column.multiplier == 0 ? std::scalbn(raw, -column.exponent) :
-        raw * static_cast<Real>(column.multiplier);
+        raw * column.multiplier;
     if (!std::isfinite(scaled))
         throw std::runtime_error("standardized value exceeds the finite double range");
-    if (raw != 0 && std::abs(scaled) < std::numeric_limits<Real>::min() &&
+    if (raw != 0 && std::abs(scaled) < std::numeric_limits<double>::min() &&
         std::scalbn(scaled, column.exponent) != raw)
         throw std::runtime_error("column exponent scaling loses a nonzero value or its precision");
     return scaled;
 }
 
-template<class Real>
-Real Center(Real value, const MadColumn & column)
+double Center(double value, const MadColumn & column)
 {
-    const auto lower = static_cast<Real>(column.lower);
-    const auto half_gap = static_cast<Real>(column.half_gap);
-    return value <= lower ? (value - lower) - half_gap :
-        (value - static_cast<Real>(column.upper)) + half_gap;
+    return value <= column.lower ? (value - column.lower) - column.half_gap :
+        (value - column.upper) + column.half_gap;
 }
 
-template<class Real>
-double TransformMad(double raw, const MadColumn & column)
+} // namespace
+
+double TransformFrozenMadValue(double raw, const MadColumn & column)
 {
     if (!std::isfinite(raw)) throw std::runtime_error("input value is not finite");
     if (!column.active) return 0;
-    const auto deviation = Center(ScaleExponent(static_cast<Real>(raw), column), column);
-    const auto ratio = deviation / static_cast<Real>(column.denominator);
-    if (!std::isfinite(ratio) || std::abs(ratio) > std::numeric_limits<double>::max())
+    const auto deviation = Center(ScaleExponent(raw, column), column);
+    const auto value = deviation / column.denominator;
+    if (!std::isfinite(value))
         throw std::runtime_error("standardized value exceeds the finite double range");
-    const auto value = static_cast<double>(ratio);
     if (value == 0 && deviation != 0)
         throw std::runtime_error("nonzero standardized value underflows to zero");
     return value;
 }
 
-template<class Real>
-MadColumn FitMad(std::span<Real> scratch)
+MadColumn FitFrozenMadColumn(std::span<double> scratch)
 {
     if (scratch.empty()) throw std::runtime_error("empty training column");
     for (const auto value : scratch)
@@ -68,20 +62,21 @@ MadColumn FitMad(std::span<Real> scratch)
     if (*minimum == *maximum)
     {
         column.lower = column.upper = *minimum;
+        column.multiplier = column.denominator = 1.;
         return column;
     }
     column.active = true;
     // Normalize the exponent before subtracting. Retain both median endpoints
     // to preserve half-ULP offsets that would round away in a single midpoint.
     column.exponent = std::ilogb(std::max(std::abs(*minimum), std::abs(*maximum)));
-    column.multiplier = -column.exponent < std::numeric_limits<Real>::max_exponent ?
-        std::scalbn(Real{1}, -column.exponent) : Real{0};
+    column.multiplier = -column.exponent < std::numeric_limits<double>::max_exponent ?
+        std::scalbn(1., -column.exponent) : 0.;
     for (auto & value : scratch) value = ScaleExponent(value, column);
     const auto [lower, upper] = FindMiddleValues(scratch);
     column.lower = lower;
     column.upper = upper;
     const auto gap = upper - lower;
-    const auto half_gap = gap * Real{0.5};
+    const auto half_gap = gap * 0.5;
     column.half_gap = half_gap;
     if (half_gap * 2 != gap)
         throw std::runtime_error("median midpoint underflows in scaled coordinates");
@@ -90,32 +85,16 @@ MadColumn FitMad(std::span<Real> scratch)
     column.zero_mad_fallback = mad_upper == 0;
     if (column.zero_mad_fallback)
     {
-        const auto positive_end = std::remove(scratch.begin(), scratch.end(), Real{0});
+        const auto positive_end = std::remove(scratch.begin(), scratch.end(), 0.);
         std::tie(mad_lower, mad_upper) = FindMiddleValues(std::span{scratch.begin(), positive_end});
     }
     const auto mad = std::midpoint(mad_lower, mad_upper);
-    if (mad < std::numeric_limits<Real>::min())
+    if (mad < std::numeric_limits<double>::min())
         throw std::runtime_error("MAD scale underflows in scaled coordinates");
     column.denominator = kMadNormalConsistencyFactor * mad;
-    return column;
-}
-
-} // namespace
-
-MadColumn FitFrozenMadColumn(std::span<double> scratch)
-{
-    auto column = FitMad(scratch);
-    if (!column.active)
-        column.multiplier = column.denominator = 1.;
-    else if (column.exponent < -1023 || column.exponent > 1023)
+    if (column.exponent < -1023 || column.exponent > 1023)
         throw std::runtime_error("column exponent exceeds the binary64 artifact range");
     return column;
-}
-
-double TransformFrozenMadValue(double raw, const MadColumn & column)
-{
-    // The released fitted state was frozen with binary64 MAD arithmetic.
-    return TransformMad<double>(raw, column);
 }
 
 } // namespace rhbm_gem::core::features

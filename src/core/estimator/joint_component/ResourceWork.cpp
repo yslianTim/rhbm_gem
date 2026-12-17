@@ -11,6 +11,7 @@
 #include <mach/mach.h>
 #include <mach/task_info.h>
 #elif defined(__linux__)
+#include <fstream>
 #include <unistd.h>
 #endif
 

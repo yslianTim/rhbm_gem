@@ -1,10 +1,9 @@
 #include "SimulationManifest.hpp"
 #include "SimulationBuildInfo.hpp"
 
-// Compile Boost.JSON once inside the library; the existing Boost dependency supplies its headers.
-#include <boost/json/src.hpp>
 #include "utils/domain/FileFingerprint.hpp"
 
+#include <boost/json.hpp>
 #include <rhbm_gem/data/io/ModelMapFileIO.hpp>
 #include <rhbm_gem/data/object/MapObject.hpp>
 #include <rhbm_gem/utils/math/ElectricPotential.hpp>

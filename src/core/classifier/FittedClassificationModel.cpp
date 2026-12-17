@@ -131,10 +131,10 @@ json::object WriteState(const FittedClassificationState & state)
         layout.emplace_back(kLayout[i]);
         metric.emplace_back(WriteBinary64(state.metric_scales[i]));
         columns.emplace_back(json::object{
-            {"active", mad.active}, {"exponent", mad.exponent}, {"lower", WriteBinary64(static_cast<double>(mad.lower))},
-            {"upper", WriteBinary64(static_cast<double>(mad.upper))}, {"half_gap", WriteBinary64(static_cast<double>(mad.half_gap))},
-            {"mad_denominator", WriteBinary64(static_cast<double>(mad.denominator))},
-            {"multiplier", WriteBinary64(static_cast<double>(mad.multiplier))}, {"zero_mad_fallback", mad.zero_mad_fallback}});
+            {"active", mad.active}, {"exponent", mad.exponent}, {"lower", WriteBinary64(mad.lower)},
+            {"upper", WriteBinary64(mad.upper)}, {"half_gap", WriteBinary64(mad.half_gap)},
+            {"mad_denominator", WriteBinary64(mad.denominator)},
+            {"multiplier", WriteBinary64(mad.multiplier)}, {"zero_mad_fallback", mad.zero_mad_fallback}});
     }
     for (const auto prior : state.priors) priors.emplace_back(WriteBinary64(prior));
     references.reserve(state.references.size());
@@ -179,7 +179,7 @@ FittedClassificationState ReadState(const json::object & state, std::size_t dime
         mad.multiplier = ReadBinary64(source.at("multiplier"));
         mad.zero_mad_fallback = source.at("zero_mad_fallback").as_bool();
         Require(mad.denominator > 0. &&
-            mad.lower <= mad.upper && mad.half_gap == .5 * (static_cast<double>(mad.upper) - static_cast<double>(mad.lower)) &&
+            mad.lower <= mad.upper && mad.half_gap == .5 * (mad.upper - mad.lower) &&
             mad.multiplier == std::scalbn(1., -mad.exponent), "invalid frozen MAD state");
         Require(mad.active || (mad.exponent == 0 && mad.lower == mad.upper && mad.denominator == 1. &&
             !mad.zero_mad_fallback), "invalid inactive MAD state");

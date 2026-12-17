@@ -30,7 +30,7 @@ class LocalPotentialEntry
     InitialStageRecord m_initial_stage;
     LocalStageEstimate m_joint_stage_estimate;
     std::optional<PostFitPeelingResult> m_post_fit_peeling;
-    std::optional<PostJointLocalResult> m_post_joint_local_result;
+    std::optional<rhbm_gem::PostJointLocalResult> m_post_joint_local_result;
     std::optional<PostJointQScoreResult> m_post_joint_qscore;
     bool m_sample_geometry_available{ true };
     std::optional<GroupGaussianMemberResult> m_group_member_result{};
@@ -102,7 +102,7 @@ public:
         m_post_joint_local_result.reset();
         m_post_fit_peeling = std::move(value);
     }
-    const std::optional<PostJointLocalResult> & PostJointLocalResult() const { return m_post_joint_local_result; }
+    const std::optional<rhbm_gem::PostJointLocalResult> & PostJointLocalResult() const { return m_post_joint_local_result; }
     void SetPostJointLocalResult(rhbm_gem::PostJointLocalResult value) { m_post_joint_local_result = std::move(value); }
     void ClearPostJointLocalResult() { m_post_joint_local_result.reset(); }
     bool SampleGeometryAvailable() const { return m_sample_geometry_available; }

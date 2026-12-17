@@ -210,6 +210,7 @@ set(CLASSIFICATION_TEST_SOURCES
 )
 
 set(CORE_FEATURES_TEST_SOURCES
+    core/features/FeatureScaler_test.cpp
     core/features/JointModelResponse_test.cpp
     core/features/JointSignalFeatures_test.cpp
     core/painter/CollectivePlotData_test.cpp
@@ -259,7 +260,7 @@ foreach(_property IN ITEMS
         set_property(TARGET rhbm_gem_test PROPERTY ${_property} "${_value}")
     endif()
 endforeach()
-target_link_libraries(rhbm_gem_test PUBLIC rhbm_gem_dependencies PRIVATE CompilerFlags ${CMAKE_DL_LIBS})
+target_link_libraries(rhbm_gem_test PUBLIC rhbm_gem_dependencies PRIVATE CompilerFlags ${CMAKE_DL_LIBS} ${RHBM_GEM_QUADMATH_LIBRARY})
 target_compile_definitions(rhbm_gem_test PUBLIC RHBM_GEM_TEST_INSTRUMENTATION)
 
 add_executable(rhbm_tests ${RHBM_GEM_ALL_GTEST_SOURCES})

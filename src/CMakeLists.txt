@@ -84,6 +84,7 @@ target_sources(rhbm_gem PRIVATE
     data/object/AtomLocalPotentialView.cpp
     data/object/AtomObject.cpp
     data/io/JointAnalysisFileIO.cpp
+    data/io/detail/BoostJson.cpp
     data/io/detail/JointResultJson.cpp
     data/io/detail/StageResultJson.cpp
     data/io/DataRepository.cpp
@@ -152,8 +153,7 @@ target_include_directories(rhbm_gem PRIVATE
 )
 
 target_link_libraries(rhbm_gem PUBLIC rhbm_gem_dependencies)
-rhbm_gem_prepare_openmp_for_appleclang()
-target_link_libraries(rhbm_gem PRIVATE "$<BUILD_INTERFACE:CompilerFlags>" ${CMAKE_DL_LIBS})
+target_link_libraries(rhbm_gem PRIVATE "$<BUILD_INTERFACE:CompilerFlags>" ${CMAKE_DL_LIBS} ${RHBM_GEM_QUADMATH_LIBRARY})
 set(_classification_model_dir "${CMAKE_INSTALL_DATADIR}/${PROJECT_NAME}/models")
 set(_classification_model "${PROJECT_SOURCE_DIR}/resources/models/element_prediction_v10.json")
 configure_file("${_classification_model}"
@@ -177,7 +177,6 @@ install(
     RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}"
     LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}"
     ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}"
-    INCLUDES DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}"
 )
 
 # Avoid target-directory collisions on case-insensitive filesystems

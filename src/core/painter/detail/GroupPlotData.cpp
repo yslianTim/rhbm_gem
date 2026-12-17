@@ -79,7 +79,7 @@ MainChainGroupPlotData CollectMainChainGroupPlotPoints(const ModelObject & model
             else
             {
                 const auto response = features::IntegrateModelSignal(amplitude, width, charge);
-                const auto signal = features::NormalizeModelSignal(amplitude, width, charge, response, statistics);
+                const auto signal = features::NormalizeModelSignal(width, response, statistics);
                 const auto & m = signal.magnitude;
                 const auto & w = signal.width;
                 const auto & f = signal.integral_fraction;
