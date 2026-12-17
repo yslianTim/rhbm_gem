@@ -58,15 +58,16 @@ TEST(ElementPredictionCommand, CliDefaultsToOpenSetAndWritesVerifiedReadOnlyResu
     std::ifstream sidecar(results / "query_element_prediction_metadata.json");
     const auto metadata = json::parse(sidecar).as_object();
     EXPECT_EQ(metadata.at("output_format_version").to_number<int>(), 4);
-    EXPECT_EQ(metadata.at("model_format_version").to_number<int>(), 9);
+    EXPECT_EQ(metadata.at("model_format_version").to_number<int>(), 10);
     const auto & rejection = metadata.at("rejection").as_object();
     EXPECT_EQ(rejection.at("calibration_method").as_string(), "leave-one-reconstruction-out");
     EXPECT_EQ(rejection.at("provenance").as_object().at("integrated").as_array().size(), 34u);
-    EXPECT_EQ(metadata.at("feature_contract").as_string(), "local-geometry-integrated-own-signal-mad-v1");
+    EXPECT_EQ(metadata.at("feature_contract").as_string(), "local-geometry-integrated-own-signal-mad-v2");
     const auto & classifier = metadata.at("classifier").as_object();
-    EXPECT_EQ(classifier.at("geometry").as_string(), "local-geometry-with-normalized-distance-sum");
+    EXPECT_EQ(classifier.at("geometry").as_string(), "normalized-distance-sum-and-neighbor-means");
     EXPECT_EQ(classifier.at("signal").as_string(), "integrated-jce-own-signal");
-    const json::array feature_names{"normalized_neighbor_distance_sum", "closest_neighbor_distance",
+    const json::array feature_names{"normalized_neighbor_distance_sum", "mean_4nn_distance",
+        "mean_3nn_distance", "mean_2nn_distance",
         "relative_integrated_magnitude", "relative_width", "signed_integrated_charge_fraction"};
     EXPECT_EQ(classifier.at("feature_names").as_array(), feature_names);
     EXPECT_EQ(metadata.at("target_scope").as_string(), "explicit-output-serials");

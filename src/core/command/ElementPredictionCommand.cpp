@@ -308,8 +308,9 @@ void WriteClassificationOutput(const ElementPredictionRequest & request, const M
             {"upper_width_bound",features.upper_bound},{"median_width_angstrom",json::value_from(features.median_width)},
             {"median_integrated_magnitude",json::value_from(features.median_magnitude)}}},
         {"classifier",json::object{{"classes",json::value_from(kClassificationClasses)},
-            {"geometry","local-geometry-with-normalized-distance-sum"},{"signal","integrated-jce-own-signal"},
-            {"feature_names",json::array{"normalized_neighbor_distance_sum","closest_neighbor_distance",
+            {"geometry","normalized-distance-sum-and-neighbor-means"},{"signal","integrated-jce-own-signal"},
+            {"feature_names",json::array{"normalized_neighbor_distance_sum","mean_4nn_distance",
+                "mean_3nn_distance","mean_2nn_distance",
                 "relative_integrated_magnitude","relative_width","signed_integrated_charge_fraction"}},
             {"neighbor_radius_angstrom",features::kLocalGeometryRadius},
             {"dimensions",fitted.Integrated().dimensions},{"candidate_pool","all-references"},
@@ -384,7 +385,7 @@ CommandResult ExecuteElementPredictionCommand(const ElementPredictionRequest & r
             const auto features = PrepareClassificationFeatures(*model, serials);
             const auto inference_start = Clock::now();
             ClassificationPredictionTimings timing;
-            Logger::Log(LogLevel::Debug, "Global 5D KNN: " + std::to_string(kClassificationNeighbors) +
+            Logger::Log(LogLevel::Debug, "Global 7D KNN: " + std::to_string(kClassificationNeighbors) +
                 " neighbors from " + std::to_string(classifier.Model().Identities().size()) + " references.");
             const auto predictions = classifier.Predict(features.targets, options.job_count, &timing);
             const auto inference_seconds = std::chrono::duration<double>(Clock::now() - inference_start).count();

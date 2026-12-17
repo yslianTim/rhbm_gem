@@ -13,12 +13,12 @@ namespace rhbm_gem::core::classifier {
 
 inline constexpr std::size_t kClassificationNeighbors = 15;
 inline constexpr double kClassificationPriorAlpha = .5;
-inline constexpr int kClassificationFormatVersion = 9;
-inline constexpr std::string_view kClassificationFeatureContract = "local-geometry-integrated-own-signal-mad-v1";
-inline constexpr std::string_view kClassificationModelVersion = "atom-cno-open-set-v10";
+inline constexpr int kClassificationFormatVersion = 10;
+inline constexpr std::string_view kClassificationFeatureContract = "local-geometry-integrated-own-signal-mad-v2";
+inline constexpr std::string_view kClassificationModelVersion = "atom-cno-open-set-v11";
 inline constexpr std::string_view kClassificationVotingPolicy = "uniform";
 inline constexpr std::string_view kClassificationArtifactSha256 =
-    "11ae264f001463911dd879a55aa46ee3ef6966e1303e58d7189763b035afa473";
+    "36303d17dfbdff258349ba9ce03b165b34919f6dc61971c68bd51800a10dbb6a";
 
 struct ClassificationReferenceIdentity
 {
@@ -32,12 +32,12 @@ using ClassificationClassCounts = ClassSupport;
 struct FittedClassificationState
 {
     std::size_t dimensions{};
-    std::array<features::MadColumn, 5> mad;
-    std::array<double, 5> metric_scales{};
+    std::array<features::MadColumn, FeatureVector{}.size()> mad;
+    FeatureVector metric_scales{};
     ClassValues priors{};
     std::vector<FeatureVector> references;
 
-    FeatureVector Transform(const std::array<double, 2> & geometry, std::span<const double> signal) const;
+    FeatureVector Transform(const features::ClassificationGeometry & geometry, std::span<const double> signal) const;
 };
 
 class FittedClassificationModel

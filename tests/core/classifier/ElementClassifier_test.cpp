@@ -12,7 +12,7 @@ namespace {
 
 ClassificationFeatures FrozenQuery()
 {
-    return {.serial = 1, .geometry = std::array{1.4872477937452058, 1.4872477937452058},
+    return {.serial = 1, .geometry = std::array{1.4872477937452058, 2.18, 2.07, 1.91},
         .own_signal = std::array{0.64341026692534786, 1.0071813368848008, -0.38759531490198401}};
 }
 
@@ -30,14 +30,14 @@ TEST(ElementClassifier, SeparatesAvailabilityFromNumericalErrors)
 
 TEST(ElementClassifier, ReproducesFrozenDecimalFeatureBoundary)
 {
-    const std::array geometry{4.0928179957585975, 1.2265276189307805};
+    const std::array geometry{4.0928179957585975, 1.8265276189307805, 1.53, 1.43};
     const std::array signal{0.4301278736790587, 1.0726611183595278, -0.05139071765723284};
     auto expected = DecodeClassificationFeatures(geometry, signal);
     expected[0] /= 2.;
     EXPECT_EQ(DecodeElementFeatures(geometry, signal), expected);
 }
 
-TEST(ElementClassifier, UniformVotesMatchGlobalFiveDimensionalFullSort)
+TEST(ElementClassifier, UniformVotesMatchGlobalSevenDimensionalFullSort)
 {
     const ElementClassifier classifier(FittedClassificationModel::LoadBundled());
     const auto & model = classifier.Model();
@@ -96,11 +96,11 @@ TEST(OpenSetRejection, UsesTheCompleteClassPopulationAndKeepsExactCutoffTies)
     for (std::size_t label = 0; label < 3; ++label)
         for (std::size_t i = 0; i < 15; ++i)
         {
-            references.push_back({static_cast<double>(label), 0., static_cast<double>(i), 0., 0.});
+            references.push_back({static_cast<double>(label), 0., 0., 0., 0., 0., static_cast<double>(i)});
             labels.push_back(label);
         }
-    // Matching both geometry coordinates does not imply a small integrated distance.
-    references.insert(references.begin(), 30, FeatureVector{0., 0., 10., 0., 0.});
+    // Matching all geometry coordinates does not imply a small integrated distance.
+    references.insert(references.begin(), 30, FeatureVector{0., 0., 0., 0., 10., 0., 0.});
     labels.insert(labels.begin(), 30, 0);
     const auto scores = ScoreIntegratedRejection({}, references, labels);
     EXPECT_EQ(scores, (ClassValues{0., 1., 4.}));

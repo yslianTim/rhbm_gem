@@ -33,8 +33,8 @@ constexpr std::array<std::string_view, 34> kAccessions{
     "7R5O", "7VD8", "8CPM", "8CPT", "8CPU", "8CPV", "8CPW", "8CPX", "8EMQ", "8EN7",
     "8F49", "8J5A", "8RI8", "8RQB", "8T4Q", "9HKI", "9IUY", "9JQC", "9JQD", "9SJR",
     "9SJS", "9SJU", "9SJV", "9WAL"};
-constexpr std::array<int, 5> kLayout{0, 1, 4, 5, 6};
-constexpr char kModelFile[] = "element_prediction_v10.json";
+constexpr std::array<int, FeatureVector{}.size()> kLayout{0, 1, 2, 3, 4, 5, 6};
+constexpr char kModelFile[] = "element_prediction_v11.json";
 
 void Require(bool condition, std::string_view detail)
 {
@@ -276,7 +276,7 @@ ClassificationClassCounts FittedClassificationModel::ValidateIdentities(
     return counts;
 }
 
-FeatureVector FittedClassificationState::Transform(const std::array<double, 2> & geometry,
+FeatureVector FittedClassificationState::Transform(const features::ClassificationGeometry & geometry,
     std::span<const double> signal) const
 {
     if (geometry.size() + signal.size() != dimensions)
@@ -294,13 +294,15 @@ FittedClassificationModel FittedClassificationModel::Load(const fs::path & path)
 
 void FittedClassificationModel::ValidateGeometryActivity() const
 {
-    Require(m_integrated.mad[0].active || m_integrated.mad[1].active, "both local geometry features are inactive");
+    Require(std::ranges::any_of(std::span{m_integrated.mad}.first(kGeometryDimensions), &features::MadColumn::active),
+        "all local geometry features are inactive");
 }
 
 std::vector<std::string> FittedClassificationModel::FeatureActivityWarnings() const
 {
-    constexpr std::array<std::string_view, 5> names{
-        "Normalized neighbor distance sum", "Closest neighbor distance", "Relative integrated magnitude",
+    constexpr std::array<std::string_view, FeatureVector{}.size()> names{
+        "Normalized neighbor distance sum", "4-NN mean distance", "3-NN mean distance", "2-NN mean distance",
+        "Relative integrated magnitude",
         "Relative width", "Signed integrated charge fraction"};
     std::vector<std::string> warnings;
     std::string inactive;
@@ -311,7 +313,7 @@ std::vector<std::string> FittedClassificationModel::FeatureActivityWarnings() co
         inactive += names[i];
     }
     if (!inactive.empty()) warnings.push_back("Inactive features in integrated state: " + inactive + ".");
-    if (std::ranges::none_of(std::span{m_integrated.mad}.subspan(2), &features::MadColumn::active))
+    if (std::ranges::none_of(std::span{m_integrated.mad}.subspan(kGeometryDimensions), &features::MadColumn::active))
         warnings.emplace_back("All integrated own-signal features are inactive, so integrated search uses geometry only.");
     return warnings;
 }
@@ -335,7 +337,7 @@ FittedClassificationModel FittedClassificationModel::Load(const fs::path & path,
     auto & artifact = document.as_object();
     const auto version = artifact.at("format_version").as_int64();
     Require(version == kClassificationFormatVersion,
-        "unsupported artifact format version. Expected format 9. Retrain using element_model_training.");
+        "unsupported artifact format version. Expected format 10. Retrain using element_model_training.");
     const auto & model_version = artifact.at("model_version").as_string();
     Require(!model_version.empty() && (!bundled || model_version == kClassificationModelVersion), "invalid model identity");
     Require(artifact.at("feature_contract").as_string() == kClassificationFeatureContract &&
@@ -368,7 +370,7 @@ FittedClassificationModel FittedClassificationModel::Load(const fs::path & path,
     Require(!bundled || (reference_count == kReferenceCount && model.m_class_counts == kClassCounts &&
         IsBundledInventory(model.m_identities)), "incorrect bundled reference source or class support");
     const auto & states = artifact.at("states").as_object();
-    model.m_integrated = ReadState(states.at("integrated").as_object(), 5, model.m_class_counts, reference_count);
+    model.m_integrated = ReadState(states.at("integrated").as_object(), kLayout.size(), model.m_class_counts, reference_count);
     const auto * rejection = artifact.if_contains("rejection");
     Require(rejection && rejection->is_object(), "missing rejection calibration");
     const auto & calibration = rejection->as_object();

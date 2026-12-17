@@ -29,6 +29,15 @@ LocalGeometryContext::LocalGeometryContext(const ModelObject & model)
     m_size = atoms.size();
 }
 
+std::optional<ClassificationGeometry> LocalGeometryContext::FindClassificationGeometry(const AtomObject & atom) const
+{
+    if (!HasFinitePosition(atom)) return {};
+    const auto geometry = FindLocalGeometry<const AtomObject>(m_tree.get(), &atom, m_size);
+    if (!std::isfinite(geometry.sum) || !geometry.mean_distances) return {};
+    const auto & [four, three, two] = *geometry.mean_distances;
+    return ClassificationGeometry{geometry.sum, four, three, two};
+}
+
 std::optional<std::array<double, 2>> LocalGeometryContext::Find(const AtomObject & atom) const
 {
     if (!HasFinitePosition(atom)) return {};

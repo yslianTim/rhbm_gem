@@ -34,7 +34,7 @@ int main(int argc, char ** argv) try
     const auto current = PrepareClassificationFeatures(*model).targets;
     const auto original = baseline ? current : PrepareClassificationFeatures(*load(argv[3])).targets;
     if (current.size() != original.size()) throw std::runtime_error("Changed target count");
-    std::cout << "serial,Z,main,arm,x0,x1,x2,x3,x4,C,N,O,k15,k30,k50,k100,neighbors\n";
+    std::cout << "serial,Z,main,arm,x0,x1,x2,x3,x4,x5,x6,C,N,O,k15,k30,k50,k100,neighbors\n";
     std::vector<std::string> rows(current.size());
     std::vector<std::exception_ptr> errors(rows.size());
 #ifdef USE_OPENMP
@@ -54,7 +54,7 @@ int main(int argc, char ** argv) try
                 out << now.serial << ',' << static_cast<int>(atom.GetElement()) << ',' << atom.IsMainChainAtom() << ',' << arm;
                 if (!geometry || !signal)
                 {
-                    out << ",,,,,,,,,,,,,\n";
+                    out << std::string(FeatureVector{}.size() + 8, ',') << '\n';
                     return;
                 }
                 const auto x = state.Transform(*geometry, *signal);

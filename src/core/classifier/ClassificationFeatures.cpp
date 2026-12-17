@@ -89,7 +89,7 @@ features::AcceptedJointSignal PrepareJointSignal(const JointAnalysisResult & joi
 
 } // namespace
 
-FeatureVector DecodeClassificationFeatures(const std::array<double, 2> & geometry, std::span<const double> signal)
+FeatureVector DecodeClassificationFeatures(const features::ClassificationGeometry & geometry, std::span<const double> signal)
 {
     const auto dimensions = geometry.size() + signal.size();
     if (dimensions > FeatureVector{}.size())
@@ -101,7 +101,7 @@ FeatureVector DecodeClassificationFeatures(const std::array<double, 2> & geometr
     return packed;
 }
 
-FeatureVector DecodeElementFeatures(const std::array<double, 2> & geometry, std::span<const double> signal)
+FeatureVector DecodeElementFeatures(const features::ClassificationGeometry & geometry, std::span<const double> signal)
 {
     auto encoded = DecodeClassificationFeatures(geometry, signal);
     encoded[0] = features::NormalizeNeighborDistanceSum(encoded[0]);
@@ -145,7 +145,7 @@ PreparedClassificationFeatures PrepareClassificationFeatures(const ModelObject &
     for (const auto serial : selected)
     {
         ClassificationFeatures row{ .serial = serial };
-        row.geometry = context.Find(*output.at(serial));
+        row.geometry = context.FindClassificationGeometry(*output.at(serial));
         prepared.targets.push_back(std::move(row));
     }
     const auto joint_start = Clock::now();

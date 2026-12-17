@@ -14,7 +14,7 @@ def plot():
                                  ['Known effective accuracy (%)', 'Closed-set accuracy (%)',
                                   'Nitrogen recall (%)', 'KEA loss from baseline (pp)']):
         for k, color, marker in zip(KS, ['#005c80', '#c75117', '#168571', '#8651a7'], 'os^D'):
-            rows = data[(data.scope == 'conditional') & (data.variant == str(k))]
+            rows = data[(data.scope == 'conditional') & (data.variant == k)]
             ax.plot(rows.sigma, rows[metric] * 100, marker=marker, markersize=5,
                     color=color, label=f'K = {k}', linewidth=2)
         ax.set_title(label, loc='left', fontsize=12, weight='bold', pad=10)

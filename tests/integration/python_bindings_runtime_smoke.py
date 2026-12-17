@@ -271,12 +271,14 @@ def assert_joint_workflow() -> None:
         assert m.RunCommand(prediction).succeeded
         metadata = json.loads((root / "model_element_prediction_metadata.json").read_text())
         assert metadata["output_format_version"] == 4
-        assert metadata["model_format_version"] == 9
-        assert metadata["classifier"]["geometry"] == "local-geometry-with-normalized-distance-sum"
+        assert metadata["model_format_version"] == 10
+        assert metadata["classifier"]["geometry"] == "normalized-distance-sum-and-neighbor-means"
         assert metadata["classifier"]["signal"] == "integrated-jce-own-signal"
         assert metadata["classifier"]["feature_names"] == [
             "normalized_neighbor_distance_sum",
-            "closest_neighbor_distance",
+            "mean_4nn_distance",
+            "mean_3nn_distance",
+            "mean_2nn_distance",
             "relative_integrated_magnitude",
             "relative_width",
             "signed_integrated_charge_fraction",

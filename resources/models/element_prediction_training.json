@@ -1,5 +1,5 @@
 {
-  "model_version": "atom-cno-open-set-v10",
+  "model_version": "atom-cno-open-set-v11",
   "voting_policy": "uniform",
   "datasets": [
     {
@@ -480,7 +480,7 @@
       ],
       "nominal_emdb_resolution_angstrom": 1.36,
       "joint_run_id": "23fe87db-2a68-4cad-b09c-d91d87fbe5b5",
-      "snapshot_sha256": "b264078c4c5ac135586d43eaadecd1d763e0199126add8226913af04c1cead95",
+      "snapshot_sha256": "fcaa08234f3c3394a5458731f4da702cd2d62b441aea8ad11588e716834c0baa",
       "reference_count": 8449,
       "v7_provenance": {
         "snapshot_sha256": "d5a17f256c29c4b5d7e566b463cbc7bdb1b86a333c1ec906bcf6ddc5bc6f395e",
@@ -504,7 +504,7 @@
       ],
       "nominal_emdb_resolution_angstrom": 1.42,
       "joint_run_id": "026eaef8-ef03-466d-8c92-47648b4b8cf2",
-      "snapshot_sha256": "0e76df2a19a6a4f2152c88562eab55fb066c5cddbd8aa35b42d726e1750f6cd6",
+      "snapshot_sha256": "ad008235262f3b05d35f12fd18e8435e3d47590ba3f5d6d2599af62a213ad62d",
       "reference_count": 8385,
       "v7_provenance": {
         "snapshot_sha256": "6d7ede6fcaa5368dc2ad094fe6428e8a64820073cb230a3ede7ad3efff1395cc",
@@ -527,7 +527,7 @@
       ],
       "nominal_emdb_resolution_angstrom": 1.8,
       "joint_run_id": "8dc5fa62-a8a5-41b1-99f7-353a91d1d8bb",
-      "snapshot_sha256": "050a6b3de8764f596d930ac4f366938476bab3b40f7b76c09b7e9239e5606222",
+      "snapshot_sha256": "8cd8c57f2ff386ba97fbe23620942ad53b385446e7a08bf80a08d847cc17de61",
       "reference_count": 8865,
       "v7_provenance": {
         "snapshot_sha256": "64c1abe68675142f62a5032c13ca55f86d898f4476f864820ff34724f6f46ba9",
@@ -551,7 +551,7 @@
       ],
       "nominal_emdb_resolution_angstrom": 1.9,
       "joint_run_id": "7dcfb5ca-6b25-4d82-b031-c204f86eeabb",
-      "snapshot_sha256": "5f1b26b09ecf96fe7fe6c0210b10f12e9992f1d136522a8994954b198ebd0677",
+      "snapshot_sha256": "2720e8c279aba567e9bc08114b39c341db5711ebf4901b3dab80aeb8cbbb2d5e",
       "reference_count": 9220,
       "v7_provenance": {
         "snapshot_sha256": "b8909e52b6ce5a537d7fc1e4235edebc8eafa9e846954770c9526ce979d9d5f7",
@@ -573,7 +573,7 @@
       ],
       "nominal_emdb_resolution_angstrom": 1.9,
       "joint_run_id": "dff00a2a-a52c-47f4-b66d-00fbb05bd30d",
-      "snapshot_sha256": "415c658f24ab3404117e3907a9e3198a525befbea721059a31ff00bbbb109c8e",
+      "snapshot_sha256": "d4561c8b6a2cce52c26cc79e4b68d39ec4cb437157b55c9d4ccd188ed3148ef8",
       "reference_count": 9146,
       "v7_provenance": {
         "snapshot_sha256": "88924b68ecac8d5032e1033bf010e72d45f1a1cd0c8287920adf228663c61b10",
@@ -591,7 +591,7 @@
       ],
       "nominal_emdb_resolution_angstrom": 2.2,
       "joint_run_id": "06bc7d44-dd28-418b-ba2e-d76029bd3170",
-      "snapshot_sha256": "77ac8aa9d333a109eb540fa908ada62ecdab76e51d4c79c498408044a10f1d0d",
+      "snapshot_sha256": "59ea6b9e42f629a49cbcb1540948d11db2013efab89849fd07011113ef36f052",
       "reference_count": 8182,
       "v7_provenance": {
         "snapshot_sha256": "e1007cee97a38ff762128b85b175865e0b36c3ce68c54a2adf0115cc5fb57fc3",

@@ -1,5 +1,7 @@
 #pragma once
 
+#include "core/features/LocalGeometry.hpp"
+
 #include <rhbm_gem/utils/domain/GlobalEnumClass.hpp>
 
 #include <array>
@@ -14,17 +16,18 @@ class ModelObject;
 
 namespace core::classifier {
 
-using FeatureVector = std::array<double, 5>;
+inline constexpr std::size_t kGeometryDimensions = features::ClassificationGeometry{}.size();
+using FeatureVector = std::array<double, kGeometryDimensions + 3>;
 
-FeatureVector DecodeClassificationFeatures(const std::array<double, 2> & geometry, std::span<const double> signal);
-FeatureVector DecodeElementFeatures(const std::array<double, 2> & geometry, std::span<const double> signal);
+FeatureVector DecodeClassificationFeatures(const features::ClassificationGeometry & geometry, std::span<const double> signal);
+FeatureVector DecodeElementFeatures(const features::ClassificationGeometry & geometry, std::span<const double> signal);
 
 std::optional<std::size_t> ClassificationLabel(Element element);
 
 struct ClassificationFeatures
 {
     int serial{};
-    std::optional<std::array<double, 2>> geometry;
+    std::optional<features::ClassificationGeometry> geometry;
     std::optional<std::array<double, 3>> own_signal;
     std::string signal_unavailable_reason;
 };

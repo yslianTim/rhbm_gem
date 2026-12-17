@@ -3,7 +3,9 @@
 #include <rhbm_gem/utils/algorithm/KDTreeAlgorithm.hpp>
 #include <rhbm_gem/utils/math/ArrayHelper.hpp>
 
+#include <algorithm>
 #include <array>
+#include <cmath>
 #include <limits>
 #include <optional>
 #include <span>
@@ -18,12 +20,15 @@ namespace rhbm_gem::core::features {
 
 inline constexpr double kLocalGeometryRadius = 2.;
 
+using ClassificationGeometry = std::array<double, 4>;
+
 struct LocalGeometry
 {
     double sum{};
     double distance{std::numeric_limits<double>::quiet_NaN()};
     std::size_t count{};
     int nearest{};
+    std::optional<std::array<double, 3>> mean_distances; // 4-NN, 3-NN, 2-NN
 };
 
 template<class Atom>
@@ -32,7 +37,7 @@ LocalGeometry FindLocalGeometry(const KDNode<Atom> * tree, const Atom * atom, st
 {
     using Tree = KDTreeAlgorithm<Atom>;
     const auto neighbors = Tree::RangeSearch(tree, atom, kLocalGeometryRadius);
-    auto closest = Tree::KNearestNeighbors(tree, atom, std::min(std::size_t{2}, size));
+    auto closest = Tree::KNearestNeighbors(tree, atom, std::min(std::size_t{5}, size));
     std::erase(closest, atom);
     const auto & position = atom->GetPositionRef();
     LocalGeometry result;
@@ -40,6 +45,18 @@ LocalGeometry FindLocalGeometry(const KDNode<Atom> * tree, const Atom * atom, st
     {
         result.distance = array_helper::ComputeNorm(closest.front()->GetPositionRef(), position);
         result.nearest = closest.front()->GetSerialID();
+    }
+    // The radius limits only the sum. Keep coincident atoms distinct by identity.
+    if (closest.size() >= 4)
+    {
+        double prefix = result.distance;
+        std::array<double, 3> means{};
+        for (std::size_t k = 2; k <= 4; ++k)
+        {
+            prefix += array_helper::ComputeNorm(closest[k - 1]->GetPositionRef(), position);
+            means[4 - k] = prefix / static_cast<double>(k);
+        }
+        if (std::isfinite(prefix)) result.mean_distances = means;
     }
     for (const auto * neighbor : neighbors)
     {
@@ -56,6 +73,7 @@ class LocalGeometryContext
 {
 public:
     explicit LocalGeometryContext(const ModelObject & model);
+    std::optional<ClassificationGeometry> FindClassificationGeometry(const AtomObject & atom) const;
     std::optional<std::array<double, 2>> Find(const AtomObject & atom) const;
     std::optional<std::array<double, 2>> FindNormalized(const AtomObject & atom) const;
 

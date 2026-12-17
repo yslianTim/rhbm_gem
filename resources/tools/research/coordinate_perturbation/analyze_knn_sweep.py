@@ -1,4 +1,4 @@
-"""Paired v9, pooled calibration and K comparisons on the frozen 29 snapshots."""
+"""Paired K comparisons with v11 calibration on the frozen 29 snapshots."""
 import json
 from pathlib import Path
 
@@ -8,7 +8,7 @@ import pandas as pd
 from analyze_sensitivity import CNO, GROUPS, group, metrics
 from run_sensitivity_study import REF, STUDY, matrix, sha
 
-DEST = Path('output/element-v10')
+DEST = Path('output/element-v11-knn')
 KS = (15, 30, 50, 100)
 KEA = 'known_effective_accuracy'
 MINIMUM = dict.fromkeys(['closed_accuracy', 'closed_balanced_accuracy', 'known_coverage', KEA,
@@ -48,9 +48,8 @@ def summarize(d):
 
 def evaluate():
     inputs = json.loads((DEST / 'inputs.json').read_text())
-    original = np.array(REF['v9_baseline']['cutoffs'])
     cuts = np.array([inputs['cutoffs'][c]['cutoff'] for c in CNO])
-    assert np.all(cuts >= original)
+    np.testing.assert_array_equal(cuts, REF["formal_model"]["cutoffs"])
     expected = [('9KAY', s, a) for s, a in matrix(STUDY['seeds'])] + [(p, 0, 0) for p in REF['pooled_members']]
     assert [(r['pdb'], r['seed'], r['sigma']) for r in inputs['runs']] == expected
     perf, confusion, pooled = [], [], {}
@@ -77,21 +76,16 @@ def evaluate():
             assert frame.index.is_unique
             valid = run['available'] or arm == 'P10'
             assert (frame.neighbors.notna() == valid).all()
-            base = decisions(frame, 15, original)
+            base = decisions(frame, 15, cuts)
             if arm in ('P00', 'P11') and valid:
                 np.testing.assert_array_equal(saved.index, frame.index)
                 for field, target in [('candidate_element', 'vote'), ('prediction_status', 'status'),
                                       ('predicted_element', 'element')]:
                     np.testing.assert_array_equal(saved[field].fillna(''), base['p11_' + target])
                 np.testing.assert_array_equal(frame[CNO], saved[['integrated_nonconformity_' + c for c in CNO]])
-            for variant in ['v9', *map(str, KS)]:
-                d = base if variant == 'v9' else decisions(frame, int(variant), cuts)
-                if variant == '15':
-                    accepted = base.p11_status == 'predicted'
-                    assert (d.p11_element[accepted] == base.p11_element[accepted]).all()
-                    unknown = d.p11_status == 'unknown'
-                elif variant != 'v9':
-                    assert (d.p11_status == 'unknown').equals(unknown)
+            for variant in map(str, KS):
+                d = base if variant == '15' else decisions(frame, int(variant), cuts)
+                assert (d.p11_status == 'unknown').equals(base.p11_status == 'unknown')
                 if pdb != '9KAY':
                     pooled.setdefault(variant, []).append(d)
                 record(d, variant=variant, pdb=pdb, seed=seed, sigma=sigma, arm=arm, available=run['available'])
@@ -142,7 +136,7 @@ def evaluate():
     table = pd.DataFrame(scores)
     table.to_csv(DEST / 'scores.csv', index=False)
     print(table.to_string(index=False))
-    print('Highest Q and selected K:', select(table[table.K != 'v9'].astype({'K': int})))
+    print('Highest Q and selected K:', select(table.astype({'K': int})))
 
 
 if __name__ == '__main__':

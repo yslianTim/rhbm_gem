@@ -19,7 +19,9 @@ double SquaredGap(double left, double right)
 
 double GeometrySquaredDistance(const FeatureVector & query, const FeatureVector & point)
 {
-    const auto squared = SquaredGap(query[0], point[0]) + SquaredGap(query[1], point[1]);
+    double squared{};
+    for (std::size_t axis = 0; axis < kGeometryDimensions; ++axis)
+        squared += SquaredGap(query[axis], point[axis]);
     if (!std::isfinite(squared)) throw std::runtime_error("Class-conditional Geometry distance overflow.");
     return squared;
 }
@@ -27,7 +29,7 @@ double GeometrySquaredDistance(const FeatureVector & query, const FeatureVector 
 void AccumulateIntegrated(const FeatureVector & query, const FeatureVector & point,
     double squared, double & minimum)
 {
-    for (std::size_t axis = 2; axis < query.size(); ++axis)
+    for (std::size_t axis = kGeometryDimensions; axis < query.size(); ++axis)
         squared += SquaredGap(query[axis], point[axis]);
     if (!std::isfinite(squared)) throw std::runtime_error("Class-conditional Integrated distance overflow.");
     minimum = std::min(minimum, squared);

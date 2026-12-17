@@ -187,7 +187,7 @@ def main():
             [limited[0], dict(datasets[1], atom_ids=boundary.name)], success=False)
         assert "must contain at least 15 references" in train("below_minimum", 1, limited, success=False)
         artifact = json.loads(model.read_text())
-        assert artifact["format_version"] == 9
+        assert artifact["format_version"] == 10
         assert artifact["configuration"]["voting_policy"] == "uniform"
         assert "weighting" not in artifact["rejection"]
         assert artifact["rejection"]["method"] == "integrated-class-conditional-empirical-quantile"
@@ -200,11 +200,11 @@ def main():
         check_calibration(model, model.parent / "calibration_scores.json", brute_force=True)
         assert (model.parent / "calibration_scores.json").read_bytes() == (
             root / "fit_parallel" / "calibration_scores.json").read_bytes()
-        assert artifact["configuration"]["dimensions"] == 5
+        assert artifact["configuration"]["dimensions"] == 7
         assert artifact["configuration"]["candidate_pool"] == "all-references"
         assert "geometry_candidates" not in artifact["configuration"]
         assert artifact["configuration"]["neighbors"] == 15
-        assert artifact["feature_contract"] == "local-geometry-integrated-own-signal-mad-v1"
+        assert artifact["feature_contract"] == "local-geometry-integrated-own-signal-mad-v2"
         for column in artifact["states"]["integrated"]["columns"]:
             assert set(column) == {"active", "exponent", "lower", "upper", "half_gap",
                                    "mad_denominator", "multiplier", "zero_mad_fallback"}
@@ -261,7 +261,7 @@ def main():
         assert metadata["reference_count"] == 59
         assert metadata["artifact_sha256"] == model_digest
         assert metadata["integrated_count"] == 40
-        assert metadata["classifier"]["dimensions"] == 5
+        assert metadata["classifier"]["dimensions"] == 7
         assert metadata["classifier"]["candidate_pool"] == "all-references"
         assert "geometry_candidates" not in metadata["classifier"]
         assert "integrated_search_worker_sum" in metadata["seconds"]
@@ -359,11 +359,11 @@ def main():
             assert message in predict(field, "--element-model-file", invalid, success=False)
         invalid.write_text(json.dumps({**artifact, "configuration": artifact["configuration"] | {"voting_policy": "unsupported"}}))
         assert "unsupported voting policy" in predict("unsupported_voting", "--element-model-file", invalid, success=False)
-        for version in (4, 5, 6, 7, 8, 10):
+        for version in (4, 5, 6, 7, 8, 9, 11):
             name = f"unsupported_v{version}"
             invalid.write_text(json.dumps({"format_version": version}))
             log = predict(name, "--element-model-file", invalid, success=False)
-            assert "Expected format 9" in log and "element_model_training" in log, log
+            assert "Expected format 10" in log and "element_model_training" in log, log
             assert not csv_path(name).exists()
 
         for key, value in (("geometry_candidates", 30), ("candidate_pool", "signal-qualified-geometry"),
@@ -374,11 +374,12 @@ def main():
             assert not csv_path("invalid_" + key).exists()
 
         for state in artifact["states"].values():
-            deactivate(state, 1)
+            for index in range(4):
+                deactivate(state, index)
         inactive = root / "inactive_geometry.json"
         inactive.write_text(json.dumps(artifact))
         log = predict("inactive_geometry", "--element-model-file", inactive, success=False)
-        assert "both local geometry features are inactive" in log, log
+        assert "all local geometry features are inactive" in log, log
         assert not csv_path("inactive_geometry").exists()
 
         predict("bundled")
@@ -386,7 +387,7 @@ def main():
         assert bundled["model_source"] == "bundled" and bundled["reference_count"] == 94045
         source_root = Path(__file__).resolve().parents[2]
         evidence = json.loads((source_root / "docs/developer/element-prediction-acceptance.json").read_text())
-        assert evidence["formal_model"]["version"] == bundled["model_version"] == "atom-cno-open-set-v10"
+        assert evidence["formal_model"]["version"] == bundled["model_version"] == "atom-cno-open-set-v11"
         assert evidence["formal_model"]["sha256"] == bundled["artifact_sha256"]
         formal = evidence["formal_model"]
         sidecar = evidence["calibration"]["score_distributions"]

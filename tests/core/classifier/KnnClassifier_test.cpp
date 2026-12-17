@@ -69,18 +69,18 @@ TEST(KnnClassifierTest, FiveDimensionsMatchFullSortAcrossSizesAndReversedTrainin
     std::vector<std::size_t> labels(points.size()), ids(points.size());
     std::iota(ids.begin(), ids.end(), 1100);
     for (std::size_t i = 0; i < points.size(); ++i) labels[i] = i % 5 == 0 ? 1 : 0;
-    const auto model = KnnClassifier::Fit(points, labels, ids, 5, 2);
+    const auto model = KnnClassifier::Fit(points, labels, ids, FeatureVector{}.size(), 2);
     std::ranges::reverse(points);
     std::ranges::reverse(labels);
     std::ranges::reverse(ids);
-    const auto reordered = KnnClassifier::Fit(points, labels, ids, 5, 2);
+    const auto reordered = KnnClassifier::Fit(points, labels, ids, FeatureVector{}.size(), 2);
     for (int i = 0; i < 20; ++i)
     {
         FeatureVector query;
         for (auto & coordinate : query) coordinate = draw(engine);
         for (const auto k : {std::size_t{1}, std::size_t{15}, std::size_t{30}, std::size_t{50}, std::size_t{100}, points.size()})
         {
-            const auto oracle = FullSort(points, labels, ids, query, 5, k);
+            const auto oracle = FullSort(points, labels, ids, query, query.size(), k);
             EXPECT_EQ(model.Nearest(query, k).rows, oracle);
             EXPECT_EQ(reordered.Nearest(query, k).rows, oracle);
         }
