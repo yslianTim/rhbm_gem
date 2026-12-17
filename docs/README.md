@@ -9,7 +9,6 @@ The content is split by audience so you can go straight to the guide that matche
 - Verify the Python bindings.
 - Run the example workflows.
 - [Element prediction](/docs/user/command/element_prediction.md) from a saved Joint analysis.
-- [Atomic feature embedding](/docs/user/command/atom_feature_embedding.md) from a saved Joint analysis.
 - Start with [`docs/user/README.md`](/docs/user/README.md) and [`docs/user/getting-started.md`](/docs/user/getting-started.md).
 - Browse shared examples and helper resources in [`resources/README.md`](/resources/README.md).
 

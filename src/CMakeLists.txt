@@ -134,16 +134,6 @@ if(RHBM_GEM_ENABLE_EXPERIMENTAL_FEATURE)
     )
 endif()
 
-if(RHBM_GEM_ENABLE_UMAP)
-    target_sources(rhbm_gem PRIVATE
-        core/command/AtomFeatureEmbeddingCommand.cpp
-        core/embedding/AtomEmbeddingFeatures.cpp
-        core/embedding/UmapEmbeddingAlgorithm.cpp
-        core/embedding/AtomEmbeddingOutput.cpp
-        core/embedding/AtomEmbeddingPlot.cpp
-    )
-endif()
-
 if(RHBM_GEM_DEP_PROVIDER STREQUAL "FETCH")
     target_sources(rhbm_gem PRIVATE
         "${RHBM_GEM_SQLITE3_SOURCE_DIR}/sqlite3.c"
@@ -172,12 +162,6 @@ install(FILES "${_classification_model}" DESTINATION "${_classification_model_di
 file(GENERATE OUTPUT "${PROJECT_BINARY_DIR}/generated/$<CONFIG>/ClassificationModelResource.hpp"
     CONTENT "#define RHBM_GEM_CLASSIFICATION_MODEL_DIR R\"(${_classification_model_dir})\"\n")
 include(SimulationBuildInfo)
-if(RHBM_GEM_ENABLE_UMAP)
-    target_link_libraries(rhbm_gem PRIVATE
-        "$<BUILD_INTERFACE:libscran::umappp>"
-    )
-    target_compile_definitions(rhbm_gem PUBLIC RHBM_GEM_ENABLE_UMAP)
-endif()
 
 if(WIN32 AND BUILD_SHARED_LIBS)
     set_target_properties(rhbm_gem PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)

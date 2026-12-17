@@ -18,7 +18,6 @@ This project uses a two-axis test organization model:
 | `tests/core/command/` | `core` | Command workflows, option handling, command-level validation |
 | `tests/core/contract/` | `core` | Command catalog/metadata/surface contracts and docs sync checks |
 | `tests/core/classifier/` | `core` | Fitted model, prediction feature preparation and inference |
-| `tests/core/embedding/` | `core` | Atom feature preparation, UMAP postprocessing and output |
 | `tests/core/features/` | `core` | Shared Joint signal and model response calculations |
 | `tests/data/` | `data` | Data public-surface guards, file I/O/runtime behavior, and schema/persistence validation |
 | `tests/utils/math/` | `utils` | Numeric/statistical/geometry helper algorithms |
@@ -58,7 +57,7 @@ Build output note:
 - Those grouped CTest entries run filtered subsets from the same `RHBM-GEM-TEST` binary
 
 `rhbm_tests_classification` and `rhbm_tests_core_features` run in every build
-with tests enabled. `rhbm_tests_core_embedding` runs when UMAP is enabled.
+with tests enabled.
 
 `rhbm_gem_collect_gtest_patterns()` extracts suite names from each group's source
 list, and `add_rhbm_gtest_group()` registers the resulting filter. `TEST`, `TEST_F`,

@@ -77,27 +77,12 @@ function(add_rhbm_gtest_group test_name)
     )
 endfunction()
 
-set(RHBM_GEM_CORE_COMMAND_TEST_SOURCES
-    core/command/ElementPredictionCommand_test.cpp
-    core/command/CommandScenarios_test.cpp
-    core/command/MapSimulation_test.cpp
-)
-
-if(RHBM_GEM_ENABLE_UMAP)
-    list(APPEND RHBM_GEM_CORE_COMMAND_TEST_SOURCES
-        core/command/AtomFeatureEmbeddingCommand_test.cpp
-    )
-    set(CORE_EMBEDDING_TEST_SOURCES
-        core/embedding/AtomEmbeddingFeatures_test.cpp
-        core/embedding/UmapEmbeddingAlgorithm_test.cpp
-        core/embedding/AtomEmbeddingOutput_test.cpp
-    )
-endif()
-
 set(CORE_COMMAND_TEST_SOURCES
     core/command/CommandRunnerLifecycle_test.cpp
     core/command/CommandValidationHelpers_test.cpp
-    ${RHBM_GEM_CORE_COMMAND_TEST_SOURCES}
+    core/command/ElementPredictionCommand_test.cpp
+    core/command/CommandScenarios_test.cpp
+    core/command/MapSimulation_test.cpp
 )
 
 set(CORE_SAMPLER_TEST_SOURCES
@@ -233,7 +218,6 @@ set(CORE_FEATURES_TEST_SOURCES
 
 set(RHBM_GEM_ALL_GTEST_SOURCES
     ${CORE_COMMAND_TEST_SOURCES}
-    ${CORE_EMBEDDING_TEST_SOURCES}
     ${CLASSIFICATION_TEST_SOURCES}
     ${CORE_FEATURES_TEST_SOURCES}
     ${CORE_ESTIMATOR_TEST_SOURCES}
@@ -276,9 +260,6 @@ foreach(_property IN ITEMS
     endif()
 endforeach()
 target_link_libraries(rhbm_gem_test PUBLIC rhbm_gem_dependencies PRIVATE CompilerFlags ${CMAKE_DL_LIBS})
-if(RHBM_GEM_ENABLE_UMAP)
-    target_link_libraries(rhbm_gem_test PRIVATE "$<BUILD_INTERFACE:libscran::umappp>")
-endif()
 target_compile_definitions(rhbm_gem_test PUBLIC RHBM_GEM_TEST_INSTRUMENTATION)
 
 add_executable(rhbm_tests ${RHBM_GEM_ALL_GTEST_SOURCES})
@@ -368,14 +349,6 @@ add_rhbm_gtest_group(rhbm_tests_core_command
 set_tests_properties(rhbm_tests_core_command PROPERTIES
     PROCESSORS 4
     ENVIRONMENT "OMP_NUM_THREADS=1;OMP_THREAD_LIMIT=4;OMP_MAX_ACTIVE_LEVELS=1;OMP_DYNAMIC=FALSE")
-
-if(RHBM_GEM_ENABLE_UMAP)
-    add_rhbm_gtest_group(rhbm_tests_core_embedding
-        DOMAIN core
-        INTENTS algorithm contract
-        SOURCES ${CORE_EMBEDDING_TEST_SOURCES}
-    )
-endif()
 
 add_rhbm_gtest_group(rhbm_tests_classification
     DOMAIN core INTENTS algorithm contract SOURCES ${CLASSIFICATION_TEST_SOURCES})
@@ -531,7 +504,6 @@ if(BUILD_PYTHON_BINDINGS AND TARGET rhbm_gem_module AND DEFINED Python_EXECUTABL
         COMMAND ${CMAKE_COMMAND} -E env
                 "PYTHONPATH=$<TARGET_FILE_DIR:rhbm_gem_module>"
                 "RHBM_GEM_ENABLE_EXPERIMENTAL_FEATURE=${RHBM_GEM_ENABLE_EXPERIMENTAL_FEATURE}"
-                "RHBM_GEM_ENABLE_UMAP=${RHBM_GEM_ENABLE_UMAP}"
                 ${Python_EXECUTABLE}
                 ${PROJECT_SOURCE_DIR}/tests/integration/${script_name}
         )

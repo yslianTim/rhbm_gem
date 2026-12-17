@@ -22,10 +22,6 @@
 #include <boost/json.hpp>
 #include <limits>
 
-#ifdef RHBM_GEM_ENABLE_UMAP
-#include "core/embedding/AtomEmbeddingFeatures.hpp"
-#endif
-
 namespace {
 using namespace rhbm_gem;
 using namespace rhbm_gem::core;
@@ -335,18 +331,6 @@ TEST(BufferExpansionTest, CertifiedBufferSurvivesWorkflowAndSQLiteRoundTrip)
     ASSERT_EQ(*fitted_center,center->observation.original_row_index);
     EXPECT_NEAR(direct.prediction->at(static_cast<std::size_t>(fitted_center-fitted_rows.begin())),
         center->observation.map_value,1e-10);
-
-#ifdef RHBM_GEM_ENABLE_UMAP
-    std::string umap_error;
-    const auto embedding=rhbm_gem::core::embedding::BuildAtomEmbeddingInput(*loaded,"fit",15,umap_error);
-    ASSERT_TRUE(embedding) << umap_error;
-    ASSERT_EQ(embedding->feature_rows.size(),20u);
-    EXPECT_EQ(embedding->joint_statistics.accepted_output,20u);
-    EXPECT_EQ(embedding->joint_statistics.accepted_buffer,1u);
-    EXPECT_EQ(embedding->fixed_halo,1u);
-    for(std::size_t i=0;i<embedding->feature_rows.size();++i)
-        EXPECT_EQ(embedding->feature_rows[i].serial_id,i==0 ? 10 : 30+3*static_cast<int>(i));
-#endif
 
     const auto encoded=boost::json::parse(joint_result_io::Encode(*result));
     auto invalid=encoded;

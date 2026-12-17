@@ -13,7 +13,6 @@ PROJECT_ROOT = Path(__file__).resolve().parents[2]
 EXPERIMENTAL_FEATURE_ENABLED = (
     os.environ.get("RHBM_GEM_ENABLE_EXPERIMENTAL_FEATURE", "OFF").upper() == "ON"
 )
-UMAP_ENABLED = os.environ.get("RHBM_GEM_ENABLE_UMAP", "ON").upper() == "ON"
 
 EXPECTED_COMMON_FIELDS = {
     "job_count",
@@ -26,7 +25,6 @@ DATABASE_REQUEST_TYPES = {
     "PotentialAnalysisRequest",
     "PotentialDisplayRequest",
     "ResultDumpRequest",
-    "AtomFeatureEmbeddingRequest",
 }
 
 
@@ -40,6 +38,7 @@ def assert_module_surface() -> None:
     assert hasattr(m, "ElementModelTrainingRequest")
     assert not hasattr(m, "AtomClassificationRequest")
     assert not hasattr(m, "UmapEmbeddingRequest")
+    assert not hasattr(m, "AtomFeatureEmbeddingRequest")
     assert hasattr(m, "PainterType")
     assert not hasattr(m.PainterType, "QSCORE")
     assert hasattr(m, "PrinterType")
@@ -57,11 +56,6 @@ def assert_module_surface() -> None:
     else:
         assert not hasattr(m, "MapVisualizationRequest")
         assert not hasattr(m, "PositionEstimationRequest")
-
-    if UMAP_ENABLED:
-        assert hasattr(m, "AtomFeatureEmbeddingRequest")
-    else:
-        assert not hasattr(m, "AtomFeatureEmbeddingRequest")
 
     for old_run_name in (
         "RunPotentialAnalysis",
@@ -92,8 +86,6 @@ def assert_request_objects_are_usable() -> None:
                 m.PositionEstimationRequest,
             ]
         )
-    if UMAP_ENABLED:
-        request_types.append(m.AtomFeatureEmbeddingRequest)
 
     for request_type in request_types:
         request = request_type()
@@ -177,18 +169,6 @@ def assert_request_objects_are_usable() -> None:
     display.painter_choice = m.PainterType.COLLECTIVE
     assert display.painter_choice == m.PainterType.COLLECTIVE
 
-    if UMAP_ENABLED:
-        umap = m.AtomFeatureEmbeddingRequest()
-        assert hasattr(umap, "database_path")
-        assert hasattr(umap, "model_key_tag")
-        assert not hasattr(umap, "input_csv_path")
-        assert Path(umap.database_path) == Path(m.PotentialAnalysisRequest().database_path)
-        assert umap.model_key_tag == ""
-        assert umap.num_neighbors == 15
-        assert umap.min_dist == 0.1
-        assert umap.num_epochs == 0
-        assert umap.random_seed == 42
-
 
 def has_issue(report, option_name: str) -> bool:
     return any(
@@ -209,28 +189,6 @@ def assert_command_result_runtime_behavior() -> None:
     assert isinstance(report, m.CommandResult)
     assert not report.succeeded
     assert has_issue(report, "-k,--save-key")
-
-
-def assert_umap_runtime_behavior() -> None:
-    if not UMAP_ENABLED:
-        return
-
-    with tempfile.TemporaryDirectory(prefix="rhbm_umap_python_") as temp_dir:
-        workdir = Path(temp_dir)
-        request = m.AtomFeatureEmbeddingRequest()
-        request.database_path = workdir / "missing.sqlite"
-        request.model_key_tag = "python"
-        request.output_dir = workdir / "output"
-        request.num_neighbors = 3
-        request.min_dist = 0.2
-        request.num_epochs = 5
-        request.random_seed = 99
-        request.job_count = 1
-
-        report = m.RunCommand(request)
-        assert not report.succeeded
-        assert has_issue(report, "-d,--database")
-        assert not Path(request.database_path).exists()
 
 
 def assert_joint_workflow() -> None:
@@ -329,7 +287,6 @@ def main() -> int:
     assert_module_surface()
     assert_request_objects_are_usable()
     assert_command_result_runtime_behavior()
-    assert_umap_runtime_behavior()
     assert_joint_workflow()
     return 0
 

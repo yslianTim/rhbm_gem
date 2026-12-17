@@ -4,7 +4,6 @@ from __future__ import annotations
 import hashlib
 import csv
 import json
-import math
 from pathlib import Path
 import sqlite3
 import subprocess
@@ -163,25 +162,6 @@ def main() -> int:
         assert "prediction" not in saved and "observations" not in saved
         assert (root / "joint_atoms_example.csv").read_text().startswith("AtomID,ComponentID,A,tau,C,")
         run("result_dump", "--printer", "gaus", "-d", database, "-k", "example", "-o", root)
-        help_text = subprocess.run([executable, "--help"], capture_output=True, text=True, check=True).stdout
-        if "atom_feature_embedding" in help_text:
-            output = root / "embedding"
-            run("atom_feature_embedding", "-d", database, "-k", "example", "-o", output,
-                "--neighbors", 4, "--epochs", 10, "--jobs", 1)
-            with (output / "atom_feature_embedding_example.csv").open() as stream:
-                points = csv.DictReader(stream)
-                assert len(points.fieldnames) == 17
-                rows = list(points)
-            assert [int(row["serial id"]) for row in rows] == list(range(1, 26))
-            assert all(math.isfinite(float(row[column])) for row in rows
-                       for column in ("umap x", "umap y", "mean shift x", "mean shift y"))
-            with (output / "atom_feature_embedding_example_mean_shift_bins.csv").open() as stream:
-                bins = csv.DictReader(stream)
-                assert len(bins.fieldnames) == 23
-                assert sum(int(row["point count"]) for row in bins) == len(rows)
-            embedding = json.loads((output / "atom_feature_embedding_example.csv.metadata.json").read_text())
-            assert embedding["embedding_count"] == 1
-            assert len(embedding["features"]) == 9
     return 0
 
 

@@ -10,8 +10,7 @@ Start here if you want to set up your environment, install RHBM-GEM, and run it 
 4. Run [`resources/examples/python/01_end_to_end_from_three_examples.py`](/resources/examples/python/01_end_to_end_from_three_examples.py) for the full example workflow with three downloaded example inputs through the Python bindings.
 5. Use [`element_prediction`](/docs/user/command/element_prediction.md) to predict C, N or O from a saved Joint analysis.
 6. Use [`element_model_training`](/docs/user/command/element_model_training.md) to fit a custom CNO open-set model from labeled training snapshots with protein family identifiers.
-7. Use [`atom_feature_embedding`](/docs/user/command/atom_feature_embedding.md) to compute a two-dimensional representation of atomic features from a saved Joint analysis.
-8. Use [`potential_display`](/docs/user/command/potential_display.md) to plot Joint-stage signals and Grouping diagnostics.
+7. Use [`potential_display`](/docs/user/command/potential_display.md) to plot Joint-stage signals and Grouping diagnostics.
 
 If you need to change project internals, extend commands, or understand the repository architecture, switch to [`docs/developer/README.md`](/docs/developer/README.md).
 

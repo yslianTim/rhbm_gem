@@ -14,7 +14,6 @@ For the full documentation map, start at [`docs/README.md`](/docs/README.md).
 - Verify the Python bindings.
 - Run the supported example workflows.
 - Predict C, N or O with the bundled Robust MAD model using 15 nearest neighbors across the full five-dimensional reference set. [Element Prediction](/docs/user/command/element_prediction.md)
-- Embed atomic features from a saved analysis with [`atom_feature_embedding`](/docs/user/command/atom_feature_embedding.md).
 - Start with [`docs/user/README.md`](/docs/user/README.md) and [`docs/user/getting-started.md`](/docs/user/getting-started.md).
 
 ### Developer Documentation
@@ -22,7 +21,6 @@ For the full documentation map, start at [`docs/README.md`](/docs/README.md).
 - Change the repository and follow project conventions.
 - Extend commands, data I/O, or other internal components.
 - Validate build configurations and prepare releases.
-- Use the default-enabled `atom_feature_embedding` command. In `SYSTEM` mode, installed UMAP packages are preferred and only missing UMAP components are fetched at fixed versions; disable it with `RHBM_GEM_ENABLE_UMAP=OFF` to avoid UMAP resolution and downloads.
 - Start with [`docs/developer/README.md`](/docs/developer/README.md) and [`docs/developer/build-and-configuration.md`](/docs/developer/build-and-configuration.md).
 
 ## Examples
@@ -53,7 +51,7 @@ initialization failed after saving diagnostics, `3` when Joint fitting
 did not qualify after saving diagnostics, `4` when Joint qualified but contributor
 reconstruction was unavailable, and `0` for a qualified Joint fit. See the
 [joint workflow contract](docs/developer/commands/potential_analysis.md#joint-component-workflow)
-for options and JSON/CSV output. JointStage stores the fitted endpoints. Plots, comparisons, Gaussian/outlier dumps and UMAP use the
+for options and JSON/CSV output. JointStage stores the fitted endpoints. Plots, comparisons and Gaussian/outlier dumps use the
 available saved data and preserve missing uncertainty or peeling coverage.
 External Halos use the componentwise median of up to four nearest donors.
 Joint JSON uses schema 28 and Stage JSON uses version 12.

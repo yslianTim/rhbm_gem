@@ -25,8 +25,7 @@ Some dependencies are provider-dependent or optional:
 - Core C++ dependencies (`Eigen3` `>=5.0.0,<6.0.0`, `SQLite3`, `CLI11`, and Boost >=1.90) are selected by `RHBM_GEM_DEP_PROVIDER`; FETCH mode pins Eigen3 5.0.0.
 - `pybind11` and Python development headers are required only when `BUILD_PYTHON_BINDINGS=ON`.
 - `GTest` is required only when `BUILD_TESTING=ON`.
-- The `atom_feature_embedding` command is enabled by default. The `FETCH` provider supplies its pinned packages. The `SYSTEM` provider prefers installed umappp 3.3.2 packages and fetches only missing UMAP components at fixed versions; system Eigen3 remains required. Set `RHBM_GEM_ENABLE_UMAP=OFF` to omit the command and avoid all UMAP lookup and download activity. See the [`atom_feature_embedding` command guide](/docs/user/command/atom_feature_embedding.md).
-- [`element_prediction`](/docs/user/command/element_prediction.md) is available with or without UMAP and ROOT. The installer places its fitted model under `share/RHBM_GEM/models/` in the install prefix by default. Keep that directory with the installed executable and library when relocating the prefix.
+- [`element_prediction`](/docs/user/command/element_prediction.md) is available with or without ROOT. The installer places its fitted model under `share/RHBM_GEM/models/` in the install prefix by default. Keep that directory with the installed executable and library when relocating the prefix.
 - Use `RHBM_GEM_DEP_PROVIDER=SYSTEM` to require system packages.
 - Use `RHBM_GEM_DEP_PROVIDER=FETCH` to use pinned `FetchContent` sources (network access required during configure).
 - `ROOT` is optional. If it is not available, the build still succeeds, but ROOT-based plotting paths are compiled out.
@@ -180,7 +179,7 @@ Notes:
 
 Finish **Environment Setup** first, then choose one installation workflow and follow only that workflow.
 
-The commands below intentionally use `RHBM_GEM_DEP_PROVIDER=FETCH`, `BUILD_TESTING=OFF`, and `BUILD_PYTHON_BINDINGS=OFF` for a predictable first install. This avoids requiring system `Eigen3`/`SQLite3`/`CLI11`/`Boost`/`GTest` or umappp packages during onboarding; the default-enabled UMAP stack is downloaded at configure time.
+The commands below intentionally use `RHBM_GEM_DEP_PROVIDER=FETCH`, `BUILD_TESTING=OFF`, and `BUILD_PYTHON_BINDINGS=OFF` for a predictable first install. CMake downloads pinned versions of Eigen3, SQLite3, CLI11 and Boost during configuration.
 Runtime executables from any build directory are placed under `<build-dir>/bin/`.
 
 ### macOS and Linux: user-local install
@@ -472,7 +471,7 @@ Compatibility note:
 ## Troubleshooting
 
 1. Missing `Eigen3`, `SQLite3`, `pybind11`, `CLI11`, or `Boost`
-   In `SYSTEM` mode these core dependencies never fall back to downloads, so install the reported package first. UMAP is the exception: when enabled, missing umappp, LTLA, or knncolle packages use fixed-version FetchContent fallback. That fallback requires network access unless its archives are already cached. Set `-DRHBM_GEM_ENABLE_UMAP=OFF` to avoid both UMAP package lookup and download.
+   In `SYSTEM` mode, install the missing package and rerun CMake. This provider does not download dependencies.
 2. Missing `GTest` during configure
    If you do not need tests, set `-DBUILD_TESTING=OFF` (the installation workflows in this guide already do this).
 3. `ModuleNotFoundError: No module named 'rhbm_gem_module'`

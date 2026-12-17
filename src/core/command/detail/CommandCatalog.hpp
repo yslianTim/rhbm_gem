@@ -225,37 +225,6 @@ struct RequestFieldCatalog<ElementModelTrainingRequest>
     }
 };
 
-#ifdef RHBM_GEM_ENABLE_UMAP
-template <>
-struct RequestFieldCatalog<AtomFeatureEmbeddingRequest>
-{
-    template <typename Visitor>
-    static void Visit(Visitor && visitor)
-    {
-        using Self = AtomFeatureEmbeddingRequest;
-        VisitFieldList(visitor,
-            RequestField{ "database_path", "-d,--database",
-                "Database file path",
-                &Self::database_path },
-            RequestField{ "model_key_tag", "-k,--model-key",
-                "Model key tag to embed",
-                &Self::model_key_tag },
-            RequestField{ "num_neighbors", "--neighbors",
-                "Number of nearest neighbors",
-                &Self::num_neighbors },
-            RequestField{ "min_dist", "--min-dist",
-                "Minimum distance in the embedding",
-                &Self::min_dist },
-            RequestField{ "num_epochs", "--epochs",
-                "Optimization epochs (0 selects the automatic value)",
-                &Self::num_epochs },
-            RequestField{ "random_seed", "--seed",
-                "Initialization and optimization random seed",
-                &Self::random_seed });
-    }
-};
-#endif
-
 #ifdef RHBM_GEM_ENABLE_EXPERIMENTAL_FEATURE
 template <>
 struct RequestFieldCatalog<MapVisualizationRequest>
@@ -320,9 +289,6 @@ CommandResult ExecuteMapSimulationCommand(const MapSimulationRequest & request);
 CommandResult ExecuteRHBMTestCommand(const RHBMTestRequest & request);
 CommandResult ExecuteElementPredictionCommand(const ElementPredictionRequest & request);
 CommandResult ExecuteElementModelTrainingCommand(const ElementModelTrainingRequest & request);
-#ifdef RHBM_GEM_ENABLE_UMAP
-CommandResult ExecuteAtomFeatureEmbeddingCommand(const AtomFeatureEmbeddingRequest & request);
-#endif
 #ifdef RHBM_GEM_ENABLE_EXPERIMENTAL_FEATURE
 CommandResult ExecuteMapVisualizationCommand(const MapVisualizationRequest & request);
 CommandResult ExecutePositionEstimationCommand(const PositionEstimationRequest & request);
@@ -383,14 +349,6 @@ inline constexpr auto kStableCommands = std::tuple{
         "ElementModelTrainingRequest",
         ExecuteElementModelTrainingCommand
     },
-#ifdef RHBM_GEM_ENABLE_UMAP
-    CommandEntry<AtomFeatureEmbeddingRequest>{
-        "atom_feature_embedding",
-        "Represent saved atomic features in 2D with UMAP, mean shift and binning",
-        "AtomFeatureEmbeddingRequest",
-        ExecuteAtomFeatureEmbeddingCommand
-    },
-#endif
 };
 
 #ifdef RHBM_GEM_ENABLE_EXPERIMENTAL_FEATURE

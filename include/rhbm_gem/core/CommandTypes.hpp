@@ -1,7 +1,6 @@
 #pragma once
 
 #include <cstddef>
-#include <cstdint>
 #include <filesystem>
 #include <string>
 #include <unordered_map>
@@ -151,18 +150,6 @@ struct ElementModelTrainingRequest : public CommandRequestBase
 {
     std::filesystem::path training_manifest{};
 };
-
-#ifdef RHBM_GEM_ENABLE_UMAP
-struct AtomFeatureEmbeddingRequest : public CommandRequestBase
-{
-    std::filesystem::path database_path{ GetDefaultDatabasePath() };
-    std::string model_key_tag{};
-    int num_neighbors{ 15 };
-    double min_dist{ 0.1 };
-    int num_epochs{ 0 };
-    std::uint64_t random_seed{ 42 };
-};
-#endif
 
 #ifdef RHBM_GEM_ENABLE_EXPERIMENTAL_FEATURE
 struct MapVisualizationRequest : public CommandRequestBase

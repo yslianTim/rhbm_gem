@@ -1,6 +1,5 @@
 #include "utils/domain/FileFingerprint.hpp"
 #include <gtest/gtest.h>
-#include <boost/json.hpp>
 
 #include <algorithm>
 #include <bit>
@@ -453,11 +452,6 @@ TEST(CommandApiPipelineTest, JointPersistsSmallSelectionCalibrationFailureAndExp
         EXPECT_TRUE(rgc::RunCommand(display).succeeded) << static_cast<int>(painter);
     }
 #endif
-#ifdef RHBM_GEM_ENABLE_UMAP
-    rgc::AtomFeatureEmbeddingRequest umap; umap.database_path=request.database_path;
-    umap.model_key_tag=request.saved_key_tag; umap.verbosity=0;
-    EXPECT_FALSE(rgc::RunCommand(umap).succeeded);
-#endif
     loaded=repository.LoadModel(request.saved_key_tag);
     {
         const auto missing_snapshot=*loaded->GetAnalysisView().GetJointResult();
@@ -468,9 +462,6 @@ TEST(CommandApiPipelineTest, JointPersistsSmallSelectionCalibrationFailureAndExp
         EXPECT_TRUE(rgc::RunCommand(display).succeeded);
         dump.model_key_tag_list={"missing"}; dump.printer_choice=rgc::PrinterType::GAUS_ESTIMATES;
         EXPECT_TRUE(rgc::RunCommand(dump).succeeded);
-#ifdef RHBM_GEM_ENABLE_UMAP
-        umap.model_key_tag="missing"; EXPECT_FALSE(rgc::RunCommand(umap).succeeded);
-#endif
     }
     repository.SaveModel(*loaded,"joint_model");
     const auto collective = directory.path() / "collective";
@@ -804,45 +795,6 @@ TEST(CommandApiPipelineTest, ProductionBoundedJointDefaultPersistsReloadsAndFeed
     RecordProperty("tail_raw_samples",static_cast<long long>(tail_raw_sample_count));
     RecordProperty("tail_valid_samples",static_cast<long long>(tail_valid_sample_count));
     RecordProperty("tail_ratio_available_targets",static_cast<long long>(valid_tail_ratios.size()));
-
-#ifdef RHBM_GEM_ENABLE_UMAP
-    rgc::AtomFeatureEmbeddingRequest umap;
-    umap.database_path=database_path;
-    umap.model_key_tag=key;
-    umap.output_dir=directory.path()/"umap";
-    umap.num_neighbors=5;
-    umap.num_epochs=5;
-    umap.random_seed=42;
-    umap.verbosity=0;
-    ASSERT_TRUE(rgc::RunCommand(umap).succeeded);
-    const auto csv_path=umap.output_dir/"atom_feature_embedding_bounded-joint.csv";
-    std::ifstream csv_file(csv_path);
-    ASSERT_TRUE(csv_file);
-    std::string csv_contents{std::istreambuf_iterator<char>{csv_file},std::istreambuf_iterator<char>{}};
-    ASSERT_NE(csv_contents.find("tail peeling ratio"),std::string::npos);
-    const auto first_newline=csv_contents.find('\n');
-    ASSERT_NE(first_newline,std::string::npos);
-    std::size_t embedded_row_count{};
-    for(std::size_t offset=first_newline+1;offset<csv_contents.size();++offset)
-        if(csv_contents[offset]=='\n') ++embedded_row_count;
-    EXPECT_EQ(embedded_row_count,25u);
-    RecordProperty("umap_included_rows",static_cast<long long>(embedded_row_count));
-    const auto metadata_path=csv_path.string()+".metadata.json";
-    std::ifstream metadata_file(metadata_path);
-    ASSERT_TRUE(metadata_file);
-    const std::string metadata_text{std::istreambuf_iterator<char>{metadata_file},std::istreambuf_iterator<char>{}};
-    const auto metadata=boost::json::parse(metadata_text);
-    EXPECT_EQ(metadata.at("estimator").as_string(),"joint-components");
-    EXPECT_EQ(metadata.at("peeling_mode").as_string(),"original-grid-v3");
-    EXPECT_EQ(metadata.at("included_rows").as_int64(),static_cast<std::int64_t>(embedded_row_count));
-
-    ASSERT_TRUE(rgc::RunCommand(umap).succeeded);
-    std::ifstream repeated_csv_file(csv_path);
-    ASSERT_TRUE(repeated_csv_file);
-    const std::string repeated_csv{std::istreambuf_iterator<char>{repeated_csv_file},std::istreambuf_iterator<char>{}};
-    EXPECT_EQ(repeated_csv,csv_contents);
-    RecordProperty("umap_csv_reproducible",repeated_csv==csv_contents ? "true" : "false");
-#endif
 
     const auto reloaded_again=repository.LoadModel(key);
     ASSERT_NE(reloaded_again,nullptr);

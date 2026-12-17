@@ -47,9 +47,6 @@ with project internals.
 - [`src/core/classifier/`](/src/core/classifier/) prepares prediction inputs,
   loads the fitted model and runs element classification. It uses the shared
   features and frozen preprocessing.
-- [`src/core/embedding/`](/src/core/embedding/) uses the shared features to
-  prepare and scale atom rows, run UMAP, mean shift and binning, and write
-  outputs. It builds with UMAP enabled and produces PDF plots with ROOT.
-- Both commands are registered and executed under [`src/core/command/`](/src/core/command/).
+- Element prediction and model training are registered and executed under [`src/core/command/`](/src/core/command/).
 - [Production element prediction](element-prediction.md) covers feature preparation,
   the fitted model, exact inference and output.
