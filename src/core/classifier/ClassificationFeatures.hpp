@@ -38,7 +38,7 @@ struct PreparedClassificationFeatures
     std::vector<ClassificationFeatures> targets;
     std::string joint_run_id;
     std::size_t accepted_output{}, accepted_buffer{}, fixed_halo{}, lower_bound{}, upper_bound{};
-    std::optional<double> median_width, median_magnitude, map_union_median;
+    std::optional<double> median_width, median_magnitude, map_union_median, map_union_mad;
     double geometry_seconds{}, joint_statistics_seconds{}, feature_seconds{};
 };
 

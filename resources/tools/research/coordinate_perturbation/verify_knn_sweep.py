@@ -34,7 +34,7 @@ def verify():
         folder = Path(r['baseline'])
         assert sha(folder / (pdb + '_element_prediction.csv')) == r['csv_sha256']
         if not seed:
-            assert r['csv_sha256'] == REF['verification']['regression_replay'][pdb]['v12_csv']
+            assert r['csv_sha256'] == REF['verification']['regression_replay'][pdb]['v13_csv']
         frame = pd.read_csv(DEST / (stem + '.csv'), index_col='serial')
         d = frame[frame.neighbors.notna()]
         ids = np.array([np.fromstring(row.strip(), sep=' ', dtype=int) for row in d.neighbors])

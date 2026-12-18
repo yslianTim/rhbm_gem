@@ -49,7 +49,7 @@ with project internals.
   features and frozen preprocessing.
 - Element prediction and model training are registered and executed under [`src/core/command/`](/src/core/command/).
 - [Production element prediction](element-prediction.md) covers feature preparation,
-  the fitted model, exact inference and output. [v12 acceptance](element-prediction-acceptance.md)
-  records the adopted 1–2 Å union median ratio and regression checks.
+  the fitted model, exact inference and output. [v13 acceptance](element-prediction-acceptance.md)
+  records the adopted Robust Shell Contrast and the 9EVX nitrogen recall exception.
 - [v12 voting neighborhood comparison](element-prediction-v12-knn.md) compares
   K = 15, 30, 50 and 100 on validation data and paired 9KAY perturbations.

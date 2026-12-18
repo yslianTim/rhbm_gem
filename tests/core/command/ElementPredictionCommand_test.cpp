@@ -58,18 +58,18 @@ TEST(ElementPredictionCommand, CliDefaultsToOpenSetAndWritesVerifiedReadOnlyResu
     std::ifstream sidecar(results / "query_element_prediction_metadata.json");
     const auto metadata = json::parse(sidecar).as_object();
     EXPECT_EQ(metadata.at("output_format_version").to_number<int>(), 4);
-    EXPECT_EQ(metadata.at("model_format_version").to_number<int>(), 11);
+    EXPECT_EQ(metadata.at("model_format_version").to_number<int>(), 12);
     const auto & rejection = metadata.at("rejection").as_object();
     EXPECT_EQ(rejection.at("calibration_method").as_string(), "leave-one-reconstruction-out");
     EXPECT_EQ(rejection.at("provenance").as_object().at("integrated").as_array().size(), 34u);
-    EXPECT_EQ(metadata.at("feature_contract").as_string(), "local-geometry-integrated-own-signal-original-map-union-tail-median-ratio-mad-v1");
+    EXPECT_EQ(metadata.at("feature_contract").as_string(), "local-geometry-integrated-own-signal-robust-shell-contrast-mad-v1");
     const auto & classifier = metadata.at("classifier").as_object();
     EXPECT_EQ(classifier.at("geometry").as_string(), "normalized-distance-sum-and-neighbor-means");
     EXPECT_EQ(classifier.at("signal").as_string(), "integrated-jce-own-signal");
     const json::array feature_names{"normalized_neighbor_distance_sum", "mean_4nn_distance",
         "mean_3nn_distance", "mean_2nn_distance",
         "relative_integrated_magnitude", "relative_width", "signed_integrated_charge_fraction",
-        "original_map_union_median_ratio_1_2a"};
+        "robust_shell_contrast_1_2a"};
     EXPECT_EQ(classifier.at("feature_names").as_array(), feature_names);
     EXPECT_EQ(metadata.at("target_scope").as_string(), "explicit-output-serials");
     EXPECT_EQ(metadata.at("target_count").to_number<int>(), 1);

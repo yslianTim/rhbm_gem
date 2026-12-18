@@ -108,8 +108,8 @@ RejectionCalibration FitEmpiricalRejectionCalibration(std::span<const Calibratio
             }
         }
         std::ranges::sort(scores);
-        // Exact one-based ceil(19 N / 20), with one observation per atom.
-        const auto rank = scores.size() - scores.size() / 20;
+        // Exact one-based ceil(49 N / 50), with one observation per atom.
+        const auto rank = scores.size() - scores.size() / kCalibrationAlphaDenominator;
         result.cutoffs[label] = scores[rank - 1];
         result.support[label] = scores.size();
     }

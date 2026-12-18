@@ -79,7 +79,7 @@ def verify(source):
         np.testing.assert_array_equal(status, d.p11_status)
         np.testing.assert_array_equal(np.where(status == 'predicted', d.p11_vote, ''), d.p11_element.fillna(''))
         x = d[['x0', 'x1', 'x2', 'x3', 'x4', 'x5', 'x6', 'x7']].to_numpy()
-        raw = d[['sum2', 'mean4', 'mean3', 'mean2', 'magnitude', 'relative_width', 'fraction', 'map_ratio']].to_numpy()
+        raw = d[['sum2', 'mean4', 'mean3', 'mean2', 'magnitude', 'relative_width', 'fraction', 'shell_contrast']].to_numpy()
         expected = (raw * multiplier - lower - half_gap) / denominator
         np.testing.assert_allclose(x, expected, rtol=1e-10, atol=1e-11)
         for i in range(0, len(d), 40):

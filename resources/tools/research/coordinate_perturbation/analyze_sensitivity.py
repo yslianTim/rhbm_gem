@@ -10,7 +10,7 @@ import pandas as pd
 from run_sensitivity_study import MODEL, OUT, REF, STUDY, directory, matrix, sha
 
 PDB = STUDY['pdb']
-FEATURES = ['sum2', 'mean4', 'mean3', 'mean2', 'magnitude', 'relative_width', 'fraction', 'map_ratio', 'distance', 'amplitude', 'width', 'charge']
+FEATURES = ['sum2', 'mean4', 'mean3', 'mean2', 'magnitude', 'relative_width', 'fraction', 'shell_contrast', 'distance', 'amplitude', 'width', 'charge']
 CNO = list('CNO')
 GROUPS = ['all', 'main_chain', 'side_chain']
 

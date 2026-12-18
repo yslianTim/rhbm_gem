@@ -35,7 +35,7 @@ int main(int argc, char ** argv) try
     if (argc != 7) throw std::invalid_argument("Expected model.json key baseline.db current.db pass|fail output.csv");
     const ElementClassifier classifier{FittedClassificationModel::Load(argv[1])};
     const auto & fit = classifier.Model();
-    if (fit.ArtifactSha256() != kClassificationArtifactSha256) throw std::runtime_error("Expected frozen v12");
+    if (fit.ArtifactSha256() != kClassificationArtifactSha256) throw std::runtime_error("Expected frozen v13");
     std::vector<std::size_t> labels;
     for (const auto & id : fit.Identities()) labels.push_back(id.label);
     std::vector<std::size_t> order(labels.size());
@@ -72,7 +72,7 @@ int main(int argc, char ** argv) try
     out.exceptions(std::ios::badbit | std::ios::failbit);
     out.open(argv[6]);
     out << std::setprecision(17);
-    out << "atom_serial_id,Z,main,count,nearest,members,top15,support,x0,x1,x2,x3,x4,x5,x6,x7,sum2,distance,mean4,mean3,mean2,magnitude,relative_width,fraction,map_ratio,"
+    out << "atom_serial_id,Z,main,count,nearest,members,top15,support,x0,x1,x2,x3,x4,x5,x6,x7,sum2,distance,mean4,mean3,mean2,magnitude,relative_width,fraction,shell_contrast,"
            "amplitude,width,charge,donor_rate,p10_vote,p10_element,p10_status,p01_vote,p01_element,p01_status\n";
     std::vector<std::string> rows;
     for (std::size_t i = 0; i < ids.size(); ++i)

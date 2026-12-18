@@ -11,7 +11,8 @@ inline constexpr std::array<std::string_view, 3> kClassificationClasses{"C", "N"
 inline constexpr std::size_t kIntegratedRejectionNeighbors = 1;
 inline constexpr std::string_view kEmpiricalRejectionMethod = "integrated-class-conditional-empirical-quantile";
 inline constexpr std::string_view kLoroCalibrationMethod = "leave-one-reconstruction-out";
-inline constexpr double kCalibrationAlpha = .05;
+inline constexpr std::size_t kCalibrationAlphaDenominator = 50;
+inline constexpr double kCalibrationAlpha = 1. / kCalibrationAlphaDenominator;
 
 using ClassValues = std::array<double, kClassificationClasses.size()>;
 using ClassSupport = std::array<std::size_t, kClassificationClasses.size()>;

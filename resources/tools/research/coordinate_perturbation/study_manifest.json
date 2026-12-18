@@ -34,7 +34,7 @@
     "bcd_order": "forward",
     "bcd_local_search": "active-set-lm"
   },
-  "classifier_sha256": "b0f15a9e62b6b33ed0e1bd709523a7a231058e1a64fd21ba826824d85ebe56a2",
+  "classifier_sha256": "70ca4236a791180ef86363f259ae05ee5dd30f1e2a6e6a9561805e39b98b7850",
   "model_sha256": "aa74acbdf36fd3f0a04cce2ee0e51431ae8197423fc0b96c6d2c02d3b351d2ee",
   "output_labels_sha256": "5ead52c3aae419465fe6b082bedf5b51dacd503c9c90271c926d038d91214e89",
   "replay_builds": [

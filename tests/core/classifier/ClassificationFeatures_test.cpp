@@ -1,6 +1,6 @@
 #include "core/classifier/ClassificationFeatures.hpp"
 #include "core/features/LocalGeometry.hpp"
-#include "core/features/OriginalMapMedianRatio.hpp"
+#include "core/features/RobustShellContrast.hpp"
 
 #include <rhbm_gem/data/object/AtomObject.hpp>
 #include <rhbm_gem/data/object/ModelObject.hpp>
@@ -37,6 +37,7 @@ TEST(ClassificationFeatures, UsesSignedOriginalShellValuesOncePerGridIndex)
     EXPECT_EQ(medians.local.at(2), 3.);
     EXPECT_EQ(medians.voxels.size(), 3u);
     EXPECT_EQ(medians.UnionMedian(), -6.);
+    EXPECT_EQ(medians.UnionMad(-6.), 2.);
 
     second.samples[4].observation.map_value = 99.;
     medians.Add(3, second, grid, {.5, 0., 0.});

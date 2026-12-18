@@ -14,7 +14,7 @@ Ownership rules:
 
 ## Built-in Element Prediction Model
 
-The build and install rules publish `element_prediction_v12.json` under `share/RHBM_GEM/models`. The model uses exact eight-dimensional search over all references, 15 uniform votes and class-conditional rejection. Use `--element-model-file` to load a custom artifact in format 11. [Model contract and reproduction guide](/docs/developer/element-prediction.md)
+The build and install rules publish `element_prediction_v13.json` under `share/RHBM_GEM/models`. The model uses exact eight-dimensional search over all references, 15 uniform votes and class-conditional rejection. Use `--element-model-file` to load a custom artifact in format 12. [Model contract and reproduction guide](/docs/developer/element-prediction.md)
 
 ## User Examples
 

@@ -58,6 +58,7 @@ def check_calibration(model, sidecar, *, brute_force=False):
     saved = json.loads(sidecar.read_text())
     assert saved["model_payload_sha256"] == artifact["payload_sha256"]
     calibration = artifact["rejection"]["integrated"]
+    assert binary64(calibration["alpha"]) == 0.02
     assert calibration["support"] == artifact["provenance"]["class_counts"]
     sources = artifact["provenance"]["training_sources"]
     assert list(saved["sources"]) == [s["source_id"] for s in sources]
@@ -89,7 +90,7 @@ def check_calibration(model, sidecar, *, brute_force=False):
                 assert scores == sorted(min(distance(q, p) for p in eligible)
                                         for (src, _, y), q in rows if src == key and y == label)
         assert count == calibration["support"][label]
-        assert 20 * below < 19 * count <= 20 * through
+        assert 50 * below < 49 * count <= 50 * through
 
 
 def main():
@@ -110,7 +111,7 @@ def main():
              "map_processing": "unsharpened"},
         ]
 
-        calibrated = {"alpha": 0.05,
+        calibrated = {"alpha": 0.02,
                       "method": "leave-one-reconstruction-out"}
 
         def train(folder, jobs, inputs, success=True, calibration_inputs=calibrated):
@@ -140,7 +141,7 @@ def main():
                       {"integrated": datasets}, {"geometry": datasets}):
             train("invalid_calibration", 1, datasets, success=False, calibration_inputs=calibrated | extra)
         train("legacy_calibration", 1, datasets, success=False,
-              calibration_inputs={"alpha": 0.05, "integrated": datasets})
+              calibration_inputs={"alpha": 0.02, "integrated": datasets})
         log = train("fit", 1, [datasets[0] | {"snapshot_sha256": digest(train_b), "reference_count": 30}, datasets[1]])
         model = root / "fit" / "custom_element_model.json"
         model_digest = digest(model)
@@ -188,7 +189,7 @@ def main():
             [limited[0], dict(datasets[1], atom_ids=boundary.name)], success=False)
         assert "must contain at least 15 references" in train("below_minimum", 1, limited, success=False)
         artifact = json.loads(model.read_text())
-        assert artifact["format_version"] == 11
+        assert artifact["format_version"] == 12
         assert artifact["configuration"]["voting_policy"] == "uniform"
         assert "weighting" not in artifact["rejection"]
         assert artifact["rejection"]["method"] == "integrated-class-conditional-empirical-quantile"
@@ -205,7 +206,7 @@ def main():
         assert artifact["configuration"]["candidate_pool"] == "all-references"
         assert "geometry_candidates" not in artifact["configuration"]
         assert artifact["configuration"]["neighbors"] == 15
-        assert artifact["feature_contract"] == "local-geometry-integrated-own-signal-original-map-union-tail-median-ratio-mad-v1"
+        assert artifact["feature_contract"] == "local-geometry-integrated-own-signal-robust-shell-contrast-mad-v1"
         for column in artifact["states"]["integrated"]["columns"]:
             assert set(column) == {"active", "exponent", "lower", "upper", "half_gap",
                                    "mad_denominator", "multiplier", "zero_mad_fallback"}
@@ -289,25 +290,37 @@ def main():
         actual = list(csv.DictReader(csv_path("subset").read_text().splitlines()))
         assert actual == [expected[1], expected[4]]
         subset = json.loads((root / "subset" / "query_element_prediction_metadata.json").read_text())
-        denominator = metadata["joint_population"]["original_map_union_median_1_2a"]
-        assert denominator and subset["joint_population"]["original_map_union_median_1_2a"] == denominator
-        zero_map = root / "zero_map.sqlite"
-        shutil.copyfile(query, zero_map)
-        with sqlite3.connect(zero_map) as database:
+        center = metadata["joint_population"]["original_map_union_median_1_2a"]
+        mad = metadata["joint_population"]["original_map_union_mad_1_2a"]
+        assert subset["joint_population"] == metadata["joint_population"]
+        with sqlite3.connect(query) as database:
             stage = json.loads(database.execute("SELECT result_json FROM model_stage_result").fetchone()[0])
-            union = {}
-            for atom in stage["atoms"]:
-                for sample in atom["peeling"]["samples"]:
-                    if 1 < sample["squared_distance"] <= 4:
-                        union[sample["grid"]] = sample["raw_response"]
-                        sample["raw_response"] = 0.
-            assert math.isclose(denominator, statistics.median(union.values()), rel_tol=1e-14)
-            database.execute("UPDATE model_stage_result SET result_json=?", (json.dumps(stage),))
-        predict("zero_map", *custom, database=zero_map)
-        unavailable = list(csv.DictReader(csv_path("zero_map").read_text().splitlines()))
-        assert len(unavailable) == 40
-        assert all(row["prediction_status"] == "unavailable" and
-                   row["signal_unavailable_reason"] == "zero-output-median" for row in unavailable)
+        shell = [sample for atom in stage["atoms"] for sample in atom["peeling"]["samples"]
+                 if 1 < sample["squared_distance"] <= 4]
+        union = {sample["grid"]: sample["raw_response"] for sample in shell}
+        assert math.isclose(center, statistics.median(union.values()), rel_tol=1e-14)
+        assert math.isclose(mad, statistics.median(abs(x - center) for x in union.values()), rel_tol=1e-14)
+
+        # A zero median with positive MAD is valid. A constant nonzero shell is not.
+        for folder, scale in (("centered", 1), ("rescaled", 2), ("constant", 0)):
+            db = root / (folder + ".sqlite")
+            shutil.copyfile(query, db)
+            for sample in shell:
+                sample["raw_response"] = scale * (union[sample["grid"]] - center) if scale else 1.
+            with sqlite3.connect(db) as database:
+                database.execute("UPDATE model_stage_result SET result_json=?", (json.dumps(stage),))
+            predict(folder, *custom, database=db)
+            rows = list(csv.DictReader(csv_path(folder).read_text().splitlines()))
+            assert len(rows) == 40
+            if scale:
+                assert all(row["candidate_element"] == ref["candidate_element"]
+                           for row, ref in zip(rows, expected, strict=True))
+                assert all(math.isclose(float(row["integrated_nonconformity_" + c]),
+                                        float(ref["integrated_nonconformity_" + c]), abs_tol=1e-12)
+                           for row, ref in zip(rows, expected, strict=True) for c in "CNO")
+            else:
+                assert all(row["prediction_status"] == "unavailable" and
+                           row["signal_unavailable_reason"] == "invalid-output-mad" for row in rows)
 
         relabeled = root / "relabeled.sqlite"
         shutil.copyfile(query, relabeled)
@@ -380,11 +393,11 @@ def main():
             assert message in predict(field, "--element-model-file", invalid, success=False)
         invalid.write_text(json.dumps({**artifact, "configuration": artifact["configuration"] | {"voting_policy": "unsupported"}}))
         assert "unsupported voting policy" in predict("unsupported_voting", "--element-model-file", invalid, success=False)
-        for version in (4, 5, 6, 7, 8, 9, 10, 12):
+        for version in (4, 5, 6, 7, 8, 9, 10, 11, 13):
             name = f"unsupported_v{version}"
             invalid.write_text(json.dumps({"format_version": version}))
             log = predict(name, "--element-model-file", invalid, success=False)
-            assert "Expected format 11" in log and "element_model_training" in log, log
+            assert "Expected format 12" in log and "element_model_training" in log, log
             assert not csv_path(name).exists()
 
         for key, value in (("geometry_candidates", 30), ("candidate_pool", "signal-qualified-geometry"),
@@ -408,7 +421,7 @@ def main():
         assert bundled["model_source"] == "bundled" and bundled["reference_count"] == 94045
         source_root = Path(__file__).resolve().parents[2]
         evidence = json.loads((source_root / "docs/developer/element-prediction-acceptance.json").read_text())
-        assert evidence["formal_model"]["version"] == bundled["model_version"] == "atom-cno-open-set-v12"
+        assert evidence["formal_model"]["version"] == bundled["model_version"] == "atom-cno-open-set-v13"
         assert evidence["formal_model"]["sha256"] == bundled["artifact_sha256"]
         formal = evidence["formal_model"]
         sidecar = evidence["calibration"]["score_distributions"]

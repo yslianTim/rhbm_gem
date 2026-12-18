@@ -58,6 +58,10 @@ inline bool HasCompleteOriginalGrid(const PostFitPeelingResult & peeling,
     return !indices.empty() && next == indices.end();
 }
 
+// The grid statistic uses the fixed factor from the model contract, independently
+// of the subsequent frozen MAD scaling fitted across training atoms.
+inline constexpr double kShellMadFactor = 1.4826;
+
 struct OriginalMapMedians
 {
     std::unordered_map<std::size_t, double> voxels;
@@ -88,6 +92,14 @@ struct OriginalMapMedians
             values.push_back(observation.map_value);
         }
         if (const auto median = SignalMedian(std::move(values))) local.emplace(serial, *median);
+    }
+
+    std::optional<double> UnionMad(double median) const
+    {
+        std::vector<double> deviations;
+        deviations.reserve(voxels.size());
+        for (const auto & entry : voxels) deviations.push_back(std::abs(entry.second - median));
+        return SignalMedian(std::move(deviations));
     }
 
     std::optional<double> UnionMedian() const

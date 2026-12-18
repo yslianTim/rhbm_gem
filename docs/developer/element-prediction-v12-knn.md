@@ -56,7 +56,7 @@ K = 100 唯一未通過的項目是 9EVX 氮召回率，實測 79.25%，門檻 8
 
 ## 重現條件
 
-使用[正式 v12 驗收資料](element-prediction-acceptance.json)指定的 29 份快照。固定 94,045 筆八維參考、MAD、1–2 Å 外殼聯集中位數比、等票投票、先驗修正指數 0.5 和三個 LORO 拒絕門檻。未重訓、未重跑 JCE。所有快照均可用。依[研究工具說明](../../resources/tools/research/coordinate_perturbation/README.md)執行 `run_knn_sweep.py --verify-prefixes` 和 `verify_knn_sweep.py`，最多使用四個執行緒。
+使用 Git 版本 `ae331c1e` 的 v12 驗收資料與研究工具，重播該版本指定的 29 份快照。固定 94,045 筆八維參考、MAD、1–2 Å 外殼聯集中位數比、等票投票、先驗修正指數 0.5 和三個 LORO 拒絕門檻。未重訓、未重跑 JCE。所有快照均可用。依該版本的研究工具說明執行 `run_knn_sweep.py --verify-prefixes` 和 `verify_knn_sweep.py`，最多使用四個執行緒。
 
 K = 15 的 67,981 筆實際查詢均與正式版的投票候選、狀態、最終分類及三類最小平方距離相符。加上只更換幾何或訊號的對照組，共核對 130,831 筆查詢的四種投票，另抽樣 1,659 筆對全部參考做獨立排序。
 

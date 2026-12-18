@@ -1,7 +1,7 @@
 #include "core/classifier/ClassificationFeatures.hpp"
 #include "core/features/JointSignalFeatures.hpp"
 #include "core/features/LocalGeometry.hpp"
-#include "core/features/OriginalMapMedianRatio.hpp"
+#include "core/features/RobustShellContrast.hpp"
 
 #include <rhbm_gem/data/object/AtomLocalPotentialView.hpp>
 #include <rhbm_gem/data/object/AtomObject.hpp>
@@ -183,7 +183,10 @@ PreparedClassificationFeatures PrepareClassificationFeatures(const ModelObject &
             if (!medians.reason.empty()) break;
         }
         prepared.map_union_median = medians.UnionMedian();
+        if (prepared.map_union_median)
+            prepared.map_union_mad = medians.UnionMad(*prepared.map_union_median);
     }
+    const double shell_scale = features::kShellMadFactor * prepared.map_union_mad.value_or(0.);
     const auto feature_start = Clock::now();
     for (auto & target : prepared.targets)
     {
@@ -196,18 +199,18 @@ PreparedClassificationFeatures PrepareClassificationFeatures(const ModelObject &
                 !relative_width.value ? relative_width.status : fraction.status);
         else if (!prepared.map_union_median)
             target.signal_unavailable_reason = medians.reason.empty() ? "empty-output-shell" : medians.reason;
-        else if (*prepared.map_union_median == 0.)
-            target.signal_unavailable_reason = "zero-output-median";
+        else if (!(shell_scale > 0.) || !std::isfinite(shell_scale))
+            target.signal_unavailable_reason = "invalid-output-mad";
         else if (!medians.local.contains(target.serial))
             target.signal_unavailable_reason = "empty-atom-shell";
         else
         {
-            const double local = medians.local.at(target.serial);
-            const double ratio = local / *prepared.map_union_median;
-            if (!std::isfinite(ratio) || (ratio == 0. && local != 0.))
-                target.signal_unavailable_reason = "unrepresentable-map-ratio";
+            const double delta = medians.local.at(target.serial) - *prepared.map_union_median;
+            const double contrast = delta / shell_scale;
+            if (!std::isfinite(contrast) || (contrast == 0. && delta != 0.))
+                target.signal_unavailable_reason = "unrepresentable-shell-contrast";
             else
-                target.signal = {*relative_magnitude.value, *relative_width.value, *fraction.value, ratio};
+                target.signal = {*relative_magnitude.value, *relative_width.value, *fraction.value, contrast};
         }
     }
     prepared.geometry_seconds = std::chrono::duration<double>(joint_start - start).count();

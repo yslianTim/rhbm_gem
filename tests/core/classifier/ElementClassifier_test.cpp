@@ -136,11 +136,11 @@ TEST(OpenSetRejection, ExcludesTheEntireReconstructionAndOtherClassesDuringTrain
 TEST(OpenSetRejection, PoolsAtomsAcrossUnequalSourcesAndIncludesExactQuantileBoundary)
 {
     std::array<CalibrationClassScores, 2> sources;
-    for (auto & label : sources[0]) label.assign(19, 1.);
+    for (auto & label : sources[0]) label.assign(49, 1.);
     for (auto & label : sources[1]) label = {9.};
     const auto boundary = FitEmpiricalRejectionCalibration(sources);
     EXPECT_EQ(boundary.cutoffs, (ClassValues{1., 1., 1.}));
-    EXPECT_EQ(boundary.support, (ClassSupport{20, 20, 20}));
+    EXPECT_EQ(boundary.support, (ClassSupport{50, 50, 50}));
     sources[0][0].pop_back();
     std::swap(sources[0], sources[1]);
     EXPECT_EQ(FitEmpiricalRejectionCalibration(sources).cutoffs, (ClassValues{9., 1., 1.}));
@@ -156,13 +156,12 @@ TEST(OpenSetRejection, PoolsAtomsAcrossUnequalSourcesAndIncludesExactQuantileBou
 
 TEST(OpenSetRejection, MatchesTheUnweightedQuantileForOneSource)
 {
-    const std::array<double, 20> scores{20., 19., 18., 17., 16., 15., 14., 13., 12., 11.,
-        10., 9., 8., 7., 6., 5., 4., 3., 2., 1.};
-    const std::vector<double> samples(scores.begin(), scores.end());
+    std::vector<double> samples;
+    for (int i = 50; i > 0; --i) samples.push_back(i);
     const std::array<CalibrationClassScores, 1> sources{CalibrationClassScores{samples, samples, samples}};
     const auto calibration = FitEmpiricalRejectionCalibration(sources);
-    EXPECT_EQ(calibration.cutoffs, (ClassValues{19., 19., 19.}));
-    EXPECT_EQ(calibration.support, (ClassSupport{20, 20, 20}));
+    EXPECT_EQ(calibration.cutoffs, (ClassValues{49., 49., 49.}));
+    EXPECT_EQ(calibration.support, (ClassSupport{50, 50, 50}));
 }
 
 } // namespace

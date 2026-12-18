@@ -47,7 +47,7 @@ void TrainElementModel(const ElementModelTrainingRequest & request)
     if (settings.size() != 2 || !settings.contains("alpha") || NonEmptyString(settings, "method") != kLoroCalibrationMethod)
         throw std::invalid_argument("Training manifest requires leave-one-reconstruction-out calibration.");
     if (settings.at("alpha").to_number<double>() != kCalibrationAlpha)
-        throw std::invalid_argument("LORO calibration requires alpha 0.05.");
+        throw std::invalid_argument("LORO calibration requires alpha 0.02.");
     if (const auto * voting = manifest.if_contains("voting_policy");
         voting && (!voting->is_string() || voting->as_string() != kClassificationVotingPolicy))
         throw std::invalid_argument("Unsupported voting policy in the training manifest.");
