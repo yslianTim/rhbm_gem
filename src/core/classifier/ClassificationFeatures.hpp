@@ -17,6 +17,7 @@ class ModelObject;
 namespace core::classifier {
 
 inline constexpr std::size_t kGeometryDimensions = features::ClassificationGeometry{}.size();
+inline constexpr std::size_t kDistanceDimensions = kGeometryDimensions - 1;
 using ClassificationSignal = std::array<double, 4>;
 using FeatureVector = std::array<double, kGeometryDimensions + ClassificationSignal{}.size()>;
 

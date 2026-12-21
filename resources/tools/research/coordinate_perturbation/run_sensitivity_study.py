@@ -16,7 +16,7 @@ REF = json.loads(Path(STUDY['reference']).read_text())
 MODEL = Path(REF['formal_model']['file'])
 CLI = Path('build/release/bin/RHBM-GEM')
 DRIVER = CLI.with_name('coordinate_diagnostics')
-OUT = Path('output/coordinate_perturbation_v13_bcd_v3') / STUDY['pdb']
+OUT = Path('output/coordinate_perturbation_v14_bcd_v3') / STUDY['pdb']
 
 
 def write(path, record):

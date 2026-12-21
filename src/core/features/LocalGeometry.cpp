@@ -5,6 +5,7 @@
 
 #include <boost/json.hpp>
 
+#include <numbers>
 #include <stdexcept>
 
 namespace rhbm_gem::core::features {
@@ -33,9 +34,61 @@ std::optional<ClassificationGeometry> LocalGeometryContext::FindClassificationGe
 {
     if (!HasFinitePosition(atom)) return {};
     const auto geometry = FindLocalGeometry<const AtomObject>(m_tree.get(), &atom, m_size);
+    return BuildClassificationGeometry(m_tree.get(), atom, geometry);
+}
+
+std::optional<ClassificationGeometry> BuildClassificationGeometry(
+    const KDNode<const AtomObject> * tree, const AtomObject & atom, const LocalGeometry & geometry)
+{
     if (!std::isfinite(geometry.sum) || !geometry.mean_distances) return {};
+    const double radius = geometry.third_distance + kAngularTransitionWidth / 2.;
+    auto neighbors = KDTreeAlgorithm<const AtomObject>::RangeSearch(tree, &atom, radius);
+    std::ranges::sort(neighbors, {}, [](const auto * neighbor) { return neighbor->GetSerialID(); });
+
+    struct Direction
+    {
+        std::array<double, 3> unit;
+        double weight;
+    };
+    std::vector<Direction> directions;
+    directions.reserve(neighbors.size());
+    for (const auto * neighbor : neighbors)
+    {
+        if (neighbor == &atom) continue;
+        auto vector = array_helper::ComputeVector(atom.GetPositionRef(), neighbor->GetPositionRef(), false);
+        const double distance = array_helper::ComputeNorm(vector);
+        if (distance == 0. || !std::isfinite(distance)) return {};
+        const double t = std::clamp((distance - geometry.third_distance) / kAngularTransitionWidth + .5, 0., 1.);
+        if (t == 1.) continue;
+        for (double & value : vector) value /= distance;
+        directions.push_back({vector, .5 * (1. + std::cos(std::numbers::pi * t))});
+    }
+
+    // Center before squaring so equal angles give zero even for a narrow distribution.
+    double total{}, sum{};
+    const auto pairs = [&](auto accumulate) {
+        for (std::size_t j = 0; j < directions.size(); ++j)
+            for (std::size_t k = j + 1; k < directions.size(); ++k)
+            {
+                const auto & a = directions[j];
+                const auto & b = directions[k];
+                const double cosine = std::clamp(array_helper::ComputeDotProduct(a.unit, b.unit), -1., 1.);
+                accumulate(a.weight * b.weight, cosine);
+            }
+    };
+    pairs([&](double weight, double cosine) {
+        total += weight;
+        sum += weight * cosine;
+    });
+    if (!(total > 0.)) return {};
+    const double mean = sum / total;
+    double variance{};
+    pairs([&](double weight, double cosine) {
+        const double delta = cosine - mean;
+        variance += weight * delta * delta;
+    });
     const auto & [four, three, two] = *geometry.mean_distances;
-    return ClassificationGeometry{geometry.sum, four, three, two};
+    return ClassificationGeometry{geometry.sum, four, three, two, variance / total};
 }
 
 std::optional<std::array<double, 2>> LocalGeometryContext::Find(const AtomObject & atom) const

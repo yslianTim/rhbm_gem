@@ -78,7 +78,9 @@ if __name__ == '__main__':
     curves(stability, 'features',
            [('sum2_rmse', 'Normalized distance sum · RMSE'), ('distance_rmse', 'Nearest distance · RMSE (Å)'),
             ('magnitude_rmse', 'Relative magnitude · RMSE'), ('relative_width_rmse', 'Relative width · RMSE'),
-            ('fraction_rmse', 'Signed charge fraction · RMSE'), ('top15_jaccard', 'Global top-15 · Jaccard')],
+            ('fraction_rmse', 'Signed charge fraction · RMSE'), ('shell_contrast_rmse', 'Robust shell contrast · RMSE'),
+            ('angular_dispersion_rmse', 'Weighted angular cosine dispersion · RMSE'),
+            ('top15_jaccard', 'Global top-15 · Jaccard')],
            GROUPS, percent=False)
     effects = pd.read_csv(OUT / 'effects_summary.csv')
     curves(effects[effects.scope == 'conditional'], 'effects',

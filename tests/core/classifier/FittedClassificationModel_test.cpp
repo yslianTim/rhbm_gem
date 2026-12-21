@@ -21,17 +21,17 @@ TEST(FittedClassificationModel, LoadsFrozenReferenceStatesAndExactBinary64Values
     EXPECT_EQ(model.Identities().front().accession, "22FX");
     EXPECT_EQ(model.Identities().front().serial, 1);
     EXPECT_EQ(model.Identities().front().label, 1u);
-    EXPECT_EQ(model.Integrated().dimensions, 8u);
+    EXPECT_EQ(model.Integrated().dimensions, 9u);
     EXPECT_EQ(model.Integrated().priors.back(), 22737. / 94045.);
     EXPECT_EQ(model.IntegratedCalibration().support, (ClassificationClassCounts{55734, 15574, 22737}));
     EXPECT_EQ(model.ClassCounts(), model.IntegratedCalibration().support);
     EXPECT_EQ(model.RejectionMetadata().at("integrated").as_object().at("alpha").as_double(), .02);
-    EXPECT_EQ(model.IntegratedCalibration().cutoffs, (ClassValues{0.540607130260371, 1.0457560687686247, 1.0108693607612236}));
+    EXPECT_EQ(model.IntegratedCalibration().cutoffs, (ClassValues{0.7451541989539348, 1.7406573355432657, 1.9285056028947956}));
 }
 
 TEST(FittedClassificationModel, BundledCutoffsMatchPooledLoroScoresExactly)
 {
-    std::ifstream input(command_test::ProjectRootPath() / "resources/models/element_prediction_v13_calibration_scores.json");
+    std::ifstream input(command_test::ProjectRootPath() / "resources/models/element_prediction_v14_calibration_scores.json");
     const auto saved = boost::json::parse(input, {}, {.numbers = boost::json::number_precision::precise});
     std::vector<CalibrationClassScores> scores;
     for (const auto & item : saved.at("sources").as_object())
@@ -61,11 +61,11 @@ TEST(FittedClassificationModel, ScalesExtremeRawMagnitudeAndRejectsUnrepresentab
 {
     const auto model = FittedClassificationModel::LoadBundled();
     const auto & state = model.Integrated();
-    const std::array geometry{4.3217540734323912, 1.3208459410544511, 1.25, 1.2};
+    const std::array geometry{4.3217540734323912, 1.3208459410544511, 1.25, 1.2, .1};
     std::array signal{6.2994795594344325e18, 0.2122557578188195, -2.222804721705766e-21, 1.5};
     const auto coordinates = state.Transform(geometry, signal);
-    EXPECT_GT(coordinates[kGeometryDimensions], signal[0]);
-    EXPECT_TRUE(std::isfinite(coordinates[kGeometryDimensions] * coordinates[kGeometryDimensions]));
+    EXPECT_GT(coordinates[kDistanceDimensions], signal[0]);
+    EXPECT_TRUE(std::isfinite(coordinates[kDistanceDimensions] * coordinates[kDistanceDimensions]));
     signal[0] = std::numeric_limits<double>::max();
     EXPECT_THROW(state.Transform(geometry, signal), std::runtime_error);
     signal[0] = std::numeric_limits<double>::quiet_NaN();
@@ -83,7 +83,7 @@ TEST(FittedClassificationModel, RoundTripsStateAndPredictions)
     EXPECT_EQ(reloaded.Model().ArtifactSha256(), original.Model().ArtifactSha256());
     EXPECT_EQ(reloaded.Model().ClassCounts(), original.Model().ClassCounts());
     EXPECT_EQ(reloaded.Model().Integrated().references, original.Model().Integrated().references);
-    const ClassificationFeatures query{.serial = 1, .geometry = std::array{1.457175692907336, 2.16, 1.96, 1.51},
+    const ClassificationFeatures query{.serial = 1, .geometry = std::array{1.457175692907336, 2.16, 1.96, 1.51, .1},
         .signal = std::array{0.22146439756221714, 1.001938950761154, 1.0, -1.25}};
     const auto expected = original.Predict(query);
     const auto actual = reloaded.Predict(query);

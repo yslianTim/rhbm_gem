@@ -155,9 +155,9 @@ target_include_directories(rhbm_gem PRIVATE
 target_link_libraries(rhbm_gem PUBLIC rhbm_gem_dependencies)
 target_link_libraries(rhbm_gem PRIVATE "$<BUILD_INTERFACE:CompilerFlags>" ${CMAKE_DL_LIBS} ${RHBM_GEM_QUADMATH_LIBRARY})
 set(_classification_model_dir "${CMAKE_INSTALL_DATADIR}/${PROJECT_NAME}/models")
-set(_classification_model "${PROJECT_SOURCE_DIR}/resources/models/element_prediction_v13.json")
+set(_classification_model "${PROJECT_SOURCE_DIR}/resources/models/element_prediction_v14.json")
 configure_file("${_classification_model}"
-    "${PROJECT_BINARY_DIR}/share/${PROJECT_NAME}/models/element_prediction_v13.json" COPYONLY)
+    "${PROJECT_BINARY_DIR}/share/${PROJECT_NAME}/models/element_prediction_v14.json" COPYONLY)
 install(FILES "${_classification_model}" DESTINATION "${_classification_model_dir}")
 file(GENERATE OUTPUT "${PROJECT_BINARY_DIR}/generated/$<CONFIG>/ClassificationModelResource.hpp"
     CONTENT "#define RHBM_GEM_CLASSIFICATION_MODEL_DIR R\"(${_classification_model_dir})\"\n")

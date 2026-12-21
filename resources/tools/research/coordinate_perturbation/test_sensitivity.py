@@ -107,9 +107,18 @@ O 1 2 3 . 1
         result = REF['map_signal']
         sigma = [0, *STUDY['sigma_angstrom']]
         self.assertEqual(result['sigma_angstrom'], sigma)
+        curve = result['9KAY_sensitivity']
+        self.assertEqual([row['sigma'] for row in curve], sigma)
+        self.assertEqual([row['kea'] for row in curve], result['9KAY_mean_kea'])
+        self.assertEqual([row['n'] for row in curve], [1] + [5] * 10)
         r = np.trapezoid(result['9KAY_mean_kea'], x=sigma) / sigma[-1]
         self.assertAlmostEqual(result['R'], r)
         self.assertAlmostEqual(result['Q'], (result['V'] + r) / 2)
+        scores = pd.DataFrame(REF['knn_study']['scores'])
+        self.assertEqual(select(scores)[1], REF['knn_study']['selected_k'])
+        chosen = scores[scores.K == REF['formal_model']['voting_neighbors']].iloc[0]
+        for metric in ('V', 'R', 'Q'):
+            self.assertAlmostEqual(chosen[metric], result[metric])
 
 
 if __name__ == '__main__':

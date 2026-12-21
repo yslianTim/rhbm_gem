@@ -33,8 +33,8 @@ constexpr std::array<std::string_view, 34> kAccessions{
     "7R5O", "7VD8", "8CPM", "8CPT", "8CPU", "8CPV", "8CPW", "8CPX", "8EMQ", "8EN7",
     "8F49", "8J5A", "8RI8", "8RQB", "8T4Q", "9HKI", "9IUY", "9JQC", "9JQD", "9SJR",
     "9SJS", "9SJU", "9SJV", "9WAL"};
-constexpr std::array<int, FeatureVector{}.size()> kLayout{0, 1, 2, 3, 4, 5, 6, 7};
-constexpr char kModelFile[] = "element_prediction_v13.json";
+constexpr std::array<int, FeatureVector{}.size()> kLayout{0, 1, 2, 3, 4, 5, 6, 7, 8};
+constexpr char kModelFile[] = "element_prediction_v14.json";
 
 void Require(bool condition, std::string_view detail)
 {
@@ -294,7 +294,8 @@ FittedClassificationModel FittedClassificationModel::Load(const fs::path & path)
 
 void FittedClassificationModel::ValidateGeometryActivity() const
 {
-    Require(std::ranges::any_of(std::span{m_integrated.mad}.first(kGeometryDimensions), &features::MadColumn::active),
+    Require(m_integrated.mad.back().active ||
+        std::ranges::any_of(std::span{m_integrated.mad}.first(kDistanceDimensions), &features::MadColumn::active),
         "all local geometry features are inactive");
 }
 
@@ -303,7 +304,8 @@ std::vector<std::string> FittedClassificationModel::FeatureActivityWarnings() co
     constexpr std::array<std::string_view, FeatureVector{}.size()> names{
         "Normalized neighbor distance sum", "4-NN mean distance", "3-NN mean distance", "2-NN mean distance",
         "Relative integrated magnitude",
-        "Relative width", "Signed integrated charge fraction", "Robust shell contrast (1-2 A)"};
+        "Relative width", "Signed integrated charge fraction", "Robust shell contrast (1-2 A)",
+        "Weighted angular cosine dispersion"};
     std::vector<std::string> warnings;
     std::string inactive;
     for (std::size_t i = 0; i < m_integrated.dimensions; ++i)
@@ -313,7 +315,8 @@ std::vector<std::string> FittedClassificationModel::FeatureActivityWarnings() co
         inactive += names[i];
     }
     if (!inactive.empty()) warnings.push_back("Inactive features in integrated state: " + inactive + ".");
-    if (std::ranges::none_of(std::span{m_integrated.mad}.subspan(kGeometryDimensions), &features::MadColumn::active))
+    if (std::ranges::none_of(std::span{m_integrated.mad}.subspan(kDistanceDimensions, ClassificationSignal{}.size()),
+        &features::MadColumn::active))
         warnings.emplace_back("All signal features are inactive, so integrated search uses geometry only.");
     return warnings;
 }
@@ -337,7 +340,7 @@ FittedClassificationModel FittedClassificationModel::Load(const fs::path & path,
     auto & artifact = document.as_object();
     const auto version = artifact.at("format_version").as_int64();
     Require(version == kClassificationFormatVersion,
-        "unsupported artifact format version. Expected format 12. Retrain using element_model_training.");
+        "unsupported artifact format version. Expected format 13. Retrain using element_model_training.");
     const auto & model_version = artifact.at("model_version").as_string();
     Require(!model_version.empty() && (!bundled || model_version == kClassificationModelVersion), "invalid model identity");
     Require(artifact.at("feature_contract").as_string() == kClassificationFeatureContract &&

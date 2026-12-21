@@ -17,19 +17,10 @@ double SquaredGap(double left, double right)
     return squared;
 }
 
-double GeometrySquaredDistance(const FeatureVector & query, const FeatureVector & point)
+void AccumulateIntegrated(const FeatureVector & query, const FeatureVector & point, double & minimum)
 {
     double squared{};
-    for (std::size_t axis = 0; axis < kGeometryDimensions; ++axis)
-        squared += SquaredGap(query[axis], point[axis]);
-    if (!std::isfinite(squared)) throw std::runtime_error("Class-conditional Geometry distance overflow.");
-    return squared;
-}
-
-void AccumulateIntegrated(const FeatureVector & query, const FeatureVector & point,
-    double squared, double & minimum)
-{
-    for (std::size_t axis = kGeometryDimensions; axis < query.size(); ++axis)
+    for (std::size_t axis = 0; axis < query.size(); ++axis)
         squared += SquaredGap(query[axis], point[axis]);
     if (!std::isfinite(squared)) throw std::runtime_error("Class-conditional Integrated distance overflow.");
     minimum = std::min(minimum, squared);
@@ -68,7 +59,7 @@ ClassValues ScoreIntegratedRejection(const FeatureVector & query, std::span<cons
     for (std::size_t index = 0; index < references.size(); ++index)
     {
         const auto & point = references[index];
-        AccumulateIntegrated(query, point, GeometrySquaredDistance(query, point), result.at(labels[index]));
+        AccumulateIntegrated(query, point, result.at(labels[index]));
     }
     RequireIntegratedSupport(result);
     return result;
@@ -83,7 +74,7 @@ double ScoreTrainingNonconformity(const FeatureVector & query, std::span<const R
     {
         if (i == held_out) continue;
         for (const auto & point : sources[i].at(label))
-            AccumulateIntegrated(query, point, GeometrySquaredDistance(query, point), minimum);
+            AccumulateIntegrated(query, point, minimum);
     }
     if (!std::isfinite(minimum)) throw std::invalid_argument("Missing same-class LORO reference support.");
     return minimum;

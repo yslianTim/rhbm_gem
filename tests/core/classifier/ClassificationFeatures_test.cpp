@@ -74,16 +74,16 @@ TEST(ClassificationFeatures, UsesFullFiniteNonHydrogenContextAndStableScope)
     ASSERT_EQ(data.targets.size(), 4u);
     EXPECT_EQ(data.targets[0].serial, 3);
     EXPECT_EQ(data.targets[1].serial, 4);
-    EXPECT_EQ(data.targets[1].geometry, (std::array{3., 3.75, 7. / 3., 1.5}));
+    EXPECT_EQ(data.targets[1].geometry, (std::array{3., 3.75, 7. / 3., 1.5, 1.}));
     EXPECT_FALSE(data.targets[1].signal);
     EXPECT_EQ(data.targets[1].signal_unavailable_reason, "missing-point");
     EXPECT_FALSE(data.targets[2].geometry);
-    EXPECT_EQ(data.targets[3].geometry, (std::array{0., 8.25, 7., 6.5}));
+    EXPECT_EQ(data.targets[3].geometry, (std::array{0., 8.25, 7., 6.5, 0.}));
     EXPECT_THROW(PrepareClassificationFeatures(model, std::array{2}), std::invalid_argument);
     EXPECT_THROW(PrepareClassificationFeatures(model, std::array{4, 4}), std::invalid_argument);
 }
 
-TEST(ClassificationFeatures, RequiresFourOtherAtomsAndRetainsCoincidentNeighbors)
+TEST(ClassificationFeatures, RequiresFourOtherAtomsAndRejectsUndefinedDirections)
 {
     for (const int count : {4, 5, 7})
     {
@@ -93,28 +93,59 @@ TEST(ClassificationFeatures, RequiresFourOtherAtomsAndRetainsCoincidentNeighbors
             auto atom = std::make_unique<AtomObject>();
             atom->SetSerialID(i);
             atom->SetElement(Element::CARBON);
-            atom->SetPosition(0., 0., 0.);
+            atom->SetPosition(count == 4 ? i : 0., 0., 0.);
             atoms.push_back(std::move(atom));
         }
         ModelObject model(std::move(atoms));
         const features::LocalGeometryContext context(model);
-        const auto geometry = context.FindClassificationGeometry(*model.FindAtomPtr(count));
-        if (count < 5)
-            EXPECT_FALSE(geometry);
-        else
-            EXPECT_EQ(geometry, (std::array{0., 0., 0., 0.}));
+        const auto & target = *model.FindAtomPtr(count);
+        EXPECT_FALSE(context.FindClassificationGeometry(target));
+        if (count >= 5) EXPECT_EQ(context.Find(target), (std::array{0., 0.}));
     }
+}
+
+TEST(ClassificationFeatures, WeightsAllDirectionsAroundThirdDistanceIncludingTies)
+{
+    const auto dispersion = [](double fifth_distance) {
+        std::vector<std::unique_ptr<AtomObject>> atoms;
+        const auto add = [&](double x, double y, double z) {
+            auto atom = std::make_unique<AtomObject>();
+            atom->SetSerialID(static_cast<int>(atoms.size()) + 1);
+            atom->SetElement(Element::CARBON);
+            atom->SetPosition(x, y, z);
+            atoms.push_back(std::move(atom));
+        };
+        add(0., 0., 0.);
+        add(3., 0., 0.);
+        add(-3., 0., 0.);
+        add(0., 3., 0.);
+        add(0., -3., 0.);
+        add(0., 0., fifth_distance);
+        ModelObject model(std::move(atoms));
+        const features::LocalGeometryContext context(model);
+        return context.FindClassificationGeometry(*model.FindAtomPtr(1)).value().back();
+    };
+    // Two opposite pairs have cosine -1, all others have cosine 0.
+    EXPECT_NEAR(dispersion(3.), .16, 1e-15);
+    EXPECT_NEAR(dispersion(3.5), 2. / 9., 1e-15);
+    EXPECT_NEAR(dispersion(5.), 2. / 9., 1e-15);
+    const double weight = .5 * (1. - std::sqrt(.5));
+    const double opposite = .5 / (1.5 + 2. * weight);
+    EXPECT_NEAR(dispersion(3.25), opposite * (1. - opposite), 1e-15);
 }
 
 TEST(ClassificationFeatures, GeometryDecodesIdenticallyWithOrWithoutOwnSignal)
 {
-    const std::array raw{4.0928179957585975, 2.2265276189307805, 1.82, 1.43};
+    const std::array raw{4.0928179957585975, 2.2265276189307805, 1.82, 1.43, .123};
     const std::array signal{0.4301278736790587, 1.0726611183595278, -0.05139071765723284, -2.31};
     auto plotted = raw;
     features::DecodeFeatureValues(plotted);
     plotted[0] = features::NormalizeNeighborDistanceSum(plotted[0]);
     const auto packed = DecodeElementFeatures(raw, signal);
-    EXPECT_EQ(plotted, (std::array{packed[0], packed[1], packed[2], packed[3]}));
+    EXPECT_EQ(plotted, (std::array{packed[0], packed[1], packed[2], packed[3], packed[8]}));
+    auto decoded_signal = signal;
+    features::DecodeFeatureValues(decoded_signal);
+    EXPECT_EQ(decoded_signal, (std::array{packed[4], packed[5], packed[6], packed[7]}));
 }
 
 } // namespace

@@ -96,8 +96,10 @@ FeatureVector DecodeClassificationFeatures(const features::ClassificationGeometr
     if (dimensions != FeatureVector{}.size())
         throw std::invalid_argument("Incorrect number of classification features.");
     FeatureVector packed{};
-    const auto remaining = std::ranges::copy(geometry, packed.begin()).out;
+    // Keep the signal columns between the four distances and angular dispersion.
+    const auto remaining = std::copy_n(geometry.begin(), kDistanceDimensions, packed.begin());
     std::ranges::copy(signal, remaining);
+    packed.back() = geometry.back();
     features::DecodeFeatureValues(std::span{packed}.first(dimensions));
     return packed;
 }

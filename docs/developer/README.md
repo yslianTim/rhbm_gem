@@ -49,5 +49,5 @@ with project internals.
   features and frozen preprocessing.
 - Element prediction and model training are registered and executed under [`src/core/command/`](/src/core/command/).
 - [Production element prediction](element-prediction.md) covers feature preparation,
-  the fitted model, exact inference and output. [v13 acceptance](element-prediction-acceptance.md)
-  records the adopted Robust Shell Contrast and the 9EVX nitrogen recall exception.
+  the fitted model, exact inference and output. [v14 acceptance](element-prediction-acceptance.md)
+  covers weighted angular cosine dispersion, all 44 validation checks and the 9KAY coordinate perturbation study.

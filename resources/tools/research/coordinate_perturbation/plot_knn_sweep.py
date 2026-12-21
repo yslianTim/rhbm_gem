@@ -26,7 +26,7 @@ def plot():
     for ax in axes[1]:
         ax.set_xlabel('Coordinate noise σ (Å)', labelpad=10)
     fig.subplots_adjust(top=.82, bottom=.14, hspace=.27, wspace=.18, left=.07, right=.97)
-    fig.suptitle('9KAY  /  Chain A     •     v13 sensitivity to coordinate noise',
+    fig.suptitle('9KAY  /  Chain A     •     v14 sensitivity to coordinate noise',
                  x=.055, y=.97, ha='left', weight='bold', fontsize=17)
     fig.legend(*axes[0, 0].get_legend_handles_labels(), loc='upper left',
                bbox_to_anchor=(.05, .93), ncols=4, frameon=False)

@@ -1,4 +1,4 @@
-"""Paired K comparisons with v13 calibration on the frozen snapshots."""
+"""Paired K comparisons with v14 calibration on the frozen snapshots."""
 import json
 from pathlib import Path
 
@@ -8,7 +8,7 @@ import pandas as pd
 from analyze_sensitivity import CNO, GROUPS, group, metrics
 from run_sensitivity_study import REF, STUDY, matrix, sha
 
-DEST = Path('output/element-v13-knn')
+DEST = Path('output/element-v14-knn')
 KS = (15, 30, 50, 100)
 KEA = 'known_effective_accuracy'
 MINIMUM = dict.fromkeys(['closed_accuracy', 'closed_balanced_accuracy', 'known_coverage', KEA,

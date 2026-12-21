@@ -20,7 +20,9 @@ namespace rhbm_gem::core::features {
 
 inline constexpr double kLocalGeometryRadius = 2.;
 
-using ClassificationGeometry = std::array<double, 4>;
+inline constexpr double kAngularTransitionWidth = 1.;
+
+using ClassificationGeometry = std::array<double, 5>;
 
 struct LocalGeometry
 {
@@ -28,6 +30,7 @@ struct LocalGeometry
     double distance{std::numeric_limits<double>::quiet_NaN()};
     std::size_t count{};
     int nearest{};
+    double third_distance{};
     std::optional<std::array<double, 3>> mean_distances; // 4-NN, 3-NN, 2-NN
 };
 
@@ -53,7 +56,9 @@ LocalGeometry FindLocalGeometry(const KDNode<Atom> * tree, const Atom * atom, st
         std::array<double, 3> means{};
         for (std::size_t k = 2; k <= 4; ++k)
         {
-            prefix += array_helper::ComputeNorm(closest[k - 1]->GetPositionRef(), position);
+            const double distance = array_helper::ComputeNorm(closest[k - 1]->GetPositionRef(), position);
+            if (k == 3) result.third_distance = distance;
+            prefix += distance;
             means[4 - k] = prefix / static_cast<double>(k);
         }
         if (std::isfinite(prefix)) result.mean_distances = means;
@@ -68,6 +73,9 @@ LocalGeometry FindLocalGeometry(const KDNode<Atom> * tree, const Atom * atom, st
     if (member_ids) std::ranges::sort(*member_ids);
     return result;
 }
+
+std::optional<ClassificationGeometry> BuildClassificationGeometry(
+    const KDNode<const AtomObject> * tree, const AtomObject & atom, const LocalGeometry & geometry);
 
 class LocalGeometryContext
 {

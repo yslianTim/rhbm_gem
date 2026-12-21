@@ -514,13 +514,13 @@ function(rhbm_guard_run_install_smoke)
     endif()
     file(GLOB INSTALLED_CLASSIFIER_MODELS RELATIVE "${CLASSIFIER_DATA_DIR}/RHBM_GEM/models"
         "${CLASSIFIER_DATA_DIR}/RHBM_GEM/models/element_prediction_v*.json")
-    if(NOT INSTALLED_CLASSIFIER_MODELS STREQUAL "element_prediction_v13.json")
-        message(FATAL_ERROR "Install consumer smoke test requires exactly the v13 classifier model.")
+    if(NOT INSTALLED_CLASSIFIER_MODELS STREQUAL "element_prediction_v14.json")
+        message(FATAL_ERROR "Install consumer smoke test requires exactly the v14 classifier model.")
     endif()
-    file(SHA256 "${CLASSIFIER_DATA_DIR}/RHBM_GEM/models/element_prediction_v13.json" INSTALLED_CLASSIFIER_SHA)
-    file(SHA256 "${PROJECT_SOURCE_DIR}/resources/models/element_prediction_v13.json" SOURCE_CLASSIFIER_SHA)
+    file(SHA256 "${CLASSIFIER_DATA_DIR}/RHBM_GEM/models/element_prediction_v14.json" INSTALLED_CLASSIFIER_SHA)
+    file(SHA256 "${PROJECT_SOURCE_DIR}/resources/models/element_prediction_v14.json" SOURCE_CLASSIFIER_SHA)
     if(NOT INSTALLED_CLASSIFIER_SHA STREQUAL SOURCE_CLASSIFIER_SHA)
-        message(FATAL_ERROR "Install consumer smoke test found altered v13 classifier model bytes.")
+        message(FATAL_ERROR "Install consumer smoke test found altered v14 classifier model bytes.")
     endif()
 
     execute_process(

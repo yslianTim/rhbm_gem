@@ -34,7 +34,7 @@ def verify():
         folder = Path(r['baseline'])
         assert sha(folder / (pdb + '_element_prediction.csv')) == r['csv_sha256']
         if not seed:
-            assert r['csv_sha256'] == REF['verification']['regression_replay'][pdb]['v13_csv']
+            assert r['csv_sha256'] == REF['verification']['regression_replay'][pdb]['v14_csv']
         frame = pd.read_csv(DEST / (stem + '.csv'), index_col='serial')
         d = frame[frame.neighbors.notna()]
         ids = np.array([np.fromstring(row.strip(), sep=' ', dtype=int) for row in d.neighbors])
@@ -44,7 +44,7 @@ def verify():
             votes = np.stack([(labels[ids[:, :k]] == z).sum(axis=1) for z in range(3)], axis=1)
             winner = np.argmax(votes / np.sqrt(priors), axis=1)
             np.testing.assert_array_equal(np.array(CNO)[winner], d[f'k{k}'])
-        x = d[['x0', 'x1', 'x2', 'x3', 'x4', 'x5', 'x6', 'x7']].to_numpy()
+        x = d[['x0', 'x1', 'x2', 'x3', 'x4', 'x5', 'x6', 'x7', 'x8']].to_numpy()
         for i in range(0, len(d), 80):
             sq = np.square(refs[:, 0] - x[i, 0])
             for j in range(1, x.shape[1]):
