@@ -51,5 +51,3 @@ with project internals.
 - [Production element prediction](element-prediction.md) covers feature preparation,
   the fitted model, exact inference and output. [v13 acceptance](element-prediction-acceptance.md)
   records the adopted Robust Shell Contrast and the 9EVX nitrogen recall exception.
-- [v12 voting neighborhood comparison](element-prediction-v12-knn.md) compares
-  K = 15, 30, 50 and 100 on validation data and paired 9KAY perturbations.

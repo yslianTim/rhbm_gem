@@ -5066,7 +5066,7 @@
         "v13_csv": "aa3cf72714b7a51c353b6533525f4d74cc3fa20d4fba6d8acbbdcd00abf005e4"
       }
     },
-    "matched_production_rows": 67981,
+    "matched_production_rows": 99406,
     "identical_workers_all_snapshots": [
       1,
       4
@@ -5075,7 +5075,7 @@
     "installed_9KAY_csv_identical": true,
     "ctest_passed": 27,
     "ctest_total": 27,
-    "research_tests_passed": 5
+    "research_tests_passed": 6
   },
   "knn_study": {
     "selected_k": 15,
@@ -5142,6 +5142,56 @@
       },
       {
         "pdb": "9KAY",
+        "seed": 188,
+        "sigma": 0.06,
+        "available": true,
+        "snapshot": "output/coordinate_perturbation_v13_bcd_v3/9KAY/188_0.06/snapshot.sqlite",
+        "sha256": "eccb4e7fecfebf7eb5d3b866a10ccb5da6a1f3a72c1340515c2d2b0ef83920c0",
+        "baseline": "output/coordinate_perturbation_v13_bcd_v3/9KAY/188_0.06",
+        "csv_sha256": "37316080e6c0a5544ec85860815b38a20c7cc13bcd66717b9d10cacadbd25acc"
+      },
+      {
+        "pdb": "9KAY",
+        "seed": 188,
+        "sigma": 0.07,
+        "available": true,
+        "snapshot": "output/coordinate_perturbation_v13_bcd_v3/9KAY/188_0.07/snapshot.sqlite",
+        "sha256": "38dc8c89f466cfa763ca14f33be4a54ec9c9c69f8835d320c091533038409b21",
+        "baseline": "output/coordinate_perturbation_v13_bcd_v3/9KAY/188_0.07",
+        "csv_sha256": "b5981b103eb1fcced56d8fc07a20c84bff1a419a705f304e008464f0b90c75c7"
+      },
+      {
+        "pdb": "9KAY",
+        "seed": 188,
+        "sigma": 0.08,
+        "available": true,
+        "snapshot": "output/coordinate_perturbation_v13_bcd_v3/9KAY/188_0.08/snapshot.sqlite",
+        "sha256": "a921400c8367a7fc7b4fb19713e66843d4997b65cc914d5426c090cb9c6a14ca",
+        "baseline": "output/coordinate_perturbation_v13_bcd_v3/9KAY/188_0.08",
+        "csv_sha256": "d6deb0b992d04a914678422fe754c7d1f23ec0de2a41f652b4c0406af29754aa"
+      },
+      {
+        "pdb": "9KAY",
+        "seed": 188,
+        "sigma": 0.09,
+        "available": true,
+        "snapshot": "output/coordinate_perturbation_v13_bcd_v3/9KAY/188_0.09/snapshot.sqlite",
+        "sha256": "1c7f6d35823f36932a75131196d35b0a947f5b4b69b039d62b69b1307d72faae",
+        "baseline": "output/coordinate_perturbation_v13_bcd_v3/9KAY/188_0.09",
+        "csv_sha256": "7e431aeb55522f05b90495a3c965a9baf367454dea56827a9faeaf0cc827ee57"
+      },
+      {
+        "pdb": "9KAY",
+        "seed": 188,
+        "sigma": 0.1,
+        "available": true,
+        "snapshot": "output/coordinate_perturbation_v13_bcd_v3/9KAY/188_0.10/snapshot.sqlite",
+        "sha256": "b9a7a17bede5974fce9f6ed9b4ecf8df8ff16464ffda2b0f3f56ac760c7f9dc9",
+        "baseline": "output/coordinate_perturbation_v13_bcd_v3/9KAY/188_0.10",
+        "csv_sha256": "f8b5cd1317fd872e33569aae27b463985d32f4b08413a7ec5b0c2ca2d6c9c0e3"
+      },
+      {
+        "pdb": "9KAY",
         "seed": 189,
         "sigma": 0.01,
         "available": true,
@@ -5189,6 +5239,56 @@
         "sha256": "6469057fb1a1dfab1439eeec6311856198e3b5aed663f49116672b92f65989fa",
         "baseline": "output/deploy-v13/8/189_0.05/j4",
         "csv_sha256": "f3f78fb713804bbd46e36b90595923d9fe8ea90b77d461533c384fda252b1ac4"
+      },
+      {
+        "pdb": "9KAY",
+        "seed": 189,
+        "sigma": 0.06,
+        "available": true,
+        "snapshot": "output/coordinate_perturbation_v13_bcd_v3/9KAY/189_0.06/snapshot.sqlite",
+        "sha256": "480c75cc89c6dadf1831ed96c5feccd79899529682f12b112aea630524ee04b7",
+        "baseline": "output/coordinate_perturbation_v13_bcd_v3/9KAY/189_0.06",
+        "csv_sha256": "6220406d6c8fa27d184803da4d25c43d636f9577f3c1a04031bf28dda270e055"
+      },
+      {
+        "pdb": "9KAY",
+        "seed": 189,
+        "sigma": 0.07,
+        "available": true,
+        "snapshot": "output/coordinate_perturbation_v13_bcd_v3/9KAY/189_0.07/snapshot.sqlite",
+        "sha256": "aa8b74739cfcb39265be56230d7b7438b6a024c10b1c2f74823d4649be2fb526",
+        "baseline": "output/coordinate_perturbation_v13_bcd_v3/9KAY/189_0.07",
+        "csv_sha256": "8bb23dc3ec21bc85a7384b512ee6be36e6264c1534afd552432168b6408fd3c3"
+      },
+      {
+        "pdb": "9KAY",
+        "seed": 189,
+        "sigma": 0.08,
+        "available": true,
+        "snapshot": "output/coordinate_perturbation_v13_bcd_v3/9KAY/189_0.08/snapshot.sqlite",
+        "sha256": "f07f801b1ddfb09b741d06f03097f26473932de87fa0b6cc9055b98b076ef7c9",
+        "baseline": "output/coordinate_perturbation_v13_bcd_v3/9KAY/189_0.08",
+        "csv_sha256": "6c4c046c44a6950de13ba80123b09b3b0ccc9a17d09cc4b5baba0e5486797639"
+      },
+      {
+        "pdb": "9KAY",
+        "seed": 189,
+        "sigma": 0.09,
+        "available": true,
+        "snapshot": "output/coordinate_perturbation_v13_bcd_v3/9KAY/189_0.09/snapshot.sqlite",
+        "sha256": "bd1a0b5d43682020f94233d1c2b511e66c4793af2e77476d4524ab12e9c301d8",
+        "baseline": "output/coordinate_perturbation_v13_bcd_v3/9KAY/189_0.09",
+        "csv_sha256": "aef2b32f2d71b50ac554c5af2ab66bada94a56bb0ad9f924d05f6bb9f0bd53e3"
+      },
+      {
+        "pdb": "9KAY",
+        "seed": 189,
+        "sigma": 0.1,
+        "available": true,
+        "snapshot": "output/coordinate_perturbation_v13_bcd_v3/9KAY/189_0.10/snapshot.sqlite",
+        "sha256": "f0425044ef27155da814e19de3ed6cc255fb27662964fa009c49602d15826784",
+        "baseline": "output/coordinate_perturbation_v13_bcd_v3/9KAY/189_0.10",
+        "csv_sha256": "3e1156aec1d39ff5ee85103ca1c0ac154e3244b707e9fd4824d9630a15de2e05"
       },
       {
         "pdb": "9KAY",
@@ -5242,6 +5342,56 @@
       },
       {
         "pdb": "9KAY",
+        "seed": 190,
+        "sigma": 0.06,
+        "available": true,
+        "snapshot": "output/coordinate_perturbation_v13_bcd_v3/9KAY/190_0.06/snapshot.sqlite",
+        "sha256": "bae8ac2c5983660d63cecd35a1535289c107a2e18f30261b3ef075ede86c549a",
+        "baseline": "output/coordinate_perturbation_v13_bcd_v3/9KAY/190_0.06",
+        "csv_sha256": "6ce1389ec791785916a91eb9c5c266e53f4c17bd2edf96fac51b62f17648ec46"
+      },
+      {
+        "pdb": "9KAY",
+        "seed": 190,
+        "sigma": 0.07,
+        "available": true,
+        "snapshot": "output/coordinate_perturbation_v13_bcd_v3/9KAY/190_0.07/snapshot.sqlite",
+        "sha256": "2dd3b69b2985d430699f8d351216f13aafdcdc46f359c487738ecacae36b8c84",
+        "baseline": "output/coordinate_perturbation_v13_bcd_v3/9KAY/190_0.07",
+        "csv_sha256": "b2a360789d105625cb66e4c8391d016529cba893cd0279550bdfa0595a9de753"
+      },
+      {
+        "pdb": "9KAY",
+        "seed": 190,
+        "sigma": 0.08,
+        "available": true,
+        "snapshot": "output/coordinate_perturbation_v13_bcd_v3/9KAY/190_0.08/snapshot.sqlite",
+        "sha256": "8355fa063d3069b721638a06bf526d9735727de24f6d88bbfdcb20b1c71ad8c8",
+        "baseline": "output/coordinate_perturbation_v13_bcd_v3/9KAY/190_0.08",
+        "csv_sha256": "061c6bdc25af7bd5db100e0e94b2fed20a4e5bae170ca54ac7f353ae23774475"
+      },
+      {
+        "pdb": "9KAY",
+        "seed": 190,
+        "sigma": 0.09,
+        "available": true,
+        "snapshot": "output/coordinate_perturbation_v13_bcd_v3/9KAY/190_0.09/snapshot.sqlite",
+        "sha256": "62ece4321bc3b6493aca4feb00865e175e414c16955fae63d41eb10ae3018205",
+        "baseline": "output/coordinate_perturbation_v13_bcd_v3/9KAY/190_0.09",
+        "csv_sha256": "6d76edd746acc5c7075857f2539abe540248f1775485d1bb87b69f0f357324a3"
+      },
+      {
+        "pdb": "9KAY",
+        "seed": 190,
+        "sigma": 0.1,
+        "available": true,
+        "snapshot": "output/coordinate_perturbation_v13_bcd_v3/9KAY/190_0.10/snapshot.sqlite",
+        "sha256": "c8cb4775d6fcc17581d25c2a0154eaa07186cfe8745e42cde2f09e53a90df8b3",
+        "baseline": "output/coordinate_perturbation_v13_bcd_v3/9KAY/190_0.10",
+        "csv_sha256": "4fceeabcdcbd6421c5789b9fe5e966cde8f8a395cfaa99d80c1fef562e12fa05"
+      },
+      {
+        "pdb": "9KAY",
         "seed": 191,
         "sigma": 0.01,
         "available": true,
@@ -5289,6 +5439,56 @@
         "sha256": "1daa826d6d766baca8f547d3d9fda32e8775880684ca281a07b71a1cc3a2acc6",
         "baseline": "output/deploy-v13/8/191_0.05/j4",
         "csv_sha256": "f389e60588644e5f61a87216f037a8022b2a3c6c1a312e09905da445961e0c0a"
+      },
+      {
+        "pdb": "9KAY",
+        "seed": 191,
+        "sigma": 0.06,
+        "available": true,
+        "snapshot": "output/coordinate_perturbation_v13_bcd_v3/9KAY/191_0.06/snapshot.sqlite",
+        "sha256": "3b2c11d0d6e5704a2842df8fca55be3b980d106a4438624ea479e2a596213627",
+        "baseline": "output/coordinate_perturbation_v13_bcd_v3/9KAY/191_0.06",
+        "csv_sha256": "133f4206168b1cd0346058684d5977d06b62cdc39cd23b94038c10487d07d1dc"
+      },
+      {
+        "pdb": "9KAY",
+        "seed": 191,
+        "sigma": 0.07,
+        "available": true,
+        "snapshot": "output/coordinate_perturbation_v13_bcd_v3/9KAY/191_0.07/snapshot.sqlite",
+        "sha256": "dc0d15dd3679ce14856ce28aeaf9f9c65eb0fa9671b2f2a881dee99ff8468de9",
+        "baseline": "output/coordinate_perturbation_v13_bcd_v3/9KAY/191_0.07",
+        "csv_sha256": "5fca58e3ffcdf33bb2225872c62d6fe8d086b7c9ad36c032a712c3ffcd2415f9"
+      },
+      {
+        "pdb": "9KAY",
+        "seed": 191,
+        "sigma": 0.08,
+        "available": true,
+        "snapshot": "output/coordinate_perturbation_v13_bcd_v3/9KAY/191_0.08/snapshot.sqlite",
+        "sha256": "317a44eb76892db6f92e226a3e775aacfc6fc0613eda4a62da75b7e21ca1dd7c",
+        "baseline": "output/coordinate_perturbation_v13_bcd_v3/9KAY/191_0.08",
+        "csv_sha256": "7959f757646e21bb4a906fc58c38a30d09bb723f265c8c7b44a1723c319ab1ab"
+      },
+      {
+        "pdb": "9KAY",
+        "seed": 191,
+        "sigma": 0.09,
+        "available": true,
+        "snapshot": "output/coordinate_perturbation_v13_bcd_v3/9KAY/191_0.09/snapshot.sqlite",
+        "sha256": "4f3b801a409504846d8035651a6f4cce5e76d722c9ef5d4c5500dabde97b8883",
+        "baseline": "output/coordinate_perturbation_v13_bcd_v3/9KAY/191_0.09",
+        "csv_sha256": "2858eda87af379480fe0cd866c8c70bf8cedaff9ec6a69e66026a7ee5c9d4b55"
+      },
+      {
+        "pdb": "9KAY",
+        "seed": 191,
+        "sigma": 0.1,
+        "available": true,
+        "snapshot": "output/coordinate_perturbation_v13_bcd_v3/9KAY/191_0.10/snapshot.sqlite",
+        "sha256": "76b3a6ace19356d389e038357cdf7f8b34de8df115c09c2a624867a87fad6575",
+        "baseline": "output/coordinate_perturbation_v13_bcd_v3/9KAY/191_0.10",
+        "csv_sha256": "3d3987f5cfbf4b010c60beb0adcacc05cfbcaf3b2e697c2cc4e7c8aaecd4caf7"
       },
       {
         "pdb": "9KAY",
@@ -5341,6 +5541,56 @@
         "csv_sha256": "a2a9a6093fc10bf9e470745e531e8e6d66b2cf6e67413e06b8a40cfd82dc51b4"
       },
       {
+        "pdb": "9KAY",
+        "seed": 192,
+        "sigma": 0.06,
+        "available": true,
+        "snapshot": "output/coordinate_perturbation_v13_bcd_v3/9KAY/192_0.06/snapshot.sqlite",
+        "sha256": "ee0ba62b8256b6318b75a1f0fd2707d61a804a85d4fb3d39a3a4afc6c3e5e9a3",
+        "baseline": "output/coordinate_perturbation_v13_bcd_v3/9KAY/192_0.06",
+        "csv_sha256": "ebb7e6705a3537e05ada05651f457db524f3f22fc6dd2d09963ebaa13602e50a"
+      },
+      {
+        "pdb": "9KAY",
+        "seed": 192,
+        "sigma": 0.07,
+        "available": true,
+        "snapshot": "output/coordinate_perturbation_v13_bcd_v3/9KAY/192_0.07/snapshot.sqlite",
+        "sha256": "988f31ee8e55a0c14fd0795f10c804572da2308591892e322a3c5c1778cbf357",
+        "baseline": "output/coordinate_perturbation_v13_bcd_v3/9KAY/192_0.07",
+        "csv_sha256": "9c5067c025c850ca40c1937b9419dc8fb0494e65a52d77adb63f2b33b69f13f7"
+      },
+      {
+        "pdb": "9KAY",
+        "seed": 192,
+        "sigma": 0.08,
+        "available": true,
+        "snapshot": "output/coordinate_perturbation_v13_bcd_v3/9KAY/192_0.08/snapshot.sqlite",
+        "sha256": "edabdde25b65997b63ae0b1446e20589f6ae0abc7fb3c57df504c21c372f59c8",
+        "baseline": "output/coordinate_perturbation_v13_bcd_v3/9KAY/192_0.08",
+        "csv_sha256": "6cd103a2dbf2bfbf232b8227ae861930cb9037833fd24f47604dc8ba51043550"
+      },
+      {
+        "pdb": "9KAY",
+        "seed": 192,
+        "sigma": 0.09,
+        "available": true,
+        "snapshot": "output/coordinate_perturbation_v13_bcd_v3/9KAY/192_0.09/snapshot.sqlite",
+        "sha256": "55eaf04d2e486a1f2b456addd7651ce04c13371d96ca55879ce33d7c63ee1479",
+        "baseline": "output/coordinate_perturbation_v13_bcd_v3/9KAY/192_0.09",
+        "csv_sha256": "21a032e59398913444cd96741abb4ec8e035b223eec397a7088ef9979a895382"
+      },
+      {
+        "pdb": "9KAY",
+        "seed": 192,
+        "sigma": 0.1,
+        "available": true,
+        "snapshot": "output/coordinate_perturbation_v13_bcd_v3/9KAY/192_0.10/snapshot.sqlite",
+        "sha256": "32e7c3e9e7be8588f48c5f4221574cd4c631087c3b01e58347dd66ad51745f2b",
+        "baseline": "output/coordinate_perturbation_v13_bcd_v3/9KAY/192_0.10",
+        "csv_sha256": "8001ed0e600bb78007c29c4dd1c2450fa3ce852663f27ce90795dad9c0d7c2c1"
+      },
+      {
         "pdb": "8DQV",
         "seed": 0,
         "sigma": 0.0,
@@ -5382,7 +5632,12 @@
       0.02,
       0.03,
       0.04,
-      0.05
+      0.05,
+      0.06,
+      0.07,
+      0.08,
+      0.09,
+      0.1
     ],
     "9KAY_mean_kea": [
       0.9632294164668266,
@@ -5390,11 +5645,16 @@
       0.95603517186251,
       0.9467625899280575,
       0.934132693844924,
-      0.9216626698641087
+      0.9216626698641087,
+      0.9063149480415668,
+      0.8884092725819345,
+      0.8722621902478017,
+      0.8543565147881694,
+      0.8268585131894485
     ],
     "V": 0.9422630605549032,
-    "R": 0.9482973621103117,
-    "Q": 0.9452802113326074,
+    "R": 0.913709032773781,
+    "Q": 0.9279860466643421,
     "mad_factor": 1.4826
   }
 }

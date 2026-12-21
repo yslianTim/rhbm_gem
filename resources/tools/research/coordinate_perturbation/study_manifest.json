@@ -12,7 +12,12 @@
     0.02,
     0.03,
     0.04,
-    0.05
+    0.05,
+    0.06,
+    0.07,
+    0.08,
+    0.09,
+    0.10
   ],
   "threads": 4,
   "pdb": "9KAY",
@@ -38,6 +43,8 @@
   "model_sha256": "aa74acbdf36fd3f0a04cce2ee0e51431ae8197423fc0b96c6d2c02d3b351d2ee",
   "output_labels_sha256": "5ead52c3aae419465fe6b082bedf5b51dacd503c9c90271c926d038d91214e89",
   "replay_builds": [
-    "f7e80252d5d933b09eba8496c1a05fde8fdb1a345278dbca68a315201da32394"
+    "f7e80252d5d933b09eba8496c1a05fde8fdb1a345278dbca68a315201da32394",
+    "efbfdbb94a996ab892ccdad97a66a0a540f2b2c8e1cebafa832712dd8ed7d67f",
+    "fd41816a76fa83c3f1152950632574add30ad13a92bc71456696bd6606ca33ef"
   ]
 }

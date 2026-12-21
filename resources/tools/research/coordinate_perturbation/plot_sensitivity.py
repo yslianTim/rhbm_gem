@@ -41,8 +41,9 @@ def curves(table, name, panels, series, percent=True):
 
 
 def rejection(runs):
-    fig, ax = plt.subplots(figsize=(7.5, 4.5), layout='constrained')
-    for color, sigma in zip(COLORS, SIGMAS):
+    fig, ax = plt.subplots(figsize=(9, 4.5), layout='constrained')
+    colors = plt.get_cmap('viridis')(np.linspace(0, .9, len(SIGMAS)))
+    for color, sigma in zip(colors, SIGMAS, strict=True):
         values = []
         for r in runs[(runs.sigma == sigma) & runs.available].itertuples():
             path = directory(r.seed, r.sigma) / 'atoms.csv.gz'
@@ -53,7 +54,7 @@ def rejection(runs):
                     label=f'{sigma:.2f} Å  (n={len(values)})')
     ax.axvline(1, color='#394353', ls='--', lw=1)
     ax.set(xscale='log', xlim=(.01, 100), ylim=(0, 1.01), title='9KAY · Chain A', xlabel='True-class score / cutoff')
-    ax.legend(frameon=False, fontsize=8)
+    ax.legend(loc='center left', bbox_to_anchor=(1, .5), frameon=False, fontsize=8)
     ax.grid(axis='y', alpha=.2)
     ax.set_ylabel('Empirical CDF of available CNO scores')
     fig.savefig(OUT / 'rejection.png', dpi=170)

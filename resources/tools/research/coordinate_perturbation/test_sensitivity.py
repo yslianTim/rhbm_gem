@@ -9,7 +9,7 @@ import pandas as pd
 from analyze_knn_sweep import select
 from analyze_sensitivity import FEATURES, diagnostics, jaccard, metrics, paired
 from perturb_atomic_model import perturb, sites
-from run_sensitivity_study import matrix, STUDY
+from run_sensitivity_study import matrix, REF, STUDY
 
 
 class SensitivityTest(unittest.TestCase):
@@ -97,10 +97,19 @@ O 1 2 3 . 1
             self.assertEqual(result[stage], 1)
 
     def test_fixed_matrix(self):
-        expected = {(s, a) for s in range(188, 193) for a in (.01, .02, .03, .04, .05)}
+        expected = [(s, i / 100) for s in range(188, 193) for i in range(1, 11)]
         runs = list(matrix(STUDY['seeds']))
-        self.assertEqual(len(runs), 26)
-        self.assertEqual(set(runs), expected | {(0, 0)})
+        self.assertEqual(runs, [(0, 0), *expected])
+        self.assertEqual(runs, [(r['seed'], r['sigma']) for r in REF['knn_study']['runs']
+                                if r['pdb'] == '9KAY'])
+
+    def test_published_curve(self):
+        result = REF['map_signal']
+        sigma = [0, *STUDY['sigma_angstrom']]
+        self.assertEqual(result['sigma_angstrom'], sigma)
+        r = np.trapezoid(result['9KAY_mean_kea'], x=sigma) / sigma[-1]
+        self.assertAlmostEqual(result['R'], r)
+        self.assertAlmostEqual(result['Q'], (result['V'] + r) / 2)
 
 
 if __name__ == '__main__':

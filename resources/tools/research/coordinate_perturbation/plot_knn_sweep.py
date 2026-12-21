@@ -22,15 +22,16 @@ def plot():
         ax.spines[['top', 'right', 'left']].set_visible(False)
         ax.tick_params(length=0, pad=7)
         ax.set_xticks(rows.sigma)
+        ax.tick_params(axis='x', labelsize=8)
     for ax in axes[1]:
         ax.set_xlabel('Coordinate noise σ (Å)', labelpad=10)
     fig.subplots_adjust(top=.82, bottom=.14, hspace=.27, wspace=.18, left=.07, right=.97)
-    fig.suptitle('9KAY  /  Chain A     •     Sensitivity to coordinate noise',
+    fig.suptitle('9KAY  /  Chain A     •     v13 sensitivity to coordinate noise',
                  x=.055, y=.97, ha='left', weight='bold', fontsize=17)
     fig.legend(*axes[0, 0].get_legend_handles_labels(), loc='upper left',
                bbox_to_anchor=(.05, .93), ncols=4, frameon=False)
     fig.text(.055, .028, 'Qualified runs per σ  •  ' + ' / '.join(map(str, rows.n)) +
-             '     |     Mean across paired seeds, with pooled LORO calibration', color='#45596d')
+             '     |     Paired seeds, pooled LORO calibration', color='#45596d')
     fig.savefig(DEST / 'sensitivity.png', dpi=170)
     plt.close(fig)
 

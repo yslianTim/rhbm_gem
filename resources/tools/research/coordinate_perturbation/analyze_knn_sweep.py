@@ -1,4 +1,4 @@
-"""Paired K comparisons with v13 calibration on the frozen 29 snapshots."""
+"""Paired K comparisons with v13 calibration on the frozen snapshots."""
 import json
 from pathlib import Path
 
@@ -114,7 +114,7 @@ def evaluate():
         for scope, subset in [('conditional', data[data.available]), ('end_to_end', data)]:
             means = subset.groupby('sigma')[KEA].mean()
             np.testing.assert_array_equal(means.index, [0, *STUDY['sigma_angstrom']])
-            areas.append(np.trapezoid(means, x=means.index.to_numpy()) / .05)
+            areas.append(np.trapezoid(means, x=means.index.to_numpy()) / means.index[-1])
             for sigma, reps in subset.groupby('sigma'):
                 info = dict(variant=key, scope=scope, sigma=sigma, n=len(reps))
                 for metric in [KEA, 'closed_accuracy', 'N_recall', 'N_precision', 'known_coverage',

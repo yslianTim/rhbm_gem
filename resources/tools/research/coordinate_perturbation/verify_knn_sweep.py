@@ -87,7 +87,10 @@ def verify():
         print(stem, 'verified', len(d), flush=True)
     sigmas = sorted(curve)
     v = np.mean(validation)
-    r_area = np.trapezoid([np.mean(curve[s]) for s in sigmas], x=sigmas) / sigmas[-1]
+    means = [np.mean(curve[s]) for s in sigmas]
+    np.testing.assert_array_equal(sigmas, REF['map_signal']['sigma_angstrom'])
+    np.testing.assert_allclose(means, REF['map_signal']['9KAY_mean_kea'], rtol=0, atol=1e-14)
+    r_area = np.trapezoid(means, x=sigmas) / sigmas[-1]
     np.testing.assert_allclose(actual.loc[actual.K == 15, ['V', 'R', 'Q']].to_numpy(),
                                [[v, r_area, (v + r_area) / 2]])
     print(total, 'queries,', samples, 'independent full sorts')
