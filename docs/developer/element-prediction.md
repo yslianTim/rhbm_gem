@@ -2,7 +2,9 @@
 
 ## Feature and inference contract
 
-`PrepareClassificationFeatures` constructs five Local Geometry Features from the complete finite non-hydrogen atomic model and three Integrated Own Signal Features from the numerically certified JointStage point estimates `A`, `τ` and `C`. Eligible accepted Output and Buffer points supply the own-signal medians. The eighth feature uses the original map observations for Output atoms. GroupingStage group estimates are outside this contract. Prediction targets are the requested stored non-hydrogen Output serials.
+`PrepareClassificationFeatures` prepares geometry and signal inputs separately. When both are available, `DecodeElementFeatures` combines them into a nine-dimensional vector. Positions 1–4 and 9 describe local geometry using all non-hydrogen atoms with finite coordinates. Positions 5–7 use the numerically certified JointStage point estimates `A`, `τ` and `C` for the atom's own signal. Position 8 uses original map observations for Output atoms.
+
+Eligible accepted Output and Buffer points supply the own-signal medians. GroupingStage group estimates are outside this contract. Prediction targets are the requested stored non-hydrogen Output serials.
 
 | Position | Feature | Definition |
 |---|---|---|
@@ -39,7 +41,9 @@ The sums cover unordered pairs `j < k`. All neighbors inside `d₃ + 0.5 Å` con
 
 For experimental map fitting, JCE uses a common Gaussian and charge-kernel model for every non-hydrogen atom. The fitting objective has no non-hydrogen element-specific amplitude, width or charge priors or scattering-factor model. Non-hydrogen membership defines the estimation population, and atomic coordinates are structural inputs. The resulting Local Geometry Features can reflect chemical geometry imposed during structure refinement. `map_simulation` can use element-dependent physical models when generating a map. That is a separate operation from JCE fitting. Known element labels are used for supervised reference training, calibration and optional post-inference evaluation. Query features use non-hydrogen membership, coordinates, accepted point estimates and original map observations.
 
-`ElementClassifier` uses a single exact nine-dimensional search over the entire reference population. It keeps the 15 lowest squared Euclidean distances, with equal weight on every standardized feature. The 15 neighbors vote with equal weights. Each class vote proportion is divided by its frozen empirical CNO prior raised to exponent 0.5. Reference ties follow accession and atom serial order. Voting ties follow C, N, O order.
+`ElementClassifier` runs an exact nine-dimensional search over the entire reference population. It keeps the 15 lowest squared Euclidean distances, weighting all standardized features equally. Equal distances are resolved by source ID and then atom serial.
+
+Each neighbor casts one vote. `AdjustKnnPriors` divides each class vote proportion by the square root of its frozen empirical prior and normalizes the three scores to sum to one. The highest adjusted score determines the candidate. Ties in adjusted scores follow C, N, O order.
 
 ## Rejection and score contracts
 

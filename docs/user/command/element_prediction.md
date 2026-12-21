@@ -9,6 +9,8 @@ RHBM-GEM element_prediction -d joint.sqlite -k example \
 
 The default target scope is all stored non-hydrogen Output atoms. Pass `--atom-ids FILE` to select targets by canonical atom serial, one per line. Geometry uses the full finite non-hydrogen model. Own-signal normalization uses the accepted Output and Buffer points from the Joint Component Estimator (JCE). Pass `--element-model-file FILE` to load a custom format 13 artifact. [Training command](element_model_training.md)
 
+The model uses nine features in the order shown below. Four distances and one angular dispersion describe local geometry. Three features describe the atom's own JCE signal, and one measures shell contrast in the original map.
+
 | Feature group | Feature | Definition |
 |---|---|---|
 | Local Geometry | Normalized Neighbor Distance Sum | Decoded sum of distances to other atoms within 2 Å, divided by 2 Å. |
@@ -29,7 +31,13 @@ All five geometry features use the full finite non-hydrogen model and exclude th
 
 For angular dispersion, let `d₃` be the third-nearest distance. A cosine taper gives full weight up to `d₃ − 0.5 Å`, half weight at `d₃` and zero weight at or beyond `d₃ + 0.5 Å`. Each pair contributes the product of its two weights. This includes ties and other neighbors inside the taper. The [feature contract](../../developer/element-prediction.md#feature-and-inference-contract) gives the formula.
 
-The own-signal magnitude is the Gaussian integral plus the absolute signed charge-kernel integral within a 1 Å sphere centered on the atom. The fitted model applies frozen Robust MAD Scaling directly to each of the nine features. Global-15 searches all references by equal-weight squared Euclidean distance across the nine standardized features. Each of the 15 nearest references casts one vote. Class vote fractions are divided by the square root of the empirical class prior. The Integrated rejection step searches the complete same-class reference population for the nearest neighbor and compares its squared distance with the corresponding class cutoff.
+The own-signal magnitude is the Gaussian integral plus the absolute signed charge-kernel integral within a 1 Å sphere centered on the atom.
+
+## Voting and rejection
+
+1. Apply the model's frozen Robust MAD scaling to each of the nine features. Search all references by squared Euclidean distance, giving each standardized feature equal weight.
+2. Each of the 15 nearest references casts one vote. Divide each class's vote fraction by the square root of its empirical prior, then normalize the three scores to sum to one. The highest score determines the candidate.
+3. For each element, find the nearest reference among **all** references of that class. The element is compatible if this squared distance is at or below its class cutoff.
 
 | Status | Meaning |
 |---|---|

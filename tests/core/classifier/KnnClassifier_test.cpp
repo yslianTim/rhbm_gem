@@ -60,7 +60,7 @@ TEST(KnnClassifierTest, CanonicalBoundaryTiesAndUniformVoting)
     EXPECT_EQ(tied.predicted_class, 1u);
 }
 
-TEST(KnnClassifierTest, FiveDimensionsMatchFullSortAcrossSizesAndReversedTrainingOrder)
+TEST(KnnClassifierTest, FullFeatureVectorMatchesFullSortAcrossSizesAndReversedTrainingOrder)
 {
     std::vector<FeatureVector> points(151);
     std::mt19937 engine{42};

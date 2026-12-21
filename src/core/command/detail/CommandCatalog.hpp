@@ -220,7 +220,7 @@ struct RequestFieldCatalog<ElementModelTrainingRequest>
     {
         using Self = ElementModelTrainingRequest;
         VisitFieldList(visitor,
-            RequestField{"training_manifest", "--training-manifest", "JSON manifest of training reconstructions and protein families",
+            RequestField{"training_manifest", "--training-manifest", "JSON manifest of training reconstructions with optional family IDs",
                 &Self::training_manifest});
     }
 };
@@ -339,7 +339,7 @@ inline constexpr auto kStableCommands = std::tuple{
     },
     CommandEntry<ElementPredictionRequest>{
         "element_prediction",
-        "Predict C, N, O or abstain using stored Joint signal and geometry",
+        "Predict C, N, O or abstain using local geometry, JCE own signal and shell contrast from the original map",
         "ElementPredictionRequest",
         ExecuteElementPredictionCommand
     },

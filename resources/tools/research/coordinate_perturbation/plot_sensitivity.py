@@ -19,7 +19,7 @@ plt.rcParams.update({'axes.spines.top': False, 'axes.spines.right': False,
 def curves(table, name, panels, series, percent=True):
     fig, axes = plt.subplots((len(panels)+1)//2, 2, figsize=(11, 3.5*((len(panels)+1)//2)),
                              layout='constrained', squeeze=False)
-    scope = {'features': 'Available features', 'effects': 'Qualified runs'}.get(name, 'End-to-end')
+    scope = {'features': 'Selected features and diagnostics', 'effects': 'Qualified runs'}.get(name, 'End-to-end')
     fig.suptitle(f'9KAY  /  Chain A      •      {scope}      •      Mean ± sample SD', fontsize=13)
     for ax, (metric, title) in zip(axes.flat, panels):
         for color, key in zip(COLORS, series):
@@ -76,7 +76,7 @@ if __name__ == '__main__':
            ['main_chain', 'side_chain'])
     stability = pd.read_csv(OUT / 'stability_summary.csv')
     curves(stability, 'features',
-           [('sum2_rmse', 'Normalized distance sum · RMSE'), ('distance_rmse', 'Nearest distance · RMSE (Å)'),
+           [('sum2_rmse', 'Normalized distance sum · RMSE'), ('distance_rmse', 'Nearest distance (diagnostic) · RMSE (Å)'),
             ('magnitude_rmse', 'Relative magnitude · RMSE'), ('relative_width_rmse', 'Relative width · RMSE'),
             ('fraction_rmse', 'Signed charge fraction · RMSE'), ('shell_contrast_rmse', 'Robust shell contrast · RMSE'),
             ('angular_dispersion_rmse', 'Weighted angular cosine dispersion · RMSE'),

@@ -13,7 +13,7 @@ For the full documentation map, start at [`docs/README.md`](/docs/README.md).
 - Set up your environment and install RHBM-GEM.
 - Verify the Python bindings.
 - Run the supported example workflows.
-- Predict C, N or O with the bundled Robust MAD model using 15 nearest neighbors across the full seven-dimensional reference set. [Element Prediction](/docs/user/command/element_prediction.md)
+- [Predict C, N or O](/docs/user/command/element_prediction.md) with the bundled model. After Robust MAD scaling, the model finds the 15 nearest references in a nine-dimensional feature space and can abstain.
 - Start with [`docs/user/README.md`](/docs/user/README.md) and [`docs/user/getting-started.md`](/docs/user/getting-started.md).
 
 ### Developer Documentation

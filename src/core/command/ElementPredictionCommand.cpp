@@ -391,8 +391,9 @@ CommandResult ExecuteElementPredictionCommand(const ElementPredictionRequest & r
             const auto features = PrepareClassificationFeatures(*model, serials);
             const auto inference_start = Clock::now();
             ClassificationPredictionTimings timing;
-            Logger::Log(LogLevel::Debug, "Global 8D KNN: " + std::to_string(kClassificationNeighbors) +
-                " neighbors from " + std::to_string(classifier.Model().Identities().size()) + " references.");
+            Logger::Log(LogLevel::Debug, "Global " + std::to_string(classifier.Model().Integrated().dimensions) +
+                "D KNN: " + std::to_string(kClassificationNeighbors) + " neighbors from " +
+                std::to_string(classifier.Model().Identities().size()) + " references.");
             const auto predictions = classifier.Predict(features.targets, options.job_count, &timing);
             const auto inference_seconds = std::chrono::duration<double>(Clock::now() - inference_start).count();
             if (options.evaluate_labels)

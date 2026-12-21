@@ -238,9 +238,9 @@ def main():
         for key in ("configuration", "identities", "states", "rejection"):
             assert three_sources_artifact[key] == single_artifact[key]
 
-        def predict(folder, *options, database=query, key="query", success=True):
+        def predict(folder, *options, database=query, key="query", verbosity=3, success=True):
             return run(executable, "element_prediction", "-d", database, "-k", key,
-                       "-o", root / folder, "-v", 3, *options, success=success)
+                       "-o", root / folder, "-v", verbosity, *options, success=success)
 
         def csv_path(folder):
             return root / folder / "query_element_prediction.csv"
@@ -416,7 +416,7 @@ def main():
         assert "all local geometry features are inactive" in log, log
         assert not csv_path("inactive_geometry").exists()
 
-        predict("bundled")
+        log = predict("bundled", verbosity=4)
         bundled = json.loads((root / "bundled" / "query_element_prediction_metadata.json").read_text())
         assert bundled["model_source"] == "bundled" and bundled["reference_count"] == 94045
         source_root = Path(__file__).resolve().parents[2]
@@ -426,8 +426,11 @@ def main():
         formal = evidence["formal_model"]
         assert formal["format"] == bundled["model_format_version"] == 13
         assert formal["feature_contract"] == bundled["feature_contract"]
-        assert formal["dimensions"] == bundled["classifier"]["dimensions"] == 9
-        assert evidence["scientific_state"]["feature_names"] == bundled["classifier"]["feature_names"]
+        classifier = bundled["classifier"]
+        assert formal["dimensions"] == classifier["dimensions"] == len(classifier["feature_names"]) == 9
+        assert formal["voting_neighbors"] == classifier["voting_neighbors"] == 15
+        assert evidence["scientific_state"]["feature_names"] == classifier["feature_names"]
+        assert f'Global {classifier["dimensions"]}D KNN: {classifier["voting_neighbors"]} neighbors' in log, log
         sidecar = evidence["calibration"]["score_distributions"]
         assert digest(source_root / sidecar["file"]) == sidecar["sha256"]
         check_calibration(source_root / formal["file"], source_root / sidecar["file"])
