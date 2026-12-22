@@ -5,9 +5,8 @@
 
 #include <rhbm_gem/data/object/AtomObject.hpp>
 
-#include <algorithm>
-#include <cmath>
 #include <stdexcept>
+#include <string>
 
 namespace rhbm_gem {
 
@@ -29,32 +28,6 @@ const GaussianModel3D & RequireStageModel(const LocalStageEstimate & estimate)
     if (!estimate.point) throw std::runtime_error("Stage estimate unavailable: " + estimate.reason);
     return *estimate.point;
 }
-
-// Accumulate in units of a power of two, independently for each component.
-// The significand sum can grow only with the number of samples.
-struct ScaledMagnitudeSum
-{
-    double sum{}, correction{}, largest{};
-    int exponent{};
-
-    void Add(double magnitude)
-    {
-        if (magnitude == 0.0) return;
-        if (magnitude > largest)
-        {
-            int next_exponent{};
-            std::frexp(magnitude, &next_exponent);
-            sum = std::scalbn(sum, exponent - next_exponent);
-            correction = std::scalbn(correction, exponent - next_exponent);
-            exponent = next_exponent;
-            largest = magnitude;
-        }
-        const double adjusted = std::scalbn(magnitude, -exponent) - correction;
-        const double next = sum + adjusted;
-        correction = (next - sum) - adjusted;
-        sum = next;
-    }
-};
 
 } // namespace
 
@@ -189,97 +162,6 @@ const LocalPotentialSampleList & AtomLocalPotentialView::GetSamplingEntriesView(
 LocalPotentialSampleList AtomLocalPotentialView::GetPeeledObservationEntries() const
 {
     return RequireEntry("Local peeled observation entries").PeeledObservationEntries();
-}
-
-PeelingRatioAssessment AtomLocalPotentialView::AssessLocalFittingPeelingRatio(PeelingRegion region) const
-{
-    PeelingRatioAssessment assessment;
-    const auto & entry = RequireEntry("Post-fit peeling");
-    const auto & peeling = entry.PostFitPeeling();
-    const auto & stage = entry.JointStageEstimate();
-    const bool joint_unqualified = stage.source.method == EstimateMethod::JointComponents &&
-        (!stage.point || stage.convergence != JointCheckStatus::Passed);
-    if (!peeling)
-    {
-        const auto & snapshot = ModelAnalysisData::Of(*m_atom_object->m_owner_model).joint_result;
-        if (snapshot && !IsQualifiedJointAnalysisResult(*snapshot))
-            assessment.reason = "joint-qualification-failed";
-        else if (snapshot && HasUnavailableJointContributorReconstruction(*snapshot))
-            assessment.reason = "contributor-reconstruction-unavailable";
-        else
-            assessment.reason = joint_unqualified ? "joint-qualification-failed" : "missing-peeling-result";
-        return assessment;
-    }
-
-    const auto bounds = GetPeelingRegionBounds(region);
-    ScaledMagnitudeSum neighbor, residual;
-    std::string missing_reason;
-    for (const auto & sample : peeling->samples)
-    {
-        const double squared_distance = sample.observation.squared_distance;
-        if (!std::isfinite(squared_distance) || squared_distance < 0.0)
-        {
-            assessment.reason = "invalid-squared-distance";
-            return assessment;
-        }
-        if (!bounds.ContainsSquaredDistance(squared_distance)) continue;
-        ++assessment.total_samples;
-        const double raw = sample.observation.map_value;
-        if (!std::isfinite(raw) || (sample.response && !std::isfinite(*sample.response)))
-        {
-            if (missing_reason.empty()) missing_reason = "nonfinite-response";
-            continue;
-        }
-        if (!sample.response)
-        {
-            if (missing_reason.empty()) missing_reason = sample.reason;
-            continue;
-        }
-        const double peeled = *sample.response;
-        ++assessment.valid_samples;
-        // Subtract like-signed values directly to preserve close differences.
-        // With opposite signs, |raw - peeled| is the sum of the two magnitudes.
-        if (std::signbit(raw) == std::signbit(peeled)) neighbor.Add(std::abs(raw - peeled));
-        else
-        {
-            neighbor.Add(std::abs(raw));
-            neighbor.Add(std::abs(peeled));
-        }
-        residual.Add(std::abs(peeled));
-    }
-    if (!assessment.total_samples)
-        assessment.reason = "no-region-samples";
-    else if (assessment.valid_samples != assessment.total_samples)
-        assessment.reason = "peeling-coverage-incomplete:" +
-            (missing_reason.empty() ? std::string("peeling-unavailable") : missing_reason);
-    else if (joint_unqualified)
-        assessment.reason = "joint-qualification-failed";
-    else if (neighbor.sum == 0.0 && residual.sum == 0.0)
-        assessment.reason = "zero-component-magnitude";
-    if (!assessment.reason.empty()) return assessment;
-
-    if (neighbor.sum == 0.0 || residual.sum == 0.0)
-    {
-        assessment.ratio = neighbor.sum == 0.0 ? 0.0 : 1.0;
-        return assessment;
-    }
-    int neighbor_sum_exponent{}, residual_sum_exponent{};
-    const double neighbor_fraction = std::frexp(neighbor.sum, &neighbor_sum_exponent);
-    const double residual_fraction = std::frexp(residual.sum, &residual_sum_exponent);
-    neighbor_sum_exponent += neighbor.exponent;
-    residual_sum_exponent += residual.exponent;
-    const int common_exponent = std::max(neighbor_sum_exponent, residual_sum_exponent);
-    const double total = std::scalbn(neighbor_fraction, neighbor_sum_exponent - common_exponent) +
-        std::scalbn(residual_fraction, residual_sum_exponent - common_exponent);
-    // Scale the quotient last so a subnormal Ratio rounds only at the output scale.
-    const double ratio = std::scalbn(neighbor_fraction / total, neighbor_sum_exponent - common_exponent);
-    if (!std::isfinite(ratio) || ratio < 0.0 || ratio > 1.0)
-    {
-        assessment.reason = "peeling-ratio-numerical-failure";
-        return assessment;
-    }
-    assessment.ratio = ratio;
-    return assessment;
 }
 
 double AtomLocalPotentialView::GetInitialStageAlphaR() const

@@ -41,7 +41,6 @@
 #include <cmath>
 #include <limits>
 #include <memory>
-#include <optional>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -614,12 +613,6 @@ TEST(PureHaloSupportExclusionTest, GridPeelingAndOwnChargeMatchIndependentDirect
 
 TEST(PureHaloSupportExclusionTest, PeelingIsInvariantToExtraContributorChemicalLabels)
 {
-    struct Output
-    {
-        std::vector<PeelingSampleEstimate> peeling;
-        std::vector<core::detail::PostJointLocalSample> local_samples;
-        std::optional<double> tail_ratio;
-    };
     const auto peel_sample=[](MapFixture & fixture) {
         const auto problem=BuildJointProblem(fixture.map,fixture.model);
         auto snapshot=QualifiedReconstructionSnapshot(problem,fixture.model);
@@ -630,12 +623,9 @@ TEST(PureHaloSupportExclusionTest, PeelingIsInvariantToExtraContributorChemicalL
             core::detail::BuildInterpolatedSamplingEntries(fixture.map,points));
         const auto context=postprocessing_test::MakeJointPostprocessingContext(
             fixture.map,fixture.model,problem,snapshot);
-        auto peeling=postprocessing_test::BuildPostFitPeelingSamples(context, std::vector<std::size_t>{0}).at(1);
+        const auto peeling=postprocessing_test::BuildPostFitPeelingSamples(context, std::vector<std::size_t>{0}).at(1);
         fixture.model.EditAnalysis().ApplyPostFitPeelingsBatch({{1,peeling}});
-        const auto tail=AtomLocalPotentialView::For(*fixture.model.FindAtomPtr(1))
-            .AssessLocalFittingPeelingRatio(PeelingRegion::Tail).ratio;
-        const auto local=context.BuildPostJointLocalSamples(1,peeling);
-        return Output{std::move(peeling.samples),local.samples,tail};
+        return context.BuildPostJointLocalSamples(1,peeling);
     };
     auto baseline=ReconstructionOnlyFixture();
     auto relabeled=ReconstructionOnlyFixture();
@@ -651,16 +641,15 @@ TEST(PureHaloSupportExclusionTest, PeelingIsInvariantToExtraContributorChemicalL
 
     const auto original=peel_sample(baseline);
     const auto changed=peel_sample(relabeled);
-    ASSERT_EQ(original.peeling.size(),changed.peeling.size());
-    ASSERT_EQ(original.local_samples.size(),changed.local_samples.size());
-    for (std::size_t sample=0;sample<original.peeling.size();++sample)
+    const auto & peeling=AtomLocalPotentialView::For(*baseline.model.FindAtomPtr(1)).GetPostFitPeeling();
+    ASSERT_TRUE(peeling);
+    postprocessing_test::ExpectSameGridPeeling(*peeling,AtomLocalPotentialView::For(*relabeled.model.FindAtomPtr(1)));
+    ASSERT_EQ(original.samples.size(),peeling->samples.size());
+    ASSERT_EQ(original.samples.size(),changed.samples.size());
+    for (std::size_t sample=0;sample<original.samples.size();++sample)
     {
-        ASSERT_EQ(original.peeling[sample].response.has_value(),changed.peeling[sample].response.has_value());
-        if (original.peeling[sample].response)
-            EXPECT_DOUBLE_EQ(*original.peeling[sample].response,*changed.peeling[sample].response);
-        EXPECT_EQ(original.peeling[sample].reason,changed.peeling[sample].reason);
-        const auto & left=original.local_samples[sample];
-        const auto & right=changed.local_samples[sample];
+        const auto & left=original.samples[sample];
+        const auto & right=changed.samples[sample];
         EXPECT_DOUBLE_EQ(left.map_value,right.map_value);
         EXPECT_EQ(left.peeled_response.has_value(),right.peeled_response.has_value());
         if (left.peeled_response) EXPECT_DOUBLE_EQ(*left.peeled_response,*right.peeled_response);
@@ -671,8 +660,6 @@ TEST(PureHaloSupportExclusionTest, PeelingIsInvariantToExtraContributorChemicalL
         if (left.gaussian_response) EXPECT_DOUBLE_EQ(*left.gaussian_response,*right.gaussian_response);
         EXPECT_EQ(left.reason,right.reason);
     }
-    ASSERT_EQ(original.tail_ratio.has_value(),changed.tail_ratio.has_value());
-    if (original.tail_ratio) EXPECT_DOUBLE_EQ(*original.tail_ratio,*changed.tail_ratio);
 }
 
 TEST(PureHaloSupportExclusionTest, RejectsReconstructionMedianFromDifferentJointEndpoint)
@@ -1628,10 +1615,8 @@ TEST(PureHaloSupportExclusionTest, NonpositiveGridCorrectionsAreNotFailuresOrPha
     const auto & atom=*fixture.model.FindAtomPtr(1);
     const auto view=AtomLocalPotentialView::For(atom);
     editor.SetAtomPostFitPeeling(atom,peeling);
-    const auto signal=view.AssessLocalFittingPeelingRatio(PeelingRegion::Signal).ratio;
-    ASSERT_TRUE(signal);
     EXPECT_NO_THROW(editor.SetAtomPostJointLocalResult(atom,result));
-    EXPECT_EQ(view.AssessLocalFittingPeelingRatio(PeelingRegion::Signal).ratio,signal);
+    postprocessing_test::ExpectSameGridPeeling(peeling,view);
 
     // Exercise a failed own-charge correction with the same qualified peeling pairs.
     auto endpoint=view.GetJointStageEstimate();
@@ -1644,7 +1629,7 @@ TEST(PureHaloSupportExclusionTest, NonpositiveGridCorrectionsAreNotFailuresOrPha
         return sample.reason=="nonfinite-fixed-charge-response";
     }));
     EXPECT_NO_THROW(editor.SetAtomPostJointLocalResult(atom,failed));
-    EXPECT_EQ(view.AssessLocalFittingPeelingRatio(PeelingRegion::Signal).ratio,signal);
+    postprocessing_test::ExpectSameGridPeeling(peeling,view);
 }
 
 TEST(PureHaloSupportExclusionTest, CoarseGridEqualRadiusObservationsFailIndependentLocalRank)

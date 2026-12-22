@@ -366,38 +366,6 @@ bool RunJointStagePostprocessing(
         if (estimate.source.method != EstimateMethod::JointComponents || estimate.source.role != FittingRole::OutputTarget)
             continue;
         joint_targets.push_back(atom);
-        const auto assessment = local.AssessLocalFittingPeelingRatio(PeelingRegion::Tail);
-        ++postprocessing_metrics.tail_target_count;
-        postprocessing_metrics.tail_raw_sample_count += assessment.total_samples;
-        postprocessing_metrics.tail_valid_sample_count += assessment.valid_samples;
-        postprocessing_metrics.tail_unavailable_sample_count +=
-            assessment.total_samples - assessment.valid_samples;
-        if (assessment.ratio) ++postprocessing_metrics.tail_ratio_available_targets;
-        if (!assessment.reason.empty()) ++postprocessing_metrics.tail_unavailable_reasons[assessment.reason];
-        if (!assessment.total_samples)
-        {
-            ++postprocessing_metrics.tail_no_sample_targets;
-            ++postprocessing_metrics.tail_coverage_distribution["no-region-samples"];
-        }
-        else if (assessment.valid_samples == assessment.total_samples)
-        {
-            ++postprocessing_metrics.tail_full_coverage_targets;
-            ++postprocessing_metrics.tail_coverage_distribution["complete"];
-        }
-        else if (assessment.valid_samples == 0)
-        {
-            ++postprocessing_metrics.tail_zero_coverage_targets;
-            ++postprocessing_metrics.tail_coverage_distribution["zero"];
-        }
-        else
-        {
-            ++postprocessing_metrics.tail_partial_coverage_targets;
-            const double coverage = static_cast<double>(assessment.valid_samples) /
-                static_cast<double>(assessment.total_samples);
-            const auto bucket = coverage <= 0.25 ? "(0,0.25]" : coverage <= 0.5 ? "(0.25,0.5]" :
-                coverage <= 0.75 ? "(0.5,0.75]" : "(0.75,1)";
-            ++postprocessing_metrics.tail_coverage_distribution[bucket];
-        }
     }
     postprocessing_metrics.peeling_seconds = std::chrono::duration<double>(
         std::chrono::steady_clock::now() - phase_start).count();
@@ -458,27 +426,6 @@ void CompletePotentialFittingWorkflow(
     record_postprocessing_time();
     if (!options.quiet_mode)
     {
-        std::ostringstream tail_message;
-        tail_message << "[Joint] Peeling Tail | targets="
-            << postprocessing_metrics.tail_target_count
-            << " | valid_samples=" << postprocessing_metrics.tail_valid_sample_count << '/'
-            << postprocessing_metrics.tail_raw_sample_count
-            << " | unavailable=" << postprocessing_metrics.tail_unavailable_sample_count
-            << " | coverage=" << postprocessing_metrics.tail_full_coverage_targets << " complete/"
-            << postprocessing_metrics.tail_partial_coverage_targets << " partial/"
-            << postprocessing_metrics.tail_zero_coverage_targets << " zero/"
-            << postprocessing_metrics.tail_no_sample_targets << " no-samples";
-        LogJointInfo(tail_message.str());
-        std::ostringstream tail_detail;
-        tail_detail << "[Joint] Peeling Tail diagnostics | ratio_definition=" << PeelingRatioDefinition
-            << " | ratio_available="
-            << postprocessing_metrics.tail_ratio_available_targets
-            << " | missing_contributor_samples=" << postprocessing_metrics.missing_contributor_samples;
-        for (const auto & [bucket, count] : postprocessing_metrics.tail_coverage_distribution)
-            tail_detail << " | coverage_" << bucket << '=' << count;
-        for (const auto & [reason, count] : postprocessing_metrics.tail_unavailable_reasons)
-            tail_detail << " | " << reason << '=' << count;
-        LogJointDebug(tail_detail.str());
         LogJointDebug("[Joint] Original-grid Peeling workspace="+
             std::to_string(postprocessing_metrics.estimated_peeling_workspace_bytes)+" bytes | elapsed="+std::to_string(postprocessing_metrics.peeling_seconds)+"s");
         LogJointDebug("[Joint] Postprocessing elapsed="+std::to_string(postprocessing_metrics.total_postprocessing_seconds)+"s");

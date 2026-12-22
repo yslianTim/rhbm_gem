@@ -18,8 +18,8 @@ ATOM = re.compile(rb"^(?:ATOM|HETATM)\s+(\d+)\s+(\S+)")
 LABELS = (b"C", b"N", b"O", b"S")
 ATOMIC_NUMBERS = dict(zip(LABELS, (6, 7, 8, 16), strict=True))
 RAW_FEATURES = (
-    "neighbor distance sum in 2A", "distance to closest neighbor", "signal peeling ratio",
-    "tail peeling ratio", "amplitude joint", "width joint", "offset joint",
+    "neighbor distance sum in 2A", "distance to closest neighbor",
+    "amplitude joint", "width joint", "offset joint",
     "joint model center height", "joint signal gaussian integral", "joint signal charge integral",
 )
 ELIGIBILITY = (
@@ -379,7 +379,7 @@ def run_certification(args):
     inventory = evidence["dataset"] = run("inventory", lambda: compare_inventory(
         *inventories, require(targets, "Output domain"), *require(labels, "atom-site permutation")),
         lambda inv: inv["covers_output"] and inv["labels_match_parser"])
-    run("ten_raw_features", lambda: require(inventory, "inventory")["raw_features"],
+    run("raw_features", lambda: require(inventory, "inventory")["raw_features"],
         lambda f: all(field["equal"] for field in f.values()))
     run("missingness_and_eligibility", lambda: require(inventory, "inventory")["eligibility"],
         lambda field: field["equal"])

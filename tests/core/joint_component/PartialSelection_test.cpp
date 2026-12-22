@@ -735,10 +735,16 @@ TEST(JointComponentPartialSelectionTest, PostFitPeelingUsesOriginalGridAndPreser
     const auto outputs = postprocessing_test::BuildPostFitPeelingSamples(*f.map, *f.model, problem,std::nullopt,&snapshot);
     const auto & output = outputs.at(1);
     ASSERT_FALSE(output.samples.empty());
+    editor.SetAtomPostFitPeeling(*atom, output);
+    const auto & stored = view.GetPostFitPeeling();
+    ASSERT_TRUE(stored);
+    ASSERT_EQ(stored->samples.size(), output.samples.size());
     ASSERT_TRUE(snapshot.contributor_reconstruction);
+    ASSERT_EQ(snapshot.contributor_reconstruction->replacements.size(), 1u);
     const auto & median=snapshot.contributor_reconstruction->replacements.front();
     const rhbm_gem::GaussianModel3D neighbor{median.amplitude,median.width,median.charge};
-    for(const auto & sample:output.samples)
+    bool has_neighbor_contribution = false;
+    for(const auto & sample:stored->samples)
     {
         ASSERT_TRUE(sample.response) << sample.reason;
         const auto & observation=sample.observation;
@@ -748,13 +754,12 @@ TEST(JointComponentPartialSelectionTest, PostFitPeelingUsesOriginalGridAndPreser
         const double prediction=square>6.25 ? 0.0 : neighbor.GetAmplitude()*
             std::pow(2.0*std::acos(-1.0)*tau*tau,-1.5)*std::exp(-square/(2*tau*tau))+neighbor.GetOffset()*charge;
         EXPECT_NEAR(*sample.response,observation.map_value-prediction,1e-12);
+        if (*sample.response != observation.map_value) has_neighbor_contribution = true;
     }
-    editor.SetAtomPostFitPeeling(*atom, output);
-    ASSERT_TRUE(view.AssessLocalFittingPeelingRatio(rhbm_gem::PeelingRegion::Signal).ratio);
-    EXPECT_GT(*view.AssessLocalFittingPeelingRatio(rhbm_gem::PeelingRegion::Signal).ratio, 0);
-    EXPECT_TRUE(view.AssessLocalFittingPeelingRatio(rhbm_gem::PeelingRegion::Tail).ratio);
+    EXPECT_TRUE(has_neighbor_contribution);
     EXPECT_EQ(view.GetJointStageModel().ToVector(), before);
     const auto & after = view.GetSamplingEntriesView();
+    ASSERT_EQ(after.size(), raw.size());
     for (std::size_t i = 0; i < raw.size(); ++i)
     {
         EXPECT_EQ(after[i].response, raw[i].response);

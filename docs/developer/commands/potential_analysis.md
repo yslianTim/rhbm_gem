@@ -248,6 +248,6 @@ when all Original-domain contributors have Joint points. A required External
 Halo median with zero donors is recorded as unavailable, with CLI exit 4
 and the Joint endpoint preserved. Extra-domain Halos use the same donor pool
 and report their availability through QScore.
-Saved Original-grid pairs reflect this reconstruction and retain the L1
-Component Occupancy ratio definition. SQLite v28
+Each saved Original-grid observation retains the original map value and
+either the peeled response or the reason it is unavailable. SQLite v28
 requires a fresh analysis for databases from previous schemas.

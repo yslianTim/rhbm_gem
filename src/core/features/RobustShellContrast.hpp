@@ -62,6 +62,13 @@ inline bool HasCompleteOriginalGrid(const PostFitPeelingResult & peeling,
 // of the subsequent frozen MAD scaling fitted across training atoms.
 inline constexpr double kShellMadFactor = 1.4826;
 
+constexpr bool IsInContrastShell(double squared_distance)
+{
+    constexpr double inner_radius = 1.0;
+    return squared_distance > inner_radius * inner_radius &&
+        squared_distance <= PostJointCandidateRadius * PostJointCandidateRadius;
+}
+
 struct OriginalMapMedians
 {
     std::unordered_map<std::size_t, double> voxels;
@@ -76,12 +83,11 @@ struct OriginalMapMedians
             reason = "incomplete-grid";
             return;
         }
-        constexpr auto shell = GetPeelingRegionBounds(PeelingRegion::Tail);
         std::vector<double> values;
         for (const auto & sample : peeling.samples)
         {
             const auto & observation = sample.observation;
-            if (!shell.ContainsSquaredDistance(observation.squared_distance)) continue;
+            if (!IsInContrastShell(observation.squared_distance)) continue;
             // Raw observations remain usable even when peeling has no response.
             const auto [it, inserted] = voxels.emplace(observation.global_grid_index, observation.map_value);
             if (!inserted && it->second != observation.map_value)

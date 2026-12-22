@@ -2,9 +2,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
-#include <bit>
 #include <cmath>
-#include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <string>
@@ -12,9 +10,11 @@
 #include <vector>
 
 #include "support/CommandTestHelpers.hpp"
+#include "support/JointPostprocessingTestHelpers.hpp"
 #include <rhbm_gem/core/CommandSystem.hpp>
 #include "core/estimator/joint_component/JointComponentEstimator.hpp"
 #include "core/estimator/PotentialFittingWorkflow.hpp"
+#include "core/features/RobustShellContrast.hpp"
 #include <rhbm_gem/data/io/ModelMapFileIO.hpp>
 #include <rhbm_gem/data/object/MapObject.hpp>
 #include "data/io/detail/JointResultJson.hpp"
@@ -659,10 +659,8 @@ TEST(CommandApiPipelineTest, ProductionBoundedJointDefaultPersistsReloadsAndFeed
         "--select-chain","A","--verbose","4"});
     const auto joint_log=testing::internal::GetCapturedStdout();
     ASSERT_EQ(cli_status,0) << joint_log;
-        EXPECT_NE(joint_log.find("Contributor reconstruction | direct=26 | donors=26"),std::string::npos);
+    EXPECT_NE(joint_log.find("Contributor reconstruction | direct=26 | donors=26"),std::string::npos);
     EXPECT_NE(joint_log.find("Original-grid Peeling workspace="),std::string::npos);
-    EXPECT_NE(joint_log.find("Peeling Tail diagnostics | ratio_definition=l1-component-occupancy-v1 | ratio_available=25"),
-        std::string::npos);
 
     rg::DataRepository repository{database_path};
     const auto loaded=repository.LoadModel(key);
@@ -730,7 +728,9 @@ TEST(CommandApiPipelineTest, ProductionBoundedJointDefaultPersistsReloadsAndFeed
         });
     }));
 
-    std::size_t target_count{},peeling_count{},local_result_count{},local_available_count{},group_member_count{};
+    const auto reloaded_again = repository.LoadModel(key);
+    ASSERT_NE(reloaded_again, nullptr);
+    std::size_t target_count{}, sample_count{}, local_result_count{}, local_available_count{}, group_member_count{};
     for(const auto * atom:loaded->GetSelectedAtoms())
     {
         const auto local=rg::AtomLocalPotentialView::For(*atom);
@@ -739,73 +739,33 @@ TEST(CommandApiPipelineTest, ProductionBoundedJointDefaultPersistsReloadsAndFeed
             continue;
         ++target_count;
         EXPECT_TRUE(second.point);
-        peeling_count+=local.GetPostFitPeeling().has_value();
+        const auto serial = atom->GetSerialID();
+        SCOPED_TRACE(serial);
+        const auto * reference_atom = reference_model->FindAtomPtr(serial);
+        const auto * reloaded_atom = reloaded_again->FindAtomPtr(serial);
+        ASSERT_NE(reference_atom, nullptr);
+        ASSERT_NE(reloaded_atom, nullptr);
+        const auto & expected = rg::AtomLocalPotentialView::For(*reference_atom).GetPostFitPeeling();
+        ASSERT_TRUE(expected);
+        EXPECT_TRUE(rgc::features::HasCompleteOriginalGrid(*expected, stored.metadata, atom->GetPosition()));
+        joint_component_test::postprocessing::ExpectSameGridPeeling(*expected, local);
+        joint_component_test::postprocessing::ExpectSameGridPeeling(*expected, rg::AtomLocalPotentialView::For(*reloaded_atom));
+        sample_count += expected->samples.size();
         local_result_count+=local.GetPostJointLocalResult().has_value();
         if(local.GetPostJointLocalResult() && local.GetPostJointLocalResult()->status==rg::EvidenceStatus::Available)
             ++local_available_count;
         group_member_count+=local.GetGroupMemberResult().has_value();
     }
     EXPECT_EQ(target_count,25u);
-    EXPECT_EQ(peeling_count,target_count);
+    EXPECT_EQ(metrics.grid_peeling_sample_count, sample_count);
+    EXPECT_EQ(metrics.available_peeling_sample_count, sample_count);
+    EXPECT_EQ(metrics.unavailable_peeling_sample_count, 0u);
     EXPECT_EQ(local_result_count,target_count);
     EXPECT_GT(local_available_count,0u);
     EXPECT_GT(group_member_count,0u);
 
-    std::vector<std::pair<int, double>> valid_tail_ratios;
-    std::size_t tail_raw_sample_count{};
-    std::size_t tail_valid_sample_count{};
-    std::size_t complete_tail_target_count{};
-    for(const auto * atom:loaded->GetSelectedAtoms())
-    {
-        const auto view=rg::AtomLocalPotentialView::For(*atom);
-        const auto in_memory=rg::AtomLocalPotentialView::For(*reference_model->FindAtomPtr(atom->GetSerialID()));
-        for (const auto region : {rg::PeelingRegion::Signal, rg::PeelingRegion::Tail})
-        {
-            const auto before = in_memory.AssessLocalFittingPeelingRatio(region);
-            const auto after = view.AssessLocalFittingPeelingRatio(region);
-            EXPECT_EQ(before.total_samples, after.total_samples);
-            EXPECT_EQ(before.valid_samples, after.valid_samples);
-            EXPECT_EQ(before.reason, after.reason);
-            ASSERT_TRUE(before.ratio && after.ratio);
-            EXPECT_EQ(std::bit_cast<std::uint64_t>(*before.ratio), std::bit_cast<std::uint64_t>(*after.ratio));
-        }
-        const auto assessment=view.AssessLocalFittingPeelingRatio(rg::PeelingRegion::Tail);
-        tail_raw_sample_count+=assessment.total_samples;
-        tail_valid_sample_count+=assessment.valid_samples;
-        if(assessment.total_samples && assessment.valid_samples==assessment.total_samples)
-            ++complete_tail_target_count;
-        if(assessment.ratio)
-        {
-            EXPECT_EQ(assessment.valid_samples,assessment.total_samples);
-            valid_tail_ratios.emplace_back(atom->GetSerialID(),*assessment.ratio);
-        }
-    }
-    ASSERT_GE(valid_tail_ratios.size(),3u);
-    EXPECT_EQ(complete_tail_target_count,25u);
-    EXPECT_EQ(tail_valid_sample_count,tail_raw_sample_count);
-    EXPECT_EQ(valid_tail_ratios.size(),25u);
-    EXPECT_EQ(metrics.tail_target_count, target_count);
-    EXPECT_EQ(metrics.tail_raw_sample_count, tail_raw_sample_count);
-    EXPECT_EQ(metrics.tail_valid_sample_count, tail_valid_sample_count);
-    EXPECT_EQ(metrics.tail_full_coverage_targets, complete_tail_target_count);
-    EXPECT_EQ(metrics.tail_ratio_available_targets, valid_tail_ratios.size());
     RecordProperty("joint_target_count",static_cast<int>(target_count));
     RecordProperty("buffer_contributor_count",static_cast<int>(stored.selection_domain->buffer_indices.size()));
-    RecordProperty("tail_complete_targets",static_cast<long long>(complete_tail_target_count));
-    RecordProperty("tail_raw_samples",static_cast<long long>(tail_raw_sample_count));
-    RecordProperty("tail_valid_samples",static_cast<long long>(tail_valid_sample_count));
-    RecordProperty("tail_ratio_available_targets",static_cast<long long>(valid_tail_ratios.size()));
-
-    const auto reloaded_again=repository.LoadModel(key);
-    ASSERT_NE(reloaded_again,nullptr);
-    for(const auto & [serial_id,expected_ratio]:valid_tail_ratios)
-    {
-        const auto * atom=reloaded_again->FindAtomPtr(serial_id);
-        ASSERT_NE(atom,nullptr);
-        const auto ratio=rg::AtomLocalPotentialView::For(*atom).AssessLocalFittingPeelingRatio(rg::PeelingRegion::Tail).ratio;
-        ASSERT_TRUE(ratio);
-        EXPECT_EQ(std::bit_cast<std::uint64_t>(*ratio),std::bit_cast<std::uint64_t>(expected_ratio));
-    }
 
     const auto small_maps_dir=directory.path()/"small-maps";
     std::filesystem::create_directories(small_maps_dir);

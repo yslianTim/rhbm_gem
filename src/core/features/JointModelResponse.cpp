@@ -1,6 +1,5 @@
 #include "core/features/JointModelResponse.hpp"
 
-#include <rhbm_gem/utils/hrl/GaussianEstimationTypes.hpp>
 #include <rhbm_gem/utils/math/GaussianModel3D.hpp>
 
 #include <boost/math/constants/constants.hpp>
@@ -36,7 +35,8 @@ JointModelResponseFeatures EvaluateJointModelResponseFeatures(const GaussianMode
         return { kMissingFeature, kMissingFeature, kMissingFeature };
     }
 
-    constexpr double radius{ GetPeelingRegionBounds(PeelingRegion::Signal).max_distance };
+    // Integrate both signal components over the same 1 Å sphere.
+    constexpr double radius{1.0};
     using boost::math::constants::pi;
     using boost::math::constants::root_two;
     using boost::math::constants::root_two_div_pi;

@@ -7,10 +7,19 @@
 
 #include <gtest/gtest.h>
 
+#include <cmath>
 #include <limits>
 
 namespace rhbm_gem::core::classifier {
 namespace {
+
+TEST(ClassificationFeatures, ContrastShellExcludesOneAngstromAndIncludesTwo)
+{
+    EXPECT_FALSE(features::IsInContrastShell(1.0));
+    EXPECT_TRUE(features::IsInContrastShell(std::nextafter(1.0, 2.0)));
+    EXPECT_TRUE(features::IsInContrastShell(4.0));
+    EXPECT_FALSE(features::IsInContrastShell(std::nextafter(4.0, 5.0)));
+}
 
 TEST(ClassificationFeatures, UsesSignedOriginalShellValuesOncePerGridIndex)
 {

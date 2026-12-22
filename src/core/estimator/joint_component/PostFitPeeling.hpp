@@ -4,7 +4,6 @@
 #include <rhbm_gem/utils/hrl/GaussianEstimationTypes.hpp>
 #include <array>
 #include <cstddef>
-#include <map>
 #include <optional>
 #include <span>
 #include <string>
@@ -46,17 +45,6 @@ struct JointPostprocessingMetrics
     std::size_t unavailable_peeling_sample_count{};
     std::size_t missing_contributor_samples{};
     std::size_t other_peeling_failure_samples{};
-    std::size_t tail_target_count{};
-    std::size_t tail_full_coverage_targets{};
-    std::size_t tail_partial_coverage_targets{};
-    std::size_t tail_zero_coverage_targets{};
-    std::size_t tail_no_sample_targets{};
-    std::size_t tail_ratio_available_targets{};
-    std::size_t tail_raw_sample_count{};
-    std::size_t tail_valid_sample_count{};
-    std::size_t tail_unavailable_sample_count{};
-    std::map<std::string, std::size_t> tail_coverage_distribution;
-    std::map<std::string, std::size_t> tail_unavailable_reasons;
     std::size_t estimated_context_lookup_bytes{};
     std::size_t estimated_peeling_result_bytes{};
     std::size_t estimated_peak_postprocessing_payload_bytes{};

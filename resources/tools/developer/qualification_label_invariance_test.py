@@ -102,7 +102,7 @@ class CertificationTest(unittest.TestCase):
             writer = csv.DictWriter(file, fieldnames=fields)
             writer.writeheader()
             writer.writerows(rows)
-        self.certify(1, "Failed", "ten_raw_features")
+        self.certify(1, "Failed", "raw_features")
 
     def test_missing_inventory(self):
         (self.work / "permuted/classification_dataset.csv").unlink()
