@@ -1,4 +1,6 @@
+import json
 from pathlib import Path
+import struct
 import tempfile
 import unittest
 
@@ -9,7 +11,7 @@ import pandas as pd
 from analyze_knn_sweep import select
 from analyze_sensitivity import FEATURES, diagnostics, jaccard, metrics, paired
 from perturb_atomic_model import perturb, sites
-from run_sensitivity_study import matrix, REF, STUDY
+from run_sensitivity_study import MODEL, STUDY, matrix, sha
 
 
 class SensitivityTest(unittest.TestCase):
@@ -100,25 +102,21 @@ O 1 2 3 . 1
         expected = [(s, i / 100) for s in range(188, 193) for i in range(1, 11)]
         runs = list(matrix(STUDY['seeds']))
         self.assertEqual(runs, [(0, 0), *expected])
-        self.assertEqual(runs, [(r['seed'], r['sigma']) for r in REF['knn_study']['runs']
-                                if r['pdb'] == '9KAY'])
+        expected = [('9KAY', s, a) for s, a in runs] + [('8DQV', 0, 0), ('7UUR', 0, 0), ('9EVX', 0, 0)]
+        self.assertEqual([(r['pdb'], r['seed'], r['sigma']) for r in STUDY['knn_runs']], expected)
 
-    def test_published_curve(self):
-        result = REF['map_signal']
+    def test_frozen_inputs(self):
+        self.assertEqual(sha(MODEL), STUDY['classifier_sha256'])
+        self.assertEqual(sha(Path(STUDY['training_manifest'])), STUDY['training_manifest_sha256'])
+        model = json.loads(MODEL.read_text())
+        self.assertEqual(model['configuration']['neighbors'], 15)
+        cuts = model['rejection']['integrated']['cutoffs']
+        self.assertEqual([struct.unpack('>d', bytes.fromhex(h))[0] for h in cuts], STUDY['cutoffs'])
+
+    def test_reference_curve(self):
         sigma = [0, *STUDY['sigma_angstrom']]
-        self.assertEqual(result['sigma_angstrom'], sigma)
-        curve = result['9KAY_sensitivity']
-        self.assertEqual([row['sigma'] for row in curve], sigma)
-        self.assertEqual([row['kea'] for row in curve], result['9KAY_mean_kea'])
-        self.assertEqual([row['n'] for row in curve], [1] + [5] * 10)
-        r = np.trapezoid(result['9KAY_mean_kea'], x=sigma) / sigma[-1]
-        self.assertAlmostEqual(result['R'], r)
-        self.assertAlmostEqual(result['Q'], (result['V'] + r) / 2)
-        scores = pd.DataFrame(REF['knn_study']['scores'])
-        self.assertEqual(select(scores)[1], REF['knn_study']['selected_k'])
-        chosen = scores[scores.K == REF['formal_model']['voting_neighbors']].iloc[0]
-        for metric in ('V', 'R', 'Q'):
-            self.assertAlmostEqual(chosen[metric], result[metric])
+        r = np.trapezoid(STUDY['mean_kea'], x=sigma) / sigma[-1]
+        self.assertAlmostEqual(r, 0.9206314948041567)
 
 
 if __name__ == '__main__':

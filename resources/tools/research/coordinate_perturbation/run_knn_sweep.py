@@ -4,13 +4,13 @@ import json
 from pathlib import Path
 import subprocess
 
-from analyze_knn_sweep import DEST, evaluate
-from run_sensitivity_study import CLI, MODEL, REF, sha, write
+from analyze_knn_sweep import CNO, DEST, evaluate
+from run_sensitivity_study import CLI, MODEL, STUDY, sha, write
 
 
 def run(verify_prefixes):
     DEST.mkdir(exist_ok=True, parents=True)
-    runs = REF['knn_study']['runs']
+    runs = STUDY['knn_runs']
     for item in runs:
         pdb = item['pdb']
         source = Path(item['snapshot'])
@@ -26,7 +26,8 @@ def run(verify_prefixes):
         with output.with_suffix('.tmp').open('w') as stream:
             subprocess.run(command, stdout=stream, check=True)
         output.with_suffix('.tmp').replace(output)
-    write(DEST / 'inputs.json', dict(cutoffs=REF['calibration']['cutoff_ecdf'], runs=runs))
+    cutoffs = {c: {'cutoff': value} for c, value in zip(CNO, STUDY['cutoffs'])}
+    write(DEST / 'inputs.json', dict(cutoffs=cutoffs, runs=runs))
     evaluate()
 
 

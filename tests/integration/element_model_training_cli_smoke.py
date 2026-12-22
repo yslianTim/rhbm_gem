@@ -91,6 +91,7 @@ def check_calibration(model, sidecar, *, brute_force=False):
                                         for (src, _, y), q in rows if src == key and y == label)
         assert count == calibration["support"][label]
         assert 50 * below < 49 * count <= 50 * through
+    return artifact
 
 
 def main():
@@ -419,28 +420,32 @@ def main():
         log = predict("bundled", verbosity=4)
         bundled = json.loads((root / "bundled" / "query_element_prediction_metadata.json").read_text())
         assert bundled["model_source"] == "bundled" and bundled["reference_count"] == 94045
-        source_root = Path(__file__).resolve().parents[2]
-        evidence = json.loads((source_root / "docs/developer/element-prediction-acceptance.json").read_text())
-        assert evidence["formal_model"]["version"] == bundled["model_version"] == "atom-cno-open-set-v14"
-        assert evidence["formal_model"]["sha256"] == bundled["artifact_sha256"]
-        formal = evidence["formal_model"]
-        assert formal["format"] == bundled["model_format_version"] == 13
+        models = Path(__file__).resolve().parents[2] / "resources/models"
+        frozen = models / "element_prediction_v14.json"
+        sidecar = models / "element_prediction_v14_calibration_scores.json"
+        assert digest(frozen) == bundled["artifact_sha256"]
+        assert digest(sidecar) == "25b6e7840cfea159c39a7d2edbc991847ec22f27b054bade7493d58a92c6cf1e"
+        formal = check_calibration(frozen, sidecar)
+        assert formal["model_version"] == bundled["model_version"] == "atom-cno-open-set-v14"
+        assert formal["format_version"] == bundled["model_format_version"] == 13
         assert formal["feature_contract"] == bundled["feature_contract"]
         classifier = bundled["classifier"]
-        assert formal["dimensions"] == classifier["dimensions"] == len(classifier["feature_names"]) == 9
-        assert formal["voting_neighbors"] == classifier["voting_neighbors"] == 15
-        assert evidence["scientific_state"]["feature_names"] == classifier["feature_names"]
+        assert formal["configuration"]["dimensions"] == classifier["dimensions"] == 9
+        assert formal["configuration"]["neighbors"] == classifier["voting_neighbors"] == 15
+        assert classifier["feature_names"] == [
+            "normalized_neighbor_distance_sum", "mean_4nn_distance", "mean_3nn_distance", "mean_2nn_distance",
+            "relative_integrated_magnitude", "relative_width", "signed_integrated_charge_fraction",
+            "robust_shell_contrast_1_2a", "weighted_angular_cosine_dispersion",
+        ]
         assert f'Global {classifier["dimensions"]}D KNN: {classifier["voting_neighbors"]} neighbors' in log, log
-        sidecar = evidence["calibration"]["score_distributions"]
-        assert digest(source_root / sidecar["file"]) == sidecar["sha256"]
-        check_calibration(source_root / formal["file"], source_root / sidecar["file"])
-        official = source_root / formal["training_manifest"]
-        assert digest(official) == formal["training_manifest_sha256"]
+        official = models / "element_prediction_training.json"
+        assert digest(official) == "7d54f87cc9fbb8d62caa91b350dfe6dff23f2407550fd611e803f93fc0928cc2"
         manifest_data = json.loads(official.read_text())
+        assert manifest_data["model_version"] == formal["model_version"]
         assert manifest_data["calibration"] == calibrated
         inventory = {s["source_id"]: s for s in manifest_data["datasets"]}
         assert len(manifest_data["datasets"]) == len(inventory) == 34
-        assert not inventory.keys() & set(evidence["pooled_members"])
+        assert not inventory.keys() & {"8DQV", "7UUR", "9EVX"}
         assert sum(s["reference_count"] for s in inventory.values()) == 94045
         assert bundled["rejection"]["calibration_method"] == calibrated["method"]
         for source in bundled["rejection"]["provenance"]["integrated"]:
@@ -449,28 +454,6 @@ def main():
             assert set(entry["selected_chains"]) == set(source["selected_chains"])
             assert entry["reference_count"] == source["qualified_count"]
             assert "weight_denominator" not in source
-        assert evidence["status"]["model_adoption"] == "ADOPTED"
-        assert set(evidence["pooled_members"]) == {"8DQV", "7UUR", "9EVX"}
-        passed = failed = 0
-        for name, limits in evidence["reference_results"].items():
-            actual = evidence["validation"][name]["metrics"]
-            for metric, gate in limits.items():
-                observed = actual[metric]
-                if observed is None:
-                    assert gate["status"] == "N/A"
-                    continue
-                assert observed == gate["actual"]
-                requirement = evidence["acceptance_policy"][gate["direction"]][metric]
-                assert gate["requirement"] == requirement
-                margin = observed - requirement
-                if gate["direction"] == "maximum":
-                    margin = -margin
-                assert gate["status"] == ("PASS" if margin >= -1e-12 else "FAIL")
-                passed += gate["status"] == "PASS"
-                failed += gate["status"] == "FAIL"
-        assert passed == evidence["status"]["applicable_reference_gates_passed"]
-        assert failed == evidence["status"]["applicable_reference_gates_failed"]
-        assert evidence["status"]["performance_acceptance"] == ("PARTIAL" if failed else "PASS")
 
 
 if __name__ == "__main__":

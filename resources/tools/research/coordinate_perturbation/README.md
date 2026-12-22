@@ -1,8 +1,8 @@
 # Atomic Coordinate Perturbation Sensitivity Analysis
 
-本研究使用 9KAY 的 mmCIF label chain A（auth chain Aa）與 emd_62216_rawmap.map。目標為 1,257 顆原子，包含 C 789、N 229、O 233、S 6。研究以 [正式驗收資料](../../../../docs/developer/element-prediction-acceptance.json) 的 v14 模型和校準值為準，實驗條件與檔案指紋見 [study_manifest.json](study_manifest.json)。使用目前的 BCD v3 求解政策，結果寫入 `output/coordinate_perturbation_v14_bcd_v3/9KAY/`。
+本研究使用 9KAY 的 mmCIF label chain A（auth chain Aa）與 emd_62216_rawmap.map。目標為 1,257 顆原子，包含 C 789、N 229、O 233、S 6。研究以[正式 v14 模型](../../../models/element_prediction_v14.json)和校準值為準，實驗條件與檔案指紋見 [study_manifest.json](study_manifest.json)。使用目前的 BCD v3 求解政策，結果寫入 `output/coordinate_perturbation_v14_bcd_v3/9KAY/`。
 
-固定 51 組，包含一次原始對照及每軸 σ 從 0.01 到 0.10 Å、間隔 0.01 Å 的十個強度，每個強度各五次擾動（seed 188–192）。各組使用同一份 Global-15 及逐類 LORO 門檻。逐點結果見[驗收報告](../../../../docs/developer/element-prediction-acceptance.md#9kay-座標擾動)。
+固定 51 組，包含一次原始對照及每軸 σ 從 0.01 到 0.10 Å、間隔 0.01 Å 的十個強度，每個強度各五次擾動（seed 188–192）。各組使用同一份 Global-15 及逐類 LORO 門檻。
 
 ## 重現
 
@@ -61,7 +61,7 @@ python3.11 "$D/perturb_atomic_model.py" --input 9KAY.cif --output 9KAY_sigma_0.1
 
 ## v14 的 K 值比較
 
-正式分類固定使用 K = 15。選用的研究工具可比較 K = 15、30、50、100。重播需保留驗收 JSON 的 `knn_study.runs` 指定的 54 份本機快照（51 份 9KAY 及 3 份跨家族驗證）、正式 CSV 與 metadata。工具會核對 SHA-256。所有候選都使用同一份九維參考和校準門檻。
+正式分類固定使用 K = 15。選用的研究工具可比較 K = 15、30、50、100。重播需保留 [study_manifest.json](study_manifest.json) 中 `knn_runs` 指定的 54 份本機快照（51 份 9KAY 及 3 份跨家族驗證）、正式 CSV 與 metadata。工具會核對 SHA-256。所有候選都使用同一份九維參考和校準門檻。
 
 ```sh
 cmake --build build/release --target coordinate_knn_sweep coordinate_diagnostics -j 4

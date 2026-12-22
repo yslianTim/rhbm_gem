@@ -49,5 +49,5 @@ with project internals.
   features and frozen preprocessing.
 - Element prediction and model training are registered and executed under [`src/core/command/`](/src/core/command/).
 - [Production element prediction](element-prediction.md) covers feature preparation,
-  the fitted model, exact inference and output. [v14 acceptance](element-prediction-acceptance.md)
-  covers weighted angular cosine dispersion, all 44 validation checks and the 9KAY coordinate perturbation study.
+  the fitted model, exact inference and output. The [9KAY coordinate perturbation study](../../resources/tools/research/coordinate_perturbation/README.md)
+  describes how to reproduce the sensitivity analysis.

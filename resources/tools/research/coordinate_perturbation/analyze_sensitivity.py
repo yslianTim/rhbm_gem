@@ -7,7 +7,7 @@ import struct
 import numpy as np
 import pandas as pd
 
-from run_sensitivity_study import MODEL, OUT, REF, STUDY, directory, matrix, sha
+from run_sensitivity_study import MODEL, OUT, STUDY, directory, matrix, sha
 
 PDB = STUDY['pdb']
 FEATURES = ['sum2', 'mean4', 'mean3', 'mean2', 'magnitude', 'relative_width', 'fraction', 'shell_contrast', 'angular_dispersion', 'distance', 'amplitude', 'width', 'charge']
@@ -53,7 +53,7 @@ def read_run(seed, sigma):
         d['p11_element'] = pred.predicted_element
         d['p11_status'] = pred.prediction_status
         d['ratio'] = np.nan
-        for e, cutoff in zip(CNO, REF['formal_model']['cutoffs']):
+        for e, cutoff in zip(CNO, STUDY['cutoffs']):
             idx = d.truth == e
             d.loc[idx, 'ratio'] = pred.loc[idx, 'integrated_nonconformity_' + e] / cutoff
     else:

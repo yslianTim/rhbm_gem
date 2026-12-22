@@ -6,7 +6,7 @@ import numpy as np
 import pandas as pd
 
 from analyze_sensitivity import CNO, GROUPS, group, metrics
-from run_sensitivity_study import REF, STUDY, matrix, sha
+from run_sensitivity_study import STUDY, matrix, sha
 
 DEST = Path('output/element-v14-knn')
 KS = (15, 30, 50, 100)
@@ -49,8 +49,8 @@ def summarize(d):
 def evaluate():
     inputs = json.loads((DEST / 'inputs.json').read_text())
     cuts = np.array([inputs['cutoffs'][c]['cutoff'] for c in CNO])
-    np.testing.assert_array_equal(cuts, REF["formal_model"]["cutoffs"])
-    expected = [('9KAY', s, a) for s, a in matrix(STUDY['seeds'])] + [(p, 0, 0) for p in REF['pooled_members']]
+    np.testing.assert_array_equal(cuts, STUDY['cutoffs'])
+    expected = [('9KAY', s, a) for s, a in matrix(STUDY['seeds'])] + [(p, 0, 0) for p in STUDY['pooled_members']]
     assert [(r['pdb'], r['seed'], r['sigma']) for r in inputs['runs']] == expected
     perf, confusion, pooled = [], [], {}
 

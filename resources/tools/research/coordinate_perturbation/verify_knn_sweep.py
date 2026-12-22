@@ -8,7 +8,7 @@ import numpy as np
 import pandas as pd
 
 from analyze_knn_sweep import CNO, DEST, KS, decisions
-from run_sensitivity_study import DRIVER, MODEL, REF, sha
+from run_sensitivity_study import DRIVER, MODEL, STUDY, sha
 
 
 def verify():
@@ -21,20 +21,18 @@ def verify():
     labels = np.array([row[2] for row in model['identities']])
     priors = np.array([decode(h) for h in state['priors']])
     cuts = np.array([decode(h) for h in model['rejection']['integrated']['cutoffs']])
-    assert sha(MODEL) == REF['formal_model']['sha256']
-    np.testing.assert_array_equal(cuts, REF['formal_model']['cutoffs'])
+    assert sha(MODEL) == STUDY['classifier_sha256']
+    np.testing.assert_array_equal(cuts, STUDY['cutoffs'])
     actual = pd.read_csv(DEST / 'scores.csv')
     assert set(actual.K) == set(KS)
     validation, curve = [], {}
     total = samples = 0
-    runs = REF['knn_study']['runs']
+    runs = STUDY['knn_runs']
     for r in runs:
         seed, sigma, pdb = r['seed'], r['sigma'], r['pdb']
         stem = pdb + (f'_{seed}_{sigma:.2f}' if seed else '')
         folder = Path(r['baseline'])
         assert sha(folder / (pdb + '_element_prediction.csv')) == r['csv_sha256']
-        if not seed:
-            assert r['csv_sha256'] == REF['verification']['regression_replay'][pdb]['v14_csv']
         frame = pd.read_csv(DEST / (stem + '.csv'), index_col='serial')
         d = frame[frame.neighbors.notna()]
         ids = np.array([np.fromstring(row.strip(), sep=' ', dtype=int) for row in d.neighbors])
@@ -88,8 +86,8 @@ def verify():
     sigmas = sorted(curve)
     v = np.mean(validation)
     means = [np.mean(curve[s]) for s in sigmas]
-    np.testing.assert_array_equal(sigmas, REF['map_signal']['sigma_angstrom'])
-    np.testing.assert_allclose(means, REF['map_signal']['9KAY_mean_kea'], rtol=0, atol=1e-14)
+    np.testing.assert_array_equal(sigmas, [0, *STUDY['sigma_angstrom']])
+    np.testing.assert_allclose(means, STUDY['mean_kea'], rtol=0, atol=1e-14)
     r_area = np.trapezoid(means, x=sigmas) / sigmas[-1]
     np.testing.assert_allclose(actual.loc[actual.K == 15, ['V', 'R', 'Q']].to_numpy(),
                                [[v, r_area, (v + r_area) / 2]])

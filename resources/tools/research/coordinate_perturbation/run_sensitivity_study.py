@@ -12,8 +12,7 @@ from perturb_atomic_model import perturb, sha
 
 HERE = Path(__file__).resolve().parent
 STUDY = json.loads((HERE / 'study_manifest.json').read_text())
-REF = json.loads(Path(STUDY['reference']).read_text())
-MODEL = Path(REF['formal_model']['file'])
+MODEL = Path(STUDY['classifier_file'])
 CLI = Path('build/release/bin/RHBM-GEM')
 DRIVER = CLI.with_name('coordinate_diagnostics')
 OUT = Path('output/coordinate_perturbation_v14_bcd_v3') / STUDY['pdb']
@@ -171,9 +170,8 @@ if __name__ == '__main__':
     parser.add_argument('--pilot', action='store_true')
     args = parser.parse_args()
     os.environ.update(OMP_NUM_THREADS='4', OMP_THREAD_LIMIT='4', OPENBLAS_NUM_THREADS='1', VECLIB_MAXIMUM_THREADS='1')
-    formal = REF['formal_model']
-    if (sha(MODEL) != STUDY['classifier_sha256'] or formal['sha256'] != sha(MODEL)
-            or sha(Path(formal['training_manifest'])) != formal['training_manifest_sha256']):
+    if (sha(MODEL) != STUDY['classifier_sha256']
+            or sha(Path(STUDY['training_manifest'])) != STUDY['training_manifest_sha256']):
         raise ValueError('Frozen model or training manifest mismatch')
     for kind in ('model', 'map'):
         if sha(args.data / STUDY[kind + '_file']) != STUDY[kind + '_sha256']:
