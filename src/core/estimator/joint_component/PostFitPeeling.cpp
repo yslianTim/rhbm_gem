@@ -240,7 +240,6 @@ std::vector<std::pair<int, PostFitPeelingResult>> JointPostprocessingContext::Bu
                 {
                     ++m_metrics->unavailable_peeling_sample_count;
                     if (sample.reason=="missing-contributor-state") ++m_metrics->missing_contributor_samples;
-                    else ++m_metrics->other_peeling_failure_samples;
                 }
             }
             output.samples.push_back(std::move(sample));

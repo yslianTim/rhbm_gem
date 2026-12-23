@@ -37,7 +37,6 @@ struct JointPostprocessingMetrics
     std::size_t available_peeling_sample_count{};
     std::size_t unavailable_peeling_sample_count{};
     std::size_t missing_contributor_samples{};
-    std::size_t other_peeling_failure_samples{};
     std::size_t estimated_context_lookup_bytes{};
     std::size_t estimated_peeling_result_bytes{};
     std::size_t estimated_peak_postprocessing_payload_bytes{};

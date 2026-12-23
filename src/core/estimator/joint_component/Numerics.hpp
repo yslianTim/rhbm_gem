@@ -63,7 +63,7 @@ struct LinearResult
     std::string reason;
     int rank{},solves{},working_set_releases{};
     std::size_t active_set_iterations{},refinement_eligibility_count{},refinement_trigger_count{},
-        refinement_iterations{},refinement_success_count{},refinement_failure_count{},refinement_factorizations{},
+        refinement_success_count{},refinement_failure_count{},refinement_factorizations{},
         free_variable_face_changes{},free_variable_face_unchanged{},sparse_structure_build_count{},tile_mapping_build_count{};
 };
 struct ConstrainedAcWorkspace;
@@ -129,7 +129,6 @@ struct IndependentReplayEvidence
     double prediction_difference{unavailable},residual_difference{unavailable},objective_difference{unavailable},
         independent_objective{unavailable},
         kkt_difference{unavailable},gradient_difference{unavailable},cancellation_ratio{unavailable},
-        assembled_prediction_difference{unavailable},assembled_prediction_error_ratio{unavailable},
         assembled_objective_difference{unavailable},
         primary_objective{unavailable},primary_residual_norm{unavailable},independent_residual_norm{unavailable},
         primary_ac_kkt{unavailable},independent_ac_kkt{unavailable},primary_eta_gradient{unavailable},
@@ -196,7 +195,6 @@ struct Assessment
     IndependentReplayEvidence independent_replay;
     MemoryEstimate verification_memory_estimate;
     JointConvergenceCriteria convergence_criteria{StrictJointConvergenceCriteria};
-    double primary_endpoint_seconds{},independent_replay_seconds{};
     bool inner{},gradient{},endpoint_verified{},numerical_qualified{};
     std::string failure;
 };

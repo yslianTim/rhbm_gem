@@ -220,7 +220,7 @@ LinearResult SolveConstrainedAcLeastSquaresImpl(const Sparse & x,VectorRef y,
                             residual(row)-=prediction+compensation;
                         }
                         const Eigen::VectorXd correction=refinement_qr.solve(residual);
-                        ++out.solves; ++out.refinement_iterations;
+                        ++out.solves;
                         if(!correction.allFinite()) break;
                         theta+=correction;
                         Eigen::VectorXd refined_beta=Eigen::VectorXd::Zero(x.cols());

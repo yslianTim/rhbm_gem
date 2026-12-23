@@ -25,16 +25,10 @@ runtime::Assessment AssessProfile(const Domain & domain,runtime::VectorRef y,con
         return assessment;
     }
     if(memory.estimated_peak_bytes>memory.budget_bytes/2) runtime::LogMemoryEstimate(memory);
-    const auto primary_started=std::chrono::steady_clock::now();
     const auto endpoint=runtime::EvaluateProfile(domain,y,eta,&context);
-    const double primary_seconds=Seconds(primary_started);
-    const auto replay_started=std::chrono::steady_clock::now();
     const auto replay=runtime::CheckIndependentReplay(domain,y,endpoint,context);
-    const double replay_seconds=Seconds(replay_started);
     auto assessment=runtime::VerifyJointEndpoint(domain,y,endpoint,replay,context);
     assessment.verification_memory_estimate=memory;
-    assessment.primary_endpoint_seconds=primary_seconds;
-    assessment.independent_replay_seconds=replay_seconds;
     return assessment;
 }
 

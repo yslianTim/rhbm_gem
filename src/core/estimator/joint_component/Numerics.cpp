@@ -596,7 +596,7 @@ IndependentReplayEvidence CheckIndependentReplay(const Domain & domain,VectorRef
     {out.reason="nonfinite-replay"; return out;}
 
     double rss{},rss_compensation{},prediction_difference{},residual_difference{},cancellation_ratio{},
-        assembled_rss{},assembled_rss_compensation{},assembled_prediction_difference{},assembled_prediction_error_ratio{};
+        assembled_rss{},assembled_rss_compensation{};
     bool prediction_ok=true,residual_ok=true,assembled_prediction_ok=true;
     for(Eigen::Index row=0;row<y.size();++row)
     {
@@ -614,8 +614,6 @@ IndependentReplayEvidence CheckIndependentReplay(const Domain & domain,VectorRef
                 static_cast<std::size_t>(row))));
             const double assembled_error=std::abs(prediction(row)-assembled_value);
             const double assembled_tolerance=2e-12+2e-13*std::abs(assembled_value);
-            assembled_prediction_difference=std::max(assembled_prediction_difference,assembled_error);
-            assembled_prediction_error_ratio=std::max(assembled_prediction_error_ratio,assembled_error/assembled_tolerance);
             assembled_prediction_ok &= std::isfinite(assembled_value) && assembled_error<=assembled_tolerance;
             const double assembled_residual=assembled_value-y(row);
             const double assembled_square=assembled_residual*assembled_residual;
@@ -691,8 +689,6 @@ IndependentReplayEvidence CheckIndependentReplay(const Domain & domain,VectorRef
     if(assembled_prediction)
     {
         out.assembled_prediction_available=true;
-        out.assembled_prediction_difference=assembled_prediction_difference;
-        out.assembled_prediction_error_ratio=assembled_prediction_error_ratio;
         out.assembled_prediction_passed=assembled_prediction_ok;
         out.assembled_objective_difference=std::abs(.5*assembled_rss-.5*rss);
         out.assembled_objective_passed=std::isfinite(out.assembled_objective_difference) &&

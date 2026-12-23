@@ -1,14 +1,9 @@
 #include "Numerics.hpp"
 
 #include <algorithm>
-#include <chrono>
 #include <utility>
 
 namespace rhbm_gem::core::joint_component {
-namespace {
-using Clock=std::chrono::steady_clock;
-double Seconds(Clock::time_point start) {return std::chrono::duration<double>(Clock::now()-start).count();}
-}
 AssemblyResult AssembleComponents(const Domain & domain,VectorRef y,const ComponentPartition & partition,
     const EvaluationContext & context,const std::vector<JointComponentResult> & components,
     const JointConvergenceCriteria & convergence_criteria)
@@ -133,18 +128,12 @@ AssemblyResult AssembleComponents(const Domain & domain,VectorRef y,const Compon
     }
     if(out.verification_memory_estimate.estimated_peak_bytes>out.verification_memory_estimate.budget_bytes/2)
         LogMemoryEstimate(out.verification_memory_estimate);
-    const auto primary_started=Clock::now();
     const auto raw=EvaluateStateStreaming(domain,y,out.eta,out.beta,context);
-    const double primary_seconds=Seconds(primary_started);
     out.raw=raw;
-    const auto replay_started=Clock::now();
     out.replay=CheckIndependentReplay(domain,y,raw,context,nullptr,nullptr,convergence_criteria);
-    const double replay_seconds=Seconds(replay_started);
     out.consistency_passed=out.replay.passed;
     out.assessment=VerifyJointEndpoint(domain,y,raw,out.replay,context,convergence_criteria);
     out.assessment.verification_memory_estimate=out.verification_memory_estimate;
-    out.assessment.primary_endpoint_seconds=primary_seconds;
-    out.assessment.independent_replay_seconds=replay_seconds;
     if(raw.valid) {out.prediction=raw.residual+y; out.objective=raw.certificate.objective;}
     return out;
 }

@@ -1112,16 +1112,10 @@ BcdEndpointCertification CertifyBcdEndpoint(
     }
     if(out.verification_memory_estimate.estimated_peak_bytes>out.verification_memory_estimate.budget_bytes/2)
         LogMemoryEstimate(out.verification_memory_estimate);
-    const auto primary_started=Clock::now();
     const auto endpoint=EvaluateStateStreaming(domain,y,state.eta,state.beta,context);
-    const double primary_seconds=Seconds(primary_started);
-    const auto replay_started=Clock::now();
     const auto replay=CheckIndependentReplay(domain,y,endpoint,context,nullptr,nullptr,convergence_criteria);
-    const double replay_seconds=Seconds(replay_started);
     out.assessment=VerifyJointEndpoint(domain,y,endpoint,replay,context,convergence_criteria);
     out.assessment.verification_memory_estimate=out.verification_memory_estimate;
-    out.assessment.primary_endpoint_seconds=primary_seconds;
-    out.assessment.independent_replay_seconds=replay_seconds;
     out.trust=CheckTrust(endpoint,replay);
     return out;
 }
