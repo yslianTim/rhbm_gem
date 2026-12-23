@@ -63,10 +63,11 @@ RHBM-GEM result_dump -d rhbm.sqlite -k sample,other --printer joint -o results \
   --joint-database-for sample=joint.sqlite --joint-database-for other=second.sqlite
 ```
 
-Earlier standalone v29 RHBM files and read-only v28 archives still open
-without a parent. Omit both parent options for these files and for direct
-Joint input. Use a new output file for v30 publication. Existing v29 files
-are never upgraded in place.
+Omit both parent options for direct Joint input. The reader rejects standalone
+v29 RHBM files and v28 archives. To regenerate results, run `potential_rhbm`
+from a certified v29 Joint key and write to a new file. For a v28 source,
+first run [potential_joint](potential_joint.md) again from the original model
+and map.
 
 ## Python
 

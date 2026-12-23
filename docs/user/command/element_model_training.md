@@ -17,9 +17,9 @@
 }
 ```
 
-For a Joint database, the trainer reads the original annotated model from the recorded path. Supply the optional `model_file` field in a dataset to relocate the same bytes. The trainer verifies the source digest, geometry, hydrogen mask, atom order and Output selection. A [potential_rhbm](potential_rhbm.md) result or a complete read-only v28 archive supplies its own annotations.
+For a Joint database, the trainer reads the original annotated model from the recorded path. Supply the optional `model_file` field in a dataset to relocate the same bytes. The trainer verifies the source digest, geometry, hydrogen mask, atom order and Output selection. A [potential_rhbm](potential_rhbm.md) result supplies its own annotations.
 
-For an [RHBM v30 dataset](potential_rhbm.md#reading-rhbm-results), include the matching `joint_database`. Omit this field for direct Joint input and older standalone files. When supplied, `snapshot_sha256` must match the entire file named by `database`. The RHBM record separately verifies the parent key, run and payload.
+For an [RHBM v30 dataset](potential_rhbm.md#reading-rhbm-results), include the matching `joint_database`. Omit this field for direct Joint input. When supplied, `snapshot_sha256` must match the entire file named by `database`. The RHBM record separately verifies the parent key, run and payload.
 
 ```json
 {"database": "rhbm.sqlite", "joint_database": "joint.sqlite", "model_key": "a", "source_id": "A"}
@@ -31,7 +31,7 @@ Supply at least two distinct reconstructions, each with qualified C, N and O ato
 
 Each source supplies its own Joint signal medians. Training fits one Robust MAD scaler and the empirical priors on all qualified references. For each training atom, leave-one-reconstruction-out (LORO) calibration finds the nearest same-element reference in a different reconstruction. It uses the squared nine-dimensional distance. Pool all scores of each element with equal mass per atom. With the required α = 0.02, the cutoff is the observed score at one-based rank ⌈49n/50⌉ among its n sorted scores, including ties. Prediction uses all training references.
 
-The [official manifest](../../../resources/models/element_prediction_training.json) uses 28 Apoferritin and six β-galactosidase reconstructions. It pins the original v28 database digests. A newly generated database needs its own digest and Joint run ID. The manifest's `v7_provenance` entries preserve historical snapshot and run identifiers for comparison. The top-level fields of each dataset identify the required input.
+The [historical training manifest](../../../resources/models/element_prediction_training.json) documents the 28 Apoferritin and six β-galactosidase reconstructions used for the bundled model. Its original v28 snapshots are unsupported. To retrain, prepare a new manifest with current databases and update any pinned snapshot digests, Joint run IDs and reference counts.
 
 ```sh
 RHBM-GEM element_model_training --training-manifest model.json -o fitted -j 4

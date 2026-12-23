@@ -113,5 +113,5 @@ A saved diagnostic can have `succeeded == true`. Compare `outcome` with
 `JointQualified`, `JointInitializationFailed` or `JointNotConverged` by name.
 Their CLI exit codes are 0, 2 and 3 respectively. Invalid input or an
 execution failure gives CLI exit code 1. The [RHBM contract](potential_rhbm.md)
-describes continuation from stored grid values and v28 migration. The
+describes continuation from stored grid values. The
 [QScore contract](qscore.md) describes independent scoring with the original map.

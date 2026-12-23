@@ -31,26 +31,13 @@ constexpr std::string_view kTableNamesSql =
     "ORDER BY name;";
 constexpr std::string_view kPragmaUserVersionSql = "PRAGMA user_version;";
 
-constexpr std::array<std::string_view, 9> kModelTableNames{
+constexpr std::array<std::string_view, 7> kModelChildTableNames{
     "model_atom",
     "model_bond",
     "model_chain_map",
     "model_component",
     "model_component_atom",
     "model_component_bond",
-    "model_joint_result",
-    "model_object",
-    "model_stage_result"
-};
-
-constexpr std::array<std::string_view, 8> kModelChildTableNames{
-    "model_atom",
-    "model_bond",
-    "model_chain_map",
-    "model_component",
-    "model_component_atom",
-    "model_component_bond",
-    "model_joint_result",
     "model_stage_result"
 };
 
@@ -264,16 +251,14 @@ void ValidateModelRootForeignKey(
 
 void ValidateCurrentSchema(rhbm_gem::SQLiteWrapper & database, int version)
 {
-    const bool legacy = version == 28;
     const bool linked = version == kRhbmSchemaVersion;
-    if (!legacy && !linked && version != kCurrentSchemaVersion)
-        throw std::runtime_error("Unsupported SQLite schema. Expected v30, v29 or a read-only v28 database.");
+    if (!linked && version != kCurrentSchemaVersion)
+        throw std::runtime_error("Expected a v29 Model/Joint or v30 paired RHBM database.");
 
-    std::vector<std::string_view> expected(kModelTableNames.begin(), kModelTableNames.end());
-    if (linked) std::erase(expected, "model_joint_result");
-    if (!legacy) expected.emplace_back("model_rhbm_run");
-    if (version == kCurrentSchemaVersion)
-        expected.insert(expected.end(), {"model_joint_geometry", "model_joint_observation"});
+    std::vector<std::string_view> expected(kModelChildTableNames.begin(), kModelChildTableNames.end());
+    expected.insert(expected.end(), {"model_object", "model_rhbm_run"});
+    if (!linked)
+        expected.insert(expected.end(), {"model_joint_result", "model_joint_geometry", "model_joint_observation"});
     std::sort(expected.begin(), expected.end());
     if (QuerySingleInt(database, std::string(kUserSchemaObjectCountSql))
         != static_cast<int>(expected.size()))
@@ -295,28 +280,32 @@ void ValidateCurrentSchema(rhbm_gem::SQLiteWrapper & database, int version)
     ValidatePrimaryKey(database, "model_stage_result", {"key_tag"});
     if (QueryTableInfo(database, "model_stage_result").at(1).not_null != 1)
         throw std::runtime_error("Current SQLite schema requires NOT NULL stage result JSON.");
-    if (legacy)
+    ValidateColumns(database, "model_object", {
+        "key_tag", "pdb_id", "emd_id", "map_resolution", "resolution_method",
+        "standard_average_qscore", "reference_height", "reference_offset",
+        "record_kind", "rhbm_run_id", "payload_sha256" });
+    ValidatePrimaryKey(database, "model_rhbm_run", {"rhbm_run_id"});
+    if (linked)
     {
-        ValidateColumns(database, "model_object", {
-            "key_tag", "pdb_id", "emd_id", "map_resolution", "resolution_method",
-            "standard_average_qscore", "reference_height", "reference_offset" });
+        ValidateColumns(database, "model_rhbm_run", {"rhbm_run_id", "key_tag", "parent_joint_run_id",
+            "source_sha256", "version", "status", "reason", "reconstruction_json", "parent_payload_sha256"});
+        if (QuerySingleInt(database, "SELECT EXISTS(SELECT 1 FROM model_rhbm_run WHERE version IS NOT "
+                + std::to_string(rhbm_gem::persistence_schema::RhbmRun) + ")"))
+            throw std::runtime_error("Unsupported RHBM run version.");
     }
     else
     {
-        ValidateColumns(database, "model_object", {
-            "key_tag", "pdb_id", "emd_id", "map_resolution", "resolution_method",
-            "standard_average_qscore", "reference_height", "reference_offset",
-            "record_kind", "rhbm_run_id", "payload_sha256" });
-        if (linked)
-            ValidateColumns(database, "model_rhbm_run", {"rhbm_run_id", "key_tag", "parent_joint_run_id",
-                "source_sha256", "version", "status", "reason", "reconstruction_json", "parent_payload_sha256"});
-        else
-            ValidateColumns(database, "model_rhbm_run", {"rhbm_run_id", "key_tag", "parent_joint_run_id",
-                "source_sha256", "version", "status", "reason", "reconstruction_json"});
-        ValidatePrimaryKey(database, "model_rhbm_run", {"rhbm_run_id"});
-    }
-    if (version == kCurrentSchemaVersion)
-    {
+        ValidateColumns(database, "model_rhbm_run", {"rhbm_run_id", "key_tag", "parent_joint_run_id",
+            "source_sha256", "version", "status", "reason", "reconstruction_json"});
+        // The v29 Model/Joint schema reserves this table but never publishes runs.
+        if (QuerySingleInt(database, "SELECT EXISTS(SELECT 1 FROM model_rhbm_run) OR "
+                "EXISTS(SELECT 1 FROM model_object WHERE record_kind='rhbm' OR rhbm_run_id IS NOT NULL)"))
+            throw std::runtime_error("Standalone RHBM databases are unsupported. Use paired RHBM v30.");
+        ValidateColumns(database, "model_joint_result", { "key_tag", "result_json" });
+        ValidatePrimaryKey(database, "model_joint_result", { "key_tag" });
+        if (QueryTableInfo(database, "model_joint_result").at(1).not_null != 1)
+            throw std::runtime_error("Current SQLite schema requires NOT NULL model_joint_result.result_json.");
+        ValidateModelRootForeignKey(database, "model_joint_result");
         ValidateColumns(database, "model_joint_geometry", {
             "key_tag", "ordinal", "serial_id", "position_x", "position_y", "position_z",
             "is_hydrogen", "is_selected" });
@@ -338,13 +327,7 @@ void ValidateCurrentSchema(rhbm_gem::SQLiteWrapper & database, int version)
     ValidateColumns(database, "model_component_bond", {
         "key_tag", "component_key", "bond_key", "bond_id", "bond_type",
         "bond_order", "aromatic_atom_flag", "stereo_config" });
-    if (legacy) ValidateColumns(database, "model_atom", {
-        "key_tag", "serial_id", "sequence_id", "component_id", "atom_id",
-        "chain_id", "indicator", "occupancy", "temperature", "element",
-        "structure", "is_special_atom", "is_selected", "position_x",
-        "position_y", "position_z", "component_key", "atom_key",
-        "standard_qscore" });
-    else ValidateColumns(database, "model_atom", {
+    ValidateColumns(database, "model_atom", {
         "key_tag", "serial_id", "sequence_id", "component_id", "atom_id",
         "chain_id", "indicator", "occupancy", "temperature", "element",
         "structure", "is_special_atom", "is_selected", "position_x",
@@ -353,13 +336,6 @@ void ValidateCurrentSchema(rhbm_gem::SQLiteWrapper & database, int version)
     ValidateColumns(database, "model_bond", {
         "key_tag", "atom_serial_id_1", "atom_serial_id_2", "bond_key",
         "bond_type", "bond_order", "is_special_bond", "is_selected" });
-    if (!linked)
-    {
-        ValidateColumns(database, "model_joint_result", { "key_tag", "result_json" });
-        ValidatePrimaryKey(database, "model_joint_result", { "key_tag" });
-        if (QueryTableInfo(database, "model_joint_result").at(1).not_null != 1)
-            throw std::runtime_error("Current SQLite schema requires NOT NULL model_joint_result.result_json.");
-    }
     ValidatePrimaryKey(database, "model_object", { "key_tag" });
     ValidatePrimaryKey(database, "model_chain_map", {
         "key_tag", "entity_id", "chain_ordinal" });
@@ -375,7 +351,6 @@ void ValidateCurrentSchema(rhbm_gem::SQLiteWrapper & database, int version)
     ValidateSelectionColumn(database, "model_bond");
     for (const auto table_name : kModelChildTableNames)
     {
-        if (linked && table_name == "model_joint_result") continue;
         ValidateModelRootForeignKey(database, table_name);
     }
 }
@@ -394,8 +369,6 @@ int EnsureCurrentSchema(rhbm_gem::SQLiteWrapper & database, bool rhbm_output)
     }
     if (rhbm_output && version != kRhbmSchemaVersion)
         throw std::runtime_error("RHBM output requires a new database or an existing v30 database.");
-    if (version == 28)
-        throw std::runtime_error("Unsupported SQLite schema. Schema v28 is read-only.");
     ValidateCurrentSchema(database, version);
     return version;
 }
@@ -445,8 +418,7 @@ DataRepository::~DataRepository() = default;
 DataRepository::Kind DataRepository::RecordKind(const std::string & key_tag) const
 {
     std::lock_guard<std::mutex> lock(m_db_mutex);
-    return m_schema == 28 ? Kind::Legacy :
-        model_storage::RecordKind(*m_database, key_tag, m_schema == kRhbmSchemaVersion);
+    return model_storage::RecordKind(*m_database, key_tag, m_schema == kRhbmSchemaVersion);
 }
 
 std::unique_ptr<ModelObject> DataRepository::LoadModel(const std::string & key_tag) const
@@ -463,7 +435,7 @@ std::unique_ptr<ModelObject> DataRepository::LoadModel(const std::string & key_t
     {
         if (!joint_database.empty())
             throw std::invalid_argument("Only a v30 RHBM database accepts a separate Joint database.");
-        return model_storage::Load(*m_database, key_tag, m_schema == 28);
+        return model_storage::Load(*m_database, key_tag);
     }
     if (joint_database.empty())
         throw std::invalid_argument("A v30 RHBM database requires --joint-database or --joint-database-for.");

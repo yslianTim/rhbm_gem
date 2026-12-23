@@ -8,7 +8,6 @@
 
 namespace rhbm_gem {
 struct JointAnalysisResult;
-class ModelObject;
 
 namespace core::features {
 
@@ -22,8 +21,7 @@ class RobustShellContrast
 {
 public:
     RobustShellContrast() = default;
-    RobustShellContrast(const JointAnalysisResult & joint, std::span<const OriginalShell> output,
-        const ModelObject * legacy = nullptr);
+    RobustShellContrast(const JointAnalysisResult & joint, std::span<const OriginalShell> output);
 
     std::optional<double> UnionMedian() const { return m_median; }
     std::optional<double> UnionMad() const { return m_mad; }

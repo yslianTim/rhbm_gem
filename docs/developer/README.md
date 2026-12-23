@@ -35,8 +35,8 @@ with project internals.
 
 - [Test organization](../../tests/README.md) describes default correctness
   tests and Joint validation.
-- [Split workflow verification](joint-split-validation.md) records the v28
-  comparison, v14 release checks and resource measurements.
+- [Split workflow verification](joint-split-validation.md) records historical
+  comparisons, v14 release checks and paired RHBM resource measurements.
 - Read [release compliance](release-compliance.md) before preparing a source
   or binary release.
 

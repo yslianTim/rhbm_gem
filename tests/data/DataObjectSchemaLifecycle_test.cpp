@@ -38,6 +38,8 @@ void ExpectUnsupportedVersionRejectedWithoutMutation(int version)
     const auto before{ReadFile(path)};
 
     EXPECT_THROW((void)rg::DataRepository(path), std::runtime_error);
+    EXPECT_THROW((void)rg::DataRepository(path, rg::DataRepository::Access::ReadOnly), std::runtime_error);
+    EXPECT_THROW((void)rg::DataRepository(path, rg::DataRepository::Access::RhbmOutput), std::runtime_error);
     EXPECT_EQ(ReadFile(path), before);
     EXPECT_EQ(data_test::GetUserVersion(path), version);
     EXPECT_EQ(data_test::CountRows(path, "schema_marker"), 1);
@@ -96,8 +98,28 @@ TEST(DataObjectSchemaLifecycleTest, CurrentTableLayoutWithPreviousSchemaVersionI
     data_test::ExecuteSql(path,"PRAGMA user_version=28;");
     const auto before{ReadFile(path)};
     EXPECT_THROW((void)rg::DataRepository(path),std::runtime_error);
+    EXPECT_THROW((void)rg::DataRepository(path,rg::DataRepository::Access::ReadOnly),std::runtime_error);
+    EXPECT_THROW((void)rg::DataRepository(path,rg::DataRepository::Access::RhbmOutput),std::runtime_error);
     EXPECT_EQ(ReadFile(path),before);
     EXPECT_EQ(data_test::GetUserVersion(path),28);
+}
+
+TEST(DataObjectSchemaLifecycleTest, RetiredRhbmRunsRejectReadAndWriteWithoutMutation)
+{
+    using Access = rg::DataRepository::Access;
+    const command_test::ScopedTempDir dir{"retired_rhbm_run"};
+    for (const auto mode : {Access::ReadWrite, Access::RhbmOutput})
+    {
+        const auto path = dir.path() / (mode == Access::ReadWrite ? "model.sqlite" : "rhbm.sqlite");
+        { rg::DataRepository repository(path, mode); }
+        const std::string parent = mode == Access::RhbmOutput ? ",'parent'" : "";
+        data_test::ExecuteSql(path, "INSERT INTO model_rhbm_run VALUES "
+            "('id','key','joint','source',1,'completed','','{}'" + parent + ");");
+        const auto before = ReadFile(path);
+        for (const auto open : {Access::ReadOnly, Access::ReadWrite, Access::RhbmOutput})
+            EXPECT_THROW((void)rg::DataRepository(path, open), std::runtime_error);
+        EXPECT_EQ(ReadFile(path), before);
+    }
 }
 
 TEST(DataObjectSchemaLifecycleTest, NonemptyUnversionedDatabaseIsRejectedWithoutMutation)

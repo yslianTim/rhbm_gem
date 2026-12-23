@@ -9,11 +9,6 @@ namespace rhbm_gem::core {
 
 int RunCommandCLI(int argc, char * argv[]);
 
-// Copy a verified v28 endpoint into a new Joint database without solving.
-void ImportLegacyJoint(const std::filesystem::path & source, const std::string & key,
-    const std::filesystem::path & destination, const std::filesystem::path & model = {},
-    const std::filesystem::path & map = {});
-
 namespace command_internal {
 
 CommandResult RunCommandByRequestType(

@@ -27,7 +27,6 @@
 #include "data/io/QScoreStorage.hpp"
 #include "core/command/detail/PotentialAnalysis.hpp"
 #include "core/painter/detail/PotentialPlotBuilder.hpp"
-#include "data/io/sqlite/ModelObjectStorage.hpp"
 #include "data/io/sqlite/SQLiteWrapper.hpp"
 #include <rhbm_gem/data/io/DataRepository.hpp>
 #include <rhbm_gem/data/object/AtomObject.hpp>
@@ -985,25 +984,6 @@ TEST(CommandApiPipelineTest, ProductionBoundedJointDefaultPersistsReloadsAndFeed
     display.painter_choice=rgc::PainterType::ATOM;
     EXPECT_FALSE(rgc::RunCommand(display).succeeded);
     display.painter_choice=rgc::PainterType::SIGNAL;
-    // A v29 RHBM with embedded QScores still renders without an external database.
-    display.database_path=directory.path()/"embedded.sqlite";
-    display.joint_database.clear();
-    {
-        rg::SQLiteWrapper archive(display.database_path),source(database_path,true);
-        rg::model_storage::SaveEmbeddedRhbmFixture(archive,*loaded,key,digest,source);
-    }
-    const auto archive_digest=rg::FileSha256(display.database_path);
-    EXPECT_THROW(rg::DataRepository(display.database_path,rg::DataRepository::Access::RhbmOutput),std::runtime_error);
-    EXPECT_EQ(rg::FileSha256(display.database_path),archive_digest);
-    display.output_dir=directory.path()/"embedded";
-    display.qscore_database.clear();
-    ASSERT_TRUE(rgc::RunCommand(display).succeeded);
-#ifdef HAVE_ROOT
-    EXPECT_TRUE(std::ranges::any_of(std::filesystem::directory_iterator(display.output_dir),[](const auto & file) {
-        return file.path().filename().string().starts_with("average_qscore_to_sequence_summary_");
-    }));
-#endif
-    display.qscore_database=scores;
     rg::SQLiteWrapper(scores).Execute("UPDATE qscore_atom SET serial_id=serial_id+0.5");
     EXPECT_FALSE(rgc::RunCommand(display).succeeded);
     rg::SQLiteWrapper(scores).Execute("UPDATE qscore_atom SET serial_id=serial_id-0.5, standard_qscore=0");

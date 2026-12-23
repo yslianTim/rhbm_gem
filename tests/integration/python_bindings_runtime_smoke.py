@@ -3,9 +3,6 @@ from __future__ import annotations
 import hashlib
 import json
 import os
-import shutil
-import sqlite3
-import struct
 import tempfile
 from pathlib import Path
 
@@ -42,6 +39,7 @@ def assert_module_surface() -> None:
         assert hasattr(m.CommandOutcome, name)
     assert hasattr(m, "RunCommand")
     assert not hasattr(m, "PotentialAnalysisRequest")
+    assert not hasattr(m, "import_legacy_joint")
     assert hasattr(m, "write_joint_geometry_manifest")
     assert hasattr(m, "ElementPredictionRequest")
     assert hasattr(m, "ElementModelTrainingRequest")
@@ -221,60 +219,6 @@ def assert_command_result_runtime_behavior() -> None:
     assert has_issue(report, "-k,--save-key")
 
 
-def assert_legacy_import(source: Path, downstream: Path, key: str) -> None:
-    # Recreate v28's combined document from this small full-workflow fixture.
-    archive = shutil.copyfile(downstream, source.with_name("legacy.sqlite"))
-    with sqlite3.connect(source) as db:
-        joint = json.loads(db.execute("SELECT result_json FROM model_joint_result").fetchone()[0])
-        stage = json.loads(db.execute("SELECT result_json FROM model_stage_result").fetchone()[0])
-        raw = b"".join(row[0] for row in db.execute(
-            "SELECT values_f64le FROM model_joint_observation ORDER BY first_row"))
-    with sqlite3.connect(archive) as db:
-        derived = json.loads(db.execute("SELECT result_json FROM model_stage_result").fetchone()[0])
-        stage.update(version=12, groups=derived["groups"])
-        atoms = {atom["id"]: atom for atom in stage["atoms"]}
-        geometry = joint["metadata"]
-        for atom in derived["atoms"]:
-            atoms[atom["id"]].update(atom)
-            for sample in atom["peeling"]["samples"]:
-                row = sample["original_row"]
-                grid = int(joint["row_ids"][row])
-                sample.update(grid=grid, raw_response=struct.unpack_from("<d", raw, row * 8)[0], position=[])
-                for size, spacing, origin in zip(geometry["grid_size"], geometry["grid_spacing"],
-                                                 geometry["origin"], strict=True):
-                    grid, index = divmod(grid, size)
-                    sample["position"].append(index * spacing + origin)
-        db.execute("UPDATE model_stage_result SET result_json=?", (json.dumps(stage),))
-        parent = joint.pop("joint_run_id")
-        joint["schema_version"] = 28
-        for field in ("geometry_sha256", "selection_sha256", "support_sha256"):
-            del joint["metadata"][field]
-        joint["contributor_reconstruction"] = json.loads(
-            db.execute("SELECT reconstruction_json FROM model_rhbm_run").fetchone()[0])
-        db.execute("CREATE TABLE model_joint_result (key_tag TEXT PRIMARY KEY, result_json TEXT NOT NULL, "
-                   "FOREIGN KEY(key_tag) REFERENCES model_object(key_tag) ON DELETE CASCADE)")
-        db.execute("INSERT INTO model_joint_result VALUES (?,?)", (key, json.dumps(joint)))
-        db.executescript("""
-            ALTER TABLE model_object DROP COLUMN record_kind;
-            ALTER TABLE model_object DROP COLUMN rhbm_run_id;
-            ALTER TABLE model_object DROP COLUMN payload_sha256;
-            ALTER TABLE model_atom DROP COLUMN source_ordinal;
-            ALTER TABLE model_atom DROP COLUMN residue;
-            DROP TABLE model_rhbm_run;
-            PRAGMA user_version=28;
-        """)
-    digest = hashlib.sha256(archive.read_bytes()).digest()
-    target = archive.with_name("import.sqlite")
-    m.import_legacy_joint(archive, key, target)
-    assert hashlib.sha256(archive.read_bytes()).digest() == digest
-    with sqlite3.connect(target) as db:
-        saved = json.loads(db.execute("SELECT result_json FROM model_joint_result").fetchone()[0])
-        assert saved["joint_run_id"] == parent and saved["contributor_reconstruction"] is None
-        assert saved["components"] == joint["components"]
-        assert db.execute("SELECT count(*) FROM model_atom").fetchone()[0] == 0
-        assert db.execute("SELECT sum(length(values_f64le)) FROM model_joint_observation").fetchone()[0] == 8 * len(joint["row_ids"])
-
-
 def assert_joint_workflow() -> None:
     with tempfile.TemporaryDirectory(prefix="rhbm_joint_python_") as directory:
         root = Path(directory)
@@ -318,7 +262,6 @@ def assert_joint_workflow() -> None:
         assert not hasattr(rhbm, "selected_chain_ids")
         downstream = m.RunCommand(rhbm)
         assert downstream.succeeded and downstream.outcome == m.CommandOutcome.RHBM_COMPLETED
-        assert_legacy_import(Path(analysis.database_path), Path(rhbm.output_database), analysis.saved_key_tag)
         local_model.unlink()
         scores = m.QScoreRequest()
         scores.database_path = analysis.database_path

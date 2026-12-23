@@ -23,7 +23,6 @@ std::unique_ptr<ModelObject> LoadAnnotatedJoint(const ModelObject & source,
     const std::filesystem::path & override_path = {});
 std::unique_ptr<MapObject> LoadPotentialMap(JointAnalysisMetadata & metadata);
 std::unique_ptr<MapObject> VerifiedMap(const JointAnalysisMetadata &, const std::filesystem::path &);
-void CheckJointDomain(const JointProblem &, const JointAnalysisResult &);
 void CheckJointProblem(const JointProblem &, const JointAnalysisResult &);
 void ComputeStandardQScores(ModelObject &, const MapObject &);
 CommandOutcome PotentialOutcome(const JointAnalysisResult & fit);

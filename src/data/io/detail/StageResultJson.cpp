@@ -465,15 +465,15 @@ std::string EncodeStage(const ModelObject & model, bool compact)
     const auto version=compact ? persistence_schema::RhbmStageJson : persistence_schema::StageResultJson;
     return j::serialize(O{{"version",version},{"atoms",std::move(atoms)},{"groups",std::move(groups)}});
 }
-void DecodeStage(ModelObject & model, const std::string & text, int version)
+void DecodeStage(ModelObject & model, const std::string & text, bool compact)
 {
     j::parse_options parse_options; parse_options.numbers=j::number_precision::precise;
     const auto document=j::parse(text,{},parse_options); const auto & root=document.as_object();
+    const auto version=compact ? persistence_schema::RhbmStageJson : persistence_schema::StageResultJson;
     if(Read<int>(root,"version")!=version)
         throw std::invalid_argument("Unsupported Stage result schema version.");
     auto & data=ModelAnalysisData::Of(model); std::set<int> seen;
     const auto & atoms=root.at("atoms").as_array();
-    const bool compact=version==persistence_schema::RhbmStageJson;
     std::optional<core::detail::OriginalJointGrid> rows;
     std::optional<core::detail::JointGridView> geometry;
     if(compact)
@@ -581,14 +581,8 @@ void DecodeStage(ModelObject & model, const std::string & text, int version)
 }
 std::string Encode(const ModelObject & model) { return EncodeStage(model,false); }
 std::string EncodeRhbm(const ModelObject & model) { return EncodeStage(model,true); }
-void Decode(ModelObject & model, const std::string & text, bool legacy)
-{
-    DecodeStage(model,text,legacy ? 12 : persistence_schema::StageResultJson);
-}
-void DecodeRhbm(ModelObject & model, const std::string & text)
-{
-    DecodeStage(model,text,persistence_schema::RhbmStageJson);
-}
+void Decode(ModelObject & model, const std::string & text) { DecodeStage(model,text,false); }
+void DecodeRhbm(ModelObject & model, const std::string & text) { DecodeStage(model,text,true); }
 void Validate(const ModelObject & model)
 {
     const auto & data=ModelAnalysisData::Of(model);

@@ -160,7 +160,7 @@ PreparedClassificationFeatures PrepareClassificationFeatures(const ModelObject &
         observations.reserve(output.size());
         for (const auto & [serial, atom] : output)
             observations.push_back({serial, atom->GetPosition()});
-        shells = features::RobustShellContrast(*joint, observations, &model);
+        shells = features::RobustShellContrast(*joint, observations);
         prepared.map_union_median = shells.UnionMedian();
         prepared.map_union_mad = shells.UnionMad();
     }

@@ -597,38 +597,6 @@ TEST(DataObjectPersistenceTest, JointOnlyKeepsOriginalRowsAndNoAnnotationsOnFail
     EXPECT_THROW(repository.LoadModel("fit"),std::invalid_argument);
 }
 
-TEST(DataObjectPersistenceTest, LegacySchemaV28OnlyOpensReadOnlyAndDoesNotInventObservations)
-{
-    const command_test::ScopedTempDir dir{"joint_v28"};
-    const auto path=dir.path()/"legacy.sqlite";
-    auto model=data_test::MakeModelWithBond();
-    auto result=CurrentJointExample();
-    model->EditAnalysis().SetJointResult(result);
-    rg::DataRepository(path).SaveModel(*model,"legacy");
-    auto joint=boost::json::parse(rg::joint_result_io::Encode(result)).as_object();
-    joint["schema_version"]=28;
-    joint.erase("joint_run_id");
-    for(const auto * key:{"geometry_sha256","selection_sha256","support_sha256"})
-        joint.at("metadata").as_object().erase(key);
-    data_test::ExecuteSqlWithForeignKeysOff(path,
-        "ALTER TABLE model_object DROP COLUMN record_kind;"
-        "ALTER TABLE model_object DROP COLUMN rhbm_run_id;"
-        "ALTER TABLE model_object DROP COLUMN payload_sha256;"
-        "ALTER TABLE model_atom DROP COLUMN source_ordinal;"
-        "ALTER TABLE model_atom DROP COLUMN residue;"
-        "DROP TABLE model_joint_geometry; DROP TABLE model_joint_observation; DROP TABLE model_rhbm_run;"
-        "UPDATE model_stage_result SET result_json=replace(result_json,'\"version\":13','\"version\":12');"
-        "UPDATE model_joint_result SET result_json='"+boost::json::serialize(joint)+"';"
-        "PRAGMA user_version=28;");
-    EXPECT_THROW((void)rg::DataRepository(path),std::runtime_error);
-    const rg::DataRepository legacy(path,rg::DataRepository::Access::ReadOnly);
-    EXPECT_EQ(legacy.RecordKind("legacy"),rg::DataRepository::Kind::Legacy);
-    const auto saved=legacy.LoadModel("legacy");
-    ASSERT_TRUE(saved->GetAnalysisView().GetJointResult());
-    EXPECT_TRUE(saved->GetAnalysisView().GetJointResult()->original_observations.empty());
-    EXPECT_EQ(data_test::GetUserVersion(path),28);
-}
-
 TEST(DataObjectPersistenceTest, JointCurrentSchemaV29RoundTripsUnqualifiedResult)
 {
     namespace io=rg::joint_result_io;

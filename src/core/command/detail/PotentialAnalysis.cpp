@@ -49,7 +49,7 @@ std::unique_ptr<MapObject> VerifiedMap(const JointAnalysisMetadata & saved, cons
     return map;
 }
 
-void CheckJointDomain(const JointProblem & problem, const JointAnalysisResult & joint)
+void CheckJointProblem(const JointProblem & problem, const JointAnalysisResult & joint)
 {
     const auto & original = problem.OriginalInput();
     if (joint.atom_ids != original.atom_ids || joint.row_ids != original.row_ids ||
@@ -59,12 +59,6 @@ void CheckJointDomain(const JointProblem & problem, const JointAnalysisResult & 
         joint.fitting_to_original_rows != problem.FittingToOriginalRows() ||
         joint.observation_scale != problem.ObservationScale())
         throw std::invalid_argument("Joint domain or observation scale differs from the saved run.");
-}
-
-void CheckJointProblem(const JointProblem & problem, const JointAnalysisResult & joint)
-{
-    CheckJointDomain(problem, joint);
-    const auto & original = problem.OriginalInput();
     if (joint.metadata.support_sha256 != detail::JointSupportSha256(problem) ||
         joint.original_observations.size() != original.observations.size() ||
         std::memcmp(joint.original_observations.data(), original.observations.data(),

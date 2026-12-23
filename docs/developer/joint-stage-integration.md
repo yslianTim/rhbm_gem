@@ -253,9 +253,8 @@ acceptance and the database lifecycle. SQLite v29 stores Joint Result JSON schem
 Result JSON version 13. Joint-only records carry a root run ID, an ordered
 geometry and selection, and one normalized value per Original row. SQLite v30
 stores RHBM run v2, reconstruction and derived Stage JSON v1. It references
-the parent Joint key, run and payload digest. Standalone v29 RHBM files
-retain their embedded Joint documents and Original observations.
-The Joint source stays read-only. Joint JSON requires
+the parent Joint key, run and payload digest. The Joint source stays read-only.
+Joint JSON requires
 `fixed-output-domain-buffer-expansion-v1`, the current point validation
 contract, and `strict-v2` or `practical-v2` convergence criteria. Its state
 keys are `ac`, `tau`, `log_tau`, `eta_gradient` and `objective`.
@@ -320,8 +319,8 @@ that value exactly. Stage JSON uses precise double parsing and SQLite stores
 the JSON text, preserving endpoint coefficients and their median on
 round-trip. Empty groups cannot acquire a zero fallback or successful
 inference; member posterior C remains zero and its charge uncertainty,
-like the prior's, remains NaN. Version 28 archives support read-only access and [verified import](commands/potential_rhbm.md#v28-import). Nullable diagnostics,
-missing states and unavailable reconstruction are representable outcomes.
+like the prior's, remains NaN. Nullable diagnostics, missing states and
+unavailable reconstruction are representable outcomes.
 
 See [PotentialFittingWorkflow.cpp](../../src/core/estimator/PotentialFittingWorkflow.cpp),
 [InitialStage.cpp](../../src/core/estimator/InitialStage.cpp),

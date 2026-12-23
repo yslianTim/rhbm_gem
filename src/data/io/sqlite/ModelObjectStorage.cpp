@@ -300,7 +300,9 @@ inline constexpr auto kSelectModelAtomSql = R"sql(
         occupancy, temperature, element, structure, is_special_atom,
         is_selected,
         position_x, position_y, position_z, component_key, atom_key,
-        standard_qscore
+        standard_qscore, source_ordinal, residue
+    FROM model_atom WHERE key_tag = ?
+    ORDER BY source_ordinal;
 )sql"sv;
 
 inline constexpr auto kSelectModelBondSql = R"sql(
@@ -712,13 +714,11 @@ void LoadComponentBondEntryList(
 std::vector<std::unique_ptr<AtomObject>> LoadAtomObjectList(
     SQLiteWrapper & database,
     const std::string & key_tag,
-    std::unordered_set<int> & selected_atom_serial_ids, bool legacy)
+    std::unordered_set<int> & selected_atom_serial_ids)
 {
     std::vector<std::unique_ptr<AtomObject>> atom_object_list;
 
-    database.Prepare(std::string(kSelectModelAtomSql) + (legacy ?
-        " FROM model_atom WHERE key_tag = ? ORDER BY serial_id;" :
-        ", source_ordinal, residue FROM model_atom WHERE key_tag = ? ORDER BY source_ordinal;"));
+    database.Prepare(std::string(kSelectModelAtomSql));
     SQLiteWrapper::StatementGuard guard(database);
     database.Bind<std::string>(1, key_tag);
     while (true)
@@ -733,14 +733,14 @@ std::vector<std::unique_ptr<AtomObject>> LoadAtomObjectList(
             throw std::runtime_error("Step failed: " + database.ErrorMessage());
         }
 
-        if (!legacy && database.GetColumn<std::uint64_t>(18) != atom_object_list.size())
+        if (database.GetColumn<std::uint64_t>(18) != atom_object_list.size())
             throw std::invalid_argument("Noncontiguous model source ordinals.");
         auto atom_object{ std::make_unique<AtomObject>() };
         atom_object->SetSerialID(database.GetColumn<int>(0));
         atom_object->SetSequenceID(database.GetColumn<int>(1));
         atom_object->SetComponentID(database.GetColumn<std::string>(2));
         // PDB stores the segment ID and the residue name in separate fields.
-        if (!legacy) atom_object->SetResidue(static_cast<Residue>(database.GetColumn<int>(19)));
+        atom_object->SetResidue(static_cast<Residue>(database.GetColumn<int>(19)));
         atom_object->SetAtomID(database.GetColumn<std::string>(3));
         atom_object->SetChainID(database.GetColumn<std::string>(4));
         atom_object->SetIndicator(database.GetColumn<std::string>(5));
@@ -836,7 +836,7 @@ struct LoadedModelStructure
 
 LoadedModelStructure LoadStructure(
     SQLiteWrapper & database,
-    const std::string & key_tag, bool legacy)
+    const std::string & key_tag)
 {
     LoadedModelStructure structure;
     auto & parts{ structure.parts };
@@ -844,7 +844,7 @@ LoadedModelStructure LoadStructure(
     LoadComponentAtomEntryList(database, parts, key_tag);
     LoadComponentBondEntryList(database, parts, key_tag);
     parts.atom_list = LoadAtomObjectList(
-        database, key_tag, structure.selected_atom_serial_ids, legacy);
+        database, key_tag, structure.selected_atom_serial_ids);
     parts.bond_list = LoadBondObjectList(
         database,
         key_tag,
@@ -1066,27 +1066,17 @@ void ValidatePublication(const ModelObject & model, Kind kind)
             throw std::invalid_argument("RHBM group members or order differ from the Output selection.");
 }
 
-struct RhbmRun
+std::string JointDigest(Hash & hash,const std::string & joint,const std::string & stage,double resolution)
 {
-    std::string id,source_sha256,reconstruction;
-};
-
-void UpdateDigest(Hash & hash,const std::string & joint,const std::string & stage,const RhbmRun & run,
-    const ModelObject & model)
-{
-    const auto append=[&](const auto &... fields) {
-        (boost::hash2::hash_append(hash,boost::hash2::little_endian_flavor{},fields),...);
+    const auto append=[&](const auto & value) {
+        boost::hash2::hash_append(hash,boost::hash2::little_endian_flavor{},value);
     };
-    append(joint,stage,run.id,run.source_sha256,run.reconstruction,model.GetResolution());
-    if (run.id.empty()) return;
-    // Detached RHBM exports and evaluation consume the stored labels and scores.
-    const auto score=[](double x) { return std::isnan(x) ? std::numeric_limits<double>::quiet_NaN() : x; };
-    append(model.GetPdbID(),model.GetEmdID(),model.GetResolutionMethod(),score(model.GetStandardAverageQScore()),
-        score(model.GetReferenceHeight()),score(model.GetReferenceOffset()));
-    for (const auto & atom:model.GetAtomList())
-        append(atom->GetSerialID(),atom->GetSequenceID(),atom->GetComponentID(),atom->GetAtomID(),
-            atom->GetChainID(),atom->GetIndicator(),atom->GetElement(),atom->GetStructure(),atom->GetSpecialAtomFlag(),
-            atom->GetComponentKey(),atom->GetAtomKey(),atom->GetResidue(),score(atom->GetStandardQScore()));
+    append(joint);
+    append(stage);
+    // The v29 Joint fingerprint includes three empty run fields.
+    for (int i=0;i<3;++i) append(std::string{});
+    append(resolution);
+    return boost::hash2::to_string(hash.result());
 }
 
 std::string ReadJointJson(SQLiteWrapper & db,const std::string & key)
@@ -1102,8 +1092,36 @@ std::string ReadJointJson(SQLiteWrapper & db,const std::string & key)
     return json;
 }
 
+std::pair<std::string,std::string> ReadStage(SQLiteWrapper & db,const std::string & key)
+{
+    // Finalize the statement before parsing the large Stage document.
+    db.Prepare("SELECT result_json,payload_sha256 FROM model_stage_result "
+        "JOIN model_object USING (key_tag) WHERE key_tag=?");
+    SQLiteWrapper::StatementGuard guard(db);
+    db.Bind(1,key);
+    const auto rc=db.StepNext();
+    if (rc==SQLiteWrapper::StepDone()) throw std::invalid_argument("Missing current stage result document.");
+    if (rc!=SQLiteWrapper::StepRow()) throw std::runtime_error(db.ErrorMessage());
+    return {db.GetColumn<std::string>(0),db.GetColumn<std::string>(1)};
+}
+
+void SaveStage(SQLiteWrapper & db,const std::string & key,const std::string & stage)
+{
+    SQLiteStatementBatch batch(db,"INSERT INTO model_stage_result VALUES (?,?)");
+    batch.Execute([&](SQLiteWrapper & row) { row.Bind(1,key); row.Bind(2,stage); });
+}
+
+void SetPayloadSha256(SQLiteWrapper & db,const std::string & key,const std::string & digest)
+{
+    db.Prepare("UPDATE model_object SET payload_sha256=? WHERE key_tag=?");
+    SQLiteWrapper::StatementGuard guard(db);
+    db.Bind(1,digest);
+    db.Bind(2,key);
+    db.StepOnce();
+}
+
 void SaveDocuments(SQLiteWrapper & db,const std::string & key,const ModelObject & model,
-    const std::string & joint_json,Kind kind,const RhbmRun & run={})
+    const std::string & joint_json,Kind kind)
 {
     const auto stage=stage_result_io::Encode(model);
     Hash digest;
@@ -1116,51 +1134,37 @@ void SaveDocuments(SQLiteWrapper & db,const std::string & key,const ModelObject 
         const auto & result=*ModelAnalysisData::Of(model).joint_result;
         SaveObservations(db,key,result.original_observations,digest);
     }
-    {
-        SQLiteStatementBatch batch(db,"INSERT INTO model_stage_result VALUES (?,?)");
-        batch.Execute([&](SQLiteWrapper & row) { row.Bind(1,key); row.Bind(2,stage); });
-    }
-    if (kind==Kind::Model) return;
-    UpdateDigest(digest,joint_json,stage,run,model);
-    db.Prepare("UPDATE model_object SET record_kind=?,rhbm_run_id=NULLIF(?,''),payload_sha256=? WHERE key_tag=?");
-    SQLiteWrapper::StatementGuard guard(db);
-    db.Bind<std::string>(1,kind==Kind::Joint ? "joint":"rhbm");
-    db.Bind(2,run.id);
-    db.Bind(3,boost::hash2::to_string(digest.result()));
-    db.Bind(4,key);
-    db.StepOnce();
+    SaveStage(db,key,stage);
+    if (kind==Kind::Joint)
+        SetPayloadSha256(db,key,JointDigest(digest,joint_json,stage,model.GetResolution()));
 }
 
-RhbmRun LoadRhbmRun(SQLiteWrapper & db,const std::string & key,JointAnalysisResult & result,
-    const std::string & parent_payload={})
+void LoadRhbmRun(SQLiteWrapper & db,const std::string & key,JointAnalysisResult & result,
+    const std::string & parent_payload)
 {
-    const bool linked=!parent_payload.empty();
     db.Prepare("SELECT r.rhbm_run_id,r.source_sha256,r.reconstruction_json,r.parent_joint_run_id,"
-        "r.version,r.status,r.reason"+std::string(linked ? ",r.parent_payload_sha256":"")+
-        " FROM model_rhbm_run r JOIN model_object m "
-        "ON m.rhbm_run_id=r.rhbm_run_id AND m.key_tag=r.key_tag WHERE m.key_tag=?");
+        "r.version,r.status,r.reason,r.parent_payload_sha256 FROM model_rhbm_run r "
+        "JOIN model_object USING (key_tag,rhbm_run_id) WHERE key_tag=?");
     SQLiteWrapper::StatementGuard guard(db);
     db.Bind(1,key);
     if (db.StepNext()!=SQLiteWrapper::StepRow()) throw std::invalid_argument("Missing RHBM run.");
-    RhbmRun run{db.GetColumn<std::string>(0),db.GetColumn<std::string>(1),db.GetColumn<std::string>(2)};
+    const auto run_id=db.GetColumn<std::string>(0);
     const auto status=db.GetColumn<std::string>(5);
     const auto reason=db.GetColumn<std::string>(6);
-    if (run.id.empty() || run.id==result.joint_run_id || run.source_sha256.size()!=64 ||
+    if (run_id.empty() || run_id==result.joint_run_id || db.GetColumn<std::string>(1).size()!=64 ||
         db.GetColumn<std::string>(3)!=result.joint_run_id ||
-        db.GetColumn<int>(4)!=(linked ? persistence_schema::RhbmRun : persistence_schema::Rhbm) ||
-        (linked && db.GetColumn<std::string>(7)!=parent_payload) ||
+        db.GetColumn<int>(4)!=persistence_schema::RhbmRun || db.GetColumn<std::string>(7)!=parent_payload ||
         !((status=="completed" && reason.empty()) || (status=="unavailable" && reason==NoQualifiedReconstructionDonors)))
         throw std::invalid_argument("Invalid RHBM run provenance.");
-    joint_result_io::DecodeReconstruction(result,run.reconstruction);
+    joint_result_io::DecodeReconstruction(result,db.GetColumn<std::string>(2));
     if (status=="unavailable")
         result.evidence.push_back({std::string(JointContributorReconstructionEvidenceName),
             JointCheckStatus::Unavailable,JointEvidenceScope::AssembledGlobal,{}, {},reason});
-    return run;
 }
 
 std::unique_ptr<ModelObject> LoadStructureModel(SQLiteWrapper & database,const std::string & key_tag,Kind kind)
 {
-    auto structure=kind==Kind::Joint ? LoadGeometry(database,key_tag) : LoadStructure(database,key_tag,kind==Kind::Legacy);
+    auto structure=kind==Kind::Joint ? LoadGeometry(database,key_tag) : LoadStructure(database,key_tag);
     auto model_object{
         std::make_unique<ModelObject>(AssembleModelObject(std::move(structure.parts))) };
     model_object->SelectAtoms([&structure](const AtomObject & atom)
@@ -1240,15 +1244,8 @@ std::unique_ptr<ModelObject> RestoreRhbm(SQLiteWrapper & db,const std::string & 
     if (!IsQualifiedJointAnalysisResult(joint))
         throw std::invalid_argument("RHBM requires a qualified Joint parent.");
     LoadRhbmRun(db,key,joint,parent_payload);
-    std::string stage;
-    {
-        db.Prepare("SELECT result_json FROM model_stage_result WHERE key_tag=?");
-        SQLiteWrapper::StatementGuard guard(db);
-        db.Bind(1,key);
-        if (db.StepNext()!=SQLiteWrapper::StepRow()) throw std::invalid_argument("Missing RHBM stage.");
-        stage=db.GetColumn<std::string>(0);
-    }
-    if (RhbmDigest(db,key,stage)!=PayloadSha256(db,key))
+    const auto [stage,expected_digest]=ReadStage(db,key);
+    if (RhbmDigest(db,key,stage)!=expected_digest)
         throw std::invalid_argument("RHBM payload fingerprint mismatch.");
     auto model=LoadStructureModel(db,key,Kind::Rhbm);
     if (JointGeometrySha256(*model)!=joint.metadata.geometry_sha256 ||
@@ -1324,7 +1321,6 @@ Kind RecordKind(SQLiteWrapper & db,const std::string & key,bool linked)
     if (kind=="model" && db.IsNull(1) && db.IsNull(2) && !geometry) return Kind::Model;
     if (kind=="joint" && db.IsNull(1) && !db.IsNull(2) && db.GetColumn<int>(3) && geometry && !annotated)
         return Kind::Joint;
-    if (kind=="rhbm" && !db.IsNull(1) && !db.IsNull(2) && !geometry && annotated) return Kind::Rhbm;
     throw std::invalid_argument("Invalid model record kind or run reference.");
 }
 
@@ -1382,18 +1378,18 @@ void SaveRhbm(SQLiteWrapper & db,const ModelObject & model,const std::string & k
     stage_result_io::ValidateRhbmParent(model,*parent);
     const auto payload=PayloadSha256(source,key);
     const bool unavailable=HasUnavailableJointContributorReconstruction(joint);
-    const RhbmRun run{run_id,source_sha256,joint_result_io::EncodeReconstruction(joint)};
+    const auto reconstruction=joint_result_io::EncodeReconstruction(joint);
     {
         SQLiteStatementBatch batch(db,"INSERT INTO model_rhbm_run VALUES (?,?,?,?,?,?,?,?,?)");
         batch.Execute([&](SQLiteWrapper & row) {
-            row.Bind(1,run.id);
+            row.Bind(1,run_id);
             row.Bind(2,key);
             row.Bind(3,joint.joint_run_id);
-            row.Bind(4,run.source_sha256);
+            row.Bind(4,source_sha256);
             row.Bind(5,persistence_schema::RhbmRun);
             row.Bind<std::string>(6,unavailable ? "unavailable":"completed");
             row.Bind<std::string_view>(7,unavailable ? NoQualifiedReconstructionDonors:""sv);
-            row.Bind(8,run.reconstruction);
+            row.Bind(8,reconstruction);
             row.Bind(9,payload);
         });
     }
@@ -1407,13 +1403,13 @@ void SaveRhbm(SQLiteWrapper & db,const ModelObject & model,const std::string & k
             "AND reason=? AND reconstruction_json=? AND parent_payload_sha256=?");
         SQLiteWrapper::StatementGuard guard(db);
         db.Bind(1,key);
-        db.Bind(2,run.id);
+        db.Bind(2,run_id);
         db.Bind(3,key);
         db.Bind(4,joint.joint_run_id);
-        db.Bind(5,run.source_sha256);
+        db.Bind(5,source_sha256);
         db.Bind(6,persistence_schema::RhbmRun);
         db.Bind(7,NoQualifiedReconstructionDonors);
-        db.Bind(8,run.reconstruction);
+        db.Bind(8,reconstruction);
         db.Bind(9,payload);
         if (db.StepNext()!=SQLiteWrapper::StepRow())
             throw std::invalid_argument("Invalid unavailable RHBM attempt.");
@@ -1423,23 +1419,15 @@ void SaveRhbm(SQLiteWrapper & db,const ModelObject & model,const std::string & k
     SaveStructure(db,model,key);
     {
         const auto stage=stage_result_io::EncodeRhbm(model);
-        {
-            SQLiteStatementBatch batch(db,"INSERT INTO model_stage_result VALUES (?,?)");
-            batch.Execute([&](SQLiteWrapper & row) { row.Bind(1,key); row.Bind(2,stage); });
-        }
+        SaveStage(db,key,stage);
         {
             db.Prepare("UPDATE model_object SET record_kind='rhbm',rhbm_run_id=? WHERE key_tag=?");
             SQLiteWrapper::StatementGuard guard(db);
-            db.Bind(1,run.id);
+            db.Bind(1,run_id);
             db.Bind(2,key);
             db.StepOnce();
         }
-        const auto digest=RhbmDigest(db,key,stage);
-        db.Prepare("UPDATE model_object SET payload_sha256=? WHERE key_tag=?");
-        SQLiteWrapper::StatementGuard guard(db);
-        db.Bind(1,digest);
-        db.Bind(2,key);
-        db.StepOnce();
+        SetPayloadSha256(db,key,RhbmDigest(db,key,stage));
     }
     RestoreRhbm(db,key,*parent,payload);
 }
@@ -1450,81 +1438,37 @@ std::unique_ptr<ModelObject> LoadRhbm(SQLiteWrapper & db,const std::string & key
     return RestoreRhbm(db,key,*parent,PayloadSha256(source,key));
 }
 
-#ifdef RHBM_GEM_TEST_INSTRUMENTATION
-void SaveEmbeddedRhbmFixture(SQLiteWrapper & db,const ModelObject & model,const std::string & key,
-    const std::string & source_sha256,SQLiteWrapper & source)
-{
-    const auto & joint=*ModelAnalysisData::Of(model).joint_result;
-    const RhbmRun run{"embedded",source_sha256,joint_result_io::EncodeReconstruction(joint)};
-    SQLiteWrapper::TransactionGuard transaction(db);
-    CreateTables(db,false);
-    {
-        SQLiteStatementBatch batch(db,"INSERT INTO model_rhbm_run VALUES (?,?,?,?,1,'completed','',?)");
-        batch.Execute([&](SQLiteWrapper & row) {
-            row.Bind(1,run.id);
-            row.Bind(2,key);
-            row.Bind(3,joint.joint_run_id);
-            row.Bind(4,source_sha256);
-            row.Bind(5,run.reconstruction);
-        });
-    }
-    SaveStructure(db,model,key);
-    SaveDocuments(db,key,model,ReadJointJson(source,key),Kind::Rhbm,run);
-    transaction.Commit();
-}
-#endif
-
-std::unique_ptr<ModelObject> Load(SQLiteWrapper & database,const std::string & key_tag,bool legacy)
+std::unique_ptr<ModelObject> Load(SQLiteWrapper & database,const std::string & key_tag)
 {
     ScopeTimer timer{ "model_storage::Load" };
-    const auto kind=legacy ? Kind::Legacy : RecordKind(database,key_tag);
+    const auto kind=RecordKind(database,key_tag);
     auto model_object=LoadStructureModel(database,key_tag,kind);
-    const bool publication=kind==Kind::Joint || kind==Kind::Rhbm;
+    const bool publication=kind==Kind::Joint;
     auto json=ReadJointJson(database,key_tag);
     auto & result=ModelAnalysisData::Of(*model_object).joint_result;
     Hash digest;
-    RhbmRun run;
     if (!json.empty())
     {
-        result=joint_result_io::Decode(json,legacy);
+        result=joint_result_io::Decode(json);
         if (kind==Kind::Model && !result->metadata.geometry_sha256.empty())
             throw std::invalid_argument("Joint publication stored as an ordinary model.");
         if (publication && result->contributor_reconstruction)
             throw std::invalid_argument("Source Joint document contains derived reconstruction.");
-        if (!legacy) LoadObservations(database,key_tag,*result,digest);
+        LoadObservations(database,key_tag,*result,digest);
         if (publication)
         {
             auto parent=digest;
             parent.update(json.data(),json.size());
             ModelAnalysisData::Of(*model_object).joint_parent_sha256=boost::hash2::to_string(parent.result());
         }
-        if (kind==Kind::Rhbm) run=LoadRhbmRun(database,key_tag,*result);
         ValidateJointAtoms(*model_object,*result);
     }
     else if (publication) throw std::invalid_argument("Missing Joint document.");
-    // Release SQLite's copy of the large Stage document before parsing it.
-    std::string stage,expected_digest;
-    {
-        database.Prepare(legacy ? "SELECT result_json FROM model_stage_result WHERE key_tag=?" :
-            "SELECT result_json,payload_sha256 FROM model_stage_result JOIN model_object USING (key_tag) WHERE key_tag=?");
-        SQLiteWrapper::StatementGuard guard(database);
-        database.Bind(1,key_tag);
-        const auto rc=database.StepNext();
-        if (rc==SQLiteWrapper::StepDone())
-            throw std::invalid_argument("Missing current stage result document.");
-        if (rc!=SQLiteWrapper::StepRow())
-            throw std::runtime_error("Failed to read current stage result: "+database.ErrorMessage());
-        stage=database.GetColumn<std::string>(0);
-        if (publication) expected_digest=database.GetColumn<std::string>(1);
-    }
-    if (publication)
-    {
-        UpdateDigest(digest,json,stage,run,*model_object);
-        if (boost::hash2::to_string(digest.result())!=expected_digest)
-            throw std::invalid_argument("Joint observation, stage or run payload fingerprint mismatch.");
-    }
+    const auto [stage,expected_digest]=ReadStage(database,key_tag);
+    if (publication && JointDigest(digest,json,stage,model_object->GetResolution())!=expected_digest)
+        throw std::invalid_argument("Joint observation or stage payload fingerprint mismatch.");
     std::string{}.swap(json);
-    stage_result_io::Decode(*model_object,stage,legacy);
+    stage_result_io::Decode(*model_object,stage);
     if (publication) ValidatePublication(*model_object,kind);
     return model_object;
 }

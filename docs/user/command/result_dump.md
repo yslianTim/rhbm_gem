@@ -7,7 +7,7 @@ RHBM-GEM result_dump -d joint.sqlite -k example --printer joint -o results
 RHBM-GEM result_dump -d rhbm.sqlite --joint-database joint.sqlite -k example --printer atom_out -o results
 ```
 
-For [RHBM v30](potential_rhbm.md#reading-rhbm-results), supply the Joint parent for every key. Use `--joint-database PATH` for a shared parent or repeat `--joint-database-for KEY=PATH` for different parents. The corresponding C++ and Python fields are `ResultDumpRequest.joint_database` and `ResultDumpRequest.joint_databases`. Omit them for Joint and older standalone files.
+For [RHBM v30](potential_rhbm.md#reading-rhbm-results), supply the Joint parent for every key. Use `--joint-database PATH` for a shared parent or repeat `--joint-database-for KEY=PATH` for different parents. The corresponding C++ and Python fields are `ResultDumpRequest.joint_database` and `ResultDumpRequest.joint_databases`. Omit them for direct Joint input.
 
 | Printer | Inputs and output |
 |---|---|

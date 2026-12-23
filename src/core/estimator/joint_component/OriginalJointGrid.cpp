@@ -2,9 +2,6 @@
 #include "JointComponentEstimator.hpp"
 #include "core/command/detail/SimulationGeometry.hpp"
 
-#include <rhbm_gem/data/object/AtomLocalPotentialView.hpp>
-#include <rhbm_gem/data/object/AtomObject.hpp>
-#include <rhbm_gem/data/object/ModelObject.hpp>
 #include <rhbm_gem/data/object/MapObject.hpp>
 
 #include <algorithm>
@@ -118,7 +115,7 @@ std::vector<PostJointGridObservation> CollectPostJointGridObservations(
     return samples;
 }
 
-OriginalJointGrid::OriginalJointGrid(const JointAnalysisResult & joint, const ModelObject * legacy)
+OriginalJointGrid::OriginalJointGrid(const JointAnalysisResult & joint)
     : m_joint(joint)
 {
     const auto & grid = joint.metadata;
@@ -134,35 +131,8 @@ OriginalJointGrid::OriginalJointGrid(const JointAnalysisResult & joint, const Mo
             throw std::invalid_argument("Invalid Original grid row identity or order.");
         m_indices.push_back(index);
     }
-    if (joint.original_observations.size() == m_indices.size()) return;
-    if (!legacy || !grid.geometry_sha256.empty() || !joint.original_observations.empty())
+    if (joint.original_observations.size() != m_indices.size())
         throw std::invalid_argument("Original grid observations do not match the Joint row inventory.");
-
-    // Read-only v28 archives have only per-Output voxel values. Never infer
-    // missing rows or use the derived peeled response as a grid observation.
-    for (const auto * atom : legacy->GetSelectedAtoms())
-    {
-        if (atom->GetElement() == Element::HYDROGEN) continue;
-        const auto & peeling = AtomLocalPotentialView::For(*atom).GetPostFitPeeling();
-        if (!peeling || peeling->mode != PostFitPeelingContract || peeling->source.run_id != joint.joint_run_id)
-            throw std::invalid_argument("Missing verified Original grid in legacy snapshot.");
-        for (const auto & sample : peeling->samples)
-        {
-            const auto & obs = sample.observation;
-            if (m_indices.at(obs.original_row_index) != obs.global_grid_index)
-                throw std::invalid_argument("Legacy Original grid row identity mismatch.");
-            const auto [it, inserted] = m_legacy_values.emplace(obs.original_row_index, obs.map_value);
-            if (!inserted && it->second != obs.map_value)
-                throw std::invalid_argument("Conflicting legacy Original grid voxel values.");
-        }
-        const auto expected = Collect(atom->GetPosition());
-        if (expected.size() != peeling->samples.size() ||
-            !std::ranges::equal(expected, peeling->samples, [](const auto & obs, const auto & sample) {
-                return obs.global_grid_index == sample.observation.global_grid_index &&
-                    obs.squared_distance == sample.observation.squared_distance;
-            }))
-            throw std::invalid_argument("Incomplete or inconsistent legacy Output grid.");
-    }
 }
 
 std::vector<PostJointGridObservation> OriginalJointGrid::Collect(const std::array<double, 3> & center) const
@@ -193,8 +163,7 @@ std::vector<PostJointGridObservation> OriginalJointGrid::Collect(const std::arra
                 if (it == m_indices.end() || *it != index)
                     throw std::invalid_argument("Incomplete Original grid at voxel " + std::to_string(index));
                 const auto row = static_cast<std::size_t>(it - m_indices.begin());
-                const auto value = m_joint.original_observations.empty() ?
-                    m_legacy_values.at(row) : m_joint.original_observations[row];
+                const auto value = m_joint.original_observations[row];
                 if (!std::isfinite(value)) throw std::invalid_argument("Nonfinite Original grid observation.");
                 observations.push_back({row, index, square, value, position});
             }

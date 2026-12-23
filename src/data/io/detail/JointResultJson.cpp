@@ -1025,8 +1025,11 @@ std::string Encode(const JointAnalysisResult & x)
         {"contributor_reconstruction",ContributorReconstructionSnapshot(x.contributor_reconstruction)}};
     return j::serialize(out);
 }
-JointAnalysisResult DecodeCurrent(const Object & o)
+JointAnalysisResult Decode(std::string_view text)
 {
+    j::parse_options options; options.numbers=j::number_precision::precise;
+    const auto parsed=j::parse(text,{},options); const auto & o=parsed.as_object();
+    Require(Read<int>(o,"schema_version")==persistence_schema::JointResultJson,"unsupported Joint result schema version");
     RequireOnlyKeys(o,{"schema_version","joint_run_id","estimator","estimator_contract","objective_contract","support_contract",
         "parameterization_contract","metadata","selection_domain","atom_ids","row_ids","fitting_row_ids",
         "fitting_to_original_contributors","fitting_to_original_rows","initialization","costs","components",
@@ -1133,27 +1136,6 @@ JointAnalysisResult DecodeCurrent(const Object & o)
     x.contributor_reconstruction=ReadContributorReconstructionSnapshot(o.at("contributor_reconstruction"));
     Validate(x);
     return x;
-}
-JointAnalysisResult Decode(std::string_view text,bool legacy)
-{
-    j::parse_options options; options.numbers=j::number_precision::precise;
-    auto parsed=j::parse(text,{},options); auto & o=parsed.as_object();
-    const int version=Read<int>(o,"schema_version");
-    Require(version==(legacy ? 28 : persistence_schema::JointResultJson),"unsupported Joint result schema version");
-    if(legacy)
-    {
-        auto & metadata=o.at("metadata").as_object();
-        for(const auto key:{"geometry_sha256","selection_sha256","support_sha256"})
-            Require(metadata.emplace(key,"").second,"unexpected v28 Joint metadata");
-        const auto & saved=o.at("contributor_reconstruction");
-        Require(o.emplace("joint_run_id",saved.is_null() ? std::string{} :
-            Read<std::string>(saved.as_object(),"joint_run_id")).second,"unexpected v28 Joint run ID");
-    }
-    auto result=DecodeCurrent(o);
-    if(legacy && IsQualifiedJointAnalysisResult(result) &&
-        result.selection_domain->FittingCount()!=result.atom_ids.size())
-        Require(result.contributor_reconstruction.has_value(),"missing v28 Halo reconstruction");
-    return result;
 }
 
 std::string EncodeReconstruction(const JointAnalysisResult & result)

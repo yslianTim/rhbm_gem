@@ -2,10 +2,8 @@
 
 #include <rhbm_gem/data/object/JointAnalysisResult.hpp>
 #include <rhbm_gem/utils/hrl/GaussianEstimationTypes.hpp>
-#include <unordered_map>
 
 namespace rhbm_gem {
-class ModelObject;
 class MapObject;
 namespace core { struct JointProblemInput; }
 
@@ -41,13 +39,12 @@ std::vector<PostJointGridObservation> CollectPostJointGridObservations(
 class OriginalJointGrid
 {
 public:
-    explicit OriginalJointGrid(const JointAnalysisResult & joint, const ModelObject * legacy = nullptr);
+    explicit OriginalJointGrid(const JointAnalysisResult & joint);
     std::vector<PostJointGridObservation> Collect(const std::array<double, 3> & center) const;
 
 private:
     const JointAnalysisResult & m_joint;
     std::vector<std::size_t> m_indices;
-    std::unordered_map<std::size_t, double> m_legacy_values;
 };
 
 } // namespace core::detail

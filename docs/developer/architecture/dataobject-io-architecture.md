@@ -26,13 +26,15 @@ selection. Consumers verify the original annotated file before using labels.
 | SQLite | Purpose | Stage JSON | Joint JSON | RHBM run |
 | --- | --- | --- | --- | --- |
 | 30 | Paired RHBM | Derived v1 | Read from Joint v29 | 2 |
-| 29 | Model, Joint, earlier standalone RHBM | 13 | 29 | 1 for existing RHBM |
-| 28 | Read-only archive | 12 | 28 | Embedded reconstruction |
+| 29 | Model and Joint | 13 | 29 | None |
+| 1 | Independent QScore store | — | — | — |
 
-An empty database with `PRAGMA user_version=0` and no user schema objects
-initializes as v29 by default. `DataRepository::Access::RhbmOutput` creates
-v30 or opens an existing v30 output. Older databases stay in their original
-formats. Opening a database checks the table set, ordered columns,
+`DataRepository` initializes an empty database with `PRAGMA user_version=0`
+and no user schema objects as v29 by default. `DataRepository::Access::RhbmOutput`
+creates v30 or opens an existing v30 output. The v29 schema reserves an empty
+`model_rhbm_run` table. Standalone v29 RHBM databases and all v28 files are
+rejected for both reads and writes. There is no in-place upgrade or import.
+Opening a database checks the table set, ordered columns,
 primary keys, selection flags and child references. Extra schema objects and
 unsupported versions fail validation. The solver contract is versioned
 separately from the storage formats.
@@ -45,8 +47,8 @@ separately from the storage formats.
 | `joint` | `SaveJoint` | Geometry, Original observations, Initial evidence, Joint result and atom views |
 | `rhbm` | `SaveRhbm` | Annotated structure, parent identity, run-specific reconstruction, compact Peeling, Local and group results |
 
-Use `LoadModel(key, joint_path)` for v30 and `LoadModel(key)` for earlier
-formats. Query `RecordKind(key)` before requesting data specific to one kind.
+Use `LoadModel(key, joint_path)` for RHBM and `LoadModel(key)` for Model
+and Joint. Query `RecordKind(key)` before requesting data specific to one kind.
 A general model with an analysis attachment does not qualify as an independent
 Joint source. `SaveModel` rejects published Joint
 and RHBM snapshots, even under a new key. A save can replace only a key of
@@ -144,32 +146,10 @@ stored annotations.
 
 New RHBM files store SQL NULL for `standard_qscore`, `standard_average_qscore`,
 `reference_height` and `reference_offset`. Derived v1 omits `post_joint_qscore`.
-Earlier RHBM files with embedded scores remain readable. The independent
-[QScore database](../commands/qscore.md#database-contract) uses its own
-schema and stores no duplicate geometry, Joint document or grid. To combine
-scores with a matching Joint or RHBM key, use the signal painter with
-`--qscore-database`.
-
-## Reading and importing v28
-
-Open an archive with `DataRepository(path, DataRepository::Access::ReadOnly)`.
-Its kind is `Legacy`. The reader uses the archived reconstruction's run ID
-when available and leaves absent Original observations empty.
-
-Use the C++ API in `<rhbm_gem/core/CommandSystem.hpp>` to copy a verified,
-qualified endpoint into a new file.
-
-```cpp
-rhbm_gem::core::ImportLegacyJoint(v28_path, key, new_path, optional_model, optional_map);
-```
-
-The last two paths may be omitted when the original files are still at
-their recorded locations. Python exposes `import_legacy_joint` with the same
-arguments. Import checks source fingerprints, geometry, roles, row mappings,
-normalization and available observations. It restores source order and
-Original values without solving, preserves the run ID and leaves downstream
-results in the archive. An unverifiable record stays in the archive. Generate
-a new training manifest digest for the new database.
+The independent [QScore database](../commands/qscore.md#database-contract)
+uses its own schema and stores no duplicate geometry, Joint document or grid.
+To combine scores with a matching Joint or RHBM key, use the signal painter
+with `--qscore-database`.
 
 ## Implementation and tests
 
@@ -177,7 +157,7 @@ a new training manifest digest for the new database.
 - `src/data/io/sqlite/ModelObjectStorage.cpp` implements the record-specific SQL and integrity checks.
 - `src/data/io/detail/` contains the version constants and JSON codecs.
 - `tests/data/DataObjectSchemaLifecycle_test.cpp` and `DataObjectSchemaValidation_test.cpp` cover schema creation and rejection.
-- `tests/data/DataObjectPersistence_test.cpp` covers model and JSON round-trips, archive reads and tampered payloads.
+- `tests/data/DataObjectPersistence_test.cpp` covers model and JSON round-trips, unsupported versions and tampered payloads.
 
 See [Joint Stage Integration](../joint-stage-integration.md#persistence)
 for Joint and downstream payload validation.

@@ -45,25 +45,5 @@ in `ResultDumpRequest`, `PotentialDisplayRequest` or `ElementPredictionRequest`.
 For export or display across different parents, set `joint_databases` to a
 mapping from each requested key to its file and leave `joint_database` empty.
 These C++ and Python fields correspond to `--joint-database PATH` and
-`--joint-database-for KEY=PATH`. Standalone v29 files use the original
-single-file calls. Preserve each parent Joint run for as long as its
-derived result is needed.
-
-## v28 import
-
-Open v28 archives with `DataRepository::Access::ReadOnly`. A qualified
-archive with a verified run ID can be imported into a new database using
-`rhbm_gem::core::ImportLegacyJoint` in `CommandSystem.hpp`, or in Python:
-
-```python
-import rhbm_gem_module as rg
-rg.import_legacy_joint("old.sqlite", "sample", "joint.sqlite",
-                       model="model.cif", map="input.map")
-```
-
-The last two arguments are optional path overrides. The importer recovers
-source order and the full original observation domain from the verified
-files. It checks the archived mappings, observations and points, preserves
-the run ID, and excludes previous downstream results. Missing evidence
-prevents conversion. The old file and its training manifest remain unchanged.
-Calculate a new database SHA-256 for any manifest referring to the new file.
+`--joint-database-for KEY=PATH`. Preserve each parent Joint run for as long
+as its derived result is needed.

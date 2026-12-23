@@ -2,7 +2,7 @@
 #include <pybind11/stl.h>
 #include <pybind11/stl/filesystem.h>
 
-#include <rhbm_gem/core/CommandSystem.hpp>
+#include <rhbm_gem/core/CommandTypes.hpp>
 #include <rhbm_gem/data/io/ModelMapFileIO.hpp>
 
 #include "command/detail/CommandCatalog.hpp"
@@ -111,8 +111,5 @@ PYBIND11_MODULE(rhbm_gem_module, module)
 {
     rhbm_gem::bindings::BindCommandTypes(module);
     rhbm_gem::bindings::BindCommandSystem(module);
-    module.def("import_legacy_joint", &rhbm_gem::core::ImportLegacyJoint,
-        py::arg("source"), py::arg("key"), py::arg("destination"),
-        py::arg("model") = "", py::arg("map") = "");
     module.def("write_joint_geometry_manifest", &rhbm_gem::WriteJointGeometryManifest);
 }

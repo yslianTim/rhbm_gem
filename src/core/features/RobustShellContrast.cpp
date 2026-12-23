@@ -23,10 +23,9 @@ constexpr bool IsInContrastShell(double squared_distance)
 
 } // namespace
 
-RobustShellContrast::RobustShellContrast(const JointAnalysisResult & joint, std::span<const OriginalShell> output,
-    const ModelObject * legacy)
+RobustShellContrast::RobustShellContrast(const JointAnalysisResult & joint, std::span<const OriginalShell> output)
 {
-    const detail::OriginalJointGrid grid(joint, legacy);
+    const detail::OriginalJointGrid grid(joint);
     std::unordered_map<std::size_t, double> voxels;
     for (const auto & [serial, center] : output)
     {

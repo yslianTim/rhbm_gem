@@ -127,7 +127,7 @@ void VerifyBaseline(const ModelObject & snapshot, ModelObject & original, const 
             throw std::invalid_argument("Original model position or atom identity differs for serial " +
                 std::to_string(atom->GetSerialID()));
     }
-    const detail::OriginalJointGrid grid(*snapshot.GetAnalysisView().GetJointResult(), &snapshot);
+    const detail::OriginalJointGrid grid(*snapshot.GetAnalysisView().GetJointResult());
     for (const auto & [serial, atom] : output)
     {
         const auto samples = grid.Collect(atom->GetPosition());

@@ -64,11 +64,14 @@ if some or all scores are unavailable. C++ and Python expose both
 Keep `joint.sqlite` with `rhbm.sqlite`. RHBM SQLite v30 stores annotations and
 derived results. Reading a result requires its original Joint v29 key and run.
 Back up the Joint database before replacing a key, or use a new key for a new fit.
-Older standalone RHBM v29 files still open without a parent.
+
+Each command accepts only its current database format. To replace an old
+standalone RHBM file, run `potential_rhbm` from a certified v29 Joint key
+and write to a new file. If the source is v28, first rerun `potential_joint`
+from the original model and map.
 See the [Joint](docs/developer/commands/potential_joint.md),
 [QScore](docs/developer/commands/qscore.md) and
-[RHBM](docs/developer/commands/potential_rhbm.md) contracts for API examples and
-verified import of read-only v28 archives.
+[RHBM](docs/developer/commands/potential_rhbm.md) contracts for API examples.
 
 ## License, Citation, and Third-Party Notices
 

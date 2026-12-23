@@ -2,7 +2,12 @@
 
 ## Scope
 
-This historical comparison predates the [standalone QScore command](commands/qscore.md).
+These results document past releases. For supported database formats,
+see the [persistence contract](architecture/dataobject-io-architecture.md#persistence-contract).
+Use the [comparison instructions](../../tests/README.md#split-workflow-checks)
+for new runs.
+
+The first comparison predates the [standalone QScore command](commands/qscore.md).
 Its RHBM timings and file sizes include map verification and scoring.
 See [standalone QScore verification](#standalone-qscore-verification) for
 the command split and [paired RHBM verification](#paired-rhbm-verification)
@@ -12,8 +17,7 @@ The reference was a separate checkout of `f4481daf` with a test hook immediately
 after `CaptureJointAnalysisResult`. The split build retained the sensitivity
 report changes in `84525e2c`. Both used Apple arm64, Apple Clang 21.0.0,
 Eigen 5.0.1, Release `-O3 -DNDEBUG`, OpenMP, no ROOT and the same inputs.
-The bitwise results apply to this environment. See the
-[comparison instructions](../../tests/README.md#split-workflow-checks).
+The bitwise results apply to this environment.
 
 All cases used chain A and experimental map normalization. The geometry
 inventory found non-A alternate conformers in 15 of 42 local mmCIF files.
@@ -155,10 +159,9 @@ trainer's random seed to 314159. The production trainer still samples randomly.
 | Simulated | 25 | 25 | 6,425 | 1 |
 | **Total** | **11,978** | **11,982** | **2,082,525** | **692** |
 
-The [comparator](../../tests/integration/compare_joint_split.py) checked the
-published points, reconstruction, Peeling, Local results, group membership
-and posteriors. All matched after excluding runtime measurements and run
-identifiers. All 35,934 scores, the Standard averages and the reference
+The comparator at `c0e02d35` checked the published points, reconstruction,
+Peeling, Local results, group membership and posteriors. All matched after
+excluding runtime measurements and run identifiers. All 35,934 scores, the Standard averages and the reference
 parameters matched bit for bit. The score diagnostics also matched.
 The five source databases retained their original SHA-256 values. A fresh
 simulated Joint fit reproduced its certified points. For 9KAY, both the
@@ -217,10 +220,10 @@ reduced total storage from 1,269.16 to 667.58 MiB (47.4%). The matching Joint
 version must remain available for each published key. All five Joint file
 SHA-256 values remained unchanged.
 
-The [comparison script](../../tests/integration/compare_joint_split.py)
-checked the exact Joint JSON and Original observation bytes, including rows
-outside Fitting. It restored each Output by serial and recovered the grid
-index, value and coordinates for all 2,082,525 Peeling samples. All upstream
+The comparison script at `a17cbf2e` checked the exact Joint JSON and
+Original observation bytes, including rows outside Fitting. It restored each
+Output by serial and recovered the grid index, value and coordinates for
+all 2,082,525 Peeling samples. All upstream
 samples, certified points, reconstruction, Local fits, 692 groups and
 posteriors matched at binary64 precision, excluding timings and new run IDs.
 An independent C++ readback serialized the complete Stage of each loaded
@@ -229,9 +232,10 @@ in all five cases. The annotation tables matched as well.
 
 For 9KAY, the Joint JSON and atom CSV exports, Local and group Gaussian
 CSVs, outlier CSV and CMM file and v14 prediction CSV were byte-identical
-to their references. The integration tests also cover archive reads, external
-QScores, missing and replaced parents, added keys, multiple source files,
-unavailable donors and rollback after an interrupted publication.
+to their references. The integration tests at that revision also covered
+archive reads, external QScores, missing and replaced parents, added keys,
+multiple source files, unavailable donors and rollback after an interrupted
+publication.
 
 ### 9KAY persistence and readback
 

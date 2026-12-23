@@ -18,7 +18,7 @@ class DataRepository
 
 public:
     enum class Access { ReadWrite, ReadOnly, RhbmOutput };
-    enum class Kind { Model, Joint, Rhbm, Legacy };
+    enum class Kind { Model, Joint, Rhbm };
 
     explicit DataRepository(const std::filesystem::path & database_path);
     DataRepository(const std::filesystem::path & database_path, Access access);

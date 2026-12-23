@@ -181,6 +181,19 @@ def main() -> int:
             assert [row[0] for row in score_rows] == list(range(1, 26))
             assert all(value is not None and len(json.loads(pair)["scores"]) == 2 for _, value, pair in score_rows)
         moved_model.rename(model)
+        # A v29 file containing a standalone RHBM run is unsupported, even for another valid Joint key.
+        mixed = shutil.copyfile(database, root / "standalone-rhbm.sqlite")
+        with sqlite3.connect(mixed) as db:
+            db.execute("INSERT INTO model_rhbm_run VALUES ('old-run','old',?,?,1,'completed','','{}')",
+                       (parent, source_hash))
+            db.execute("INSERT INTO model_object(key_tag,record_kind,rhbm_run_id,payload_sha256) "
+                       "VALUES ('old','rhbm','old-run',?)", (source_hash,))
+        mixed_hash = hashlib.sha256(mixed.read_bytes()).digest()
+        run("result_dump", "-d", mixed, "-k", "example", "--printer", "joint", "-o", root, expected_exit=1)
+        run("potential_joint", "-a", model, "-m", map_path, "-d", mixed, "-k", "new", expected_exit=1)
+        run(*rhbm, "--output-database", mixed, expected_exit=1)
+        assert hashlib.sha256(mixed.read_bytes()).digest() == mixed_hash
+
         run(*rhbm, "--output-database", destination)
         run(*qscore, "--output-database", destination, expected_exit=1)
         run(*rhbm, "--output-database", scores, expected_exit=1)

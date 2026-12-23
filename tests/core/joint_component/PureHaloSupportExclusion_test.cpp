@@ -776,19 +776,16 @@ TEST(PureHaloSupportExclusionTest, RunsFullPureWorkflowWithGeometryLocalHaloSour
     }
     const auto target=AtomLocalPotentialView::For(*fixture.model.FindAtomPtr(1));
     ASSERT_TRUE(target.GetPostFitPeeling());
-    auto archive=*result;
-    archive.original_observations.clear();
-    archive.metadata.grid_size=fixture.map.GetGridSize();
-    archive.metadata.origin=fixture.map.GetOrigin();
-    archive.metadata.grid_spacing=fixture.map.GetGridSpacing();
-    archive.metadata.geometry_sha256.clear();
-    const auto legacy=core::detail::OriginalJointGrid(archive,&fixture.model).Collect(
-        fixture.model.FindAtomPtr(1)->GetPosition());
-    ASSERT_EQ(legacy.size(),target.GetPostFitPeeling()->samples.size());
-    for (const auto & sample:legacy)
+    auto grid=*result;
+    grid.metadata.grid_size=fixture.map.GetGridSize();
+    grid.metadata.origin=fixture.map.GetOrigin();
+    grid.metadata.grid_spacing=fixture.map.GetGridSpacing();
+    const auto rows=core::detail::OriginalJointGrid(grid).Collect(fixture.model.FindAtomPtr(1)->GetPosition());
+    ASSERT_EQ(rows.size(),target.GetPostFitPeeling()->samples.size());
+    for (const auto & sample:rows)
         EXPECT_EQ(sample.map_value,result->original_observations.at(sample.original_row_index));
-    archive.metadata.geometry_sha256=std::string(64,'a');
-    EXPECT_THROW(core::detail::OriginalJointGrid(archive,&fixture.model),std::invalid_argument);
+    grid.original_observations.clear();
+    EXPECT_THROW(core::detail::OriginalJointGrid{grid},std::invalid_argument);
     EXPECT_TRUE(target.GetPostJointLocalResult());
     EXPECT_EQ(target.GetJointStageEstimate().source.role,FittingRole::OutputTarget);
     const auto halo=AtomLocalPotentialView::For(*fixture.model.FindAtomPtr(2));

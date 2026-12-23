@@ -4,13 +4,9 @@
 #include "data/detail/LocalPotentialEntry.hpp"
 #include "data/detail/ModelAnalysisData.hpp"
 #include "data/io/JointGeometry.hpp"
-#include "utils/domain/FileFingerprint.hpp"
 
-#include <rhbm_gem/core/CommandSystem.hpp>
-#include <rhbm_gem/data/io/ModelMapFileIO.hpp>
 #include <rhbm_gem/data/io/DataRepository.hpp>
 #include <rhbm_gem/data/object/AtomObject.hpp>
-#include <rhbm_gem/data/object/MapObject.hpp>
 #include <rhbm_gem/data/object/ModelAnalysisView.hpp>
 #include <rhbm_gem/data/object/ModelObject.hpp>
 #include <rhbm_gem/utils/domain/Timer.hpp>
@@ -18,7 +14,6 @@
 #include <boost/uuid/random_generator.hpp>
 #include <boost/uuid/uuid_io.hpp>
 #include <limits>
-#include <unordered_set>
 
 namespace rhbm_gem::core::command_internal {
 
@@ -96,70 +91,3 @@ CommandResult ExecutePotentialRhbmCommand(const PotentialRhbmRequest & request)
 }
 
 } // namespace rhbm_gem::core::command_internal
-
-namespace rhbm_gem::core {
-
-void ImportLegacyJoint(const std::filesystem::path & source, const std::string & key,
-    const std::filesystem::path & destination, const std::filesystem::path & model,
-    const std::filesystem::path & map)
-{
-    namespace fs = std::filesystem;
-    DataRepository archive(source, DataRepository::Access::ReadOnly);
-    if (archive.RecordKind(key) != DataRepository::Kind::Legacy || destination.empty() || fs::exists(destination))
-        throw std::invalid_argument("Import requires a v28 source and a new destination file.");
-    const auto old = archive.LoadModel(key);
-    const auto & data = ModelAnalysisData::Of(*old);
-    if (!data.joint_result || !IsQualifiedJointAnalysisResult(*data.joint_result) ||
-        data.joint_result->joint_run_id.empty() || !data.joint_result->metadata.map_normalization)
-        throw std::invalid_argument("Cannot verify an archived Joint endpoint without its run and normalization.");
-    auto joint = *data.joint_result;
-    auto & metadata = joint.metadata;
-    if (!model.empty()) metadata.model_path = fs::absolute(model).string();
-    if (!map.empty()) metadata.map_path = fs::absolute(map).string();
-    if (FileSha256(metadata.model_path) != metadata.model_sha256)
-        throw std::invalid_argument("Archived Joint model SHA-256 mismatch.");
-    auto original = ReadModel(metadata.model_path);
-    if (FileSha256(metadata.model_path) != metadata.model_sha256 ||
-        original->GetNumberOfAtom() != old->GetNumberOfAtom())
-        throw std::invalid_argument("Archived Joint model identity mismatch.");
-
-    // v28 SQL rows were sorted by serial. Restore source order before selecting Output.
-    for (const auto & atom : original->GetAtomList())
-    {
-        const auto * saved = old->FindAtomPtr(atom->GetSerialID());
-        if (!saved || saved->GetPosition() != atom->GetPosition() || saved->GetElement() != atom->GetElement())
-            throw std::invalid_argument("Archived Joint geometry or hydrogen mask mismatch.");
-    }
-    std::unordered_set<int> selected;
-    for (const auto * atom : old->GetSelectedAtoms()) selected.insert(atom->GetSerialID());
-    original->SelectAtoms([&](const AtomObject & atom) { return selected.contains(atom.GetSerialID()); });
-    if (metadata.simulation) original->ApplySimulationMetadata(old->GetResolution());
-    auto density = command_internal::VerifiedMap(metadata, {});
-    const auto problem = BuildJointProblem(*density, *original);
-    command_internal::CheckJointDomain(problem, joint);
-    metadata.geometry_sha256 = JointGeometrySha256(*original);
-    metadata.selection_sha256 = JointSelectionSha256(*original);
-    metadata.support_sha256 = detail::JointSupportSha256(problem);
-    joint.original_observations = problem.OriginalInput().observations;
-
-    auto & target = ModelAnalysisData::Of(*original);
-    for (const auto & [serial, entry] : data.AtomLocalEntries())
-    {
-        if (const auto & peeling = entry->PostFitPeeling())
-            for (const auto & sample : peeling->samples)
-                if (sample.observation.map_value != joint.original_observations.at(sample.observation.original_row_index))
-                    throw std::invalid_argument("Archived Joint observation mismatch.");
-        auto copy = std::make_unique<LocalPotentialEntry>(*entry);
-        copy->ClearPeeling();
-        copy->ClearGroupMemberResult();
-        target.SetAtomLocalEntry(*original->FindAtomPtr(serial), std::move(copy));
-    }
-    joint.contributor_reconstruction.reset();
-    std::erase_if(joint.evidence, [](const JointCheck & check) {
-        return check.name == JointContributorReconstructionEvidenceName;
-    });
-    target.joint_result = std::move(joint);
-    DataRepository(destination).SaveJoint(*original, key);
-}
-
-} // namespace rhbm_gem::core
