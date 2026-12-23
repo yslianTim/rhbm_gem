@@ -649,17 +649,23 @@ RHBMWebEstimateResult rhbm_helper::EstimateWEBFromInformation(
         RHBMWebEstimateResult result;
         const auto basis_size{ static_cast<int>(mu_mdpde.rows()) };
         const auto member_size{ static_cast<int>(information.size()) };
-        result.mu_prior = RHBMParameterVector::Zero(basis_size);
         result.beta_posterior_matrix = RHBMBetaPosteriorMatrix::Zero(basis_size, member_size);
-        result.capital_sigma_posterior_list.reserve(static_cast<std::size_t>(member_size));
         if (member_size == 1)
         {
+            result.mu_prior = RHBMParameterVector::Zero(basis_size);
             result.status = RHBMEstimationStatus::SINGLE_MEMBER;
             return result;
         }
 
-        RHBMParameterVector numerator{ RHBMParameterVector::Zero(basis_size) };
-        RHBMGroupCovarianceMatrix denominator{ RHBMGroupCovarianceMatrix::Zero(basis_size, basis_size) };
+        result.capital_sigma_posterior_list.reserve(static_cast<std::size_t>(member_size));
+        const bool estimate_prior{ member_size > 2 };
+        RHBMParameterVector numerator;
+        RHBMGroupCovarianceMatrix denominator;
+        if (estimate_prior)
+        {
+            numerator.setZero(basis_size);
+            denominator.setZero(basis_size, basis_size);
+        }
         for (std::size_t i = 0; i < static_cast<std::size_t>(member_size); i++)
         {
             const auto & gram_matrix = information.at(i).precision;
@@ -680,20 +686,20 @@ RHBMWebEstimateResult rhbm_helper::EstimateWEBFromInformation(
             result.capital_sigma_posterior_list.emplace_back(capital_sigma_posterior);
             result.beta_posterior_matrix.col(static_cast<Eigen::Index>(i)) =
                 capital_sigma_posterior * (moment_matrix + inv_member_capital_lambda * mu_mdpde);
-            if (member_size > 2)
+            if (estimate_prior)
             {
                 numerator += inv_member_capital_lambda * capital_sigma_posterior * moment_matrix;
                 denominator += inv_member_capital_lambda * capital_sigma_posterior * gram_matrix;
             }
         }
 
-        if (member_size == 2)
+        if (estimate_prior)
         {
-            result.mu_prior = mu_mdpde;
+            result.mu_prior = eigen_helper::GetInverseMatrix(denominator) * numerator;
         }
         else
         {
-            result.mu_prior = eigen_helper::GetInverseMatrix(denominator) * numerator;
+            result.mu_prior = mu_mdpde;
         }
         return result;
     });
