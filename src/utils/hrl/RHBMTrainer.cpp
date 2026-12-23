@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 #include <random>
 #include <stdexcept>
 #include <vector>
@@ -16,15 +17,10 @@ namespace rhbm_gem::rhbm_trainer
 namespace
 {
 
-void ValidateTrainingInputs(
-    std::size_t data_size,
-    std::size_t subset_size,
-    const std::vector<double> & alpha_list)
+void ValidateSubsetSize(std::size_t data_size, std::size_t subset_size)
 {
     numeric_validation::RequirePositive(data_size, "data_size");
-    numeric_validation::RequirePositive(subset_size, "subset_size");
     numeric_validation::RequireAtMost(subset_size, data_size, "subset_size");
-    numeric_validation::RequirePositive(alpha_list.size(), "alpha_list");
 }
 
 void ValidateTrainingBatch(
@@ -42,7 +38,6 @@ void ValidateMemberDataset(const RHBMMemberDataset & dataset)
     eigen_validation::RequireVectorSize(
         dataset.y, dataset.X.rows(), "dataset.y", "dataset shape is inconsistent.");
     eigen_validation::RequireNonEmpty(dataset.X, "dataset.X");
-    numeric_validation::RequirePositive(dataset.X.cols(), "dataset.X column count");
 }
 
 RHBMMemberDataset BuildDatasetSlice(
@@ -121,9 +116,6 @@ Eigen::VectorXd EvaluateAlphaRForDataset(
     const std::vector<double> & alpha_list,
     const RHBMExecutionOptions & options)
 {
-    ValidateMemberDataset(dataset);
-    ValidateTrainingInputs(static_cast<std::size_t>(dataset.y.size()), subset_size, alpha_list);
-
     std::vector<std::vector<int>> data_subset_rows(subset_size);
     const auto total_entry_size{ static_cast<std::size_t>(dataset.y.size()) };
     const auto entries_in_subset_size{ total_entry_size / subset_size + 1 };
@@ -187,24 +179,9 @@ Eigen::VectorXd EvaluateAlphaGForGroup(
     const std::vector<double> & alpha_list,
     const RHBMExecutionOptions & options)
 {
-    ValidateTrainingInputs(beta_list.size(), subset_size, alpha_list);
-
-    const auto data_size_in_half{ beta_list.size() / 2 };
-    std::vector<std::vector<RHBMParameterVector>> data_set_test(subset_size);
-    std::vector<std::vector<RHBMParameterVector>> data_set_training(subset_size);
-    for (std::size_t i = 0; i < subset_size; i++)
-    {
-        data_set_test[i].reserve(data_size_in_half);
-        data_set_training[i].reserve(beta_list.size() - data_size_in_half);
-        std::vector<RHBMParameterVector> shuffled_data{ beta_list };
-        auto generator{ BuildGenerator(options.random_seed, i) };
-        std::shuffle(shuffled_data.begin(), shuffled_data.end(), generator);
-        const auto diff{
-            static_cast<std::vector<RHBMParameterVector>::difference_type>(data_size_in_half)
-        };
-        data_set_test[i].assign(shuffled_data.begin(), shuffled_data.begin() + diff);
-        data_set_training[i].assign(shuffled_data.begin() + diff, shuffled_data.end());
-    }
+    const auto half_size{ static_cast<std::ptrdiff_t>(beta_list.size() / 2) };
+    std::vector<RHBMBetaMatrix> test_matrices(subset_size);
+    std::vector<RHBMBetaMatrix> training_matrices(subset_size);
 
     Eigen::VectorXd error_sum_list{
         Eigen::VectorXd::Zero(static_cast<Eigen::Index>(alpha_list.size()))
@@ -217,17 +194,27 @@ Eigen::VectorXd EvaluateAlphaGForGroup(
         auto mu_error_sum{ 0.0 };
         for (std::size_t i = 0; i < subset_size; i++)
         {
-            const auto beta_matrix_test{
-                rhbm_helper::BuildBetaMatrix(data_set_test.at(i))
-            };
+            // Cache at first use so validation still follows the estimation order.
+            std::vector<RHBMParameterVector> shuffled_data;
+            if (p == 0)
+            {
+                shuffled_data = beta_list;
+                auto generator{ BuildGenerator(options.random_seed, i) };
+                std::shuffle(shuffled_data.begin(), shuffled_data.end(), generator);
+                const auto first{ std::make_move_iterator(shuffled_data.begin()) };
+                test_matrices[i] = rhbm_helper::BuildBetaMatrix({ first, first + half_size });
+            }
             const auto mu_result_test{
-                rhbm_helper::EstimateMuMDPDE(alpha, beta_matrix_test, algorithm_options)
+                rhbm_helper::EstimateMuMDPDE(alpha, test_matrices[i], algorithm_options)
             };
-            const auto beta_matrix_training{
-                rhbm_helper::BuildBetaMatrix(data_set_training.at(i))
-            };
+            if (p == 0)
+            {
+                const auto first{ std::make_move_iterator(shuffled_data.begin() + half_size) };
+                const auto last{ std::make_move_iterator(shuffled_data.end()) };
+                training_matrices[i] = rhbm_helper::BuildBetaMatrix({ first, last });
+            }
             const auto mu_result_training{
-                rhbm_helper::EstimateMuMDPDE(alpha, beta_matrix_training, algorithm_options)
+                rhbm_helper::EstimateMuMDPDE(alpha, training_matrices[i], algorithm_options)
             };
             mu_error_sum += (mu_result_test.mu_mdpde - mu_result_training.mu_mdpde).norm();
         }
@@ -246,8 +233,7 @@ RHBMTrainingResult CrossValidationAlphaR(
     for (const auto & dataset : dataset_list)
     {
         ValidateMemberDataset(dataset);
-        ValidateTrainingInputs(
-            static_cast<std::size_t>(dataset.y.size()), options.subset_size, alpha_grid);
+        ValidateSubsetSize(static_cast<std::size_t>(dataset.y.size()), options.subset_size);
     }
 
     const auto dataset_size{ dataset_list.size() };
@@ -282,7 +268,7 @@ RHBMTrainingResult CrossValidationAlphaG(
     ValidateTrainingBatch(beta_group_list.size(), options.subset_size, alpha_grid);
     for (const auto & beta_list : beta_group_list)
     {
-        ValidateTrainingInputs(beta_list.size(), options.subset_size, alpha_grid);
+        ValidateSubsetSize(beta_list.size(), options.subset_size);
     }
 
     const auto group_size{ beta_group_list.size() };

@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <initializer_list>
 #include <stdexcept>
+#include <string>
 #include <vector>
 
 #include <rhbm_gem/utils/hrl/RHBMTrainer.hpp>
@@ -238,6 +239,29 @@ TEST(RHBMTrainerTest, CrossValidationAlphaGWithSeedIsDeterministic)
     EXPECT_DOUBLE_EQ(first.best_alpha, BestAlphaForErrors(first.alpha_grid, first.error_sum_list));
 }
 
+#ifndef USE_OPENMP
+TEST(RHBMTrainerTest, AlphaGEstimatesTestSplitBeforeCheckingTrainingSplit)
+{
+    auto options{ MakeTrainingOptions(kAlphaMin, kAlphaMax, kAlphaStep, 1) };
+    options.execution_options.random_seed = 7U;
+    options.execution_options.max_iterations = 0;
+
+    // Every split has one valid test vector and two incompatible training vectors.
+    const std::vector<Eigen::VectorXd> group{
+        MakeVector({ 1.0 }), MakeVector({ 1.0, 2.0 }), MakeVector({ 1.0, 2.0, 3.0 })
+    };
+    try
+    {
+        rg::rhbm_trainer::CrossValidationAlphaG({ group }, options);
+        FAIL() << "Expected invalid input to be rejected";
+    }
+    catch (const std::invalid_argument & error)
+    {
+        EXPECT_NE(std::string(error.what()).find("max_iterations"), std::string::npos);
+    }
+}
+#endif
+
 TEST(RHBMTrainerTest, CrossValidationRejectsInvalidInputs)
 {
     const auto dataset{ MakeLinearDataset(1.0) };
@@ -276,8 +300,15 @@ TEST(RHBMTrainerTest, CrossValidationRejectsInvalidInputs)
 TEST(RHBMTrainerTest, CrossValidationAlphaRRejectsInconsistentDatasetShape)
 {
     auto dataset{ MakeLinearDataset(1.0) };
-    dataset.y = rg::RHBMResponseVector::Zero(dataset.X.rows() - 1);
     const auto options{ MakeTrainingOptions(kAlphaMin, kAlphaMax, kAlphaStep, 3) };
+    const rg::RHBMMemberDataset empty_design{
+        rg::RHBMDesignMatrix(dataset.y.size(), 0), dataset.y
+    };
+    EXPECT_THROW(
+        rg::rhbm_trainer::CrossValidationAlphaR({ dataset, empty_design }, options),
+        std::invalid_argument);
+
+    dataset.y = rg::RHBMResponseVector::Zero(dataset.X.rows() - 1);
 
     EXPECT_THROW(
         rg::rhbm_trainer::CrossValidationAlphaR({ dataset }, options),
