@@ -19,6 +19,10 @@ To include residue QScores in `signal`, supply the [qscore](qscore.md) output wi
 
 The `signal` painter uses stored RHBM annotations or verifies the recorded atomic model for direct Joint input. These annotations supply element colors and main-chain sequence plots. Without verified annotations it uses a single unknown-element category and skips sequence plots. Chain, residue and element filters require verified annotations. The default `gaus` painter and the `comparison`, `demo` and `collective` painters require Grouping results from the RHBM database for every supplied key.
 
+### Demo plots
+
+The `demo` painter draws `figure_5.pdf` only when the input list (`-k`) includes PDB `6Z6U` paired with `EMD-11103` and `--ref-group with_charge=KEY` supplies a reference. A reference alone cannot supply the main model. If another configured FSC model is present without the main model, the painter skips figure 5 and still draws the eligible reference plots `figure_2_c2.pdf` and `figure_2_d.pdf`.
+
 ### Signal plots
 
 | PDF prefix | Contents |

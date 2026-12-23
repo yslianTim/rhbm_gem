@@ -107,6 +107,31 @@ void SetPrior(ModelObject & model, GroupKey key, std::vector<int> members,
 }
 
 #ifdef HAVE_ROOT
+ModelObject MakeDemoModel()
+{
+    auto model = MakeGroupModel(MakeJointResult());
+    // Two CA sites for the GLY and PRO markers, then main-chain C, N and O.
+    constexpr std::array residues{Residue::GLY, Residue::PRO, Residue::ALA, Residue::ALA, Residue::ALA};
+    constexpr std::array<std::size_t, 5> spots{0, 0, 1, 2, 3};
+    for (std::size_t i = 0; i < residues.size(); ++i)
+    {
+        auto * atom = model.FindAtomPtr(static_cast<int>(i + 1));
+        atom->SetChainID("A");
+        atom->SetResidue(residues[i]);
+        atom->SetComponentKey(static_cast<ComponentKey>(residues[i]));
+        atom->SetSpot(data_internal::GetMainChainSpot(spots[i]));
+        atom->SetAtomKey(static_cast<AtomKey>(atom->GetSpot()));
+        atom->SetElement(data_internal::GetMainChainElement(spots[i]));
+    }
+    model.EditAnalysis().RebuildAtomGroupsFromSelection();
+    for (const auto * atom : model.GetSelectedAtoms())
+    {
+        const int id = atom->GetSerialID();
+        SetPrior(model, data_internal::GetGroupKey(atom), {id}, GaussianModel3D{2. + id, .5 + .1 * id, 0.});
+    }
+    return model;
+}
+
 int CountPdfPages(const std::filesystem::path & path)
 {
     std::ifstream pdf(path, std::ios::binary);
@@ -115,6 +140,22 @@ int CountPdfPages(const std::filesystem::path & path)
     for (std::string line; std::getline(pdf, line);)
         if (line == "/Type /Page") ++count;
     return count;
+}
+
+TEST(GroupPlotData, DemoWithoutMainModelKeepsReferencePlotsAndSkipsComparison)
+{
+    gROOT->SetBatch(kTRUE);
+    command_test::ScopedTempDir output("demo_missing_main");
+    auto fsc = MakeGroupModel(MakeJointResult());
+    fsc.SetPdbID("8DQV");
+    fsc.SetEmdID("EMD-27661");
+    auto reference = MakeDemoModel();
+    reference.SetPdbID("6Z6U");
+    reference.SetEmdID("EMD-11103");
+    core::PaintDemo({&fsc}, {{"with_charge", {&reference}}}, output.path().string());
+    EXPECT_EQ(CountPdfPages(output.path() / "figure_2_c2.pdf"), 1);
+    EXPECT_EQ(CountPdfPages(output.path() / "figure_2_d.pdf"), 1);
+    EXPECT_FALSE(std::filesystem::exists(output.path() / "figure_5.pdf"));
 }
 #endif
 

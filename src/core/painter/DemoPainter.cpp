@@ -285,11 +285,18 @@ void DemoPainter::Run()
     for (auto & [key, model_list] : m_ref_model_object_list_map)
     {
         if (key != "with_charge") continue;
+        if (!demo_model_object)
+        {
+            Logger::Log(LogLevel::Info, "Skipping figure_5.pdf because the input models do not include 6Z6U / EMD-11103.");
+        }
         for (auto & model : model_list)
         {
             PaintAtomGausMainChainDemoSingle(model, "figure_2_c2.pdf");
             PaintGroupGausMainChainSingle(model, "figure_2_d.pdf");
-            PaintSamplingValueComparisonSingle("figure_5.pdf", demo_model_object, model);
+            if (demo_model_object)
+            {
+                PaintSamplingValueComparisonSingle("figure_5.pdf", demo_model_object, model);
+            }
         }
     }
 }
