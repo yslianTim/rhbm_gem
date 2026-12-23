@@ -160,30 +160,6 @@ public:
             fallback_value, message);
     }
     template <typename Owner, typename FieldType>
-    void RequirePositiveScalar(const Request & request, FieldType Owner::* member)
-    {
-        const auto metadata{ ResolveFieldMetadata(member) };
-        RequireScalar(request.*member, metadata,
-            [](const auto candidate) { return numeric_validation::IsPositive(candidate); },
-            metadata.field_name + " must be positive.");
-    }
-    template <typename Owner, typename FieldType>
-    void RequireFinitePositiveScalar(const Request & request, FieldType Owner::* member)
-    {
-        const auto metadata{ ResolveFieldMetadata(member) };
-        RequireScalar(request.*member, metadata,
-            [](const auto candidate) { return numeric_validation::IsFinitePositive(candidate); },
-            metadata.field_name + " must be a finite positive value.");
-    }
-    template <typename Owner, typename FieldType>
-    void RequireFiniteNonNegativeScalar(const Request & request, FieldType Owner::* member)
-    {
-        const auto metadata{ ResolveFieldMetadata(member) };
-        RequireScalar(request.*member, metadata,
-            [](const auto candidate) { return numeric_validation::IsFiniteNonNegative(candidate); },
-            metadata.field_name + " must be a finite non-negative value.");
-    }
-    template <typename Owner, typename FieldType>
     void RequireEnum(const Request & request, FieldType Owner::* member)
     {
         const auto metadata{ ResolveFieldMetadata(member) };
@@ -299,16 +275,6 @@ private:
         if (is_valid(field)) return;
         field = fallback_value;
         AddPendingIssue(metadata.option_name, LogLevel::Warning, message);
-    }
-    template <typename FieldType, typename Predicate>
-    void RequireScalar(
-        const FieldType & field,
-        const FieldMetadata & metadata,
-        Predicate is_valid,
-        const std::string & message)
-    {
-        if (is_valid(field)) return;
-        AddPendingIssue(metadata.option_name, LogLevel::Error, message);
     }
     void EnsureOutputDirectoryExists(const Request & request)
     {

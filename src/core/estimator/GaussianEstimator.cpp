@@ -1,18 +1,11 @@
 #include "core/estimator/GaussianEstimator.hpp"
 #include "core/estimator/InitialStage.hpp"
-#include "core/estimator/joint_component/Numerics.hpp"
 #include "core/estimator/gaussian_fit/PreparedLocalGaussianFit.hpp"
 
 #include <cstddef>
-#include <string>
 #include <utility>
 #include <vector>
 
-#include <rhbm_gem/data/object/AtomLocalPotentialView.hpp>
-#include <rhbm_gem/data/object/AtomObject.hpp>
-#include <rhbm_gem/data/object/ModelAnalysisEditor.hpp>
-#include <rhbm_gem/data/object/ModelObject.hpp>
-#include <rhbm_gem/utils/domain/Logger.hpp>
 #include <rhbm_gem/utils/hrl/LinearizationService.hpp>
 #include <rhbm_gem/utils/hrl/RHBMHelper.hpp>
 #include <rhbm_gem/utils/hrl/RHBMTrainer.hpp>
@@ -43,56 +36,6 @@ std::vector<double> CollectSampleResponses(const LocalPotentialSampleList & samp
 }
 
 } // namespace
-
-double EvaluateGroupMemberResponseAtDistance(const GroupGaussianMemberResult & member, double distance)
-{
-    const auto & gaussian = member.posterior.GetModel();
-    if (!member.fixed_charge) return gaussian.ResponseAtDistance(distance);
-    const auto charge = joint_component::EvaluateKernel(
-        distance * distance, member.fixed_charge->width, 2.5).charge;
-    return gaussian.SignalAtDistance(distance) + member.fixed_charge->coefficient * charge;
-}
-
-void RunInitialStageLocalFitting(
-    ModelObject & model_object,
-    const FitOptions & options,
-    const std::vector<AtomObject *> & atom_list)
-{
-    const auto selected_atom_size{ atom_list.size() };
-    auto analysis{ model_object.EditAnalysis() };
-    std::vector<LocalGaussianResult> local_results(selected_atom_size);
-    size_t atom_count{ 0 };
-    if (!options.quiet_mode)
-    {
-        Logger::Log(LogLevel::Info,
-            "[InitialStage] Run local atom fitting for " + std::to_string(selected_atom_size) + " atoms.");
-    }
-
-#ifdef USE_OPENMP
-    #pragma omp parallel for num_threads(options.thread_size)
-#endif
-    for (size_t i = 0; i < selected_atom_size; i++)
-    {
-        auto & atom{ *atom_list[i] };
-        local_results[i] = detail::FitInitialStageAtom(atom, options);
-
-        if (!options.quiet_mode)
-        {
-#ifdef USE_OPENMP
-            #pragma omp critical
-#endif
-            {
-                atom_count++;
-                Logger::ProgressPercent(atom_count, selected_atom_size);
-            }
-        }
-    }
-
-    for (size_t i = 0; i < selected_atom_size; i++)
-    {
-        analysis.SetAtomInitialStageGaussianResult(*atom_list[i], std::move(local_results[i]));
-    }
-}
 
 double TrainAlphaR(
     const LocalPotentialSampleList & sample_entries,
@@ -158,32 +101,6 @@ double detail::EstimateInitialStageAlpha(
         if (++count >= kMinimumAlphaRTrainingSampleCount) return TrainAlphaR(samples, options);
     }
     return MakeTrainingOptions(options).alpha_min;
-}
-
-void RunInitialStageLocalAlphaTraining(
-    ModelObject & model_object,
-    const FitOptions & options,
-    const std::vector<AtomObject *> & atom_list)
-{
-    auto analysis{ model_object.EditAnalysis() };
-
-    size_t count{ 0 };
-    if (!options.quiet_mode)
-    {
-        Logger::Log(LogLevel::Info,
-            "[InitialStage] Run local alpha training for " +
-            std::to_string(atom_list.size()) + " atoms.");
-    }
-    for (auto * atom : atom_list)
-    {
-        const auto samples = AtomLocalPotentialView::For(*atom).GetSelectedSamplingEntries();
-        analysis.SetAtomInitialStageAlphaR(*atom, detail::EstimateInitialStageAlpha(samples, options));
-        count++;
-        if (!options.quiet_mode)
-        {
-            Logger::ProgressPercent(count, atom_list.size());
-        }
-    }
 }
 
 } // namespace rhbm_gem::core

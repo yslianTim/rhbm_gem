@@ -5,6 +5,8 @@
 
 #include <vector>
 
+namespace rhbm_gem { class AtomObject; }
+
 namespace rhbm_gem::core::detail {
 #ifdef RHBM_GEM_TEST_INSTRUMENTATION
 inline thread_local std::size_t initial_stage_calls{};
@@ -22,7 +24,6 @@ InitialStageWorkset BuildInitialStageWorkset(ModelObject &, const JointProblem &
 
 double EstimateInitialStageAlpha(const LocalPotentialSampleList &, const FitOptions &);
 void ApplyJointSeedFallback(JointInitialization &);
-LocalGaussianResult FitInitialStageAtom(const AtomObject &, const FitOptions &);
 JointInitialization FitInitialStageFromPreparedSamples(
     ModelObject &, const InitialStageWorkset &, const FitOptions &);
 JointInitialization RunInitialStage(

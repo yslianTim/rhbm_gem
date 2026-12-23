@@ -129,26 +129,6 @@ TEST(MapSamplerTest, SpiralAtomSamplesUseInitialStageMaskAndTricubicResponses)
     EXPECT_TRUE(saw_ownership_only_rejection);
 }
 
-TEST(MapSamplerTest, AtomSamplerDefaultMatchesExplicitFibonacci)
-{
-    auto map{ MakeMapObject() };
-    auto model{ MakeLinearNeighborModel() };
-    const auto * atom{ model->GetAtomList().at(0).get() };
-
-    const auto default_samples{ BuildAtomInterpolatedMapSamples(map, *atom) };
-    const auto explicit_samples{ BuildAtomInterpolatedMapSamples(
-        map, *atom, SphereSamplingMethod::FibonacciDeterministic) };
-
-    ASSERT_EQ(default_samples.size(), explicit_samples.size());
-    for (std::size_t i = 0; i < default_samples.size(); ++i)
-    {
-        EXPECT_EQ(default_samples[i].response, explicit_samples[i].response);
-        EXPECT_EQ(default_samples[i].point.distance, explicit_samples[i].point.distance);
-        EXPECT_EQ(default_samples[i].point.position, explicit_samples[i].point.position);
-        EXPECT_EQ(default_samples[i].point.is_selected, explicit_samples[i].point.is_selected);
-    }
-}
-
 TEST(MapSamplerTest, HydrogenNeighborDoesNotChangeSamplingMask)
 {
     auto map{ MakeMapObject() };
@@ -173,8 +153,9 @@ TEST(MapSamplerTest, HydrogenNeighborDoesNotChangeSamplingMask)
     hydrogen_atoms.emplace_back(std::move(hydrogen_neighbor));
     ModelObject hydrogen_model{ std::move(hydrogen_atoms) };
 
-    const auto baseline{ BuildAtomInterpolatedMapSamples(map, *baseline_model.FindAtomPtr(1)) };
-    const auto with_hydrogen{ BuildAtomInterpolatedMapSamples(map, *hydrogen_model.FindAtomPtr(1)) };
+    constexpr auto method{ SphereSamplingMethod::FibonacciDeterministic };
+    const auto baseline{ BuildAtomInterpolatedMapSamples(map, *baseline_model.FindAtomPtr(1), method) };
+    const auto with_hydrogen{ BuildAtomInterpolatedMapSamples(map, *hydrogen_model.FindAtomPtr(1), method) };
 
     ASSERT_EQ(baseline.size(), with_hydrogen.size());
     for (std::size_t i = 0; i < baseline.size(); ++i)
@@ -209,7 +190,8 @@ TEST(MapSamplerTest, PotentialSamplingWorkflowWritesSamplesToSelectedAtoms)
     RunPotentialSamplingWorkflow(
         map,
         *model,
-        2);
+        model->GetSelectedAtoms(),
+        2, {}, false, SphereSamplingMethod::FibonacciDeterministic);
 
     ASSERT_EQ(2u, model->GetSelectedAtomCount());
     for (const auto * atom : model->GetSelectedAtoms())
@@ -231,7 +213,7 @@ TEST(MapSamplerTest, PotentialSamplingWorkflowUsesExplicitAtomDomain)
         map,
         *model,
         atoms,
-        1);
+        1, {}, false, SphereSamplingMethod::FibonacciDeterministic);
 
     EXPECT_EQ(model->GetSelectedAtoms(), selected);
     EXPECT_FALSE(AtomLocalPotentialView::For(*model->FindAtomPtr(1)).IsAvailable());
@@ -240,7 +222,7 @@ TEST(MapSamplerTest, PotentialSamplingWorkflowUsesExplicitAtomDomain)
     EXPECT_FALSE(sampled_view.GetSamplingEntriesView().empty());
 }
 
-TEST(MapSamplerTest, DefaultSamplingWorkflowPreservesAtomOutputOrderAcrossWorkerCounts)
+TEST(MapSamplerTest, FibonacciSamplingWorkflowPreservesAtomOutputOrderAcrossWorkerCounts)
 {
     auto map{ MakeWorkflowMapObject() };
     auto serial_model{ MakeLinearNeighborModel() };
@@ -259,9 +241,10 @@ TEST(MapSamplerTest, DefaultSamplingWorkflowPreservesAtomOutputOrderAcrossWorker
         four_thread_model->FindAtomPtr(2), four_thread_model->FindAtomPtr(1)
     };
 
-    RunPotentialSamplingWorkflow(map, *serial_model, serial_atoms, 1);
-    RunPotentialSamplingWorkflow(map, *parallel_model, parallel_atoms, 2);
-    RunPotentialSamplingWorkflow(map, *four_thread_model, four_thread_atoms, 4);
+    constexpr auto method{ SphereSamplingMethod::FibonacciDeterministic };
+    RunPotentialSamplingWorkflow(map, *serial_model, serial_atoms, 1, {}, false, method);
+    RunPotentialSamplingWorkflow(map, *parallel_model, parallel_atoms, 2, {}, false, method);
+    RunPotentialSamplingWorkflow(map, *four_thread_model, four_thread_atoms, 4, {}, false, method);
 
     for (const auto serial_id : { 1, 2 })
     {
@@ -295,7 +278,7 @@ TEST(MapSamplerTest, PotentialSamplingProgressLabelAndQuietMode)
     Logger::FinishProgressLine();
     testing::internal::CaptureStdout();
     RunPotentialSamplingWorkflow(map, *model, atoms,
-        1, " Joint sampling");
+        1, " Joint sampling", false, SphereSamplingMethod::FibonacciDeterministic);
     const auto labelled{ testing::internal::GetCapturedStdout() };
     EXPECT_NE(labelled.find("100% Joint sampling"), std::string::npos);
 
@@ -303,7 +286,7 @@ TEST(MapSamplerTest, PotentialSamplingProgressLabelAndQuietMode)
     Logger::FinishProgressLine();
     testing::internal::CaptureStdout();
     RunPotentialSamplingWorkflow(map, *model, atoms,
-        1, " Joint sampling", true);
+        1, " Joint sampling", true, SphereSamplingMethod::FibonacciDeterministic);
     const auto quiet{ testing::internal::GetCapturedStdout() };
     Logger::SetLogLevel(previous_level);
     EXPECT_TRUE(quiet.empty());

@@ -142,13 +142,6 @@ public:
             group.parameter_summary->inference->prior.GetModel() : group.prior.GetModel();
     }
 
-    const GaussianModel3DUncertainty & GetPriorStandardDeviation(GroupKey group_key) const
-    {
-        const auto & group = RequireGroup(group_key);
-        return group.parameter_summary && group.parameter_summary->inference ?
-            group.parameter_summary->inference->prior.GetStandardDeviationModel() : group.prior.GetStandardDeviationModel();
-    }
-
     GaussianModel3DWithUncertainty GetPriorWithUncertainty(GroupKey group_key) const
     {
         const auto & group = RequireGroup(group_key);

@@ -68,7 +68,8 @@ TEST(InitialStageSamplingTest, DefaultExactlyMatchesExplicitInitialStageSampling
     auto map=Map(); auto explicit_sampling=Model(); auto current=Model();
     FitOptions options; options.quiet_mode=true;
     const auto explicit_workset=d::BuildInitialStageWorkset(*explicit_sampling,BuildJointProblem(map,*explicit_sampling));
-    RunPotentialSamplingWorkflow(map,*explicit_sampling,explicit_workset.contributors,1,{},true);
+    RunPotentialSamplingWorkflow(map,*explicit_sampling,explicit_workset.contributors,1,{},true,
+        SphereSamplingMethod::FibonacciDeterministic);
     const auto explicit_init=d::FitInitialStageFromPreparedSamples(*explicit_sampling,explicit_workset,options);
     const auto new_workset=d::BuildInitialStageWorkset(*current,BuildJointProblem(map,*current));
     const auto new_init=d::RunInitialStage(map,*current,new_workset,options);
@@ -135,7 +136,7 @@ TEST(InitialStageSamplingTest, DeterministicAcrossWorkersAndRepeatedRuns)
 TEST(InitialStageSamplingTest, ParallelSamplingFailurePreservesEveryPreviousRawEntry)
 {
     auto model=Model(); auto map=Map(); const auto atoms=model->GetSelectedAtoms();
-    RunPotentialSamplingWorkflow(map,*model,atoms,1,{},true);
+    RunPotentialSamplingWorkflow(map,*model,atoms,1,{},true,SphereSamplingMethod::FibonacciDeterministic);
     std::vector<LocalPotentialSampleList> before;
     for(const auto * atom:atoms) before.push_back(AtomLocalPotentialView::For(*atom).GetSamplingEntriesView());
     AtomObject unattached;
@@ -184,8 +185,8 @@ TEST(InitialStageSamplingTest, SpiralInitializesWidthsAndLeavesQScoreUnchanged)
 {
     auto map=Map(); auto model=Model(); const auto atoms=model->GetSelectedAtoms();
     const auto score=CalculateQScoreForAtom(*atoms[0],map,*model,1.,0.);
-    const auto default_samples=BuildAtomInterpolatedMapSamples(map,*atoms[0]);
     FitOptions options; options.quiet_mode=true;
+    const auto default_samples=BuildAtomInterpolatedMapSamples(map,*atoms[0],options.initial_stage_sampling_method);
     options.initial_stage_sampling_method=SphereSamplingMethod::SpiralDeterministic;
     const auto workset=d::BuildInitialStageWorkset(*model,BuildJointProblem(map,*model));
     const auto initialization=d::RunInitialStage(map,*model,workset,options);

@@ -98,6 +98,13 @@ void CheckReference(const rhbm_gem::MapObject & map,const rhbm_gem::ModelObject 
     double square=0; for(double value:observations) square+=value*value;
     EXPECT_NEAR(problem.ObservationScale(),std::max(1.,std::sqrt(square)),1e-12*problem.ObservationScale());
 }
+double FixedChargePosteriorResponse(const rhbm_gem::GroupGaussianMemberResult & member, double distance)
+{
+    const auto & profile = member.fixed_charge.value();
+    const auto charge = n::EvaluateKernel(distance * distance, profile.width, 2.5).charge;
+    return member.posterior.GetModel().EvaluateAtDistance(distance).signal + profile.coefficient * charge;
+}
+
 void SetExactMapForFixture(joint_partial_test::Fixture & f)
 {
     const auto dims=f.map->GetGridSize();
@@ -1289,15 +1296,6 @@ TEST(JointComponentPartialSelectionTest, GroupPosteriorUsesPostJointLocalInforma
     const auto local_point = first.GetPostJointLocalResult()->fit.mdpde.GetModel().ToVector();
     EXPECT_FALSE(joint_point.isApprox(local_point, 1.0e-10));
     const auto posterior = first.GetGroupMemberResult()->posterior.GetModel().ToVector();
-    const auto evaluateMember = [](const GroupGaussianMemberResult & member, double distance) {
-        EXPECT_TRUE(member.fixed_charge);
-        if (!member.fixed_charge) return;
-        const auto & gaussian = member.posterior.GetModel();
-        const double charge = core::joint_component::EvaluateKernel(
-            distance * distance, member.fixed_charge->width, 2.5).charge;
-        EXPECT_DOUBLE_EQ(core::EvaluateGroupMemberResponseAtDistance(member, distance),
-            gaussian.SignalAtDistance(distance) + member.fixed_charge->coefficient * charge);
-    };
     for (const int id : summary.member_ids)
     {
         const auto member = AtomLocalPotentialView::For(*model.FindAtomPtr(id)).GetGroupMemberResult();
@@ -1310,10 +1308,14 @@ TEST(JointComponentPartialSelectionTest, GroupPosteriorUsesPostJointLocalInforma
         EXPECT_DOUBLE_EQ(member->posterior.GetModel().GetOffset(), 0.0);
         EXPECT_FALSE(member->charge_inferred);
         EXPECT_TRUE(std::isnan(member->posterior.GetStandardDeviationModel().GetOffset()));
-        evaluateMember(*member, 0.0);
-        evaluateMember(*member, 1.2);
-        evaluateMember(*member, 2.5);
-        evaluateMember(*member, 2.6);
+        const auto & joint = *stages.at(id).point;
+        for (const double distance : {0.0, 1.2, 2.5, 2.6})
+        {
+            const double charge = distance <= 2.5
+                ? joint.GetOffset() * joint.EvaluateAtDistance(distance).offset_basis : 0.0;
+            EXPECT_DOUBLE_EQ(FixedChargePosteriorResponse(*member, distance),
+                member->posterior.GetModel().EvaluateAtDistance(distance).signal + charge);
+        }
     }
     EXPECT_NE(first.GetGroupMemberResult()->fixed_charge->width,
         first.GetGroupMemberResult()->posterior.GetModel().GetWidth());
@@ -1414,20 +1416,16 @@ TEST(JointComponentPartialSelectionTest, FixedChargePosteriorEvaluatorUsesJointW
         member.posterior = {rhbm_gem::GaussianModel3D{2.3, posterior_widths[i], 0.0}, {}};
         member.fixed_charge = profiles[i];
         member.charge_inferred = false;
+        const rhbm_gem::GaussianModel3D charge_profile{0.0, profiles[i].width, profiles[i].coefficient};
         for (const double distance : {0.0, 1.2, 2.5, 2.6})
         {
-            const double joint_charge = n::EvaluateKernel(
-                distance * distance, profiles[i].width, 2.5).charge;
-            const double gaussian_only = member.posterior.GetModel().SignalAtDistance(distance);
-            const double reconstructed = core::EvaluateGroupMemberResponseAtDistance(member, distance);
-            const double expected = member.posterior.GetModel().SignalAtDistance(distance) +
-                profiles[i].coefficient * joint_charge;
-            EXPECT_DOUBLE_EQ(reconstructed, expected);
-            if (joint_charge == 0.0 || profiles[i].coefficient == 0.0)
-                EXPECT_DOUBLE_EQ(reconstructed, gaussian_only);
+            const double joint_charge = distance <= 2.5 ? charge_profile.ResponseAtDistance(distance) : 0.0;
+            const double gaussian_only = member.posterior.GetModel().EvaluateAtDistance(distance).signal;
+            const double reconstructed = FixedChargePosteriorResponse(member, distance);
+            EXPECT_DOUBLE_EQ(reconstructed, gaussian_only + joint_charge);
         }
-        const double gaussian_only = member.posterior.GetModel().SignalAtDistance(0.8);
-        const double reconstructed = core::EvaluateGroupMemberResponseAtDistance(member, 0.8);
+        const double gaussian_only = member.posterior.GetModel().EvaluateAtDistance(0.8).signal;
+        const double reconstructed = FixedChargePosteriorResponse(member, 0.8);
         if (profiles[i].coefficient == 0.0)
             EXPECT_DOUBLE_EQ(reconstructed, gaussian_only);
         else
@@ -1439,15 +1437,15 @@ TEST(JointComponentPartialSelectionTest, FixedChargePosteriorEvaluatorUsesJointW
     narrow.posterior = broad.posterior = {rhbm_gem::GaussianModel3D{2.3, 0.48, 0.0}, {}};
     narrow.fixed_charge = rhbm_gem::JointFixedChargeProfile{0.4, 0.42};
     broad.fixed_charge = rhbm_gem::JointFixedChargeProfile{0.4, 0.9};
-    EXPECT_NE(core::EvaluateGroupMemberResponseAtDistance(narrow, 1.2),
-        core::EvaluateGroupMemberResponseAtDistance(broad, 1.2));
-    EXPECT_NE(core::EvaluateGroupMemberResponseAtDistance(narrow, 0.8),
-        narrow.posterior.GetModel().SignalAtDistance(0.8));
-    EXPECT_NE(core::EvaluateGroupMemberResponseAtDistance(broad, 0.8),
-        broad.posterior.GetModel().SignalAtDistance(0.8));
+    EXPECT_NE(FixedChargePosteriorResponse(narrow, 1.2),
+        FixedChargePosteriorResponse(broad, 1.2));
+    EXPECT_NE(FixedChargePosteriorResponse(narrow, 0.8),
+        narrow.posterior.GetModel().EvaluateAtDistance(0.8).signal);
+    EXPECT_NE(FixedChargePosteriorResponse(broad, 0.8),
+        broad.posterior.GetModel().EvaluateAtDistance(0.8).signal);
 }
 
-TEST(JointComponentPartialSelectionTest, ExistingSampleFirstExecutorUsesOnlyTheExplicitWorkset)
+TEST(JointComponentPartialSelectionTest, PreparedSamplesFitOnlyTheExplicitWorkset)
 {
     auto f = joint_partial_test::Make("partial");
     auto editor = f.model->EditAnalysis();
@@ -1455,20 +1453,21 @@ TEST(JointComponentPartialSelectionTest, ExistingSampleFirstExecutorUsesOnlyTheE
     rhbm_gem::LocalGaussianResult seed;
     seed.mdpde = {rhbm_gem::GaussianModel3D{7, .73, 0}, {}};
     editor.SetAtomInitialStageGaussianResult(*f.model->FindAtomPtr(1), seed);
-    seed.mdpde = {rhbm_gem::GaussianModel3D{0, 1, 0}, {}};
-    const auto & halo = *f.model->FindAtomPtr(2);
-    editor.SetAtomInitialStageGaussianResult(halo, seed);
-    editor.SetAtomLocalSamplingEntries(halo, core::BuildAtomInterpolatedMapSamples(*f.map, halo, SphereSamplingMethod::FibonacciDeterministic));
     const auto selected = f.model->GetSelectedAtoms();
-    const std::vector<rhbm_gem::AtomObject *> atoms{f.model->FindAtomPtr(2)};
+    auto & buffer = *f.model->FindAtomPtr(2);
+    editor.SetAtomLocalSamplingEntries(buffer, core::BuildAtomInterpolatedMapSamples(
+        *f.map, buffer, SphereSamplingMethod::FibonacciDeterministic));
+    const core::detail::InitialStageWorkset workset{{&buffer}, {rhbm_gem::FittingRole::BufferTarget}};
     core::FitOptions options; options.quiet_mode = true; options.thread_size = 1;
-    core::RunInitialStageLocalAlphaTraining(*f.model, options, atoms);
-    core::RunInitialStageLocalFitting(*f.model, options, atoms);
+    const auto initialization = core::detail::FitInitialStageFromPreparedSamples(*f.model, workset, options);
+    ASSERT_EQ(initialization.atoms.size(), 1u);
+    EXPECT_EQ(initialization.atoms.front().id, "2");
     EXPECT_EQ(f.model->GetSelectedAtoms(), selected);
     EXPECT_DOUBLE_EQ(rhbm_gem::AtomLocalPotentialView::For(*f.model->FindAtomPtr(1)).GetInitialStageModel().GetWidth(), .73);
-    const auto halo_view = rhbm_gem::AtomLocalPotentialView::For(halo);
-    ASSERT_TRUE(halo_view.HasInitialStageModel());
-    EXPECT_GT(halo_view.GetInitialStageModel().GetAmplitude(), 0.0);
+    const auto buffer_view = rhbm_gem::AtomLocalPotentialView::For(buffer);
+    ASSERT_TRUE(buffer_view.HasInitialStageModel());
+    EXPECT_DOUBLE_EQ(buffer_view.GetInitialStageAlphaR(), initialization.atoms.front().alpha);
+    EXPECT_GT(buffer_view.GetInitialStageModel().GetAmplitude(), 0.0);
 }
 
 TEST(JointComponentPartialSelectionTest, JointInitialStageParallelWorkersPreserveSerialResults)
@@ -1479,7 +1478,7 @@ TEST(JointComponentPartialSelectionTest, JointInitialStageParallelWorkersPreserv
         const auto workset = core::detail::BuildInitialStageWorkset(*fixture.model, problem);
         fixture.model->EditAnalysis().InitializeFromSelection();
         core::RunPotentialSamplingWorkflow(*fixture.map, *fixture.model,
-            workset.contributors, 1, {}, true);
+            workset.contributors, 1, {}, true, SphereSamplingMethod::FibonacciDeterministic);
         core::FitOptions options;
         options.quiet_mode = true;
         options.thread_size = 1;

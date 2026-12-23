@@ -62,14 +62,6 @@ void ApplyJointSeedFallback(JointInitialization & initialization)
         initialization.reason=initialization.valid ? "valid-widths" : "invalid-widths";
 }
 
-LocalGaussianResult FitInitialStageAtom(const AtomObject & atom, const FitOptions & options)
-{
-    const auto view = AtomLocalPotentialView::For(atom);
-    const auto sampling_entries = view.GetSelectedSamplingEntries();
-    return EstimateLocalGaussian(sampling_entries, view.GetInitialStageAlphaR(),
-        options, view.GetInitialStageMDPDE());
-}
-
 JointInitialization FitInitialStageFromPreparedSamples(
     ModelObject & model, const InitialStageWorkset & workset, const FitOptions & options)
 {

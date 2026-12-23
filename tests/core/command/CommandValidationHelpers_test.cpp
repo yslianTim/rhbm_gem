@@ -1,10 +1,8 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
-#include <cmath>
 #include <filesystem>
 #include <fstream>
-#include <limits>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -26,9 +24,6 @@ struct ValidationHelperRequest : CommandRequestBase
     std::filesystem::path optional_path;
     int normalized_count{ 1 };
     PainterType painter{ PainterType::GAUS };
-    double finite_positive_value{ 2.0 };
-    double finite_non_negative_value{ 0.0 };
-    int positive_count{ 1 };
     double command_local_value{ 3.5 };
     int problematic_value{ 1 };
     std::vector<std::string> required_list{ "entry" };
@@ -51,15 +46,6 @@ struct RequestFieldCatalog<ValidationHelperRequest>
             RequestField{ "optional_path", "--optional", "Optional file", &Self::optional_path },
             RequestField{ "normalized_count", "-c,--count", "Count", &Self::normalized_count },
             RequestField{ "painter", "--painter", "Painter choice", &Self::painter },
-            RequestField{ "finite_positive_value", "--finite-positive",
-                "Finite positive value",
-                &Self::finite_positive_value },
-            RequestField{ "finite_non_negative_value", "--finite-non-negative",
-                "Finite non-negative value",
-                &Self::finite_non_negative_value },
-            RequestField{ "positive_count", "--positive-count",
-                "Positive count",
-                &Self::positive_count },
             RequestField{ "command_local_value", "--validated",
                 "Validated value",
                 &Self::command_local_value },
@@ -82,9 +68,6 @@ struct ValidationHelperCommandOptions
     bool validate_optional_path{ false };
     bool validate_count{ false };
     bool validate_painter{ false };
-    bool validate_finite_positive{ false };
-    bool validate_finite_non_negative{ false };
-    bool validate_positive_count{ false };
     bool validate_command_local_value{ false };
     bool validate_required_list{ false };
     bool validate_uncataloged_value{ false };
@@ -126,24 +109,6 @@ public:
 
     PainterType Painter() const { return m_last_request.painter; }
 
-    void SetFinitePositiveValue(double value)
-    {
-        m_configured_request.finite_positive_value = value;
-        m_options.validate_finite_positive = true;
-    }
-
-    void SetFiniteNonNegativeValue(double value)
-    {
-        m_configured_request.finite_non_negative_value = value;
-        m_options.validate_finite_non_negative = true;
-    }
-
-    void SetPositiveCountValue(int value)
-    {
-        m_configured_request.positive_count = value;
-        m_options.validate_positive_count = true;
-    }
-
     void SetCommandLocalValidatedValue(double value)
     {
         m_configured_request.command_local_value = value;
@@ -163,9 +128,6 @@ public:
     }
 
     double CommandLocalValidatedValue() const { return m_last_request.command_local_value; }
-    double FinitePositiveValue() const { return m_last_request.finite_positive_value; }
-    double FiniteNonNegativeValue() const { return m_last_request.finite_non_negative_value; }
-    int PositiveCountValue() const { return m_last_request.positive_count; }
 
     void SetProblematicValue(int value)
     {
@@ -225,33 +187,16 @@ private:
         {
             runner.RequireEnum(request, &ValidationHelperRequest::painter);
         }
-        if (m_options.validate_finite_positive)
-        {
-            runner.RequireFinitePositiveScalar(
-                request,
-                &ValidationHelperRequest::finite_positive_value);
-        }
-        if (m_options.validate_finite_non_negative)
-        {
-            runner.RequireFiniteNonNegativeScalar(
-                request,
-                &ValidationHelperRequest::finite_non_negative_value);
-        }
-        if (m_options.validate_positive_count)
-        {
-            runner.RequirePositiveScalar(
-                request,
-                &ValidationHelperRequest::positive_count);
-        }
         if (m_options.validate_required_list)
         {
             runner.RequireNonEmptyList(request, &ValidationHelperRequest::required_list);
         }
         if (m_options.validate_uncataloged_value)
         {
-            runner.RequirePositiveScalar(
+            runner.NormalizePositiveScalar(
                 request,
-                &ValidationHelperRequest::uncataloged_value);
+                &ValidationHelperRequest::uncataloged_value,
+                1);
         }
         if (m_options.validate_command_local_value && request.command_local_value != 3.5)
         {
@@ -408,80 +353,6 @@ TEST(CommandValidationHelpersTest, ExecuteRequestClearsPriorValidationIssues)
     EXPECT_FALSE(HasDiagnosticForOption(result.issues, "--validated"));
 }
 
-TEST(CommandValidationHelpersTest, FinitePositiveScalarOptionRejectsZeroNegativeNanAndInfinity)
-{
-    const double invalid_values[]{
-        0.0,
-        -1.0,
-        std::numeric_limits<double>::quiet_NaN(),
-        std::numeric_limits<double>::infinity()
-    };
-
-    for (double value : invalid_values)
-    {
-        ValidationHelperCommand command{};
-        command.SetFinitePositiveValue(value);
-
-        const auto result{ command.ExecuteConfiguredRequest() };
-
-        EXPECT_FALSE(result.succeeded);
-        if (std::isnan(value))
-        {
-            EXPECT_TRUE(std::isnan(command.FinitePositiveValue()));
-        }
-        else
-        {
-            EXPECT_DOUBLE_EQ(command.FinitePositiveValue(), value);
-        }
-        EXPECT_TRUE(HasDiagnosticForOption(result.issues, "--finite-positive"));
-        ASSERT_FALSE(result.issues.empty());
-        EXPECT_EQ(result.issues.front().message.find("Using"), std::string::npos);
-    }
-}
-
-TEST(CommandValidationHelpersTest, FiniteNonNegativeScalarOptionRejectsNegativeNanAndInfinity)
-{
-    const double invalid_values[]{
-        -1.0,
-        std::numeric_limits<double>::quiet_NaN(),
-        std::numeric_limits<double>::infinity()
-    };
-
-    for (double value : invalid_values)
-    {
-        ValidationHelperCommand command{};
-        command.SetFiniteNonNegativeValue(value);
-
-        const auto result{ command.ExecuteConfiguredRequest() };
-
-        EXPECT_FALSE(result.succeeded);
-        if (std::isnan(value))
-        {
-            EXPECT_TRUE(std::isnan(command.FiniteNonNegativeValue()));
-        }
-        else
-        {
-            EXPECT_DOUBLE_EQ(command.FiniteNonNegativeValue(), value);
-        }
-        EXPECT_TRUE(HasDiagnosticForOption(result.issues, "--finite-non-negative"));
-        ASSERT_FALSE(result.issues.empty());
-        EXPECT_EQ(result.issues.front().message.find("Using"), std::string::npos);
-    }
-}
-
-TEST(CommandValidationHelpersTest, PositiveScalarOptionRejectsNonPositiveIntegers)
-{
-    ValidationHelperCommand command{};
-
-    command.SetPositiveCountValue(0);
-
-    const auto result{ command.ExecuteConfiguredRequest() };
-
-    EXPECT_FALSE(result.succeeded);
-    EXPECT_EQ(command.PositiveCountValue(), 0);
-    EXPECT_TRUE(HasDiagnosticForOption(result.issues, "--positive-count"));
-}
-
 TEST(CommandValidationHelpersTest, KeepsWarningsAndPrepareErrors)
 {
     ValidationHelperCommand command{};
@@ -512,20 +383,20 @@ TEST(CommandValidationHelpersTest, NonEmptyListUsesCatalogMetadata)
 TEST(CommandValidationHelpersTest, FieldMetadataUsesCliFlagsAsOptionName)
 {
     ValidationHelperCommand command{};
-    command.SetFinitePositiveValue(0.0);
+    command.SetRequiredPath({});
 
     const auto result{ command.ExecuteConfiguredRequest() };
 
     EXPECT_FALSE(result.succeeded);
     ASSERT_EQ(result.issues.size(), 1u);
-    EXPECT_EQ(result.issues.front().option_name, "--finite-positive");
+    EXPECT_EQ(result.issues.front().option_name, "-i,--input");
     EXPECT_EQ(result.issues.front().message.find("Using"), std::string::npos);
 }
 
 TEST(CommandValidationHelpersTest, FieldLevelErrorSkipsPreparedValidation)
 {
     ValidationHelperCommand command{};
-    command.SetPositiveCountValue(0);
+    command.SetRequiredList({});
     command.SetPrepareError(true);
 
     const auto result{ command.ExecuteConfiguredRequest() };
@@ -533,7 +404,7 @@ TEST(CommandValidationHelpersTest, FieldLevelErrorSkipsPreparedValidation)
     EXPECT_FALSE(result.succeeded);
     EXPECT_EQ(command.validate_prepared_count, 0);
     EXPECT_EQ(command.execute_impl_count, 0);
-    EXPECT_TRUE(HasDiagnosticForOption(result.issues, "--positive-count"));
+    EXPECT_TRUE(HasDiagnosticForOption(result.issues, "--required-list"));
     EXPECT_FALSE(HasDiagnosticForOption(result.issues, "request"));
 }
 

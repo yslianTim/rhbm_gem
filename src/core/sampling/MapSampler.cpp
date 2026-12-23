@@ -19,54 +19,16 @@
 #include <rhbm_gem/utils/math/SphereSampler.hpp>
 
 namespace rhbm_gem::core {
-namespace {
-
-LocalPotentialSampleList BuildAtomInterpolatedSamplesFromPoints(
-    const MapObject & map_object,
-    JointGeometryView::Atom atom,
-    SamplingPointList sampling_points)
-{
-    const auto local_position{ atom.GetPosition() };
-    const auto reject_position_list{ atom.NonHydrogenNeighborPositions() };
-    sample_filter::FilterSamplingPointList(sampling_points, local_position, reject_position_list);
-    return detail::BuildInterpolatedSamplingEntries(map_object, sampling_points);
-}
-
-} // namespace
-
-LocalPotentialSampleList BuildAtomInterpolatedMapSamples(
-    const MapObject & map_object,
-    const AtomObject & atom)
-{
-    const JointGeometryView::Atom geometry(atom);
-    return BuildAtomInterpolatedSamplesFromPoints(
-        map_object,
-        geometry,
-        sphere_sampler::GenerateSamplingPointList(geometry.GetPosition()));
-}
-
 LocalPotentialSampleList BuildAtomInterpolatedMapSamples(
     const MapObject & map_object,
     const AtomObject & atom,
     SphereSamplingMethod sampling_method)
 {
     const JointGeometryView::Atom geometry(atom);
-    return BuildAtomInterpolatedSamplesFromPoints(
-        map_object,
-        geometry,
-        sphere_sampler::GenerateSamplingPointList(geometry.GetPosition(), sampling_method));
-}
-
-void RunPotentialSamplingWorkflow(
-    MapObject & map_object,
-    ModelObject & model_object,
-    const std::vector<AtomObject *> & atom_list,
-    int thread_count,
-    std::string_view progress_label,
-    bool quiet_mode)
-{
-    RunPotentialSamplingWorkflow(map_object, model_object, atom_list, thread_count,
-        progress_label, quiet_mode, SphereSamplingMethod::FibonacciDeterministic);
+    const auto local_position{ geometry.GetPosition() };
+    auto sampling_points{ sphere_sampler::GenerateSamplingPointList(local_position, sampling_method) };
+    sample_filter::FilterSamplingPointList(sampling_points, local_position, geometry.NonHydrogenNeighborPositions());
+    return detail::BuildInterpolatedSamplingEntries(map_object, sampling_points);
 }
 
 void RunPotentialSamplingWorkflow(
@@ -108,18 +70,6 @@ void RunPotentialSamplingWorkflow(
         analysis.SetAtomLocalSamplingEntries(
             *atom_list[i], std::move(sampling_entries_by_atom[i]));
     }
-}
-
-void RunPotentialSamplingWorkflow(
-    MapObject & map_object,
-    ModelObject & model_object,
-    int thread_count)
-{
-    RunPotentialSamplingWorkflow(
-        map_object,
-        model_object,
-        model_object.GetSelectedAtoms(),
-        thread_count);
 }
 
 } // namespace rhbm_gem::core

@@ -677,7 +677,7 @@ TEST(DataObjectModelAnalysisTest, GroupPotentialEntryKeepsSingleResultPerGroup)
     EXPECT_DOUBLE_EQ(entry.GetMean(group_key).GetAmplitude(), 2.0);
     EXPECT_DOUBLE_EQ(entry.GetMDPDE(group_key).GetAmplitude(), 2.1);
     EXPECT_DOUBLE_EQ(entry.GetPrior(group_key).GetAmplitude(), 2.2);
-    EXPECT_DOUBLE_EQ(entry.GetPriorStandardDeviation(group_key).GetOffset(), 0.06);
+    EXPECT_DOUBLE_EQ(entry.GetPriorWithUncertainty(group_key).GetStandardDeviationModel().GetOffset(), 0.06);
     EXPECT_DOUBLE_EQ(entry.GetAlphaG(group_key), 0.3);
 
     rg::GroupParameterSummary summary;
@@ -694,7 +694,7 @@ TEST(DataObjectModelAnalysisTest, GroupPotentialEntryKeepsSingleResultPerGroup)
     EXPECT_EQ(entry.GetPrior(group_key).ToVector(),result.prior.GetModel().ToVector());
     EXPECT_EQ(entry.GetPriorWithUncertainty(group_key).GetModel().ToVector(),result.prior.GetModel().ToVector());
     EXPECT_DOUBLE_EQ(*entry.GetParameterSummary(group_key)->descriptive_charge_median,-0.25);
-    EXPECT_TRUE(std::isnan(entry.GetPriorStandardDeviation(group_key).GetOffset()));
+    EXPECT_TRUE(std::isnan(entry.GetPriorWithUncertainty(group_key).GetStandardDeviationModel().GetOffset()));
 }
 
 #ifdef HAVE_ROOT
@@ -723,13 +723,6 @@ TEST(DataObjectModelAnalysisTest, PotentialPlotHistogramsPreserveAvailableGridBi
     auto analysis{ model->EditAnalysis() };
     const auto group_key{ model->GetAnalysisView().CollectAtomGroupKeys().front() };
     rg::PotentialPlotBuilder plot(model.get());
-    const auto counts{ plot.CreateComponentCountHistogram({group_key}) };
-    ASSERT_TRUE(counts);
-    EXPECT_EQ(counts->GetNbinsX(), 1);
-    EXPECT_DOUBLE_EQ(counts->GetBinContent(1), 2.0);
-    EXPECT_DOUBLE_EQ(counts->GetXaxis()->GetXmin(), -0.5);
-    EXPECT_DOUBLE_EQ(counts->GetXaxis()->GetXmax(), 0.5);
-
     auto hist{ plot.CreateDistanceToPeeledResponseHistogram(group_key, 4, 0., 2., 4, -2., 2.) };
     ASSERT_TRUE(hist);
     EXPECT_DOUBLE_EQ(hist->GetEntries(), 0.0);
@@ -766,14 +759,12 @@ TEST(DataObjectModelAnalysisTest, PotentialPlotHistogramsHandleUnavailableEstima
     rg::PotentialPlotBuilder plot(model.get());
     EXPECT_EQ(plot.CreateAtomGausEstimateHistogram(key, 0), nullptr);
     EXPECT_EQ(plot.CreateAtomGausEstimateHistogram(std::numeric_limits<GroupKey>::max(), 0), nullptr);
-    EXPECT_EQ(plot.CreateComponentCountHistogram({}), nullptr);
     const auto empty_key{ static_cast<GroupKey>(key + 1) };
     rg::ModelAnalysisData::Of(*model).AtomGroupEntry().ReserveMembers(empty_key, 0);
     EXPECT_EQ(plot.CreateAtomGausEstimateHistogram(empty_key, 0), nullptr);
     EXPECT_DOUBLE_EQ(plot.CreateDistanceToPeeledResponseHistogram(empty_key)->GetEntries(), 0.);
     EXPECT_EQ(plot.CreateDistanceToPeeledResponseHistogram(std::numeric_limits<GroupKey>::max()), nullptr);
     rg::PotentialPlotBuilder missing(static_cast<rg::ModelObject *>(nullptr));
-    EXPECT_EQ(missing.CreateComponentCountHistogram({key}), nullptr);
     EXPECT_EQ(missing.CreateDistanceToPeeledResponseHistogram(key), nullptr);
 
     rg::LocalStageEstimate joint;
@@ -831,7 +822,7 @@ TEST(DataObjectModelAnalysisTest, PotentialPlotGraphsSkipNonfiniteSamplingCoordi
     model->EditAnalysis().SetAtomLocalSamplingEntries(*atom, {
         {2., SamplingPoint{.1}}, {nan, SamplingPoint{.1}}, {4., SamplingPoint{nan}}});
     rg::PotentialPlotBuilder plot(atom);
-    const auto graph{ plot.CreateDistanceToResponseGraph() };
+    const auto graph{ plot.CreateDistanceToResponseGraph(rg::DistanceResponseSource::AllSampling) };
     ASSERT_TRUE(graph);
     ASSERT_EQ(graph->GetN(), 1);
     EXPECT_DOUBLE_EQ(graph->GetPointX(0), .1);
@@ -1279,8 +1270,6 @@ TEST(DataObjectModelAnalysisTest, AtomLocalPotentialViewSeparatesSamplingAndPeel
             EXPECT_DOUBLE_EQ(graph->GetPointY(static_cast<int>(i)), samples[i].response);
         }
     };
-    expect_graph(builder.CreateDistanceToResponseGraph(), first_entries);
-    expect_graph(builder.CreateDistanceToResponseGraph(rg::DistanceResponseSource::SelectedSampling), first_entries);
     expect_graph(builder.CreateDistanceToResponseGraph(rg::DistanceResponseSource::AllSampling), raw_samples);
     expect_graph(builder.CreateDistanceToResponseGraph(rg::DistanceResponseSource::PeeledObservation), available_entries);
     // Distinct sampling/grid positions and a missing peeled row guard each source.

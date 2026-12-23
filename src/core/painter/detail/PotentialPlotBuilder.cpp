@@ -183,31 +183,6 @@ bool PotentialPlotBuilder::IsAvailableAtomGroupKey(GroupKey group_key) const
     return GetModelView().HasAtomGroup(group_key);
 }
 
-std::unique_ptr<TH1D> PotentialPlotBuilder::CreateComponentCountHistogram(
-    const std::vector<GroupKey> & group_key_list) const
-{
-    if (IsModelObjectAvailable() == false)
-    {
-        return nullptr;
-    }
-    if (group_key_list.empty()) return nullptr;
-    for (const auto group_key : group_key_list)
-    {
-        if (!IsAvailableAtomGroupKey(group_key)) return nullptr;
-    }
-    auto component_size{ static_cast<int>(group_key_list.size()) };
-    auto hist{
-        root_helper::CreateHist1D(
-            "hist_component", "Component Count", component_size, -0.5, component_size - 0.5)
-    };
-    for (size_t i = 0; i < group_key_list.size(); i++)
-    {
-        auto count{ GetModelView().GetAtomObjectList(group_key_list.at(i)).size() };
-        hist->SetBinContent(static_cast<int>(i + 1), static_cast<double>(count));
-    }
-    return hist;
-}
-
 std::unique_ptr<TH1D> PotentialPlotBuilder::CreateAtomGausEstimateHistogram(
     GroupKey group_key, int par_id) const
 {
@@ -460,9 +435,6 @@ std::unique_ptr<TGraphErrors> PotentialPlotBuilder::CreateDistanceToResponseGrap
     const auto view{ GetLocalEntry() };
     switch (source)
     {
-    case DistanceResponseSource::SelectedSampling:
-        append_samples(view.GetSelectedSamplingEntries());
-        break;
     case DistanceResponseSource::AllSampling:
         append_samples(view.GetSamplingEntriesView());
         break;

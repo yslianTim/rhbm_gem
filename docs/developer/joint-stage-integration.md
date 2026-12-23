@@ -29,11 +29,10 @@ strict Ownership and 30° cone exclusions for non-hydrogen neighbors.
 Tricubic interpolation of stored voxel Map Values produces Sampling Values.
 `GetSelectedSamplingEntries()` supplies only selected interpolated samples to
 alpha training and OLS/MDPDE on positive responses within 1 Å.
-Joint contributor initialization reads all stored samples, including excluded
-points, through `GetSamplingEntriesView()` and copies them
-through `SetAtomLocalSamplingEntries()` without changing order or selection flags.
-The internal `RunInitialStageLocalAlphaTraining` and
-`RunInitialStageLocalFitting` take an explicit atom list.
+`RunInitialStage` passes the workset contributors and sampling method to
+`RunPotentialSamplingWorkflow`, which stores all samples in order, including
+excluded points. `FitInitialStageFromPreparedSamples` trains alpha and fits
+only the contributors in that workset, preserving the model's selection.
 InitialStage can sample outside the Joint voxel domain. Raw InitialStage records
 retain their sample coordinates and selection independently of grid results.
 

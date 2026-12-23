@@ -206,7 +206,8 @@ TEST(InitialStageTest, ExactRawSamplingAcrossWorkersAndCrowdedSelection)
         model->EditAnalysis().InitializeFromSelection();
         const auto workset=d::BuildInitialStageWorkset(*model,BuildJointProblem(*map,*model));
         std::vector<LocalPotentialSampleList> serial;
-        RunPotentialSamplingWorkflow(*map,*model,workset.contributors,1,{},true);
+        RunPotentialSamplingWorkflow(*map,*model,workset.contributors,1,{},true,
+            SphereSamplingMethod::FibonacciDeterministic);
         for(const auto * atom:workset.contributors)
         {
             serial.push_back(AtomLocalPotentialView::For(*atom).GetSamplingEntriesView());
