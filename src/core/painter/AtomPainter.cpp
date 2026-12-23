@@ -42,7 +42,6 @@ private:
     void AddModel(ModelObject & data_object);
     void AppendAtomObject(AtomObject & data_object);
     void PaintAtomSamplingDataSummary(const std::string & name);
-    void PaintAtomSamplingDataComparison(const std::string & name);
 };
 
 AtomPainter::AtomPainter(
@@ -90,7 +89,6 @@ void AtomPainter::Run()
     label += ".pdf";
     
     PaintAtomSamplingDataSummary("atom_sampling_data_summary" + label);
-    PaintAtomSamplingDataComparison("atom_sampling_data_comparison" + label);
 }
 
 void AtomPainter::PaintAtomSamplingDataSummary(const std::string & name)
@@ -135,13 +133,6 @@ void AtomPainter::PaintAtomSamplingDataSummary(const std::string & name)
 
     root_helper::PrintCanvasClose(canvas.get(), file_path);
     #endif
-}
-
-void AtomPainter::PaintAtomSamplingDataComparison(const std::string & name)
-{
-    auto file_path{ m_folder_path + name };
-    Logger::Log(LogLevel::Info, "AtomPainter::PaintAtomSamplingDataComparison");
-
 }
 
 } // namespace

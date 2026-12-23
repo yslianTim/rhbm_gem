@@ -1,10 +1,8 @@
 #include <gtest/gtest.h>
 #include "support/JointComponentChecks.hpp"
 #include "support/JointDomainHelpers.hpp"
-#include "support/CommandTestHelpers.hpp"
 #include "core/estimator/joint_component/Problem.hpp"
 #include <algorithm>
-#include <fstream>
 
 namespace {
 namespace p=joint_component_test::matched::joint_component;

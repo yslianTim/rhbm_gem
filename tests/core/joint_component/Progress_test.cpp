@@ -3,7 +3,6 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
-#include <limits>
 #include <memory>
 #include <optional>
 #include <string>
@@ -22,11 +21,9 @@
 #include <rhbm_gem/utils/domain/Logger.hpp>
 
 #include "core/command/detail/MapSimulation.hpp"
-#include "core/command/detail/SimulationGeometry.hpp"
 #include "core/estimator/joint_component/JointCliProgressReporter.hpp"
 #include "core/estimator/joint_component/Problem.hpp"
 #include "core/estimator/joint_component/ResourceWork.hpp"
-#include "support/JointSyntheticWorkload.hpp"
 #include "support/JointComponentChecks.hpp"
 
 namespace {

@@ -70,7 +70,6 @@ INSTANTIATE_TEST_SUITE_P(AtomicNumberPairs, ChemicalDataHelperAtomicNumberTest,
                              ElementAtomicPair{Element::ZINC, 30}));
 
 TEST_F(ChemicalDataHelperTest, InvalidElementReturnsZero) {
-    EXPECT_EQ(0, ChemicalDataHelper::GetAtomicNumber(static_cast<Element>(0)));
     EXPECT_EQ(0, ChemicalDataHelper::GetAtomicNumber(Element::UNK));
 }
 
@@ -116,6 +115,12 @@ TEST_F(ChemicalDataHelperTest, IsStandardAminoAcid) {
 }
 
 TEST_F(ChemicalDataHelperTest, MapsKnownStringsToEnums) {
+    EXPECT_EQ(ChemicalDataHelper::GetSpotFromString("OP1"), Spot::OP1);
+    EXPECT_EQ(ChemicalDataHelper::GetSpotFromString("OP2"), Spot::OP2);
+    EXPECT_EQ(ChemicalDataHelper::GetSpotFromString("OP3"), Spot::OP3);
+    EXPECT_EQ(ChemicalDataHelper::GetLabel(Spot::HH2), "HH2");
+    EXPECT_EQ(ChemicalDataHelper::GetLabel(Spot::HH21), "HH21");
+    EXPECT_EQ(ChemicalDataHelper::GetLabel(Spot::HH22), "HH22");
     EXPECT_EQ(ChemicalDataHelper::GetResidueFromString("ALA"), Residue::ALA);
     EXPECT_EQ(ChemicalDataHelper::GetElementFromString("H"), Element::HYDROGEN);
     EXPECT_EQ(ChemicalDataHelper::GetStructureFromString("BEND"), Structure::BEND);

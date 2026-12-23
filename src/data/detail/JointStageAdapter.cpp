@@ -1,5 +1,4 @@
 #include "JointStageAdapter.hpp"
-#include <algorithm>
 #include <cmath>
 #include <set>
 #include <stdexcept>

@@ -5,15 +5,17 @@
 #include <rhbm_gem/data/object/ModelObject.hpp>
 #include <rhbm_gem/data/object/MapObject.hpp>
 #include <rhbm_gem/utils/domain/ScopeTimer.hpp>
-#include <rhbm_gem/utils/domain/StringHelper.hpp>
 #include <rhbm_gem/utils/domain/Logger.hpp>
 #include <rhbm_gem/utils/math/ElectricPotential.hpp>
 
 #include <algorithm>
 #include <cmath>
 #include <exception>
+#include <iomanip>
 #include <map>
+#include <sstream>
 #include <stdexcept>
+#include <string_view>
 
 #ifdef USE_OPENMP
 #include <omp.h>

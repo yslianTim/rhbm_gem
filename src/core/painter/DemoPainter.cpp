@@ -24,12 +24,10 @@
 #include <TLegend.h>
 #include <TPaveText.h>
 #include <TColor.h>
-#include <TMarker.h>
 #include <TAxis.h>
 #include <TH2.h>
 #include <TF1.h>
 #include <TLine.h>
-#include <TLatex.h>
 #include <TEllipse.h>
 #endif
 

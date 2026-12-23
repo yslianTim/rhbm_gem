@@ -5,7 +5,6 @@
 #include "core/estimator/joint_component/Problem.hpp"
 #include "core/estimator/joint_component/ResourceWork.hpp"
 #include "core/estimator/joint_component/StructuralPartition.hpp"
-#include "core/estimator/joint_component/TargetEvidence.hpp"
 #include "core/estimator/joint_component/JointComponentEstimator.hpp"
 #include <rhbm_gem/utils/domain/Logger.hpp>
 #include <algorithm>

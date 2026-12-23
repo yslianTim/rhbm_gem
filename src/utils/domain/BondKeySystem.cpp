@@ -1,8 +1,9 @@
 #include <rhbm_gem/utils/domain/BondKeySystem.hpp>
 #include <rhbm_gem/utils/domain/GlobalEnumClass.hpp>
 #include <rhbm_gem/utils/domain/ChemicalDataHelper.hpp>
-#include <rhbm_gem/utils/domain/StringHelper.hpp>
 #include <rhbm_gem/utils/domain/Logger.hpp>
+
+#include <limits>
 
 const BondKey BondKeySystem::k_dynamic_base{ 10000 };
 const BondKey BondKeySystem::k_max_key{ std::numeric_limits<BondKey>::max() };
@@ -88,7 +89,6 @@ BondKey BondKeySystem::GetBondKey(
 BondKey BondKeySystem::GetBondKey(
     const std::string & atom_id_1, const std::string & atom_id_2)
 {
-    static std::unordered_map<std::string, int> unknown_bond_id_count_map;
     auto bond_id{ BuildBondIdFromAtomIdPair(atom_id_1, atom_id_2) };
     return GetBondKey(bond_id);
 }

@@ -72,7 +72,6 @@ const std::unordered_map<std::string_view, Element> ChemicalDataHelper::m_elemen
 const std::unordered_map<std::string_view, Spot> ChemicalDataHelper::m_spot_map
 {
     {"P",    Spot::P   }, {"OP1",  Spot::OP1 }, {"OP2",  Spot::OP2 }, {"OP3",  Spot::OP3 },
-    {"OP1",  Spot::OP1 }, {"OP2",  Spot::OP2 }, {"OP3",  Spot::OP3 },
     {"HOP2", Spot::HOP2}, {"HOP3", Spot::HOP3},
     {"C1'",  Spot::C1p }, {"C2'",  Spot::C2p }, {"C3'",  Spot::C3p }, {"C4'",  Spot::C4p },
     {"C5'",  Spot::C5p },
@@ -326,7 +325,6 @@ const std::unordered_map<Spot, std::string> ChemicalDataHelper::m_spot_label_map
     {Spot::HZ,   "HZ"  }, {Spot::HZ1,  "HZ1" }, {Spot::HZ2,  "HZ2" }, {Spot::HZ3,  "HZ3" },
     {Spot::HH2,  "HH2" }, {Spot::HH21, "HH21"}, {Spot::HH22, "HH22"},
     {Spot::HH,   "HH"  }, {Spot::HH11, "HH11"}, {Spot::HH12, "HH12"},
-    {Spot::HH2,  "HH2" }, {Spot::HH21, "HH21"}, {Spot::HH22, "HH22"},
     {Spot::HXT,  "HXT" },
     {Spot::C,    "C"   },
     {Spot::CA,   "CA"  }, {Spot::CB,   "CB"  },

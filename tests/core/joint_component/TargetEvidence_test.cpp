@@ -2,9 +2,7 @@
 #include "core/estimator/joint_component/Problem.hpp"
 #include "core/estimator/joint_component/TargetEvidence.hpp"
 #include <algorithm>
-#include <chrono>
 #include <cmath>
-#include <iostream>
 #include <limits>
 #include <numeric>
 

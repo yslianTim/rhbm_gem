@@ -4,13 +4,10 @@
 
 #ifdef HAVE_ROOT
 
-#include <TAxis.h>
 #include <TCanvas.h>
 #include <TPad.h>
 #include <TF1.h>
-#include <TF2.h>
 #include <TDirectory.h>
-#include <TFrame.h>
 #include <TGaxis.h>
 #include <TGraph.h>
 #include <TGraphErrors.h>
@@ -19,14 +16,9 @@
 #include <TLatex.h>
 #include <TLegend.h>
 #include <TLine.h>
-#include <TMarker.h>
-#include <TPaletteAxis.h>
-#include <TPaveStats.h>
 #include <TPaveText.h>
 #include <TProfile.h>
 #include <TString.h>
-#include <TStyle.h>
-#include <TTree.h>
 #include <TROOT.h>
 
 #include <stdexcept>

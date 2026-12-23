@@ -7,7 +7,6 @@
 #include <rhbm_gem/utils/math/ElectricPotential.hpp>
 #include <rhbm_gem/utils/domain/ChemicalDataHelper.hpp>
 #include <rhbm_gem/utils/domain/GlobalEnumClass.hpp>
-#include <rhbm_gem/utils/domain/Constants.hpp>
 
 namespace
 {

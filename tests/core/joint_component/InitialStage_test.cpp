@@ -4,7 +4,6 @@
 #include "support/CommandTestHelpers.hpp"
 #include "core/estimator/InitialStage.hpp"
 #include "core/estimator/PotentialFittingWorkflow.hpp"
-#include "core/estimator/joint_component/Problem.hpp"
 #include "core/estimator/joint_component/WidthCalibration.hpp"
 #include "data/io/detail/JointResultJson.hpp"
 #include "data/io/detail/StageResultJson.hpp"

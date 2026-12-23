@@ -1,8 +1,9 @@
 #include <rhbm_gem/utils/domain/AtomKeySystem.hpp>
 #include <rhbm_gem/utils/domain/GlobalEnumClass.hpp>
 #include <rhbm_gem/utils/domain/ChemicalDataHelper.hpp>
-#include <rhbm_gem/utils/domain/StringHelper.hpp>
 #include <rhbm_gem/utils/domain/Logger.hpp>
+
+#include <limits>
 
 const AtomKey AtomKeySystem::k_dynamic_base{ 10000 };
 const AtomKey AtomKeySystem::k_max_key{ std::numeric_limits<AtomKey>::max() };

@@ -1,7 +1,6 @@
 #include <rhbm_gem/utils/hrl/LocalPotentialSeries.hpp>
 
 #include <rhbm_gem/utils/math/ArrayHelper.hpp>
-#include <rhbm_gem/utils/math/GaussianModel3D.hpp>
 
 #include <cmath>
 #include <vector>

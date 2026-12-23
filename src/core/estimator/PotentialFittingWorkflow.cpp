@@ -39,7 +39,6 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
-#include <string_view>
 #include <vector>
 
 namespace rhbm_gem::core::detail {

@@ -5,7 +5,6 @@
 #include "core/estimator/joint_component/ActiveSetBoundedLM.hpp"
 #include "core/estimator/joint_component/Problem.hpp"
 #include "core/estimator/joint_component/TiledQR.hpp"
-#include "support/CommandTestHelpers.hpp"
 #include "core/command/detail/SimulationGeometry.hpp"
 #include <rhbm_gem/utils/math/ElectricPotential.hpp>
 #include <limits>

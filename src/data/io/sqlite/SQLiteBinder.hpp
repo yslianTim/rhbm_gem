@@ -50,25 +50,6 @@ struct SQLiteBinder<uint16_t>
     }
 };
 
-template<>
-struct SQLiteBinder<uint32_t>
-{
-    static int Bind(sqlite3_stmt * stmt, int index, uint32_t value)
-    {
-        return sqlite3_bind_int(stmt, index, static_cast<int>(value));
-    }
-};
-
-// int 64-bits specialization
-template<>
-struct SQLiteBinder<int64_t>
-{
-    static int Bind(sqlite3_stmt * stmt, int index, int64_t value)
-    {
-        return sqlite3_bind_int64(stmt, index, value);
-    }
-};
-
 // uint64_t specialization
 template<>
 struct SQLiteBinder<uint64_t>

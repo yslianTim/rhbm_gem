@@ -3,9 +3,6 @@
 #include "core/estimator/joint_component/GaussSeidelBcd.hpp"
 #include "core/estimator/joint_component/Problem.hpp"
 #include <algorithm>
-#include <map>
-#include <numeric>
-#include <set>
 #include <stdexcept>
 #include <cmath>
 #include <stdexcept>

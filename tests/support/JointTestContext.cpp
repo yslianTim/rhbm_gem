@@ -1,6 +1,4 @@
 #include "support/JointTestContext.hpp"
-#include <algorithm>
-#include <limits>
 #include <set>
 #include <stdexcept>
 

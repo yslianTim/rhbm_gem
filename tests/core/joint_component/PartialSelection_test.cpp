@@ -6,7 +6,6 @@
 #include <rhbm_gem/data/object/ModelAnalysisView.hpp>
 #include <algorithm>
 #include <cmath>
-#include <fstream>
 #include <iterator>
 #include <limits>
 #include "support/JointPartialSelection.hpp"
@@ -14,13 +13,11 @@
 #include "support/JointComponentChecks.hpp"
 #include "support/JointSyntheticWorkload.hpp"
 #include "support/DataObjectTestSupport.hpp"
-#include "core/estimator/joint_component/Problem.hpp"
 #include "core/estimator/InitialStage.hpp"
 #include <map>
 #include <numeric>
 #include <utility>
 #include <rhbm_gem/data/io/DataRepository.hpp>
-#include "support/CommandTestHelpers.hpp"
 #include "data/detail/JointStageAdapter.hpp"
 #include "data/detail/PostJointLocalValidation.hpp"
 #include "core/estimator/joint_component/ContributorReconstruction.hpp"
@@ -31,7 +28,6 @@
 #include "data/io/detail/StageResultJson.hpp"
 #include <rhbm_gem/data/object/ModelAnalysisEditor.hpp>
 #include <rhbm_gem/data/object/AtomLocalPotentialView.hpp>
-#include <rhbm_gem/utils/domain/Logger.hpp>
 #include <rhbm_gem/utils/hrl/LinearizationService.hpp>
 #include <set>
 

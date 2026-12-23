@@ -6,7 +6,6 @@
 #include "support/JointTestContext.hpp"
 #include "support/JointDenseReference.hpp"
 #include <rhbm_gem/utils/math/EigenHelper.hpp>
-#include <algorithm>
 
 namespace {
 namespace c=rhbm_gem::core;

@@ -13,7 +13,6 @@
 #include <rhbm_gem/data/object/ModelObject.hpp>
 #include <stdexcept>
 #include <algorithm>
-#include <cmath>
 #include <set>
 #include <utility>
 

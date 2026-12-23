@@ -6,15 +6,12 @@
 #include <rhbm_gem/data/object/BondObject.hpp>
 #include <rhbm_gem/data/object/ChemicalComponentEntry.hpp>
 #include <rhbm_gem/utils/domain/ChemicalDataHelper.hpp>
-#include <rhbm_gem/utils/domain/ComponentHelper.hpp>
 #include <rhbm_gem/utils/domain/FilePathHelper.hpp>
 #include <rhbm_gem/utils/domain/GlobalEnumClass.hpp>
 #include <rhbm_gem/utils/domain/AtomKeySystem.hpp>
 #include <rhbm_gem/utils/domain/KeyPacker.hpp>
 #include <rhbm_gem/utils/domain/StringHelper.hpp>
 #include <rhbm_gem/utils/domain/Logger.hpp>
-#include <rhbm_gem/utils/math/ArrayHelper.hpp>
-#include <rhbm_gem/utils/hrl/LocalPotentialSeries.hpp>
 
 #include "data/detail/AtomClassifier.hpp"
 #include "detail/PotentialPlotBuilder.hpp"
@@ -28,16 +25,13 @@
 #include <TCanvas.h>
 #include <TPad.h>
 #include <TGraphErrors.h>
-#include <TGraph2DErrors.h>
 #include <TLegend.h>
 #include <TPaveText.h>
 #include <TColor.h>
-#include <TMarker.h>
 #include <TAxis.h>
 #include <TH2.h>
 #include <TF1.h>
 #include <TLine.h>
-#include <TH3F.h>
 #include <TH1.h>
 #endif
 

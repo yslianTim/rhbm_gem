@@ -17,7 +17,6 @@
 #include <rhbm_gem/data/object/ModelAnalysisView.hpp>
 #include <rhbm_gem/data/object/ModelObject.hpp>
 #include <rhbm_gem/utils/domain/AtomSelector.hpp>
-#include <rhbm_gem/utils/domain/ChemicalDataHelper.hpp>
 #include "support/DataObjectTestSupport.hpp"
 #include "support/JointPostprocessingTestHelpers.hpp"
 

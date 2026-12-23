@@ -24,11 +24,9 @@
 #include <TLegend.h>
 #include <TPaveText.h>
 #include <TColor.h>
-#include <TMarker.h>
 #include <TAxis.h>
 #include <TH2.h>
 #include <TLatex.h>
-#include <TLine.h>
 #endif
 
 #include <string_view>

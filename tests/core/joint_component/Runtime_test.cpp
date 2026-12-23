@@ -8,17 +8,13 @@
 #include "core/estimator/joint_component/Problem.hpp"
 #include "core/estimator/joint_component/ContributorReconstruction.hpp"
 #include "core/estimator/joint_component/GaussSeidelBcd.hpp"
-#include "core/command/detail/SimulationGeometry.hpp"
 #include "core/command/detail/MapSimulation.hpp"
 #include "support/JointComponentChecks.hpp"
-#include "support/JointRuntimeJson.hpp"
-#include "core/estimator/joint_component/TiledDerivative.hpp"
 #include "support/JointSyntheticWorkload.hpp"
 #include <cmath>
 #include <numeric>
 #include <string_view>
 #include "data/io/detail/JointResultJson.hpp"
-#include <rhbm_gem/utils/math/EigenHelper.hpp>
 
 namespace {
 namespace core=rhbm_gem::core;

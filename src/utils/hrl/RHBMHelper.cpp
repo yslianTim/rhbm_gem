@@ -680,7 +680,6 @@ RHBMWebEstimateResult rhbm_helper::EstimateWEBFromInformation(
         const auto member_size{ static_cast<int>(information.size()) };
         result.mu_prior = RHBMParameterVector::Zero(basis_size);
         result.beta_posterior_matrix = RHBMBetaPosteriorMatrix::Zero(basis_size, member_size);
-        result.capital_sigma_posterior_list.clear();
         result.capital_sigma_posterior_list.reserve(static_cast<std::size_t>(member_size));
         if (member_size == 1)
         {

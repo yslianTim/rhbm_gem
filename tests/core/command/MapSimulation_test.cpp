@@ -8,7 +8,6 @@
 #include <cstdint>
 #include <fstream>
 #include <iterator>
-#include <limits>
 #include <numbers>
 
 #include "support/CommandTestHelpers.hpp"
