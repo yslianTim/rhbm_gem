@@ -5,6 +5,7 @@
 #include <cstring>
 #include <limits>
 #include <sqlite3.h>
+#include <span>
 #include <string>
 #include <stdexcept>
 
@@ -20,6 +21,19 @@ static_assert(
 template<typename T>
 struct SQLiteColumnReader
 {
+};
+
+// Borrowed until the next step/reset of the statement.
+template<>
+struct SQLiteColumnReader<std::span<const std::byte>>
+{
+    static std::span<const std::byte> Get(sqlite3_stmt * stmt, int index)
+    {
+        if (sqlite3_column_type(stmt, index) != SQLITE_BLOB)
+            throw std::invalid_argument("Expected a SQLite BLOB.");
+        const auto * data = static_cast<const std::byte *>(sqlite3_column_blob(stmt, index));
+        return {data, static_cast<std::size_t>(sqlite3_column_bytes(stmt, index))};
+    }
 };
 
 // int 32-bits specialization

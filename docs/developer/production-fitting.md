@@ -1,6 +1,6 @@
 # Production fitting
 
-Potential Analysis runs the Joint Component Estimator. It consumes stored voxel
+`potential_joint` runs the Joint Component Estimator. It consumes stored voxel
 Map Values and atomic geometry. Simulation metadata supplies the model resolution, and a
 simulation request skips map normalization. The fit uses neither simulation
 manifests nor truth parameters.
@@ -17,16 +17,17 @@ manifests nor truth parameters.
    coordinate descent uses constrained A/C variable projection and bounded
    active-set LM for width updates. The stage verifies global practical convergence,
    endpoint feasibility, and independent replay, and records Local Conditioning
-   and Target Point Quality. After qualification it reconstructs Halo profiles
-   and publishes both fitting roles. It peels the Original grid, corrects charge
+   and Target Point Quality. It publishes both fitting roles when qualified
+   and saves initialization and convergence diagnostics in all cases.
+4. **potential_rhbm** verifies the parent, model and map. It computes QScores,
+   reconstructs Halo profiles, peels the Original grid, corrects charge
    and fits Post-Joint Local MDPDE for Output Targets.
-4. **GroupingStage** uses eligible Post-Joint Local results for group alpha
+5. **GroupingStage** uses eligible Post-Joint Local results for group alpha
    training, group MDPDE, and WEB posterior inference.
-5. Save the Joint snapshot and stage records. An unqualified run saves its
-   diagnostics with the corresponding command outcome.
+6. Publish RHBM and its parent snapshot to a separate database.
 
 The CLI and Python use the same public Command API. Installed C++ consumers
-can run Potential Analysis through `CommandSystem.hpp` and `CommandTypes.hpp`.
+can run both commands through `CommandSystem.hpp` and `CommandTypes.hpp`.
 The workflow and standalone Gaussian fitting routines live in the private
 `src/core/estimator/` module. Map sampling and shared interpolation live in
 `src/core/sampling/`.
@@ -47,7 +48,7 @@ provenance. Painter's `DistanceResponseSource` selects `SelectedSampling`
 (the default), `AllSampling`, or `PeeledObservation` with distance as X and
 response as Y.
 
-The [command contract](commands/potential_analysis.md) defines input, selection,
+The [command contract](commands/potential_joint.md) defines input, selection,
 and outcome semantics. [Runtime](joint-component-runtime.md) and
 [Numerics](joint-component-numerics.md) specify the solver and qualification.
 [Stage Integration](joint-stage-integration.md) specifies InitialStage and

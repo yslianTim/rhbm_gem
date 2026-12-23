@@ -29,33 +29,35 @@ Browse runnable examples and helper assets in [`resources/README.md`](/resources
 
 ## Joint component workflow
 
-Potential Analysis uses the Joint Component Estimator (JCE). Buffer Expansion
-can fit one additional atom to recover core observations in the fixed Output
-domain. The user's selection determines the analysis population. Results use
-**SQLite v28**. The repository accepts only the current database schema.
-Certified Fitting Targets contribute their own Joint profiles. Interior width
-and Adequate Local Conditioning qualify those points to donate to Halo reconstruction.
+The former `potential_analysis` workflow now uses two commands. Run
+[`potential_joint`](docs/user/command/potential_joint.md) once to certify
+A, τ and C for the selected non-hydrogen Output atoms and any Buffer target.
+Element prediction and Joint export can use the resulting database directly.
+Run [`potential_rhbm`](docs/user/command/potential_rhbm.md) for QScores,
+Halo reconstruction, peeling, local fitting and group inference.
 
 ```sh
-RHBM-GEM potential_analysis -a model.cif -m map.mrc -d joint.sqlite -k example
-RHBM-GEM result_dump --printer joint -d joint.sqlite -k example -o results
-RHBM-GEM element_prediction -d joint.sqlite -k example -o results
+RHBM-GEM potential_joint -a model.cif -m map.mrc -d joint.sqlite -k example &&
+RHBM-GEM result_dump --printer joint -d joint.sqlite -k example -o results &&
+RHBM-GEM element_prediction -d joint.sqlite -k example -o results &&
+RHBM-GEM potential_rhbm -d joint.sqlite -k example --output-database rhbm.sqlite &&
+RHBM-GEM result_dump --printer gaus -d rhbm.sqlite -k example -o results
 ```
 
-Joint output contains A/tau/C, component availability and runtime convergence.
-The C++/Python `CommandResult.succeeded` field reports whether execution
-completed and the result was saved. Its `outcome` distinguishes initialization
-failure, an unqualified fit, unavailable contributor reconstruction, and a qualified
-fit. CLI exit codes are `1` for execution or saving failure, `2` when Joint
-initialization failed after saving diagnostics, `3` when Joint fitting
-did not qualify after saving diagnostics, `4` when Joint qualified but contributor
-reconstruction was unavailable, and `0` for a qualified Joint fit. See the
-[joint workflow contract](docs/developer/commands/potential_analysis.md#joint-component-workflow)
-for options and JSON/CSV output. JointStage stores the fitted endpoints. Plots, comparisons and Gaussian/outlier dumps use the
-available saved data and preserve missing uncertainty or peeling coverage.
-External Halos use the componentwise median of up to four nearest donors.
-Joint JSON uses schema 28 and Stage JSON uses version 12.
-See [Joint Stage Integration](docs/developer/joint-stage-integration.md).
+RHBM reads the Joint database in read-only mode and writes a separate database.
+It verifies the original map and annotated model before deriving a new run.
+For ambiguous mmCIF input, first run
+`RHBM-GEM-geometry model.cif model.geometry.json` and pass the JSON file to
+`potential_joint -a`.
+
+Both commands return 1 for an input, integrity or storage error. Joint returns
+0 for a certified fit, 2 for saved initialization failure and 3 for saved
+nonconvergence. RHBM returns 0 on completion or 4 when required Halo donors are
+unavailable. C++ and Python expose both `CommandResult.succeeded` and `outcome`.
+New files use SQLite and Joint JSON v29, Stage JSON v13 and RHBM v1.
+See the [Joint contract](docs/developer/commands/potential_joint.md) and
+[RHBM contract](docs/developer/commands/potential_rhbm.md) for API examples and
+verified import of read-only v28 archives.
 
 ## License, Citation, and Third-Party Notices
 

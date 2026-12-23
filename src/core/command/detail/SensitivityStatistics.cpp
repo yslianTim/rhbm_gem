@@ -48,7 +48,7 @@ void WriteRun(std::ostream & out, const SensitivityRun & run, int seed, int step
     const auto & elements = row.per_element;
     out << step / 100. << ',';
     if (seed) out << seed;
-    out << ',' << run.exit_code << ',' << (run.exit_code == 0 || run.exit_code == 4) << ',' << (run.exit_code == 0) << ',';
+    out << ',' << run.exit_code << ',' << (run.exit_code == 0) << ',' << (run.exit_code == 0) << ',';
     CsvString(out, run.reason);
     out << ',' << run.seconds << ',';
     CsvString(out, run.sweeps);
@@ -109,15 +109,17 @@ json::object EvaluateSensitivitySchedule(std::ostream & runs, std::ostream & sum
     for (std::size_t step = 0; step < groups.size(); ++step)
     {
         const auto & group = groups[step];
-        std::size_t qualified{}, available{};
+        std::size_t qualified{}, available{}, legacy_donor_unavailable{};
         for (const auto & run : group)
         {
-            qualified += run.exit_code == 0 || run.exit_code == 4;
+            qualified += run.exit_code == 0;
             available += run.exit_code == 0;
+            legacy_donor_unavailable += run.exit_code == 0 && run.legacy_donor_unavailable;
         }
         const double sigma = static_cast<double>(step) / 100.;
         availability.emplace_back(json::object{{"sigma",sigma},{"planned",group.size()},
-            {"qualified",qualified},{"available",available}});
+            {"qualified",qualified},{"available",available},{"legacy_available",available - legacy_donor_unavailable},
+            {"legacy_donor_unavailable",legacy_donor_unavailable}});
         for (std::size_t scope = 0; scope < scopes.size(); ++scope)
             for (std::size_t chain = 0; chain < chains.size(); ++chain)
             {

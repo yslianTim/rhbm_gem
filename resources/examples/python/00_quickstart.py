@@ -6,7 +6,7 @@
 #
 # Purpose:
 #   Download one example model/map pair (PDB-6Z6U/EMD-11103),
-#   run `potential_analysis`, and then export the estimation results with `result_dump`
+#   run `potential_joint`, and export Joint and qualified RHBM results
 #   through the Python bindings.
 #
 # Audience / Platform:
@@ -18,7 +18,7 @@
 #
 # Inputs / Outputs:
 #   Download and read inputs from `<workdir>/data`.
-#   Write the SQLite database under `<workdir>/data` and generated outputs under `<workdir>`.
+#   Write the SQLite databases under `<workdir>/data` and generated outputs under `<workdir>`.
 #
 # References:
 #   docs/user/getting-started.md (Python Examples)
@@ -34,7 +34,7 @@ import sys
 from pathlib import Path
 from urllib import error, request
 
-import rhbm_gem_module as rgm
+from potential import run_examples
 
 
 DEFAULT_WORKDIR = Path("example_output/python_quickstart")
@@ -45,9 +45,7 @@ MAP_URL = (
 )
 MODEL_NAME = "6Z6U.cif"
 MAP_NAME = "emd_11103_additional.map"
-DATABASE_NAME = "database.sqlite"
 KEY_TAG = "6z6u"
-JOBS = 4
 
 
 def parse_args() -> argparse.Namespace:
@@ -79,21 +77,6 @@ def parse_args() -> argparse.Namespace:
 def resolve_workdir(args: argparse.Namespace) -> Path:
     selected = args.workdir_option or args.work_dir or DEFAULT_WORKDIR
     return selected.resolve()
-
-
-def ensure_execute(result: rgm.CommandResult, step_name: str) -> None:
-    if result.succeeded:
-        return
-
-    details = "\n".join(
-        f"{issue.option_name}: {issue.message}"
-        for issue in result.issues
-    )
-    if not details:
-        details = "(no validation issue details)"
-    raise RuntimeError(
-        f"{step_name} failed.\n{details}"
-    )
 
 
 def require_file(path: Path) -> None:
@@ -145,7 +128,6 @@ def main() -> int:
     args = parse_args()
     workdir = resolve_workdir(args)
     data_dir = workdir / "data"
-    database_path = data_dir / DATABASE_NAME
 
     workdir.mkdir(parents=True, exist_ok=True)
     data_dir.mkdir(parents=True, exist_ok=True)
@@ -154,44 +136,12 @@ def main() -> int:
     print(f"Data directory:    {data_dir}")
     print("")
 
-    print("[1/3] Prepare data")
+    print("Prepare data")
     model_path, map_path = prepare_inputs(data_dir, args.skip_download)
     print(f"  model: {model_path}")
     print(f"  map:   {map_path}")
 
-    print("[2/3] Potential analysis")
-    analysis_request = rgm.PotentialAnalysisRequest()
-    analysis_request.database_path = str(database_path)
-    analysis_request.output_dir = str(workdir)
-    analysis_request.job_count = JOBS
-    analysis_request.model_file_path = str(model_path)
-    analysis_request.map_file_path = str(map_path)
-    analysis_request.saved_key_tag = KEY_TAG
-    ensure_execute(rgm.RunCommand(analysis_request), "RunCommand(PotentialAnalysisRequest)")
-    print(f"  database: {database_path}")
-    print(f"  key tag:  {KEY_TAG}")
-    print(f"  jobs:     {JOBS}")
-
-    print("[3/3] Result dump")
-    dump_request = rgm.ResultDumpRequest()
-    dump_request.database_path = str(database_path)
-    dump_request.output_dir = str(workdir)
-    dump_request.model_key_tag_list = [KEY_TAG]
-    dump_request.printer_choice = rgm.PrinterType.GAUS_ESTIMATES
-    ensure_execute(rgm.RunCommand(dump_request), "RunCommand(ResultDumpRequest)")
-
-    dump_outputs = sorted(path.name for path in workdir.iterdir() if path.is_file())
-    print("  dump outputs:")
-    for name in dump_outputs:
-        print(f"    - {name}")
-
-    print("")
-    print("Quickstart completed successfully.")
-    print(f"Workdir:      {workdir}")
-    print(f"Data dir:     {data_dir}")
-    print(f"Database:     {database_path}")
-    print(f"Result dumps: {workdir}")
-    return 0
+    return run_examples(workdir, [(KEY_TAG, model_path, map_path)])
 
 
 if __name__ == "__main__":

@@ -10,6 +10,7 @@ namespace rhbm_gem::core::command_internal {
 struct SensitivityRun
 {
     int exit_code{};
+    bool legacy_donor_unavailable{};
     std::string reason, sweeps, csv_sha256;
     double seconds{};
     classifier::StratifiedClassificationEvaluation evaluation;

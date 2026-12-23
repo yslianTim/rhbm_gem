@@ -490,11 +490,13 @@ endif()
 if(UNIX)
     find_program(BASH_EXECUTABLE NAMES bash)
     if(BASH_EXECUTABLE)
+        add_dependencies(tests_all rhbm_gem_geometry)
         add_test(
             NAME cli_quickstart_smoke_test
             COMMAND "${BASH_EXECUTABLE}"
                 "${PROJECT_SOURCE_DIR}/tests/integration/cli_quickstart_smoke.sh"
                 "${PROJECT_SOURCE_DIR}"
+                $<TARGET_FILE:rhbm_gem_geometry>
         )
         set_tests_properties(
             cli_quickstart_smoke_test
@@ -537,7 +539,7 @@ if(BUILD_PYTHON_BINDINGS AND TARGET rhbm_gem_module AND DEFINED Python_EXECUTABL
     )
 endif()
 
-foreach(_production_target IN ITEMS rhbm_gem rhbm_gem_cli)
+foreach(_production_target IN ITEMS rhbm_gem rhbm_gem_cli rhbm_gem_geometry)
     get_target_property(_production_sources ${_production_target} SOURCES)
     foreach(_source IN LISTS _production_sources)
         if(_source MATCHES "(^|/)tests/support/")

@@ -1,13 +1,16 @@
 #include <gtest/gtest.h>
 
 #include <filesystem>
+#include <fstream>
 #include <functional>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
 
+#include <rhbm_gem/data/object/ModelAnalysisEditor.hpp>
 #include <rhbm_gem/data/object/ModelObject.hpp>
+#include "data/io/JointGeometry.hpp"
 #include "support/CommandTestHelpers.hpp"
 #include "support/DataObjectTestSupport.hpp"
 
@@ -172,4 +175,103 @@ TEST(DataObjectImportRegressionTest, CifAlternateConformersUseCompleteResidueIde
     EXPECT_DOUBLE_EQ(ligand.GetAlternatePositions().at("B").at(0), 81.0);
     EXPECT_TRUE(model->FindAtomPtr(15)->GetAlternatePositions().empty());
     EXPECT_TRUE(model->FindAtomPtr(16)->GetAlternatePositions().empty());
+}
+
+TEST(DataObjectImportRegressionTest, JointGeometryKeepsOnlyCifCoordinatesAndHydrogenMask)
+{
+    for (const auto * name : {"test_model.cif", "test_model_auth_only.cif", "test_model_alt_b_only.cif",
+                             "test_model_model2_only.cif", "test_model_loop_multiline.cif",
+                             "test_model_auth_seq_alnum_struct_conn.cif"})
+    {
+        SCOPED_TRACE(name);
+        const auto path = command_test::TestDataPath(name);
+        const auto model = rg::ReadModel(path);
+        const auto geometry = rg::ReadJointGeometry(path);
+        ASSERT_EQ(rg::JointGeometrySha256(*geometry), rg::JointGeometrySha256(*model));
+        EXPECT_EQ(geometry->GetNumberOfBond(), 0u);
+        EXPECT_TRUE(geometry->GetComponentKeyList().empty());
+        for (const auto & atom : geometry->GetAtomList())
+        {
+            EXPECT_TRUE(atom->GetAtomID().empty());
+            EXPECT_TRUE(atom->GetComponentID().empty());
+            EXPECT_FALSE(atom->GetSpecialAtomFlag());
+            EXPECT_EQ(atom->GetChainID(), model->FindAtomPtr(atom->GetSerialID())->GetChainID());
+        }
+    }
+}
+
+TEST(DataObjectImportRegressionTest, JointCifManifestRestoresExactConformersAndChecksMovedSource)
+{
+    const command_test::ScopedTempDir dir{"joint_cif_manifest"};
+    const auto original = data_test::CopyFixtureWithNewName(
+        command_test::TestDataPath("test_model_altloc_identity.cif"), dir.path() / "input.cif");
+    const auto manifest = dir.path() / "geometry.json";
+    EXPECT_THROW(rg::ReadJointGeometry(original), std::runtime_error);
+    rg::WriteJointGeometryManifest(original, manifest);
+    const auto moved = dir.path() / "moved.cif";
+    std::filesystem::rename(original, moved);
+    rg::JointAnalysisResult snapshot;
+    auto & metadata = snapshot.metadata;
+    auto geometry = rg::ReadJointGeometry(manifest, &metadata);
+    EXPECT_EQ(metadata.model_path, std::filesystem::absolute(original).string());
+    geometry->SelectAtoms([](const auto & atom) { return atom.GetChainID() == "AA"; });
+    metadata.geometry_sha256 = rg::JointGeometrySha256(*geometry);
+    metadata.selection_sha256 = rg::JointSelectionSha256(*geometry);
+    geometry->EditAnalysis().SetJointResult(std::move(snapshot));
+    EXPECT_THROW(rg::ReadJointAnnotations(*geometry), std::invalid_argument);
+    const auto annotated = rg::ReadJointAnnotations(*geometry, moved);
+    ASSERT_EQ(rg::JointGeometrySha256(*annotated), rg::JointGeometrySha256(*geometry));
+    EXPECT_EQ(rg::JointSelectionSha256(*annotated), rg::JointSelectionSha256(*geometry));
+    EXPECT_EQ(geometry->FindAtomPtr(6)->GetPosition()[0], 31.);
+    EXPECT_EQ(annotated->FindAtomPtr(6)->GetAlternatePositions().at("B")[0], 30.);
+    EXPECT_TRUE(geometry->FindAtomPtr(6)->GetAlternatePositions().empty());
+    std::ofstream(moved, std::ios::app) << "# changed source\n";
+    EXPECT_THROW(rg::ReadJointAnnotations(*geometry, moved), std::invalid_argument);
+    std::fstream corrupt(manifest, std::ios::in | std::ios::out);
+    corrupt.seekp(std::string{"{\"sha256\":\""}.size());
+    corrupt << 'x';
+    corrupt.close();
+    EXPECT_THROW(rg::ReadJointGeometry(manifest), std::runtime_error);
+}
+
+TEST(DataObjectImportRegressionTest, JointPdbPreservesSourceOrderAndDoesNotGuessMissingElements)
+{
+    const command_test::ScopedTempDir dir{"joint_geometry_pdb"};
+    const auto path = dir.path() / "input.pdb";
+    std::ofstream(path)
+        << "ATOM      9  H   ALA A   2      17.443  20.335   1.213  1.00 10.00              \n"
+        << "HETATM    4  O   HOH B   9      14.000  10.000   1.213  1.00 10.00           O  \n"
+        << "ATOM      3  H   ALA A   2      17.443  20.335   1.413  1.00 10.00           H  \n"
+        << "ENDMDL\n"
+        << "ATOM      2  CA  ALA A   2      17.443  20.335   1.213  1.00 10.00           C  \nEND\n";
+    const auto model = rg::ReadModel(path);
+    const auto geometry = rg::ReadJointGeometry(path);
+    ASSERT_EQ(geometry->GetNumberOfAtom(), 3u);
+    EXPECT_EQ(geometry->GetAtomList()[0]->GetSerialID(), 9);
+    EXPECT_EQ(geometry->FindAtomPtr(3)->GetElement(), Element::HYDROGEN);
+    EXPECT_EQ(geometry->FindAtomPtr(9)->GetElement(), Element::UNK);
+    EXPECT_EQ(geometry->FindAtomPtr(4)->GetElement(), Element::UNK);
+    EXPECT_FALSE(geometry->FindAtomPtr(4)->GetSpecialAtomFlag());
+    const auto digest = rg::JointGeometrySha256(*geometry);
+    EXPECT_EQ(digest, rg::JointGeometrySha256(*model));
+    model->FindAtomPtr(4)->SetElement(Element::CARBON);
+    model->FindAtomPtr(4)->SetAtomID("CA");
+    EXPECT_EQ(digest, rg::JointGeometrySha256(*model));
+    model->FindAtomPtr(4)->SetElement(Element::HYDROGEN);
+    EXPECT_NE(digest, rg::JointGeometrySha256(*model));
+    geometry->FindAtomPtr(9)->SetPosition(17.444, 20.335, 1.213);
+    EXPECT_NE(digest, rg::JointGeometrySha256(*geometry));
+}
+
+TEST(DataObjectImportRegressionTest, JointPdbRejectsMissingFixedWidthFields)
+{
+    const command_test::ScopedTempDir dir{"missing_pdb_fields"};
+    const auto path = dir.path() / "input.pdb";
+    const std::string row = "ATOM      9 1HB  ALA A   2      17.443  20.335   1.213  1.00 10.00           C  ";
+    for (const auto start : {6u, 30u, 38u, 46u})
+    {
+        const auto length = start == 6 ? 5u : 8u;
+        std::ofstream(path) << std::string(row).replace(start, length, length, ' ') << '\n';
+        EXPECT_THROW(rg::ReadJointGeometry(path), std::runtime_error);
+    }
 }

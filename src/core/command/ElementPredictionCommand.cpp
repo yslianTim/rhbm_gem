@@ -5,6 +5,7 @@
 #include "core/classifier/ElementClassifier.hpp"
 #include "detail/ClassificationOutput.hpp"
 #include "detail/CoordinateSensitivity.hpp"
+#include "detail/JointAnnotations.hpp"
 
 #include <rhbm_gem/data/io/DataRepository.hpp>
 #include <rhbm_gem/data/object/ModelAnalysisView.hpp>
@@ -107,8 +108,8 @@ CommandResult ExecuteElementPredictionCommand(const ElementPredictionRequest & r
             options.evaluate_labels = true;
             options.job_count = std::min(options.job_count, 4);
         }
-        else if (!options.model_file_path.empty() || !options.map_file_path.empty())
-            run.RequirePrepareCondition(false, "--model and --map require --coordinate-sensitivity.");
+        else if (!options.map_file_path.empty())
+            run.RequirePrepareCondition(false, "Map overrides require --coordinate-sensitivity.");
     }, [&](ElementPredictionRequest options) {
         try
         {
@@ -116,10 +117,22 @@ CommandResult ExecuteElementPredictionCommand(const ElementPredictionRequest & r
             if (!fs::is_regular_file(options.database_path))
                 throw std::invalid_argument("Analysis database must be a regular file.");
             const DataRepository repository(options.database_path, DataRepository::Access::ReadOnly);
-            const auto model = repository.LoadModel(options.model_key_tag);
+            auto model = repository.LoadModel(options.model_key_tag);
             if (model->GetKeyTag() != options.model_key_tag)
                 throw std::invalid_argument("Saved Model key does not match the requested identity.");
             if (options.coordinate_sensitivity) ResolveSensitivityInputs(options, *model);
+            bool annotations_available = true;
+            if (repository.RecordKind(options.model_key_tag) == DataRepository::Kind::Joint)
+            {
+                if (options.evaluate_labels || !options.model_file_path.empty())
+                    model = LoadAnnotatedJoint(*model, options.model_file_path);
+                else
+                    annotations_available = LoadOptionalJointAnnotations(model);
+                if (annotations_available && options.model_file_path.empty())
+                    options.model_file_path = model->GetAnalysisView().GetJointResult()->metadata.model_path;
+            }
+            else if (!options.coordinate_sensitivity && !options.model_file_path.empty())
+                throw std::invalid_argument("--model relocation requires a Joint-only snapshot.");
             ClassificationPublication publication(options, {options.database_path, options.atom_ids_path,
                 options.element_model_file.empty() ? FittedClassificationModel::BundledPath() : options.element_model_file,
                 options.model_file_path, options.map_file_path});
@@ -136,6 +149,8 @@ CommandResult ExecuteElementPredictionCommand(const ElementPredictionRequest & r
                 Logger::Log(LogLevel::Warning, message);
             };
             const bool has_bundled_evidence = classifier.Model().ArtifactSha256() == kClassificationArtifactSha256;
+            if (!annotations_available)
+                warn("No verified annotations. Chain, residue and atom name fields are empty. Supply --model to restore them.");
             const auto & joint = model->GetAnalysisView().GetJointResult();
             if (!joint)
                 warn("No saved Joint result. Prediction requires JCE Own Signal and original map observations.");
@@ -168,7 +183,8 @@ CommandResult ExecuteElementPredictionCommand(const ElementPredictionRequest & r
             const auto metadata = WriteClassificationOutput(publication, options, *model, classifier.Model(), features, predictions, timing, start,
                 std::chrono::duration<double>(model_start - start).count(),
                 std::chrono::duration<double>(index_start - model_start).count(),
-                std::chrono::duration<double>(preparation_start - index_start).count(), inference_seconds, warnings);
+                std::chrono::duration<double>(preparation_start - index_start).count(), inference_seconds, warnings,
+                annotations_available);
             if (options.evaluate_labels) LogClassificationEvaluation(evaluation, classifier.Model().Version());
             if (options.coordinate_sensitivity)
                 RunCoordinateSensitivity(options, publication, *model, classifier, evaluated_targets,

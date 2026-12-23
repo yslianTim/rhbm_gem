@@ -3,6 +3,7 @@
 #include <pybind11/stl/filesystem.h>
 
 #include <rhbm_gem/core/CommandSystem.hpp>
+#include <rhbm_gem/data/io/ModelMapFileIO.hpp>
 
 #include "command/detail/CommandCatalog.hpp"
 #include "command/detail/CommandEnumCatalog.hpp"
@@ -40,7 +41,8 @@ void BindCommandTypes(py::module_ & module)
         .value("COMPLETED", CommandOutcome::Completed)
         .value("JOINT_INITIALIZATION_FAILED", CommandOutcome::JointInitializationFailed)
         .value("JOINT_NOT_CONVERGED", CommandOutcome::JointNotConverged)
-        .value("JOINT_DOWNSTREAM_UNAVAILABLE", CommandOutcome::JointDownstreamUnavailable)
+        .value("RHBM_COMPLETED", CommandOutcome::RhbmCompleted)
+        .value("RHBM_RECONSTRUCTION_UNAVAILABLE", CommandOutcome::RhbmReconstructionUnavailable)
         .value("JOINT_QUALIFIED", CommandOutcome::JointQualified);
 
     auto painter_type{ py::enum_<PainterType>(module, "PainterType") };
@@ -106,4 +108,8 @@ PYBIND11_MODULE(rhbm_gem_module, module)
 {
     rhbm_gem::bindings::BindCommandTypes(module);
     rhbm_gem::bindings::BindCommandSystem(module);
+    module.def("import_legacy_joint", &rhbm_gem::core::ImportLegacyJoint,
+        py::arg("source"), py::arg("key"), py::arg("destination"),
+        py::arg("model") = "", py::arg("map") = "");
+    module.def("write_joint_geometry_manifest", &rhbm_gem::WriteJointGeometryManifest);
 }

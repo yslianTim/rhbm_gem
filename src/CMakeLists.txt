@@ -7,7 +7,8 @@ set(RHBM_GEM_COMMAND_SOURCES
     core/command/MapSimulationCommand.cpp
     core/command/detail/MapSimulation.cpp
     core/command/detail/SimulationManifest.cpp
-    core/command/PotentialAnalysisCommand.cpp
+    core/command/PotentialJointCommand.cpp
+    core/command/PotentialRhbmCommand.cpp
     core/command/ElementPredictionCommand.cpp
     core/command/detail/ClassificationOutput.cpp
     core/command/detail/CoordinateSensitivity.cpp
@@ -49,6 +50,7 @@ target_sources(rhbm_gem PRIVATE
     core/estimator/GroupingStage.cpp
     core/estimator/joint_component/ContributorReconstruction.cpp
     core/estimator/joint_component/PostFitPeeling.cpp
+    core/estimator/joint_component/OriginalJointGrid.cpp
     core/estimator/gaussian_fit/PreparedLocalGaussianFit.cpp
     core/sampling/MapSampler.cpp
     core/estimator/joint_component/PostJointQScore.cpp
@@ -92,6 +94,7 @@ target_sources(rhbm_gem PRIVATE
     data/io/detail/StageResultJson.cpp
     data/io/DataRepository.cpp
     data/io/ModelMapFileIO.cpp
+    data/io/JointGeometry.cpp
     data/io/file/ModelImportState.cpp
     data/object/BondObject.cpp
     data/object/ChemicalComponentEntry.cpp
@@ -199,8 +202,14 @@ target_link_libraries(${MAIN_EXEC_TARGET} PRIVATE
 target_include_directories(${MAIN_EXEC_TARGET} PRIVATE "${PROJECT_BINARY_DIR}")
 rhbm_gem_apply_executable_install_rpath(${MAIN_EXEC_TARGET})
 
+add_executable(rhbm_gem_geometry geometry_main.cpp)
+set_target_properties(rhbm_gem_geometry PROPERTIES OUTPUT_NAME "${PROJECT_DISPLAY_NAME}-geometry")
+target_link_libraries(rhbm_gem_geometry PRIVATE rhbm_gem CompilerFlags)
+rhbm_gem_apply_executable_install_rpath(rhbm_gem_geometry)
+add_dependencies(${MAIN_EXEC_TARGET} rhbm_gem_geometry)
+
 install(
-    TARGETS ${MAIN_EXEC_TARGET}
+    TARGETS ${MAIN_EXEC_TARGET} rhbm_gem_geometry
     RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}"
 )
 

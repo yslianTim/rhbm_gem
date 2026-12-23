@@ -7,6 +7,7 @@
 #include <limits>
 #include <boost/json.hpp>
 #include <rhbm_gem/data/io/JointAnalysisFileIO.hpp>
+#include "data/io/JointGeometry.hpp"
 #include "data/io/detail/JointResultJson.hpp"
 #include "data/io/detail/StageResultJson.hpp"
 #include "core/estimator/PotentialFittingWorkflow.hpp"
@@ -399,6 +400,8 @@ TEST(DataObjectPersistenceTest, LoadModelRestoresSelectionFromPersistedColumns)
     EXPECT_EQ(loaded_model->GetSelectedBondCount(), 1u);
     EXPECT_TRUE(rg::AtomLocalPotentialView::For(
         *loaded_model->FindAtomPtr(atoms.at(1)->GetSerialID())).IsAvailable());
+    data_test::ExecuteSql(database_path, "UPDATE model_atom SET source_ordinal=3 WHERE source_ordinal=1;");
+    EXPECT_THROW(repository.LoadModel("model"), std::invalid_argument);
 }
 
 TEST(DataObjectPersistenceTest, LoadModelThrowsWhenDatabaseKeyIsMissing)
@@ -527,13 +530,111 @@ rg::JointAnalysisResult CurrentJointExample(bool with_halo=true)
 rg::JointAnalysisResult SavedJointExample() { return CurrentJointExample(); }
 }
 
-TEST(DataObjectPersistenceTest, JointCurrentSchemaV28RoundTripsUnqualifiedResult)
+TEST(DataObjectPersistenceTest, JointOnlyKeepsOriginalRowsAndNoAnnotationsOnFailure)
+{
+    const command_test::ScopedTempDir dir{"joint_diagnostics"};
+    const auto path=dir.path()/"joint.sqlite";
+    auto model=data_test::MakeModelWithBond();
+    model->SelectAtoms([](const auto & atom){return atom.GetSerialID()==1;});
+    auto & atom=*model->FindAtomPtr(1);
+    atom.SetElement(Element::CARBON);
+    atom.SetAtomID("CA");
+    auto result=CurrentJointExample();
+    result.joint_run_id="failed-run";
+    result.metadata.geometry_sha256=rg::JointGeometrySha256(*model);
+    result.metadata.selection_sha256=rg::JointSelectionSha256(*model);
+    result.metadata.support_sha256=std::string(64,'d');
+    result.metadata.grid_size={2,1,1};
+    result.metadata.grid_spacing={1,1,1};
+    result.row_ids={"0","1"};
+    result.fitting_row_ids={"0"};
+    result.original_observations={1.0000000000000002,-0.0};
+    result.initialization.data_scope="contributor-local-sampling-may-read-outside-target-domain";
+    auto & initial=result.initialization.atoms.emplace_back();
+    initial.id="1";
+    initial.role=rg::FittingRole::OutputTarget;
+    initial.sample_count=1;
+    auto editor=model->EditAnalysis();
+    rg::LocalStageEstimate estimate;
+    estimate.source.role=initial.role;
+    editor.SetAtomInitialStageEstimate(atom,estimate);
+    editor.SetJointResult(result);
+    rg::DataRepository repository(path);
+    EXPECT_THROW(repository.SaveJoint(*model,"fit"),std::invalid_argument);
+    editor.SetAtomLocalSamplingEntries(atom,{{1.0,{.1,{.1,0,0},true}}});
+    repository.SaveJoint(*model,"fit");
+    EXPECT_EQ(repository.RecordKind("fit"),rg::DataRepository::Kind::Joint);
+    for(const auto * table:{"model_atom","model_component","model_bond","model_rhbm_run"})
+        EXPECT_EQ(data_test::CountRows(path,table),0);
+    auto loaded=repository.LoadModel("fit");
+    EXPECT_TRUE(std::isnan(loaded->GetStandardAverageQScore()));
+    EXPECT_TRUE(std::isnan(loaded->GetReferenceHeight()));
+    EXPECT_TRUE(std::isnan(loaded->GetReferenceOffset()));
+    EXPECT_TRUE(std::isnan(loaded->FindAtomPtr(1)->GetStandardQScore()));
+    EXPECT_EQ(loaded->FindAtomPtr(1)->GetElement(),Element::UNK);
+    EXPECT_TRUE(loaded->FindAtomPtr(1)->GetAtomID().empty());
+    const auto & saved=*loaded->GetAnalysisView().GetJointResult();
+    EXPECT_EQ(saved.joint_run_id,result.joint_run_id);
+    ASSERT_EQ(saved.original_observations,result.original_observations);
+    EXPECT_TRUE(std::signbit(saved.original_observations.back()));
+    EXPECT_THROW(repository.SaveModel(*model,"fit"),std::invalid_argument);
+    EXPECT_THROW(repository.SaveModel(*loaded,"copy"),std::invalid_argument);
+    EXPECT_EQ(data_test::CountRows(path,"model_object","copy"),0);
+    data_test::ExecuteSql(path,"CREATE TRIGGER corrupt_after_insert AFTER INSERT ON model_stage_result "
+        "BEGIN UPDATE model_joint_observation SET values_f64le=zeroblob(16); END;");
+    EXPECT_THROW(repository.SaveJoint(*model,"fit"),std::invalid_argument);
+    data_test::ExecuteSql(path,"DROP TRIGGER corrupt_after_insert;");
+    EXPECT_EQ(repository.LoadModel("fit")->GetAnalysisView().GetJointResult()->original_observations,
+        result.original_observations);
+    data_test::ExecuteSql(path,"INSERT INTO model_chain_map VALUES ('fit',1,0,'A');");
+    EXPECT_THROW(repository.LoadModel("fit"),std::invalid_argument);
+    data_test::ExecuteSql(path,"DELETE FROM model_chain_map WHERE key_tag='fit';");
+    data_test::ExecuteSql(path,"UPDATE model_joint_geometry SET position_x=7 WHERE serial_id=1;");
+    EXPECT_THROW(repository.LoadModel("fit"),std::invalid_argument);
+    repository.SaveJoint(*model,"fit");
+    data_test::ExecuteSql(path,"UPDATE model_joint_observation SET values_f64le=zeroblob(16);");
+    EXPECT_THROW(repository.LoadModel("fit"),std::invalid_argument);
+}
+
+TEST(DataObjectPersistenceTest, LegacySchemaV28OnlyOpensReadOnlyAndDoesNotInventObservations)
+{
+    const command_test::ScopedTempDir dir{"joint_v28"};
+    const auto path=dir.path()/"legacy.sqlite";
+    auto model=data_test::MakeModelWithBond();
+    auto result=CurrentJointExample();
+    model->EditAnalysis().SetJointResult(result);
+    rg::DataRepository(path).SaveModel(*model,"legacy");
+    auto joint=boost::json::parse(rg::joint_result_io::Encode(result)).as_object();
+    joint["schema_version"]=28;
+    joint.erase("joint_run_id");
+    for(const auto * key:{"geometry_sha256","selection_sha256","support_sha256"})
+        joint.at("metadata").as_object().erase(key);
+    data_test::ExecuteSqlWithForeignKeysOff(path,
+        "ALTER TABLE model_object DROP COLUMN record_kind;"
+        "ALTER TABLE model_object DROP COLUMN rhbm_run_id;"
+        "ALTER TABLE model_object DROP COLUMN payload_sha256;"
+        "ALTER TABLE model_atom DROP COLUMN source_ordinal;"
+        "ALTER TABLE model_atom DROP COLUMN residue;"
+        "DROP TABLE model_joint_geometry; DROP TABLE model_joint_observation; DROP TABLE model_rhbm_run;"
+        "UPDATE model_stage_result SET result_json=replace(result_json,'\"version\":13','\"version\":12');"
+        "UPDATE model_joint_result SET result_json='"+boost::json::serialize(joint)+"';"
+        "PRAGMA user_version=28;");
+    EXPECT_THROW((void)rg::DataRepository(path),std::runtime_error);
+    const rg::DataRepository legacy(path,rg::DataRepository::Access::ReadOnly);
+    EXPECT_EQ(legacy.RecordKind("legacy"),rg::DataRepository::Kind::Legacy);
+    const auto saved=legacy.LoadModel("legacy");
+    ASSERT_TRUE(saved->GetAnalysisView().GetJointResult());
+    EXPECT_TRUE(saved->GetAnalysisView().GetJointResult()->original_observations.empty());
+    EXPECT_EQ(data_test::GetUserVersion(path),28);
+}
+
+TEST(DataObjectPersistenceTest, JointCurrentSchemaV29RoundTripsUnqualifiedResult)
 {
     namespace io=rg::joint_result_io;
     const auto result=CurrentJointExample();
     const auto encoded=io::Encode(result);
     const auto object=boost::json::parse(encoded).as_object();
-    EXPECT_EQ(boost::json::value_to<int>(object.at("schema_version")),28);
+    EXPECT_EQ(boost::json::value_to<int>(object.at("schema_version")),29);
     for(const auto key:{"fixed_halos","layout","legacy_global_rank_evidence","ranks"})
         EXPECT_FALSE(object.contains(key));
     EXPECT_FALSE(object.at("costs").as_object().contains("search_reference_seconds"));
@@ -557,12 +658,12 @@ TEST(DataObjectPersistenceTest, JointCurrentSchemaV28RoundTripsUnqualifiedResult
     EXPECT_EQ(decoded.metadata.solver->bcd_local_search,rg::BcdBoundedLocalSearchName);
 }
 
-TEST(DataObjectPersistenceTest, JointCurrentSchemaV28RejectsOtherVersionsAndRetiredFields)
+TEST(DataObjectPersistenceTest, JointCurrentSchemaV29RejectsOtherVersionsAndRetiredFields)
 {
     namespace io=rg::joint_result_io;
     const auto encoded=io::Encode(CurrentJointExample());
     const auto current=boost::json::parse(encoded).as_object();
-    for(const int version:{2,3,18,19,20,21,22,23,24,25,26,27,99})
+    for(const int version:{2,3,18,19,20,21,22,23,24,25,26,27,28,99})
     {
         auto unsupported=current;
         unsupported["schema_version"]=version;
@@ -585,7 +686,7 @@ TEST(DataObjectPersistenceTest, JointCurrentSchemaV28RejectsOtherVersionsAndReti
     EXPECT_THROW(io::Decode(boost::json::serialize(retired)),std::invalid_argument);
 }
 
-TEST(DataObjectPersistenceTest, JointCurrentSchemaV28RejectsRetiredWidthCalibrationPolicy)
+TEST(DataObjectPersistenceTest, JointCurrentSchemaV29RejectsRetiredWidthCalibrationPolicy)
 {
     namespace io=rg::joint_result_io;
     auto current=boost::json::parse(io::Encode(CurrentJointExample())).as_object();
@@ -598,7 +699,7 @@ TEST(DataObjectPersistenceTest, JointCurrentSchemaV28RejectsRetiredWidthCalibrat
     EXPECT_THROW(io::Decode(boost::json::serialize(current)),std::invalid_argument);
 }
 
-TEST(DataObjectPersistenceTest, JointCurrentSchemaV28UsesTauAndInitialStageKeys)
+TEST(DataObjectPersistenceTest, JointCurrentSchemaV29UsesTauAndInitialStageKeys)
 {
     namespace io=rg::joint_result_io;
     auto result=CurrentJointExample();
@@ -668,7 +769,7 @@ TEST(DataObjectPersistenceTest, JointCurrentSchemaV28UsesTauAndInitialStageKeys)
     EXPECT_THROW(io::Decode(boost::json::serialize(old_units)),std::invalid_argument);
 }
 
-TEST(DataObjectPersistenceTest, JointCurrentSchemaV28RoundTripsQualifiedTargetWithoutHalo)
+TEST(DataObjectPersistenceTest, JointCurrentSchemaV29RoundTripsQualifiedTargetWithoutHalo)
 {
     namespace io=rg::joint_result_io;
     auto result=CurrentJointExample(false);
@@ -702,7 +803,7 @@ TEST(DataObjectPersistenceTest, JointCurrentSchemaV28RoundTripsQualifiedTargetWi
     EXPECT_FALSE(rg::HasUnavailableJointContributorReconstruction(direct));
 }
 
-TEST(DataObjectPersistenceTest, JointCurrentSchemaV28RoundTripsGeometryLocalHaloMedian)
+TEST(DataObjectPersistenceTest, JointCurrentSchemaV29RoundTripsGeometryLocalHaloMedian)
 {
     namespace io=rg::joint_result_io;
     auto result=CurrentJointExample();
@@ -724,6 +825,15 @@ TEST(DataObjectPersistenceTest, JointCurrentSchemaV28RoundTripsGeometryLocalHalo
     result.target_evidence->checks.front().scope=rg::JointEvidenceScope::AssembledGlobal;
     rg::JointContributorReconstructionSnapshot snapshot;
     snapshot.joint_run_id="deterministic-run";
+    result.joint_run_id=snapshot.joint_run_id;
+    const auto parent=io::Decode(io::Encode(result));
+    ASSERT_TRUE(rg::IsQualifiedJointAnalysisResult(parent));
+    EXPECT_FALSE(parent.contributor_reconstruction);
+    auto model=data_test::MakeModelWithBond();
+    model->EditAnalysis().ApplyJointResult(parent,parent.joint_run_id);
+    auto stage=boost::json::parse(rg::stage_result_io::Encode(*model));
+    stage.at("atoms").as_array().front().at("joint").at("source").at("run")="different-run";
+    EXPECT_THROW(rg::stage_result_io::Decode(*model,boost::json::serialize(stage)),std::invalid_argument);
     snapshot.qualified_donor_count=1;
     rg::JointContributorReplacement halo;
     halo.contributor_index=1;
@@ -790,7 +900,7 @@ TEST(DataObjectPersistenceTest, JointCurrentSchemaV28RoundTripsGeometryLocalHalo
 
 }
 
-TEST(DataObjectPersistenceTest, JointCurrentSchemaV28PreservesUnavailableAndNullableDiagnostics)
+TEST(DataObjectPersistenceTest, JointCurrentSchemaV29PreservesUnavailableAndNullableDiagnostics)
 {
     namespace io=rg::joint_result_io;
     auto unavailable=CurrentJointExample();
@@ -830,7 +940,7 @@ TEST(DataObjectPersistenceTest, JointCurrentSchemaV28PreservesUnavailableAndNull
     EXPECT_FALSE(round_trip.initialization.atoms.front().initial_stage_recovery);
 }
 
-TEST(DataObjectPersistenceTest, JointCurrentSchemaV28RejectsRetiredDiagnosticsAndOldTargetContract)
+TEST(DataObjectPersistenceTest, JointCurrentSchemaV29RejectsRetiredDiagnosticsAndOldTargetContract)
 {
     namespace io=rg::joint_result_io;
     const auto current=boost::json::parse(io::Encode(CurrentJointExample())).as_object();
@@ -1178,7 +1288,7 @@ TEST(DataObjectPersistenceTest, UncertifiedCandidateDiagnosticsRoundTripWithoutE
     component.candidate_diagnostic=candidate;
 
     const auto json=boost::json::parse(io::Encode(record));
-    EXPECT_EQ(json.at("schema_version").as_int64(),28);
+    EXPECT_EQ(json.at("schema_version").as_int64(),29);
     const auto & saved_candidate=json.at("components").as_array()[0].at("candidate_diagnostic");
     EXPECT_EQ(saved_candidate.at("candidate_status").as_string(),"uncertified");
     EXPECT_EQ(saved_candidate.at("convergence_criteria_id").as_string(),"practical-v2");
@@ -1368,10 +1478,11 @@ TEST(DataObjectPersistenceTest, JointSelectionMetadataValidationAndCsvRoles)
     EXPECT_TRUE(line.ends_with(",SelectionRole,Parameterization,ContributionGroupID,TargetRuntimeConvergence,PointQuality,ReconstructionSource,ReconstructionA,ReconstructionTau,ReconstructionC"));
     std::getline(csv,line);
     EXPECT_EQ(std::count(line.begin(),line.end(),','),column_count);
-    EXPECT_TRUE(line.ends_with(",output-target,JointEstimated,\"\",failed,Unavailable,,,,"));
+    EXPECT_TRUE(line.ends_with(",output-target,FittingTargetUnestimated,\"\",failed,Unavailable,,,,"));
+    EXPECT_NE(line.find(",,,,0,"),std::string::npos);
     std::getline(csv,line);
     EXPECT_EQ(std::count(line.begin(),line.end(),','),column_count);
-    EXPECT_TRUE(line.ends_with(",external-halo,HaloReconstructionUnavailable,\"\",not-run,NotApplicable,,,,"));
+    EXPECT_TRUE(line.ends_with(",external-halo,HaloReconstructionNotRun,\"\",not-run,NotApplicable,,,,"));
     auto raw=saved; raw.selection_domain.reset();
     EXPECT_THROW(rg::WriteJointAnalysisResult(raw,dir.path()/"raw.json",dir.path()/"raw.csv"),std::invalid_argument);
 }
@@ -1403,7 +1514,7 @@ TEST(DataObjectPersistenceTest, JointNeutralRoundTripPreservesCurrentJointAndSta
     EXPECT_FALSE(data_test::HasTable(dir.path()/"result.sqlite","model_atom_local_potential"));
 }
 
-TEST(DataObjectPersistenceTest, StageResultJsonV12OnlyAcceptsCurrentRoundTrip)
+TEST(DataObjectPersistenceTest, StageResultJsonV13OnlyAcceptsCurrentRoundTrip)
 {
     auto model=data_test::MakeModelWithBond();
     model->SelectAllAtoms();
@@ -1413,7 +1524,7 @@ TEST(DataObjectPersistenceTest, StageResultJsonV12OnlyAcceptsCurrentRoundTrip)
     initial.source.fixed_from_initial_stage=true;
     editor.SetAtomInitialStageEstimate(*model->FindAtomPtr(1),initial);
     const auto encoded=rg::stage_result_io::Encode(*model);
-    EXPECT_EQ(boost::json::parse(encoded).at("version").as_int64(),12);
+    EXPECT_EQ(boost::json::parse(encoded).at("version").as_int64(),13);
 
     auto restored=data_test::MakeModelWithBond();
     restored->SelectAllAtoms();
@@ -1423,7 +1534,7 @@ TEST(DataObjectPersistenceTest, StageResultJsonV12OnlyAcceptsCurrentRoundTrip)
     EXPECT_TRUE(rg::AtomLocalPotentialView::For(*restored->FindAtomPtr(1))
         .GetInitialStageEstimate().source.fixed_from_initial_stage);
 
-    for(const int version:{1,2,3,4,5,6,7,8,9,10,11,13})
+    for(const int version:{1,2,3,4,5,6,7,8,9,10,11,12,14})
     {
         auto old=boost::json::parse(encoded).as_object();
         old["version"]=version;
@@ -1508,7 +1619,7 @@ TEST(DataObjectPersistenceTest, CanonicalNativeDiagnosticsAndMissingStatesRoundT
     EXPECT_DOUBLE_EQ(loaded->GetAnalysisView().GetAtomAlphaG(group),.87);
     EXPECT_FALSE(actual.fit_result); ASSERT_TRUE(actual.diagnostics); EXPECT_EQ(actual.diagnostics->iterations.iterations,17);
     EXPECT_EQ(actual.diagnostics->refinement->relative_coordinate_difference,fit.refinement->relative_coordinate_difference);
-    const auto document=boost::json::parse(expected).as_object(); EXPECT_EQ(document.at("version").as_int64(),12);
+    const auto document=boost::json::parse(expected).as_object(); EXPECT_EQ(document.at("version").as_int64(),13);
     EXPECT_FALSE(loaded->GetAnalysisView().GetJointResult());
 }
 

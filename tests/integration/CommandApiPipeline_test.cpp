@@ -3,6 +3,9 @@
 
 #include <algorithm>
 #include <cmath>
+#include <bit>
+#include <cstdint>
+#include <rhbm_gem/core/QScoreHelper.hpp>
 #include <filesystem>
 #include <fstream>
 #include <string>
@@ -14,10 +17,13 @@
 #include <rhbm_gem/core/CommandSystem.hpp>
 #include "core/estimator/joint_component/JointComponentEstimator.hpp"
 #include "core/estimator/PotentialFittingWorkflow.hpp"
+#include "core/estimator/InitialStage.hpp"
 #include "core/features/RobustShellContrast.hpp"
 #include <rhbm_gem/data/io/ModelMapFileIO.hpp>
 #include <rhbm_gem/data/object/MapObject.hpp>
+#include "data/detail/ModelAnalysisData.hpp"
 #include "data/io/detail/JointResultJson.hpp"
+#include "data/io/sqlite/SQLiteWrapper.hpp"
 #include <rhbm_gem/data/io/DataRepository.hpp>
 #include <rhbm_gem/data/object/AtomObject.hpp>
 #include <rhbm_gem/data/object/ModelAnalysisEditor.hpp>
@@ -91,6 +97,7 @@ void ExpectJointNumericalResultPreserved(
 {
     auto comparable_before=before;
     comparable_before.metadata=after.metadata;
+    comparable_before.joint_run_id=after.joint_run_id;
     comparable_before.costs=after.costs;
     comparable_before.contributor_reconstruction=after.contributor_reconstruction;
     ASSERT_EQ(comparable_before.components.size(),after.components.size());
@@ -147,7 +154,7 @@ TEST(CommandApiPipelineTest, FittingIgnoresSimulationTruthAndResolutionMetadata)
         if (variant == 1) std::filesystem::remove(manifest);
         if (variant == 2) { std::ofstream out(manifest); out << "{broken"; }
         if (variant == 3) { std::ofstream out(manifest); out << R"({"charge_used":99999,"blurring_width":123.456})"; }
-        rgc::PotentialAnalysisRequest request;
+        rgc::PotentialJointRequest request;
         request.database_path = directory.path() / (std::to_string(variant)+".sqlite");
         request.model_file_path = simulation.model_file_path;
         request.map_file_path = map;
@@ -213,7 +220,7 @@ TEST(CommandApiPipelineTest, ExecutesSimulationAnalysisAndDumpPipeline)
     ASSERT_FALSE(generated_map_file.empty());
     ASSERT_TRUE(std::filesystem::exists(generated_map_file));
 
-    rgc::PotentialAnalysisRequest analysis_request;
+    rgc::PotentialJointRequest analysis_request;
     analysis_request.database_path = database_path;
     analysis_request.output_dir = analysis_output_dir;
     analysis_request.model_file_path = command_test::TestDataPath("test_model.cif");
@@ -232,10 +239,8 @@ TEST(CommandApiPipelineTest, ExecutesSimulationAnalysisAndDumpPipeline)
     ASSERT_NE(model, nullptr);
     ExpectSelectedAtomsHaveFiniteNonNegativeAlphaR(*model);
     ASSERT_EQ(model->GetAtomList().size(), 1u);
-    EXPECT_TRUE(std::isfinite(model->GetAtomList().front()->GetStandardQScore()));
-    EXPECT_DOUBLE_EQ(
-        model->GetStandardAverageQScore(),
-        model->GetAtomList().front()->GetStandardQScore());
+    EXPECT_TRUE(std::isnan(model->GetAtomList().front()->GetStandardQScore()));
+    EXPECT_TRUE(std::isnan(model->GetStandardAverageQScore()));
 
     rgc::ResultDumpRequest dump_request;
     dump_request.database_path = database_path;
@@ -243,16 +248,15 @@ TEST(CommandApiPipelineTest, ExecutesSimulationAnalysisAndDumpPipeline)
     dump_request.printer_choice = rgc::PrinterType::GAUS_ESTIMATES;
     dump_request.model_key_tag_list = { "pipeline/model test" };
 
-    const auto dump_result{
-        rgc::RunCommand(dump_request)
-    };
-    ASSERT_TRUE(dump_result.succeeded);
-    EXPECT_GT(CountRegularFiles(dump_output_dir), 0u);
-
     ASSERT_TRUE(model->GetAnalysisView().GetJointResult());
     EXPECT_EQ(analysis_result.outcome, rgc::CommandOutcome::JointNotConverged);
+    EXPECT_FALSE(rgc::RunCommand(dump_request).succeeded);
+    EXPECT_EQ(CountRegularFiles(dump_output_dir), 0u);
+    dump_request.printer_choice = rgc::PrinterType::JOINT_ESTIMATES;
+    ASSERT_TRUE(rgc::RunCommand(dump_request).succeeded);
+    EXPECT_GT(CountRegularFiles(dump_output_dir), 0u);
     dump_request.printer_choice = rgc::PrinterType::ATOM_OUTLIER;
-    EXPECT_TRUE(rgc::RunCommand(dump_request).succeeded);
+    EXPECT_FALSE(rgc::RunCommand(dump_request).succeeded);
 }
 
 TEST(CommandApiPipelineTest, DirectPotentialFittingExcludesHydrogenAndKeepsSelectedSubset)
@@ -310,7 +314,7 @@ TEST(CommandApiPipelineTest, JointPersistsSmallSelectionCalibrationFailureAndExp
     simulation.blurring_width_list={.5}; simulation.verbosity=0;
     ASSERT_TRUE(rgc::RunCommand(simulation).succeeded);
     const auto map_path=FindGeneratedMap(directory.path()); ASSERT_FALSE(map_path.empty());
-    rgc::PotentialAnalysisRequest request;
+    rgc::PotentialJointRequest request;
     request.model_file_path=simulation.model_file_path; request.map_file_path=map_path;
     request.selected_chain_ids={"A"};
     request.database_path=directory.path()/"joint.sqlite"; request.saved_key_tag="joint/model";
@@ -326,7 +330,6 @@ TEST(CommandApiPipelineTest, JointPersistsSmallSelectionCalibrationFailureAndExp
     const auto & saved=*loaded->GetAnalysisView().GetJointResult();
     const auto expected_outcome = !saved.initialization.valid ? rgc::CommandOutcome::JointInitializationFailed :
         !rg::IsQualifiedJointAnalysisResult(saved) ? rgc::CommandOutcome::JointNotConverged :
-        rg::HasUnavailableJointContributorReconstruction(saved) ? rgc::CommandOutcome::JointDownstreamUnavailable :
         rgc::CommandOutcome::JointQualified;
     EXPECT_EQ(api_result.outcome,expected_outcome);
     ASSERT_TRUE(saved.metadata.map_normalization); ASSERT_TRUE(saved.metadata.software);
@@ -394,7 +397,7 @@ TEST(CommandApiPipelineTest, JointPersistsSmallSelectionCalibrationFailureAndExp
         ASSERT_TRUE(sparse_model->GetAnalysisView().GetJointResult());
         EXPECT_FALSE(sparse_model->GetAnalysisView().GetJointResult()->initialization.valid);
         const auto sparse_cli_database=directory.path()/"sparse-cli.sqlite";
-        const int sparse_cli_status=RunCli({"RHBM-GEM","potential_analysis",
+        const int sparse_cli_status=RunCli({"RHBM-GEM","potential_joint",
             "--model",request.model_file_path.string(),"--map",sparse_path.string(),
             "--database",sparse_cli_database.string(),"--save-key","sparse-cli","--select-chain","A",
             "--verbose","0"});
@@ -413,7 +416,7 @@ TEST(CommandApiPipelineTest, JointPersistsSmallSelectionCalibrationFailureAndExp
     }
     const auto cli_database=directory.path()/"cli.sqlite";
     const auto cli_output=directory.path()/"cli-output";
-    const int cli_status=RunCli({"RHBM-GEM","potential_analysis",
+    const int cli_status=RunCli({"RHBM-GEM","potential_joint",
         "--model",request.model_file_path.string(),"--map",map_path.string(),
         "--database",cli_database.string(),"--save-key","cli-joint","--select-chain","A",
         "--folder",cli_output.string(),"--verbose","0"});
@@ -423,8 +426,7 @@ TEST(CommandApiPipelineTest, JointPersistsSmallSelectionCalibrationFailureAndExp
     ASSERT_TRUE(cli_model->GetAnalysisView().GetJointResult());
     const auto & cli_fit=*cli_model->GetAnalysisView().GetJointResult();
     const int expected_cli_status=!cli_fit.initialization.valid ? 2 :
-        !rg::IsQualifiedJointAnalysisResult(cli_fit) ? 3 :
-        rg::HasUnavailableJointContributorReconstruction(cli_fit) ? 4 : 0;
+        !rg::IsQualifiedJointAnalysisResult(cli_fit) ? 3 : 0;
     EXPECT_EQ(cli_status,expected_cli_status);
     std::filesystem::remove(map_path);
     std::filesystem::remove(request.model_file_path);
@@ -434,48 +436,31 @@ TEST(CommandApiPipelineTest, JointPersistsSmallSelectionCalibrationFailureAndExp
     ASSERT_TRUE(rgc::RunCommand(dump).succeeded);
     EXPECT_TRUE(std::filesystem::exists(dump.output_dir/"joint_result_joint_model.json"));
     EXPECT_TRUE(std::filesystem::exists(dump.output_dir/"joint_atoms_joint_model.csv"));
-    dump.printer_choice=rgc::PrinterType::GAUS_ESTIMATES; EXPECT_TRUE(rgc::RunCommand(dump).succeeded);
-    dump.printer_choice=rgc::PrinterType::ATOM_OUTLIER; EXPECT_TRUE(rgc::RunCommand(dump).succeeded);
+    dump.printer_choice=rgc::PrinterType::GAUS_ESTIMATES; EXPECT_FALSE(rgc::RunCommand(dump).succeeded);
+    dump.printer_choice=rgc::PrinterType::ATOM_OUTLIER; EXPECT_FALSE(rgc::RunCommand(dump).succeeded);
     dump.printer_choice=rgc::PrinterType::ATOM_POSITION; EXPECT_TRUE(rgc::RunCommand(dump).succeeded);
     rgc::PotentialDisplayRequest display; display.database_path=request.database_path;
     display.model_key_tag_list={request.saved_key_tag}; display.verbosity=0;
     display.painter_choice=rgc::PainterType::ATOM;
     display.output_dir=directory.path()/"display";
-    EXPECT_TRUE(rgc::RunCommand(display).succeeded);
+    EXPECT_FALSE(rgc::RunCommand(display).succeeded);
+    display.painter_choice=rgc::PainterType::SIGNAL;
+    EXPECT_FALSE(rgc::RunCommand(display).succeeded);
 #ifdef HAVE_ROOT
-    EXPECT_GT(command_test::CountFilesWithExtension(display.output_dir,".pdf"),0u);
+    EXPECT_EQ(command_test::CountFilesWithExtension(display.output_dir,".pdf"),0u);
     for (const auto painter : {rgc::PainterType::GAUS,rgc::PainterType::COMPARISON,rgc::PainterType::DEMO})
     {
         display.painter_choice=painter;
         display.verbosity=0;
         display.reference_model_groups={{"with_charge",{request.saved_key_tag}},{"no_charge",{request.saved_key_tag}}};
-        EXPECT_TRUE(rgc::RunCommand(display).succeeded) << static_cast<int>(painter);
+        EXPECT_FALSE(rgc::RunCommand(display).succeeded) << static_cast<int>(painter);
     }
 #endif
-    loaded=repository.LoadModel(request.saved_key_tag);
-    {
-        const auto missing_snapshot=*loaded->GetAnalysisView().GetJointResult();
-        rg::ModelObject missing_model(*loaded); missing_model.EditAnalysis().Clear(); missing_model.EditAnalysis().ApplyJointResult(missing_snapshot,
-            missing_snapshot.contributor_reconstruction ? missing_snapshot.contributor_reconstruction->joint_run_id : "imported-joint");
-        repository.SaveModel(missing_model,"missing");
-        display.model_key_tag_list={"missing"}; display.painter_choice=rgc::PainterType::ATOM; display.reference_model_groups.clear();
-        EXPECT_TRUE(rgc::RunCommand(display).succeeded);
-        dump.model_key_tag_list={"missing"}; dump.printer_choice=rgc::PrinterType::GAUS_ESTIMATES;
-        EXPECT_TRUE(rgc::RunCommand(dump).succeeded);
-    }
-    repository.SaveModel(*loaded,"joint_model");
-    const auto collective = directory.path() / "collective";
-    EXPECT_EQ(RunCli({"RHBM-GEM", "potential_display", "--database", request.database_path.string(),
-        "--painter", "collective", "--model-keylist", request.saved_key_tag, "joint_model,missing",
-        "--ref-group", "arbitrary=joint_model,missing", "--pick-chain", "B",
-        "--folder", collective.string(), "--verbose", "0"}), 0);
-#ifdef HAVE_ROOT
-    EXPECT_TRUE(std::filesystem::exists(collective / "collective_group_signal_to_fsc_comparison.pdf"));
-    EXPECT_TRUE(std::filesystem::exists(collective / "collective_group_signal_to_width_comparison.pdf"));
-    EXPECT_TRUE(std::filesystem::exists(collective / "collective_width_to_fsc_correlation.pdf"));
-#else
-    EXPECT_EQ(command_test::CountFilesWithExtension(collective, ".pdf"), 0u);
-#endif
+    repository.SaveJoint(*loaded,"joint_model");
+    display.painter_choice=rgc::PainterType::COLLECTIVE;
+    display.model_key_tag_list={request.saved_key_tag,"joint_model"};
+    display.reference_model_groups={{"arbitrary",display.model_key_tag_list}};
+    EXPECT_FALSE(rgc::RunCommand(display).succeeded);
     dump.printer_choice=rgc::PrinterType::JOINT_ESTIMATES;
     dump.model_key_tag_list={request.saved_key_tag,"joint_model"};
     EXPECT_FALSE(rgc::RunCommand(dump).succeeded);
@@ -521,7 +506,7 @@ TEST(CommandApiPipelineTest, JointFailureAndUnavailableOutcomesPersistThroughApi
     const auto map_path=FindGeneratedMap(maps_dir);
     ASSERT_FALSE(map_path.empty());
 
-    rgc::PotentialAnalysisRequest request;
+    rgc::PotentialJointRequest request;
     request.model_file_path=model_path;
     request.map_file_path=map_path;
     request.selected_chain_ids={"A"};
@@ -536,7 +521,7 @@ TEST(CommandApiPipelineTest, JointFailureAndUnavailableOutcomesPersistThroughApi
     };
     for(const auto & failure:{
         PipelineCase{"search-failure",&InjectJointSearchFailure,rgc::CommandOutcome::JointNotConverged,3},
-        PipelineCase{"no-donor",&InjectJointNoDonors,rgc::CommandOutcome::JointDownstreamUnavailable,4},
+        PipelineCase{"no-donor",&InjectJointNoDonors,rgc::CommandOutcome::RhbmReconstructionUnavailable,4},
         PipelineCase{"no-donor-no-halo",&InjectJointNoDonors,rgc::CommandOutcome::JointQualified,0}})
     {
         SCOPED_TRACE(failure.tag);
@@ -594,20 +579,81 @@ TEST(CommandApiPipelineTest, JointFailureAndUnavailableOutcomesPersistThroughApi
             ScopedJointPostprocessingSnapshotHook hook{failure.hook};
             const auto result=rgc::RunCommand(request);
             ASSERT_TRUE(result.succeeded);
-            EXPECT_EQ(result.outcome,failure.outcome);
+            EXPECT_EQ(result.outcome,qualified ? rgc::CommandOutcome::JointQualified : failure.outcome);
         }
-        check_persistence(request.database_path,request.saved_key_tag);
+        rgc::PotentialRhbmRequest rhbm;
+        rhbm.database_path=request.database_path;
+        rhbm.output_database=directory.path()/(request.saved_key_tag+"-rhbm.sqlite");
+        rhbm.model_key_tag=request.saved_key_tag;
+        rhbm.verbosity=0;
+        const auto before=rg::FileSha256(request.database_path);
+        const auto downstream=rgc::RunCommand(rhbm);
+        EXPECT_EQ(downstream.succeeded,qualified);
+        EXPECT_EQ(before,rg::FileSha256(request.database_path));
+        if (qualified)
+            EXPECT_EQ(downstream.outcome,peeling_available ? rgc::CommandOutcome::RhbmCompleted : failure.outcome);
+        check_persistence(qualified ? rhbm.output_database : request.database_path,request.saved_key_tag);
+
+        if (failure.outcome==rgc::CommandOutcome::RhbmReconstructionUnavailable)
+        {
+            // Publish a successful result under the same key before retrying with no donors.
+            auto previous=request;
+            previous.database_path=directory.path()/"previous-source.sqlite";
+            previous.selected_chain_ids={"A","B"};
+            ASSERT_EQ(rgc::RunCommand(previous).outcome,rgc::CommandOutcome::JointQualified);
+            auto retry=rhbm;
+            retry.output_database=directory.path()/"retained.sqlite";
+            retry.database_path=previous.database_path;
+            ASSERT_EQ(rgc::RunCommand(retry).outcome,rgc::CommandOutcome::RhbmCompleted);
+            rg::SQLiteWrapper database(retry.output_database,true);
+            const auto published=[&] {
+                database.Prepare("SELECT rhbm_run_id FROM model_object JOIN model_rhbm_run "
+                    "USING (key_tag,rhbm_run_id) WHERE status='completed'");
+                rg::SQLiteWrapper::StatementGuard guard(database);
+                EXPECT_EQ(database.StepNext(),rg::SQLiteWrapper::StepRow());
+                return database.GetColumn<std::string>(0);
+            };
+            const auto success=published();
+            ASSERT_FALSE(success.empty());
+            // A retained success must not bypass provenance checks for an unavailable attempt.
+            rg::DataRepository retained(retry.output_database);
+            auto attempted=rg::DataRepository(rhbm.output_database,rg::DataRepository::Access::ReadOnly)
+                .LoadModel(request.saved_key_tag);
+            EXPECT_THROW(retained.SaveRhbm(*attempted,request.saved_key_tag,"mismatched-parent",
+                rg::FileSha256(previous.database_path),previous.database_path),std::invalid_argument);
+            auto & observations=rg::ModelAnalysisData::Of(*attempted).joint_result->original_observations;
+            ASSERT_FALSE(observations.empty());
+            observations.front()+=1.0;
+            EXPECT_THROW(retained.SaveRhbm(*attempted,request.saved_key_tag,"mismatched-observations",
+                before,request.database_path),std::invalid_argument);
+            EXPECT_EQ(published(),success);
+            retry.database_path=request.database_path;
+            ASSERT_EQ(rgc::RunCommand(retry).outcome,rgc::CommandOutcome::RhbmReconstructionUnavailable);
+            EXPECT_EQ(published(),success);
+            database.Prepare("SELECT rhbm_run_id,source_sha256,reason FROM model_rhbm_run WHERE status='unavailable'");
+            rg::SQLiteWrapper::StatementGuard guard(database);
+            ASSERT_EQ(database.StepNext(),rg::SQLiteWrapper::StepRow());
+            EXPECT_NE(database.GetColumn<std::string>(0),success);
+            EXPECT_EQ(database.GetColumn<std::string>(1),before);
+            EXPECT_EQ(database.GetColumn<std::string>(2),rg::NoQualifiedReconstructionDonors);
+            EXPECT_EQ(database.StepNext(),rg::SQLiteWrapper::StepDone());
+            EXPECT_EQ(rg::FileSha256(request.database_path),before);
+        }
 
         request.saved_key_tag+="-cli";
         request.database_path=directory.path()/(request.saved_key_tag+".sqlite");
         {
             ScopedJointPostprocessingSnapshotHook hook{failure.hook};
-            EXPECT_EQ(RunCli({"RHBM-GEM","potential_analysis",
+            EXPECT_EQ(RunCli({"RHBM-GEM","potential_joint",
                 "--model",model_path.string(),"--map",map_path.string(),
                 "--database",request.database_path.string(),"--save-key",request.saved_key_tag,
-                "--select-chain",peeling_available ? "A,B" : "A","--verbose","0"}),failure.cli_exit);
+                "--select-chain",peeling_available ? "A,B" : "A","--verbose","0"}),qualified ? 0 : failure.cli_exit);
         }
-        check_persistence(request.database_path,request.saved_key_tag);
+        const auto cli_output=directory.path()/(request.saved_key_tag+"-rhbm.sqlite");
+        EXPECT_EQ(RunCli({"RHBM-GEM","potential_rhbm","-d",request.database_path.string(),
+            "-k",request.saved_key_tag,"--output-database",cli_output.string(),"-v","0"}),
+            qualified ? failure.cli_exit : 1);
+        check_persistence(qualified ? cli_output : request.database_path,request.saved_key_tag);
     }
 }
 
@@ -653,19 +699,35 @@ TEST(CommandApiPipelineTest, ProductionBoundedJointDefaultPersistsReloadsAndFeed
     const auto database_path=directory.path()/"bounded.sqlite";
     constexpr const char * key="bounded-joint";
     testing::internal::CaptureStdout();
-    const auto cli_status=RunCli({"RHBM-GEM","potential_analysis",
+    const auto cli_status=RunCli({"RHBM-GEM","potential_joint",
         "--model",model_path.string(),"--map",map_path.string(),
         "--database",database_path.string(),"--save-key",key,
         "--select-chain","A","--verbose","4"});
     const auto joint_log=testing::internal::GetCapturedStdout();
     ASSERT_EQ(cli_status,0) << joint_log;
-    EXPECT_NE(joint_log.find("Contributor reconstruction | direct=26 | donors=26"),std::string::npos);
-    EXPECT_NE(joint_log.find("Original-grid Peeling workspace="),std::string::npos);
-
-    rg::DataRepository repository{database_path};
+    for (const auto * excluded : {"Contributor reconstruction", "Peeling", "QScore", "GroupingStage", "Spot", "Element type"})
+        EXPECT_EQ(joint_log.find(excluded),std::string::npos);
+    const auto parent=rg::DataRepository(database_path,rg::DataRepository::Access::ReadOnly).LoadModel(key);
+    const auto & root=*parent->GetAnalysisView().GetJointResult();
+    ASSERT_FALSE(root.joint_run_id.empty());
+    ASSERT_FALSE(root.contributor_reconstruction);
+    ASSERT_EQ(root.row_ids.size(),root.original_observations.size());
+    EXPECT_TRUE(parent->GetAnalysisView().CollectAtomGroupKeys().empty());
+    const auto output=directory.path()/"rhbm.sqlite";
+    const auto digest=rg::FileSha256(database_path);
+    const auto initial_calls=rgc::detail::initial_stage_calls;
+    const auto solver_calls=rgc::detail::joint_solver_calls;
+    ASSERT_EQ(RunCli({"RHBM-GEM","potential_rhbm","-d",database_path.string(),"-k",key,
+        "--output-database",output.string(),"-v","0"}),0);
+    EXPECT_EQ(initial_calls,rgc::detail::initial_stage_calls);
+    EXPECT_EQ(solver_calls,rgc::detail::joint_solver_calls);
+    EXPECT_EQ(rg::FileSha256(database_path),digest);
+    rg::DataRepository repository{output};
     const auto loaded=repository.LoadModel(key);
     ASSERT_NE(loaded,nullptr);
     const auto & stored=*loaded->GetAnalysisView().GetJointResult();
+    ASSERT_EQ(stored.joint_run_id,root.joint_run_id);
+    EXPECT_EQ(stored.original_observations,root.original_observations);
     auto reference_map=rg::ReadMap(map_path);
     auto reference_model=rg::ReadModel(model_path);
     ASSERT_NE(reference_map,nullptr);
@@ -676,6 +738,31 @@ TEST(CommandApiPipelineTest, ProductionBoundedJointDefaultPersistsReloadsAndFeed
         rgc::EstimateJointComponents(*reference_map,*reference_model));
     ASSERT_TRUE(rg::IsQualifiedJointAnalysisResult(reference));
     ExpectJointNumericalResultPreserved(reference,stored);
+    const auto [height,offset]=rgc::GetReferenceGaussianParameters(*reference_map);
+    EXPECT_EQ(loaded->GetReferenceHeight(),height);
+    EXPECT_EQ(loaded->GetReferenceOffset(),offset);
+    for (const auto * atom:loaded->GetSelectedAtoms())
+        EXPECT_EQ(atom->GetStandardQScore(),rgc::CalculateQScoreForAtom(*atom,*reference_map,*loaded,height,offset));
+    for (const auto & component:reference.components)
+    {
+        const auto & ids=component.layout ? component.layout->full_atoms : component.atoms;
+        for (std::size_t i=0;i<ids.size();++i)
+        {
+            const auto serial=std::stoi(reference.atom_ids.at(ids[i]));
+            for (const auto * view : {parent.get(),loaded.get()})
+            {
+                const auto & estimate=rg::AtomLocalPotentialView::For(*view->FindAtomPtr(serial)).GetJointStageEstimate();
+                ASSERT_TRUE(estimate.point);
+                EXPECT_EQ(estimate.source.run_id,root.joint_run_id);
+                EXPECT_EQ(estimate.source.component_id,component.id);
+                EXPECT_EQ(estimate.source.role,root.selection_domain->RoleOf(ids[i]));
+                const auto bits=[](double x){return std::bit_cast<std::uint64_t>(x);};
+                EXPECT_EQ(bits(estimate.point->GetAmplitude()),bits(component.state->ac[2*i]));
+                EXPECT_EQ(bits(estimate.point->GetWidth()),bits(component.state->tau[i]));
+                EXPECT_EQ(bits(estimate.point->GetOffset()),bits(component.state->ac[2*i+1]));
+            }
+        }
+    }
     rgc::FitOptions fit_options;
     fit_options.thread_size = 1;
     fit_options.quiet_mode = true;
@@ -748,7 +835,7 @@ TEST(CommandApiPipelineTest, ProductionBoundedJointDefaultPersistsReloadsAndFeed
         ASSERT_NE(reloaded_atom, nullptr);
         const auto & expected = rg::AtomLocalPotentialView::For(*reference_atom).GetPostFitPeeling();
         ASSERT_TRUE(expected);
-        shells.push_back({serial, &*expected, atom->GetPosition()});
+        shells.push_back({serial, atom->GetPosition()});
         joint_component_test::postprocessing::ExpectSameGridPeeling(*expected, local);
         joint_component_test::postprocessing::ExpectSameGridPeeling(*expected, rg::AtomLocalPotentialView::For(*reloaded_atom));
         sample_count += expected->samples.size();
@@ -758,7 +845,7 @@ TEST(CommandApiPipelineTest, ProductionBoundedJointDefaultPersistsReloadsAndFeed
         group_member_count+=local.GetGroupMemberResult().has_value();
     }
     EXPECT_EQ(target_count,25u);
-    EXPECT_TRUE(rgc::features::RobustShellContrast(stored.metadata, shells).UnionMedian());
+    EXPECT_TRUE(rgc::features::RobustShellContrast(root, shells).UnionMedian());
     EXPECT_EQ(metrics.grid_peeling_sample_count, sample_count);
     EXPECT_EQ(metrics.available_peeling_sample_count, sample_count);
     EXPECT_EQ(metrics.unavailable_peeling_sample_count, 0u);
@@ -768,6 +855,34 @@ TEST(CommandApiPipelineTest, ProductionBoundedJointDefaultPersistsReloadsAndFeed
 
     RecordProperty("joint_target_count",static_cast<int>(target_count));
     RecordProperty("buffer_contributor_count",static_cast<int>(stored.selection_domain->buffer_indices.size()));
+
+    std::filesystem::rename(model_path,directory.path()/"relocated.cif");
+    rgc::ResultDumpRequest dump;
+    dump.database_path=database_path; dump.model_key_tag_list={key};
+    dump.output_dir=directory.path()/"export"; dump.verbosity=0;
+    dump.printer_choice=rgc::PrinterType::GAUS_ESTIMATES;
+    ASSERT_TRUE(rgc::RunCommand(dump).succeeded);
+    std::ifstream estimates(dump.output_dir/"local_gaus_list_bounded-joint.csv");
+    std::string line;
+    ASSERT_TRUE(std::getline(estimates,line));
+    std::size_t rows{};
+    while (std::getline(estimates,line))
+    {
+        EXPECT_NE(line.find(",joint-components,available"),std::string::npos);
+        ++rows;
+    }
+    EXPECT_EQ(rows,target_count);
+    rgc::PotentialDisplayRequest display;
+    display.database_path=database_path; display.model_key_tag_list={key}; display.verbosity=0;
+    for (const auto painter:{rgc::PainterType::ATOM,rgc::PainterType::SIGNAL})
+    {
+        display.painter_choice=painter;
+        display.output_dir=directory.path()/(painter==rgc::PainterType::ATOM ? "atom" : "signal");
+        ASSERT_TRUE(rgc::RunCommand(display).succeeded);
+#ifdef HAVE_ROOT
+        EXPECT_GT(command_test::CountFilesWithExtension(display.output_dir,".pdf"),0u);
+#endif
+    }
 
     const auto small_maps_dir=directory.path()/"small-maps";
     std::filesystem::create_directories(small_maps_dir);
@@ -780,7 +895,7 @@ TEST(CommandApiPipelineTest, ProductionBoundedJointDefaultPersistsReloadsAndFeed
     const auto small_database_path=directory.path()/"small-bounded.sqlite";
     constexpr const char * small_key="small-bounded-joint";
     int small_cli_status{};
-    small_cli_status=RunCli({"RHBM-GEM","potential_analysis",
+    small_cli_status=RunCli({"RHBM-GEM","potential_joint",
         "--model",template_path.string(),"--map",small_map_path.string(),
         "--database",small_database_path.string(),"--save-key",small_key,
         "--select-chain","A","--verbose","0"});

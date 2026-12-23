@@ -61,17 +61,13 @@ def assert_quickstart_smoke() -> None:
         result = run_script("00_quickstart.py", "--workdir", str(workdir), "--skip-download")
         output = f"{result.stdout}\n{result.stderr}"
 
-        assert result.returncode == 0, output
-        assert "Potential analysis" in result.stdout, output
-        assert "Result dump" in result.stdout, output
-        assert "Quickstart completed successfully." in result.stdout, output
-
-        db_file = workdir / "data" / "database.sqlite"
-        dump_outputs = sorted(path for path in workdir.iterdir() if path.is_file())
-
-        assert db_file.exists(), output
-        assert dump_outputs, output
-        assert not (workdir / "local_fitting_result_6z6u.csv").exists(), output
+        # One atom cannot supply the width calibration donors.
+        assert result.returncode in (2, 3), output
+        assert "Joint diagnostics saved for 6z6u" in result.stdout, output
+        assert (workdir / "data" / "6Z6U.geometry.json").is_file(), output
+        assert (workdir / "data" / "joint.sqlite").is_file(), output
+        assert (workdir / "joint_result_6z6u.json").is_file(), output
+        assert not (workdir / "data" / "rhbm.sqlite").exists(), output
 
 
 def assert_end_to_end_smoke() -> None:
@@ -95,6 +91,13 @@ def assert_end_to_end_smoke() -> None:
             simulation_request.output_dir = str(data_dir)
             simulation_request.map_file_name = Path(map_name).stem
             simulation_request.blurring_width_list = [1.50]
+            if model_name == "6DRV.cif":
+                header = model_path.read_text().split("ATOM 1 C CA", 1)[0]
+                atoms = [f"ATOM {i+1} C CA . ALA A {i+1} {3+7*(i%5)} {3+7*(i//5)} 3.0 1.0 0.0 1"
+                         for i in range(25)]
+                model_path.write_text(header + "\n".join(atoms) + "\n#\n")
+                simulation_request.potential_model_choice = rgm.PotentialModel.SINGLE_GAUS
+                simulation_request.blurring_width_list = [.5]
             ensure_execute(rgm.RunCommand(simulation_request), "RunCommand(MapSimulationRequest)")
 
             generated_maps = sorted(data_dir.glob(f"{Path(map_name).stem}_*.map"))
@@ -104,16 +107,14 @@ def assert_end_to_end_smoke() -> None:
         result = run_script("01_end_to_end_from_three_examples.py", "--workdir", str(workdir), "--skip-download")
 
         output = f"{result.stdout}\n{result.stderr}"
-        assert result.returncode == 0, output
-        assert "Three-example workflow completed successfully." in result.stdout, output
-
-        db_file = workdir / "data" / "database.sqlite"
-        dump_outputs = sorted(path for path in workdir.iterdir() if path.is_file())
-
-        assert db_file.exists(), output
-        assert dump_outputs, output
+        assert result.returncode in (2, 3), output
+        assert "RHBM analysis for 6drv" in result.stdout, output
+        assert "RHBM analysis for 6z6u" not in result.stdout, output
+        assert "RHBM analysis for 9gxm" not in result.stdout, output
+        assert (data_dir / "joint.sqlite").is_file(), output
+        assert (data_dir / "rhbm.sqlite").is_file(), output
         for key_tag in ("6z6u", "6drv", "9gxm"):
-            assert not (workdir / f"local_fitting_result_{key_tag}.csv").exists(), output
+            assert (workdir / f"joint_result_{key_tag}.json").is_file(), output
 
 
 def main() -> int:

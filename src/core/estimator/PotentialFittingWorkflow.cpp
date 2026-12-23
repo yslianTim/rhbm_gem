@@ -10,6 +10,9 @@
 #include "core/estimator/joint_component/ResourceWork.hpp"
 #include "core/estimator/joint_component/WidthCalibration.hpp"
 #include "data/detail/PostJointLocalValidation.hpp"
+#include "data/detail/ModelAnalysisData.hpp"
+#include <boost/endian/conversion.hpp>
+#include <boost/hash2/sha2.hpp>
 
 #include <rhbm_gem/data/object/AtomObject.hpp>
 #include <rhbm_gem/data/object/AtomLocalPotentialView.hpp>
@@ -27,6 +30,7 @@
 #include <Eigen/QR>
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <chrono>
 #include <cmath>
 #include <iomanip>
@@ -212,13 +216,54 @@ JointAnalysisResult SolveJointStage(
 }
 } // namespace
 
-void RunPotentialFittingWorkflowForSelection(
-    MapObject & map, ModelObject & model, const FitOptions & options,
-    JointPostprocessingMetrics * supplied_metrics)
+std::string JointSupportSha256(const JointProblem & problem)
 {
-    JointPostprocessingMetrics local_metrics;
-    auto & postprocessing_metrics = supplied_metrics ? *supplied_metrics : local_metrics;
-    postprocessing_metrics = {};
+    boost::hash2::sha2_256 hash;
+    const auto append = [&](std::uint64_t value) {
+        const auto bytes = boost::endian::native_to_little(value);
+        hash.update(&bytes, sizeof(bytes));
+    };
+    for (const auto * domain : {&problem.OriginalInput(), &problem.Input()})
+    {
+        append(domain->support.size());
+        for (const auto & support : domain->support)
+        {
+            append(support.size());
+            for (const auto & entry : support)
+            {
+                append(entry.row);
+                append(std::bit_cast<std::uint64_t>(entry.squared_distance));
+            }
+        }
+    }
+    return boost::hash2::to_string(hash.result());
+}
+
+namespace {
+void PublishJointStage(MapObject & map, ModelObject & model, const JointProblem & problem,
+    JointAnalysisResult snapshot)
+{
+    snapshot.metadata.grid_size=map.GetGridSize();
+    snapshot.metadata.grid_spacing=map.GetGridSpacing();
+    snapshot.metadata.origin=map.GetOrigin();
+    snapshot.metadata.support_sha256=JointSupportSha256(problem);
+    snapshot.original_observations=problem.OriginalInput().observations;
+    const auto run_id=boost::uuids::to_string(boost::uuids::random_generator()());
+    snapshot.joint_run_id=run_id;
+    auto editor=model.EditAnalysis();
+    if (IsQualifiedJointAnalysisResult(snapshot))
+        editor.ApplyJointResult(std::move(snapshot),run_id);
+    else
+    {
+        LogJointWarning("[Joint] Qualification failed; preserving diagnostics and skipping downstream processing.");
+        editor.SetJointResult(std::move(snapshot));
+    }
+    editor.BindJointMapObservations(map);
+}
+} // namespace
+
+JointProblem RunJointWorkflow(MapObject & map, ModelObject & model, const FitOptions & options)
+{
     const auto construction_start = std::chrono::steady_clock::now();
     const auto problem = BuildJointProblem(map, model);
     const auto construction_seconds = std::chrono::duration<double>(
@@ -244,30 +289,27 @@ void RunPotentialFittingWorkflowForSelection(
     const auto initial_stage_start = std::chrono::steady_clock::now();
     const auto initial_stage_result = [&] {
         const auto workset = BuildInitialStageWorkset(model, problem);
-        model.EditAnalysis().InitializeFromSelection();
+        model.EditAnalysis().InitializeJointFromSelection();
         return RunInitialStage(map, model, workset, options);
     }();
     const auto initialization_seconds = std::chrono::duration<double>(
         std::chrono::steady_clock::now() - initial_stage_start).count();
     auto snapshot = SolveJointStage(
         map, problem, initial_stage_result, options, construction_seconds, initialization_seconds);
-    CompletePotentialFittingWorkflow(map, model, problem, std::move(snapshot), options, postprocessing_metrics);
+    PublishJointStage(map, model, problem, std::move(snapshot));
+    return problem;
 }
 
 namespace {
 bool RunJointStagePostprocessing(
-    MapObject & map, ModelObject & model, const JointProblem & problem, JointAnalysisResult snapshot,
+    MapObject & map, ModelObject & model, const JointProblem & problem,
     const FitOptions & options, JointPostprocessingMetrics & postprocessing_metrics)
 {
     postprocessing_metrics.rss_before_postprocessing_bytes = joint_component::CurrentRssBytes();
-    const auto joint_run_id=boost::uuids::to_string(boost::uuids::random_generator()());
-    if (!IsQualifiedJointAnalysisResult(snapshot))
-    {
-        LogJointWarning("[Joint] Qualification failed; preserving diagnostics and skipping downstream processing.");
-        model.EditAnalysis().SetJointResult(std::move(snapshot));
-        return false;
-    }
-    auto reconstruction=BuildContributorReconstruction(model,problem,snapshot,joint_run_id);
+    auto & snapshot=ModelAnalysisData::Of(model).joint_result.value();
+    if (!IsQualifiedJointAnalysisResult(snapshot) || snapshot.contributor_reconstruction)
+        throw std::invalid_argument("RHBM requires a qualified Joint-only result.");
+    auto reconstruction=BuildContributorReconstruction(model,problem,snapshot,snapshot.joint_run_id);
     const auto & audit=reconstruction.audit;
     snapshot.contributor_reconstruction=reconstruction.TakeSnapshot();
     if (audit.unavailable)
@@ -291,8 +333,6 @@ bool RunJointStagePostprocessing(
             << "s | query=" << audit.query_seconds << 's';
         LogJointInfo(message.str());
     }
-    model.EditAnalysis().ApplyJointResult(std::move(snapshot), joint_run_id);
-    model.EditAnalysis().BindJointMapObservations(map);
     const auto & joint_snapshot = *model.GetAnalysisView().GetJointResult();
     reconstruction.published_snapshot=&joint_snapshot;
     bool qscore_published{};
@@ -401,26 +441,25 @@ bool RunJointStagePostprocessing(
 }
 } // namespace
 
-void CompletePotentialFittingWorkflow(
-    MapObject & map, ModelObject & model, const JointProblem & problem, JointAnalysisResult snapshot,
+void RunRhbmWorkflow(
+    MapObject & map, ModelObject & model, const JointProblem & problem,
     const FitOptions & options, JointPostprocessingMetrics & postprocessing_metrics)
 {
     postprocessing_metrics = {};
-    snapshot.metadata.grid_size=map.GetGridSize();
-    snapshot.metadata.grid_spacing=map.GetGridSpacing();
-    snapshot.metadata.origin=map.GetOrigin();
     const auto postprocessing_start = std::chrono::steady_clock::now();
     const auto record_postprocessing_time = [&] {
         postprocessing_metrics.total_postprocessing_seconds = std::chrono::duration<double>(
             std::chrono::steady_clock::now() - postprocessing_start).count();
     };
     if (!RunJointStagePostprocessing(
-        map, model, problem, std::move(snapshot), options, postprocessing_metrics))
+        map, model, problem, options, postprocessing_metrics))
     {
         record_postprocessing_time();
         return;
     }
     if (!options.quiet_mode) LogJointInfo("[GroupingStage] Fitting groups from Post-Joint Local results.");
+    model.EditAnalysis().RebuildAtomGroupsFromSelection();
+    model.EditAnalysis().InitializeGroupAlpha(0.0);
     RunGroupingStage(model, options, &postprocessing_metrics);
     postprocessing_metrics.rss_after_group_bytes = joint_component::CurrentRssBytes();
     record_postprocessing_time();
@@ -432,6 +471,26 @@ void CompletePotentialFittingWorkflow(
         LogJointInfo("[Joint] Completed.");
     }
 }
+
+#ifdef RHBM_GEM_TEST_INSTRUMENTATION
+void RunPotentialFittingWorkflowForSelection(
+    MapObject & map, ModelObject & model, const FitOptions & options, JointPostprocessingMetrics * metrics)
+{
+    const auto problem=RunJointWorkflow(map,model,options);
+    JointPostprocessingMetrics local;
+    if (IsQualifiedJointAnalysisResult(*model.GetAnalysisView().GetJointResult()))
+        RunRhbmWorkflow(map,model,problem,options,metrics ? *metrics : local);
+}
+
+void CompletePotentialFittingWorkflow(
+    MapObject & map, ModelObject & model, const JointProblem & problem, JointAnalysisResult snapshot,
+    const FitOptions & options, JointPostprocessingMetrics & metrics)
+{
+    PublishJointStage(map,model,problem,std::move(snapshot));
+    if (IsQualifiedJointAnalysisResult(*model.GetAnalysisView().GetJointResult()))
+        RunRhbmWorkflow(map,model,problem,options,metrics);
+}
+#endif
 
 } // namespace rhbm_gem::core::detail
 
@@ -518,6 +577,7 @@ std::string BuildJointTargetSpotSummary(const ModelObject & model_object)
     return summary.str();
 }
 
+#ifdef RHBM_GEM_TEST_INSTRUMENTATION
 void RunPotentialFittingWorkflow(MapObject & map, ModelObject & model, const FitOptions & options)
 {
     model.ApplyElementSelection(Element::HYDROGEN, true);
@@ -526,5 +586,6 @@ void RunPotentialFittingWorkflow(MapObject & map, ModelObject & model, const Fit
 
     detail::RunPotentialFittingWorkflowForSelection(map, model, options);
 }
+#endif
 
 } // namespace rhbm_gem::core

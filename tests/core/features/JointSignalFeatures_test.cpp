@@ -52,6 +52,7 @@ TEST(JointSignalFeatures, NormalizesAcceptedOutputAndBufferIncludingWidthBounds)
     using Boundary = joint_component::WidthBoundaryStatus;
     constexpr auto passed = JointCheckStatus::Passed;
     JointAnalysisResult joint;
+    joint.joint_run_id = "accepted-run";
     joint.atom_ids = {"12", "13", "14", "15"};
     joint.selection_domain.emplace();
     joint.selection_domain->output_indices = {0, 2};
@@ -72,6 +73,7 @@ TEST(JointSignalFeatures, NormalizesAcceptedOutputAndBufferIncludingWidthBounds)
     component.state->tau = {1., 2., 4.};
     component.state->log_tau = {0., std::log(2.), std::log(4.)};
     joint.assembled_state = component.state;
+    joint.assembled_state->tau[1] = std::nextafter(2., 3.);
     for (const auto index : component.atoms)
     {
         JointAtomPointValidation point;
@@ -82,6 +84,8 @@ TEST(JointSignalFeatures, NormalizesAcceptedOutputAndBufferIncludingWidthBounds)
 
     const auto run = ExtractAcceptedJointSignal(joint);
     ASSERT_TRUE(run.complete);
+    EXPECT_EQ(run.run_id, "accepted-run");
+    EXPECT_EQ(run.points.at(13).width, 2.);
     EXPECT_EQ(run.fixed_halos, 1u);
     const auto prepared = PrepareJointSignalStatistics(run);
     EXPECT_EQ(prepared.statistics.accepted_output, 2u);

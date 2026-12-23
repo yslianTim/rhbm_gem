@@ -23,6 +23,7 @@
 #include <TF1.h>
 #endif
 
+#include <algorithm>
 #include <vector>
 
 namespace rhbm_gem {
@@ -63,6 +64,10 @@ AtomPainter::AtomPainter(
 void AtomPainter::AddModel(ModelObject & data_object)
 {
     painter_internal::RequireLocalAnalyzedModel(data_object, "AtomPainter");
+    if (std::ranges::none_of(data_object.GetSelectedAtoms(), [](const auto * atom) {
+        return AtomLocalPotentialView::For(*atom).GetPostFitPeeling().has_value();
+    }))
+        Logger::Log(LogLevel::Warning, "Skipping peeled responses. Peeling requires potential_rhbm.");
     if (m_output_label.empty())
     {
         m_output_label = path_helper::EnsureSanitizedTag(data_object.GetKeyTag());

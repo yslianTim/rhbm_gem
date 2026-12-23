@@ -1,19 +1,19 @@
 # Joint Stage Integration
 
-The [Potential Analysis command](commands/potential_analysis.md) uses the Joint
+The [potential_joint command](commands/potential_joint.md) uses the Joint
 Component Estimator.
 Potential fitting excludes hydrogen from targets and eligible contributors.
-The workflow builds the Original and Fitting Domains before running three
-execution stages.
+The workflow spans two commands and uses the same Original and Fitting domains throughout.
 
 1. **InitialStage** samples contributors and fits native OLS/MDPDE estimates,
    including local alpha training and width seeds.
 2. **JointStage** runs the [Joint Component Estimator](joint-component-runtime.md)
-   and certifies the endpoint. A qualified snapshot feeds contributor reconstruction,
-   Original-grid peeling, charge correction and Post-Joint Local MDPDE.
+   and certifies the endpoint. The [RHBM command](commands/potential_rhbm.md)
+   reads this snapshot for contributor reconstruction, Original-grid peeling,
+   charge correction and Post-Joint Local MDPDE.
 3. **GroupingStage** uses eligible Post-Joint Local evidence for group alpha
    training, group MDPDE, WEB posterior inference and publication. It runs only
-   after JointStage completes downstream processing.
+   after RHBM computes Local evidence for Output targets.
 
 The analysis API exposes separate atom-local records for InitialStage and JointStage.
 
@@ -245,8 +245,11 @@ postprocessing contexts borrow their immutable inputs.
 ## Persistence
 
 [DataObject I/O](architecture/dataobject-io-architecture.md) owns version
-acceptance and the database lifecycle. SQLite v28 stores Joint Result
-JSON schema 28 and Stage Result JSON version 12. Joint JSON requires
+acceptance and the database lifecycle. SQLite v29 stores Joint Result JSON schema 29 and Stage
+Result JSON version 13. Joint-only records carry a root run ID, an ordered
+geometry and selection, and one normalized value per Original row. RHBM v1
+stores a separate reconstruction and a verbatim copy of the Joint document.
+The Joint source stays read-only. Joint JSON requires
 `fixed-output-domain-buffer-expansion-v1`, the current point validation
 contract, and `strict-v2` or `practical-v2` convergence criteria. Its state
 keys are `ac`, `tau`, `log_tau`, `eta_gradient` and `objective`.
@@ -308,8 +311,7 @@ that value exactly. Stage JSON uses precise double parsing and SQLite stores
 the JSON text, preserving endpoint coefficients and their median on
 round-trip. Empty groups cannot acquire a zero fallback or successful
 inference; member posterior C remains zero and its charge uncertainty,
-like the prior's, remains NaN. Unsupported database/JSON versions are rejected
-without migration. Rerun `potential_analysis` into a new database. Nullable diagnostics,
+like the prior's, remains NaN. Version 28 archives support read-only access and [verified import](commands/potential_rhbm.md#v28-import). Nullable diagnostics,
 missing states and unavailable reconstruction are representable outcomes.
 
 See [PotentialFittingWorkflow.cpp](../../src/core/estimator/PotentialFittingWorkflow.cpp),

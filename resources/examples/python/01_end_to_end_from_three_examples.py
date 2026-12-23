@@ -6,7 +6,7 @@
 #
 # Purpose:
 #   Download three example model/map pairs (PDB-6Z6U/EMD-11103, PDB-6DRV/EMD-8908, PDB-9GXM/EMD-51667),
-#   run `potential_analysis`, and then export three estimation results with `result_dump`
+#   run `potential_joint`, and export Joint and qualified RHBM results
 #   through the Python bindings.
 #
 # Audience / Platform:
@@ -18,7 +18,7 @@
 #
 # Inputs / Outputs:
 #   Download and read inputs from `<workdir>/data`.
-#   Write the SQLite database under `<workdir>/data` and generated outputs under `<workdir>`.
+#   Write the SQLite databases under `<workdir>/data` and generated outputs under `<workdir>`.
 #
 # References:
 #   docs/user/getting-started.md (Python Examples)
@@ -39,12 +39,10 @@ from dataclasses import dataclass
 from pathlib import Path
 from urllib import error, request
 
-import rhbm_gem_module as rgm
+from potential import run_examples
 
 
 DEFAULT_WORKDIR = Path("example_output/python_three_examples")
-DATABASE_NAME = "database.sqlite"
-JOBS = 4
 
 
 @dataclass(frozen=True)
@@ -116,21 +114,6 @@ def parse_args() -> argparse.Namespace:
 def resolve_workdir(args: argparse.Namespace) -> Path:
     selected = args.workdir_option or args.work_dir or DEFAULT_WORKDIR
     return selected.resolve()
-
-
-def ensure_execute(result: rgm.CommandResult, step_name: str) -> None:
-    if result.succeeded:
-        return
-
-    details = "\n".join(
-        f"{issue.option_name}: {issue.message}"
-        for issue in result.issues
-    )
-    if not details:
-        details = "(no validation issue details)"
-    raise RuntimeError(
-        f"{step_name} failed.\n{details}"
-    )
 
 
 def require_file(path: Path) -> None:
@@ -209,7 +192,6 @@ def main() -> int:
     args = parse_args()
     workdir = resolve_workdir(args)
     data_dir = workdir / "data"
-    database_path = data_dir / DATABASE_NAME
 
     workdir.mkdir(parents=True, exist_ok=True)
     data_dir.mkdir(parents=True, exist_ok=True)
@@ -218,51 +200,14 @@ def main() -> int:
     print(f"Data directory:    {data_dir}")
     print("")
 
-    print("[1/3] Prepare data")
+    print("Prepare data")
     staged_inputs = prepare_inputs(data_dir, args.skip_download)
     for spec, model_path, map_path in staged_inputs:
         print(f"  {spec.key_tag}:")
         print(f"    model: {model_path}")
         print(f"    map:   {map_path}")
 
-    print("[2/3] Potential analysis")
-    key_tags: list[str] = []
-    for spec, model_path, map_path in staged_inputs:
-        analysis_request = rgm.PotentialAnalysisRequest()
-        analysis_request.database_path = str(database_path)
-        analysis_request.output_dir = str(workdir)
-        analysis_request.job_count = JOBS
-        analysis_request.model_file_path = str(model_path)
-        analysis_request.map_file_path = str(map_path)
-        analysis_request.saved_key_tag = spec.key_tag
-        ensure_execute(rgm.RunCommand(analysis_request), "RunCommand(PotentialAnalysisRequest)")
-        key_tags.append(spec.key_tag)
-        print(f"  key tag:  {spec.key_tag}")
-        print(f"  model:    {model_path.name}")
-        print(f"  map:      {map_path.name}")
-        print(f"  jobs:     {JOBS}")
-
-    print("[3/3] Result dump")
-    dump_request = rgm.ResultDumpRequest()
-    dump_request.database_path = str(database_path)
-    dump_request.output_dir = str(workdir)
-    dump_request.model_key_tag_list = key_tags
-    dump_request.printer_choice = rgm.PrinterType.GAUS_ESTIMATES
-    ensure_execute(rgm.RunCommand(dump_request), "RunCommand(ResultDumpRequest)")
-
-    dump_outputs = sorted(path.name for path in workdir.iterdir() if path.is_file())
-    print(f"  key tags: {dump_request.model_key_tag_list}")
-    print("  dump outputs:")
-    for name in dump_outputs:
-        print(f"    - {name}")
-
-    print("")
-    print("Three-example workflow completed successfully.")
-    print(f"Workdir:      {workdir}")
-    print(f"Data dir:     {data_dir}")
-    print(f"Database:     {database_path}")
-    print(f"Result dumps: {workdir}")
-    return 0
+    return run_examples(workdir, [(spec.key_tag, model, grid) for spec, model, grid in staged_inputs])
 
 
 if __name__ == "__main__":

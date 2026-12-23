@@ -1,5 +1,6 @@
 #include "core/classifier/ClassificationFeatures.hpp"
 #include "core/features/LocalGeometry.hpp"
+#include "core/estimator/joint_component/OriginalJointGrid.hpp"
 #include "core/features/RobustShellContrast.hpp"
 
 #include <rhbm_gem/data/object/AtomObject.hpp>
@@ -17,24 +18,17 @@ namespace {
 
 TEST(ClassificationFeatures, UsesSignedOriginalShellValuesOncePerGridIndex)
 {
-    JointAnalysisMetadata grid;
-    grid.grid_size = {9, 1, 1};
-    grid.grid_spacing = {.5, 1., 1.};
-    grid.origin = {0., 0., 0.};
-    PostFitPeelingResult first, second;
+    JointAnalysisResult joint;
+    joint.metadata.grid_size = {9, 1, 1};
+    joint.metadata.grid_spacing = {.5, 1., 1.};
+    joint.metadata.origin = {0., 0., 0.};
     // At x = 0 include indices 3,4. At x = .5 include indices 4,5.
-    const std::array raw{50., 50., 50., -8., -6., 12.};
-    for (std::size_t i = 0; i < raw.size(); ++i)
-    {
-        const double x = double(i) * .5;
-        if (i < 5)
-            first.samples.push_back({.observation = {.global_grid_index = i, .squared_distance = x * x, .map_value = raw[i]}});
-        second.samples.push_back({.observation = {.global_grid_index = i,
-            .squared_distance = (x - .5) * (x - .5), .map_value = raw[i]}});
-    }
+    joint.row_ids = {"0", "1", "2", "3", "4", "5"};
+    joint.original_observations = {50., 50., 50., -8., -6., 12.};
+    joint.fitting_to_original_rows = {0, 2, 3}; // The shell needs excluded Original rows 4 and 5.
     const std::array output{
-        features::OriginalShell{1, &first, {0., 0., 0.}}, features::OriginalShell{2, &second, {.5, 0., 0.}}};
-    const features::RobustShellContrast shells(grid, output);
+        features::OriginalShell{1, {0., 0., 0.}}, features::OriginalShell{2, {.5, 0., 0.}}};
+    const features::RobustShellContrast shells(joint, output);
     EXPECT_EQ(shells.UnionMedian(), -6.);
     EXPECT_EQ(shells.UnionMad(), 2.);
     std::string reason;
@@ -42,12 +36,42 @@ TEST(ClassificationFeatures, UsesSignedOriginalShellValuesOncePerGridIndex)
     EXPECT_EQ(shells.ForAtom(2, reason), 9. / (1.4826 * 2.));
     EXPECT_TRUE(reason.empty());
 
-    second.samples[4].observation.map_value = 99.;
-    EXPECT_FALSE(features::RobustShellContrast(grid, output).ForAtom(1, reason));
-    EXPECT_EQ(reason, "conflicting-voxel-value");
-    first.samples.erase(first.samples.begin());
-    EXPECT_FALSE(features::RobustShellContrast(grid, output).ForAtom(1, reason));
-    EXPECT_EQ(reason, "incomplete-grid");
+    joint.original_observations = {50., 50., 50., -4., 0., 36.};
+    const features::RobustShellContrast scaled(joint, output);
+    EXPECT_EQ(scaled.UnionMedian(), 0.);
+    EXPECT_EQ(scaled.ForAtom(1, reason), shells.ForAtom(1, reason));
+    EXPECT_EQ(scaled.ForAtom(2, reason), shells.ForAtom(2, reason));
+    joint.original_observations.assign(6, 1.);
+    EXPECT_FALSE(features::RobustShellContrast(joint, output).ForAtom(1, reason));
+    EXPECT_EQ(reason, "invalid-output-mad");
+    joint.row_ids[4] = "5";
+    EXPECT_THROW(features::RobustShellContrast(joint, output), std::invalid_argument);
+    joint.row_ids.erase(joint.row_ids.begin() + 4);
+    EXPECT_THROW(features::RobustShellContrast(joint, output), std::invalid_argument);
+    joint.original_observations.pop_back();
+    EXPECT_THROW(features::RobustShellContrast(joint, output), std::invalid_argument);
+}
+
+TEST(ClassificationFeatures, CollectsOriginalRowsInOrderWithJointGridArithmetic)
+{
+    JointAnalysisResult joint;
+    joint.metadata.grid_size = {8, 3, 4};
+    joint.metadata.grid_spacing = {.7, 5., 6.};
+    joint.metadata.origin = {-1.1, -5., -12.};
+    joint.row_ids = {"0", "56", "57", "58", "59", "60", "61", "62", "63"};
+    joint.original_observations = {1., 1., 2., 3., 4., 5., 6., 7., 8.};
+    const auto samples = detail::OriginalJointGrid(joint).Collect({1., 0., 0.});
+    ASSERT_EQ(samples.size(), 5u);
+    for (std::size_t i = 0; i < samples.size(); ++i)
+    {
+        const auto & obs = samples[i];
+        EXPECT_EQ(obs.original_row_index, i + 2);
+        EXPECT_EQ(obs.global_grid_index, i + 57);
+        EXPECT_EQ(obs.map_value, joint.original_observations.at(i + 2));
+        const auto x = std::fma(double(i + 1), .7, -1.1);
+        EXPECT_EQ(obs.position, (std::array{x, 0., 0.}));
+        EXPECT_EQ(obs.squared_distance, (x - 1.) * (x - 1.));
+    }
 }
 
 TEST(ClassificationFeatures, UsesFullFiniteNonHydrogenContextAndStableScope)

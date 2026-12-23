@@ -1,0 +1,72 @@
+# potential_joint
+
+```sh
+RHBM-GEM potential_joint -a model.cif -m input.map -d joint.sqlite -k sample --select-chain A -j 4 &&
+RHBM-GEM result_dump --printer joint -d joint.sqlite -k sample -o results &&
+RHBM-GEM element_prediction -d joint.sqlite -k sample -o results
+```
+
+The first command saves the fit and its numerical evidence. Use
+[`potential_rhbm`](potential_rhbm.md) to compute QScores, peeling and group results.
+Keep the original model and map for that step. Prediction without labels
+can run from the Joint database alone. If annotations are unavailable,
+chain, sequence and atom name fields remain empty.
+
+Supply a PDB or mmCIF model and a map in the same coordinate frame.
+Omit `--select-chain` to include every non-hydrogen atom or use a
+case-sensitive comma-separated list such as `A,B`. Other chains remain
+available to the estimator as neighbors. Initial sampling uses up to four
+workers. Use `--simulation true -r 0.5` for a simulated map with a blurring
+width of 0.5 Å. Simulated values bypass experimental map normalization.
+
+## Alternate conformations
+
+When the geometry reader cannot select unique mmCIF rows, prepare a manifest
+with the full importer. Verify the chosen model, row numbers, serials, chain
+IDs, positions and hydrogen flags before using it. Regenerate the manifest
+after a source change.
+
+```sh
+RHBM-GEM-geometry model.cif model.geometry.json &&
+RHBM-GEM potential_joint -a model.geometry.json -m input.map -d joint.sqlite -k sample
+```
+
+The manifest carries the original model path and SHA-256 digest. Downstream
+`-a` options refer to the original annotated file. In Python, use
+`rhbm_gem_module.write_joint_geometry_manifest("model.cif", "model.geometry.json")`.
+
+## Outcomes
+
+Exit 0 means the Output and Buffer points are certified. Exit 1 reports
+invalid input or a read/write error. Exits 2 and 3 preserve diagnostics for
+failed initialization and a fit that did not qualify, respectively.
+Use `result_dump --printer joint` to inspect the evidence. External Halo
+parameters remain empty in the Joint export.
+
+## Map selection and optional low-pass filtering
+
+Choose a map the depositor explicitly identifies as unsharpened. Use the EMDB
+Volume Analysis (VA) Raw Map when a depositor unsharpened map is unavailable.
+
+If `potential_joint` reports insufficient qualified Gaussian width donors,
+verify the map provenance and its alignment with the atomic model. For a VA Raw
+Map with poor local signal, consider filtering with the nominal resolution
+listed on its EMDB entry, in angstroms. From the repository root, run
+
+```sh
+python3 resources/tools/user/low_pass_filter.py input.map 1.09
+```
+
+The tool writes `input_LPF.map` beside `input.map`. The example uses 1.09 Å.
+Use the resolution for your own input. Supply the new path through the regular
+`--map` option, keeping the same model and target selection.
+
+```sh
+RHBM-GEM potential_joint --model model.cif --map input_LPF.map
+```
+
+The analysis applies its usual experimental map normalization and full numerical
+qualification. Filtering can help when local signal quality limits the fit.
+Recheck the qualification outcome on the derived map.
+
+See the [user tool requirements and supported volumes](/resources/README.md#user-scripts).

@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <sqlite3.h>
+#include <span>
 #include <string>
 #include <string_view>
 
@@ -10,6 +11,15 @@ namespace rhbm_gem {
 template<typename T>
 struct SQLiteBinder
 {
+};
+
+template<>
+struct SQLiteBinder<std::span<const std::byte>>
+{
+    static int Bind(sqlite3_stmt * stmt, int index, std::span<const std::byte> bytes)
+    {
+        return sqlite3_bind_blob64(stmt, index, bytes.data(), bytes.size(), SQLITE_TRANSIENT);
+    }
 };
 
 // int 32-bits specialization

@@ -9,7 +9,7 @@ assert_file_contains() {
     local path="$1"
     local expected="$2"
 
-    if ! grep -Fq "$expected" "$path"; then
+    if ! grep -Fq -- "$expected" "$path"; then
         echo "Expected '$expected' in $path" >&2
         echo "Actual content:" >&2
         cat "$path" >&2
@@ -46,8 +46,10 @@ create_stub_executable() {
 #!/usr/bin/env bash
 set -euo pipefail
 printf '%s|%s\n' "$marker" "\$*" >> "\${RHBM_GEM_STUB_LOG:?}"
+if [[ "\$1" == potential_joint ]]; then exit "\${RHBM_GEM_JOINT_EXIT:-0}"; fi
 EOF
     chmod +x "$path"
+    cp "$path" "${path}-geometry"
 }
 
 prepare_workdir_inputs() {
@@ -114,12 +116,29 @@ scenario_explicit_override_wins() {
     run_quickstart "$script_path" "$scenario_root/workdir" "$log_path" \
         --executable "$explicit_exec"
 
-    assert_file_contains "$log_path" "explicit|potential_analysis"
+    assert_file_contains "$log_path" "explicit|potential_joint"
+    assert_file_contains "$log_path" "6Z6U.geometry.json"
+    assert_file_contains "$log_path" "explicit|potential_rhbm"
+    assert_file_contains "$log_path" "--output-database $(cd "$scenario_root/workdir" && pwd -P)/data/rhbm.sqlite"
     assert_file_contains "$log_path" "explicit|result_dump"
     if grep -Fq "auto|" "$log_path"; then
         echo "Expected --executable to take precedence over auto discovery." >&2
         exit 1
     fi
+}
+
+scenario_unqualified_skips_rhbm() {
+    local root="$tmp_root/unqualified"
+    local script_path="$root/repo/resources/examples/cli/00_quickstart.sh"
+    local executable="$root/bin/RHBM-GEM"
+    local status=0
+    copy_cli_sources "$root/repo/resources/examples/cli"
+    create_stub_executable "$executable" "stub"
+    run_quickstart "$script_path" "$root/workdir" "$root/run.log" \
+        --executable "$executable" RHBM_GEM_JOINT_EXIT=3 || status=$?
+    [[ "$status" == 3 ]]
+    assert_file_contains "$root/run.log" "--printer joint"
+    ! grep -Fq "potential_rhbm" "$root/run.log"
 }
 
 scenario_env_override_works() {
@@ -134,7 +153,7 @@ scenario_env_override_works() {
     run_quickstart "$script_path" "$scenario_root/workdir" "$log_path" \
         RHBM_GEM_EXECUTABLE="$env_exec"
 
-    assert_file_contains "$log_path" "env|potential_analysis"
+    assert_file_contains "$log_path" "env|potential_joint"
     assert_file_contains "$log_path" "env|result_dump"
 }
 
@@ -149,7 +168,7 @@ scenario_installed_tree_lookup_works() {
 
     run_quickstart "$script_path" "$scenario_root/workdir" "$log_path"
 
-    assert_file_contains "$log_path" "installed|potential_analysis"
+    assert_file_contains "$log_path" "installed|potential_joint"
     assert_file_contains "$log_path" "installed|result_dump"
 }
 
@@ -164,7 +183,7 @@ scenario_source_tree_build_local_lookup_works() {
 
     run_quickstart "$script_path" "$scenario_root/workdir" "$log_path"
 
-    assert_file_contains "$log_path" "build-local|potential_analysis"
+    assert_file_contains "$log_path" "build-local|potential_joint"
     assert_file_contains "$log_path" "build-local|result_dump"
 }
 
@@ -179,7 +198,7 @@ scenario_source_tree_build_lookup_works() {
 
     run_quickstart "$script_path" "$scenario_root/workdir" "$log_path"
 
-    assert_file_contains "$log_path" "build|potential_analysis"
+    assert_file_contains "$log_path" "build|potential_joint"
     assert_file_contains "$log_path" "build|result_dump"
 }
 
@@ -209,7 +228,17 @@ scenario_failure_output_is_actionable() {
     assert_text_contains "$output" "PATH:RHBM-GEM"
 }
 
+if [ -n "${2:-}" ]; then
+    "$2" "$project_root/tests/fixtures/test_model_altloc_identity.cif" "$tmp_root/geometry.json"
+    assert_file_contains "$tmp_root/geometry.json" '"source_row":6,'
+    if grep -Fq '"source_row":5,' "$tmp_root/geometry.json"; then
+        echo "Alternate row 5 was retained in the geometry manifest." >&2
+        exit 1
+    fi
+fi
+
 scenario_explicit_override_wins
+scenario_unqualified_skips_rhbm
 scenario_env_override_works
 scenario_installed_tree_lookup_works
 scenario_source_tree_build_local_lookup_works

@@ -357,13 +357,15 @@ void ValidateSavedContributorReconstruction(const JointAnalysisResult & result,c
             throw std::invalid_argument("Unqualified Joint endpoint has contributor reconstruction.");
         return;
     }
-    const auto assessment=AssessContributors(result);
-    const auto needed=result.atom_ids.size()-result.selection_domain->FittingCount();
     if (!saved)
     {
-        if (needed || unavailable) throw std::invalid_argument("Missing Joint contributor reconstruction.");
+        if (unavailable) throw std::invalid_argument("Missing Joint contributor reconstruction.");
         return;
     }
+    if (!result.joint_run_id.empty() && saved->joint_run_id!=result.joint_run_id)
+        throw std::invalid_argument("Contributor reconstruction belongs to a different Joint run.");
+    const auto assessment=AssessContributors(result);
+    const auto needed=result.atom_ids.size()-result.selection_domain->FittingCount();
     auto donors=CollectDonors(result,assessment,model);
     const auto donor_count=std::min(GeometryLocalFittingMedianNeighborCount,donors.size());
     if (saved->joint_run_id.empty() || saved->contract!=ContributorReconstructionContractVersion ||

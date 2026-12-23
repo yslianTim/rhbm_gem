@@ -56,6 +56,8 @@ std::string ValidatePostFitPeelingResult(const PostFitPeelingResult & peeling,
     if (peeling.mode!=PostFitPeelingContract || !SameSource(peeling.source,joint.source) ||
         joint.source.method!=EstimateMethod::JointComponents || joint.source.role!=FittingRole::OutputTarget)
         return "Post-Joint grid source/contract mismatch.";
+    if (snapshot && !snapshot->joint_run_id.empty() && snapshot->joint_run_id!=peeling.source.run_id)
+        return "Peeling Joint run mismatch.";
     if (snapshot && snapshot->contributor_reconstruction &&
         snapshot->contributor_reconstruction->joint_run_id!=peeling.source.run_id)
         return "Peeling contributor reconstruction run mismatch.";
@@ -82,6 +84,10 @@ std::string ValidatePostFitPeelingResult(const PostFitPeelingResult & peeling,
         if (snapshot && (observation.original_row_index>=snapshot->row_ids.size() ||
             snapshot->row_ids[observation.original_row_index]!=std::to_string(observation.global_grid_index)))
             return "Post-Joint Original row mapping mismatch.";
+        if (snapshot && !snapshot->original_observations.empty() &&
+            (observation.original_row_index>=snapshot->original_observations.size() ||
+             observation.map_value!=snapshot->original_observations[observation.original_row_index]))
+            return "Post-Joint Original observation mismatch.";
         if (snapshot && std::all_of(snapshot->metadata.grid_size.begin(),snapshot->metadata.grid_size.end(),
                 [](int size){return size>0;}))
         {

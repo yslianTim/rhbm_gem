@@ -292,6 +292,10 @@ Notes:
 
 Use [`resources/examples/cli/00_quickstart.sh`](/resources/examples/cli/00_quickstart.sh) when you want a Bash example that downloads one model/map pair and runs the CLI end to end.
 
+The quickstart runs [`potential_joint`](/docs/user/command/potential_joint.md) to estimate and certify the individual atom parameters. You can use this database directly for [element prediction](/docs/user/command/element_prediction.md). For QScores, peeling, local fitting and group estimates, [`potential_rhbm`](/docs/user/command/potential_rhbm.md) reads the certified run and writes a separate database. You can repeat the second command without solving Joint again.
+
+The example model 6Z6U has alternate conformers. Keep the installed `RHBM-GEM-geometry` helper beside `RHBM-GEM`. It uses the full mmCIF importer to record the selected rows before Joint starts. Ordinary PDB and unambiguous mmCIF files go directly to `potential_joint -a`.
+
 This script is supported on macOS and Linux only. Windows users should keep using the manual `RHBM-GEM.exe` commands from the **Installation** section above.
 
 The script resolves the executable in this order:
@@ -323,7 +327,18 @@ bash "$HOME/.local/share/RHBM_GEM/resources/examples/cli/00_quickstart.sh" \
   --executable "$HOME/.local/bin/RHBM-GEM"
 ```
 
-For offline reruns with pre-staged input files under `<workdir>/data`, add `--skip-download`.
+For an offline quickstart, put `6Z6U.cif` and `emd_11103_additional.map` under `<workdir>/data` and add `--skip-download`.
+
+To migrate an existing `potential_analysis` invocation, run the following from that data directory with both executables on `PATH`.
+
+```bash
+RHBM-GEM-geometry 6Z6U.cif 6Z6U.geometry.json &&
+RHBM-GEM potential_joint -a 6Z6U.geometry.json -m emd_11103_additional.map \
+    -d joint.sqlite -k 6z6u -j 4 &&
+RHBM-GEM potential_rhbm -d joint.sqlite -k 6z6u --output-database rhbm.sqlite
+```
+
+Keep the original map and annotated model for RHBM. If you move them, pass `-m` and `-a` to `potential_rhbm` with their new paths. The model path here refers to the original `.cif`. Both file digests must still match the Joint run.
 
 ## Python Bindings
 
@@ -406,7 +421,9 @@ Notes:
 
 ## Python Examples
 
-Once the import check succeeds, continue with the example workflow for your platform. The Python quickstart downloads one example model/map pair, runs `potential_analysis`, and exports the Gaussian estimation results through the Python bindings. If you prefer an offline rerun, stage `6Z6U.cif` and `emd_11103_additional.map` under `<workdir>/data` and add `--skip-download`.
+The Python quickstart downloads the same model/map pair. For an offline rerun, stage `6Z6U.cif` and `emd_11103_additional.map` under `<workdir>/data` and add `--skip-download`.
+
+The [Python example workflow](/resources/examples/python/potential.py) uses `rgm.write_joint_geometry_manifest` for 6Z6U and 9GXM. It submits a `PotentialJointRequest` through `rgm.RunCommand`. A successful call can save diagnostics alone. Check both `result.succeeded` and `result.outcome == rgm.CommandOutcome.JOINT_QUALIFIED` before submitting a `PotentialRhbmRequest`. Set `database_path` to the Joint database, `model_key_tag` to the original `saved_key_tag`, and `output_database` to a different SQLite file.
 
 ### macOS and Linux
 
@@ -458,11 +475,15 @@ python "$InstallPrefix\share\RHBM_GEM\resources\examples\python\01_end_to_end_fr
   --workdir "$env:TEMP\rhbm_py_demo_installed"
 ```
 
-The three-example workflow should create:
+Both example workflows save the following files under `<workdir>`.
 
-1. SQLite database: `<workdir>/data/database.sqlite`
-2. Downloaded or pre-staged input files under `<workdir>/data/`
-3. Dump outputs under `<workdir>/`
+| File | Contents |
+| --- | --- |
+| `data/joint.sqlite` | Joint results and diagnostics for each model key |
+| `joint_result_<key>.json` and `joint_atoms_<key>.csv` | Joint exports, including diagnostics when certification fails |
+| `data/rhbm.sqlite` | Downstream results for qualified keys and any reconstruction failure records |
+
+Joint exit 2 indicates initialization failure and exit 3 indicates failed numerical certification. The examples skip RHBM for these keys. Exit 4 means RHBM could not reconstruct required contributors. Gaussian exports run only after RHBM succeeds.
 
 Compatibility note:
 

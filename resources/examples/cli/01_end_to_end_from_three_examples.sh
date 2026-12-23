@@ -6,7 +6,7 @@
 #
 # Purpose:
 #   Download three example model/map pairs (PDB-6Z6U/EMD-11103, PDB-6DRV/EMD-8908, PDB-9GXM/EMD-51667),
-#   run `potential_analysis`, and then export three estimation results with `result_dump`
+#   run `potential_joint`, and export Joint and qualified RHBM results
 #   as an end-to-end CLI example.
 #
 # Audience / Platform:
@@ -112,38 +112,18 @@ echo "Downloading data files under $data_dir"
     rhbm_gem_download_file "https://files.rcsb.org/download/6Z6U.cif"
     rhbm_gem_download_file "https://files.rcsb.org/download/6DRV.cif"
     rhbm_gem_download_file "https://files.rcsb.org/download/9GXM.cif"
-    curl -L "https://drive.usercontent.google.com/download?id=1MA7jQRZAKc0hGMLom_I2RAPcEqDc6ZSh&confirm=xxx" -o $map_name
-    #rhbm_gem_download_file "https://ftp.ebi.ac.uk/pub/databases/emdb/structures/EMD-11103/other/emd_11103_additional.map.gz"
+    curl -L "https://drive.usercontent.google.com/download?id=1MA7jQRZAKc0hGMLom_I2RAPcEqDc6ZSh&confirm=xxx" -o emd_11103_additional.map
     rhbm_gem_download_file "https://ftp.ebi.ac.uk/pub/databases/emdb/structures/EMD-8908/other/emd_8908_additional.map.gz"
     rhbm_gem_download_file "https://ftp.ebi.ac.uk/pub/databases/emdb/structures/EMD-51667/other/emd_51667_additional_1.map.gz"
-    #gunzip -f emd_11103_additional.map.gz
     gunzip -f emd_8908_additional.map.gz
     gunzip -f emd_51667_additional_1.map.gz
 )
 
-database="$data_dir/database.sqlite"
-jobs=4
-
-key_tag_params=("6z6u" "6drv" "9gxm")
-model_params=("6Z6U.cif" "6DRV.cif" "9GXM.cif")
-map_params=("emd_11103_additional.map" "emd_8908_additional.map" "emd_51667_additional_1.map")
-
-for i in "${!model_params[@]}"; do
-    map_name="$data_dir/${map_params[i]}"
-    model_name="$data_dir/${model_params[i]}"
-    "$executable" potential_analysis \
-        -o "$work_dir" \
-        -d "$database" \
-        -m "$map_name" \
-        -a "$model_name" \
-        -k "${key_tag_params[i]}" \
-        -j "$jobs"
+for model in 6Z6U 9GXM; do
+    "${executable}-geometry" "$data_dir/$model.cif" "$data_dir/$model.geometry.json"
 done
 
-key_tag_list="$(IFS=,; echo "${key_tag_params[*]}")"
-echo "Output gaussian estimation results of following models: $key_tag_list"
-"$executable" result_dump \
-    -o "$work_dir" \
-    -d "$database" \
-    -k "$key_tag_list" \
-    -p 2
+rhbm_gem_run_examples "$executable" "$work_dir" \
+    6z6u "$data_dir/6Z6U.geometry.json" "$data_dir/emd_11103_additional.map" \
+    6drv "$data_dir/6DRV.cif" "$data_dir/emd_8908_additional.map" \
+    9gxm "$data_dir/9GXM.geometry.json" "$data_dir/emd_51667_additional_1.map"

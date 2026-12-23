@@ -39,6 +39,7 @@ public:
     void ApplyAtomGroupParameterSummary(GroupKey key, GroupParameterSummary value);
     void Clear();
     void ClearTransientFitStates();
+    void InitializeJointFromSelection();
     void InitializeFromSelection();
     void EnsureSelectedAtomLocalPotentials();
     // Replaces interpolated sampling entries with available coordinates.

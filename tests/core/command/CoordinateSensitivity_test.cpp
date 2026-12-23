@@ -41,7 +41,8 @@ TEST(CoordinateSensitivity, PairedScheduleKeepsFailedRunsAndMissingDenominatorsD
         SensitivityRun run;
         if (step == 1 && seed == 192) run.exit_code = 3;
         if (step == 2 && seed != 188) run.exit_code = 2;
-        if (step == 3) run.exit_code = 4;
+        if (step == 3) run.exit_code = 3;
+        run.legacy_donor_unavailable = step == 4;
         run.evaluation.all = evaluate(step == 4 ? 20 : 18);
         return run;
     };
@@ -79,7 +80,12 @@ TEST(CoordinateSensitivity, PairedScheduleKeepsFailedRunsAndMissingDenominatorsD
     EXPECT_TRUE(all.at(12).empty());
     EXPECT_EQ(all.at(14), "0");
     EXPECT_TRUE(row(.02, "conditional,All,5,1,1,").at(7).empty());
-    EXPECT_TRUE(row(.03, "conditional,All,5,5,0,").at(6).empty());
+    EXPECT_TRUE(row(.03, "conditional,All,5,0,0,").at(6).empty());
+    const auto & availability = result.at("availability").as_array().at(4).as_object();
+    EXPECT_EQ(availability.at("legacy_available").to_number<int>(), 0);
+    EXPECT_EQ(availability.at("legacy_donor_unavailable").to_number<int>(), 5);
+    EXPECT_EQ(availability.at("available").to_number<int>(), 5);
+    EXPECT_EQ(std::stod(row(.04, "conditional,All,5,5,5,").at(6)), 1.);
 }
 
 TEST(CoordinateSensitivity, AppliesPdbDisplacementsBeforeImportWithoutRounding)

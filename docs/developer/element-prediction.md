@@ -4,7 +4,7 @@
 
 `PrepareClassificationFeatures` prepares geometry and signal inputs separately. When both are available, `DecodeElementFeatures` combines them into a nine-dimensional vector. Positions 1–4 and 9 describe local geometry using all non-hydrogen atoms with finite coordinates. Positions 5–7 use the numerically certified JointStage point estimates `A`, `τ` and `C` for the atom's own signal. Position 8 uses original map observations for Output atoms.
 
-Eligible accepted Output and Buffer points supply the own-signal medians. GroupingStage group estimates are outside this contract. Prediction targets are the requested stored non-hydrogen Output serials.
+The root `joint_run_id` identifies the accepted state. The feature reader takes A, τ and C directly from component `state.ac` and `state.tau` in `layout.full_atoms` order, with `component.atoms` as the fallback. Recomputing τ from log τ can change the last bit. Eligible accepted Output and Buffer points supply the own-signal medians. GroupingStage group estimates are outside this contract. Prediction targets are the requested stored non-hydrogen Output serials.
 
 The compile-time `kElementFeatures` table in [ClassificationFeatures.hpp](../../src/core/classifier/ClassificationFeatures.hpp) maps stable IDs 0–8 to names and typed source fields. Training, inference, model layout checks, feature warnings and metadata use this order. Decode with Boost.JSON `imprecise` before normalizing the first distance sum. Format 13 stores each metric scale as binary64 one.
 
@@ -20,9 +20,11 @@ The compile-time `kElementFeatures` table in [ClassificationFeatures.hpp](../../
 | 8 | Robust Shell Contrast | `(local_median − union_median) / (1.4826 × union_MAD)` |
 | 9 | Weighted Angular Cosine Dispersion | Weighted population variance of the cosines between pairs of neighbor directions. |
 
-The shell contains the signed original `map_value` observations at `1 < r ≤ 2 Å` in the stored `original-grid-v3` grid, including samples without a peeled response. The local median uses the target atom’s shell. The union includes the shells of all stored non-hydrogen Output atoms, including non-CNO atoms, and counts each `global_grid_index` once. Buffer and External Halo atoms are excluded. Selecting target serials leaves the union unchanged.
+[OriginalJointGrid](../../src/core/estimator/joint_component/OriginalJointGrid.cpp) indexes the original row IDs in ascending global grid order. SQLite v29 stores each normalized voxel once in little-endian binary64 chunks. A grid lookup uses the same fused coordinate and squared-distance arithmetic as the Joint support builder and checks every expected voxel in the 2 Å sphere. The v28 reader verifies legacy Output observations and their run and row identities before using their raw values.
 
-The union MAD is the median absolute deviation of the unique voxel values from their union median. The median can be zero or negative. A zero or nonfinite scale, missing or incomplete 2 Å grids, conflicting voxel values or an empty union make the map signal unavailable for the entire run. An empty local shell or an unrepresentable contrast makes that target unavailable.
+The shell contains the signed original `map_value` observations at `1 < r ≤ 2 Å`, including voxels excluded from Joint fitting. The `original-grid-v3` feature uses these observations directly, independently of Peeling. The local median uses the target atom’s shell. The union includes the shells of all stored non-hydrogen Output atoms, including non-CNO atoms, and counts each `global_grid_index` once. Buffer and External Halo atoms are excluded. Selecting target serials leaves the union unchanged.
+
+The union MAD is the median absolute deviation of the unique voxel values from their union median. The median can be zero or negative. An incomplete grid or conflicting voxel values cause an integrity error. A zero or nonfinite scale or an empty union makes the map signal unavailable for the entire run. An empty local shell or an unrepresentable contrast makes that target unavailable.
 
 All five geometry features use the full finite non-hydrogen model and exclude the target by identity. The 2 Å cutoff applies only to the distance sum. Geometry is unavailable if the target has fewer than four neighbors or if any neighbor coincides with it. Training skips that reference and prediction reports `unavailable`.
 
@@ -73,9 +75,11 @@ Custom models load through `--element-model-file`. Retrain older formats with th
 
 The 34 reconstructions supply 94,045 references at nominal EMDB resolutions of 1.09–2.20 Å. The population includes 28 original VA Raw Maps, two resolution-matched VA Raw LPF maps and four depositor unsharpened maps.
 
-Prefer an author-provided unsharpened map, then VA Raw. Use qualified raw data as supplied. Resolution-matched LPF is used only when warranted by signal quality and followed by full JCE qualification. Apply it once and preserve the original maps. The training policy does not add sharpening, masking, or resampling. [JCE map selection policy](commands/potential_analysis.md#unsharpened-map-selection-policy)
+Prefer an author-provided unsharpened map, then VA Raw. Use qualified raw data as supplied. Resolution-matched LPF is used only when warranted by signal quality and followed by full JCE qualification. Apply it once and preserve the original maps. The training policy does not add sharpening, masking, or resampling. [JCE map selection policy](commands/potential_joint.md#unsharpened-map-selection-policy)
 
-Copy the [training manifest](../../resources/models/element_prediction_training.json) to a working directory, with the specified read-only SQLite v28 snapshots in its relative `analysis/` subdirectory. The manifest pins snapshot digests, Joint run IDs, and qualified support, including the corrected 22FX snapshot. Rebuild with `RHBM-GEM element_model_training --training-manifest element_prediction_training.json -o fitted -j 4`. Training also emits a [sidecar of sorted per-source CNO calibration scores](../../resources/models/element_prediction_v14_calibration_scores.json) keyed to the artifact's payload digest.
+For a new Joint database, training and label evaluation verify annotations against the original model digest, atom order, coordinate and hydrogen mask digest, and selection digest. An optional per-dataset `model_file` relocates this structure. Keep snapshot digests tied to their original files.
+
+To reproduce the historical artifact, copy the [training manifest](../../resources/models/element_prediction_training.json) to a working directory, with the specified read-only SQLite v28 snapshots in its relative `analysis/` subdirectory. The manifest pins snapshot digests, Joint run IDs, and qualified support, including the corrected 22FX snapshot. Rebuild with `RHBM-GEM element_model_training --training-manifest element_prediction_training.json -o fitted -j 4`. Training also emits a [sidecar of sorted per-source CNO calibration scores](../../resources/models/element_prediction_v14_calibration_scores.json) keyed to the artifact's payload digest.
 
 ## Reporting and acceptance
 
@@ -89,7 +93,7 @@ For performance comparisons, use `seconds.inference_wall`, elapsed process time 
 
 ## Coordinate sensitivity
 
-The [command](../user/command/element_prediction.md#coordinate-sensitivity) uses the stored prediction once at σ = 0. Before any refit, verify the original structure and map digests, grid dimensions, origin, spacing, normalization, Output identities and selected labels. A usable baseline must match the production BCD v3 policy with a 1,000-sweep limit. Only `potential_analysis` persists new Joint results. Sensitivity fits run in memory and leave SQLite read-only.
+The [command](../user/command/element_prediction.md#coordinate-sensitivity) uses the stored prediction once at σ = 0. Before any refit, verify the original structure and map digests, grid dimensions, origin, spacing, normalization, Output identities and selected labels. A usable baseline must match the production BCD v3 policy with a 1,000-sweep limit. Only `potential_joint` persists new Joint results. Sensitivity fits run in memory and leave SQLite read-only.
 
 One loaded format 13 classifier supplies the same references, scaling, priors, K = 15 and rejection cutoffs for every run. Evaluation compares the baseline with training sources once. Consistent Joint run identity or matching structure and map digests allow a serial intersection. A shared map alone signals shared observations. A shared structure digest or normalized PDB ID also warrants a warning. Missing or contradictory evidence can leave independence uncertain. These checks affect reporting only.
 
@@ -99,7 +103,7 @@ For seeds 188–192, draw one binary64 matrix with `Generator(PCG64([seed, int(s
 
 Use original row order and finite coordinates, excluding H, D and T. For single-block `.cif`, `.mmcif` and `.mcif`, sample before merging alternate conformers, including unselected chains and eligible heteroatoms. Round-trip the edited `_atom_site` rows at 17 significant digits. For PDB, apply displacements in double precision during ATOM/HETATM import. The [optional helper test](../../tests/integration/element_sensitivity_test.py) fixes the five reference vector digests.
 
-The full Output selection stays fixed. Each run recomputes Q-scores, neighborhoods, Buffer and Halo membership, grid observations, JCE parameters, Output + Buffer medians and the full Output shell union. `PrepareClassificationFeatures`, `ElementClassifier::Predict` and `EvaluateClassificationByChain` process the requested targets. The helper renders the C++ summary directly.
+The full Output selection stays fixed. Each run recomputes neighborhoods, Buffer and Halo membership, grid observations, JCE parameters, Output + Buffer medians and the full Output shell union. It skips Q-scores, donor search, Peeling, Local and Grouping. `PrepareClassificationFeatures`, `ElementClassifier::Predict` and `EvaluateClassificationByChain` process the requested targets. The helper renders the C++ summary directly.
 
 ### Statistics and failure handling
 
@@ -113,7 +117,7 @@ The full Output selection stays fixed. Each run recomputes Q-scores, neighborhoo
 | `other_unknown_recall` | Unknown decisions among valid Other labels divided by all valid Other labels. |
 | `false_acceptance` | Accepted CNO predictions among valid Other labels divided by all valid Other labels. |
 
-Initialization failure (2), nonconvergence (3) and unavailable downstream reconstruction (4) leave a run record and allow the next fit. Code 4 is numerically qualified and unavailable for classification. Input changes, identity mismatches and I/O errors abort publication.
+Initialization failure (2) and nonconvergence (3) leave a run record and allow the next fit. A certified Joint result remains usable when no donor qualifies for External Halo reconstruction. Each `availability` entry reports `legacy_donor_unavailable` for those runs and `legacy_available` for the previous denominator. Compare matched runs separately when the counts differ. Input changes, identity mismatches and I/O errors abort publication.
 
 Each σ has two scopes and three chain strata. `conditional` includes usable runs only. `end_to_end` includes every scheduled run, assigning Unavailable to all targets on a failed run. Both scopes keep individual Unavailable predictions and use the fixed valid labels of each stratum. Compute each rate and paired loss per seed, then report the mean, sample SD (divisor n − 1) and valid n. Zero denominators give missing rates. SD is blank at n < 2. If a level has no usable runs, the conditional curve breaks there.
 
@@ -137,7 +141,7 @@ In a fresh directory containing the structure and map, generate the baseline and
 
 ```sh
 export OMP_THREAD_LIMIT=4
-RHBM-GEM potential_analysis -a 9KAY.cif -m emd_62216_rawmap.map \
+RHBM-GEM potential_joint -a 9KAY.cif -m emd_62216_rawmap.map \
     --select-chain A -d joint.sqlite -k 9KAY -j 4
 RHBM-GEM element_prediction -d joint.sqlite -k 9KAY \
     --coordinate-sensitivity -a 9KAY.cif -m emd_62216_rawmap.map -o results -j 4

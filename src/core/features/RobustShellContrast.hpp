@@ -7,15 +7,14 @@
 #include <string>
 
 namespace rhbm_gem {
-struct JointAnalysisMetadata;
-struct PostFitPeelingResult;
+struct JointAnalysisResult;
+class ModelObject;
 
 namespace core::features {
 
 struct OriginalShell
 {
     int serial;
-    const PostFitPeelingResult * peeling;
     std::array<double, 3> center;
 };
 
@@ -23,7 +22,8 @@ class RobustShellContrast
 {
 public:
     RobustShellContrast() = default;
-    RobustShellContrast(const JointAnalysisMetadata & grid, std::span<const OriginalShell> output);
+    RobustShellContrast(const JointAnalysisResult & joint, std::span<const OriginalShell> output,
+        const ModelObject * legacy = nullptr);
 
     std::optional<double> UnionMedian() const { return m_median; }
     std::optional<double> UnionMad() const { return m_mad; }

@@ -32,6 +32,7 @@ std::string PostJointQScoreValidation::Validate(const PostJointQScoreResult & q,
         q.contract!=PostJointQScoreContract || !SameSource(q.source,stage.source) ||
         q.source.method!=EstimateMethod::JointComponents || q.source.role!=FittingRole::OutputTarget ||
         q.source.atom_id!=std::to_string(atom.GetSerialID()) || q.source.run_id.empty() ||
+        (!m_snapshot->joint_run_id.empty() && m_snapshot->joint_run_id!=q.source.run_id) ||
         q.source.component_id.empty() || q.source.fixed_from_initial_stage)
         return "QScore source/contract mismatch.";
     const auto & expected=found->second;

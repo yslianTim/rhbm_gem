@@ -98,6 +98,8 @@ Fixture MakeFixture(bool buffer=false)
 TEST(ContributorReconstructionTest, ComputesSeparateComponentAndWidthAndChargeMedians)
 {
     auto fixture=MakeFixture();
+    fixture.result.joint_run_id="run-1";
+    EXPECT_NO_THROW(ValidateSavedContributorReconstruction(fixture.result,&fixture.model));
     const auto built=BuildContributorReconstruction(fixture.model,fixture.problem,fixture.result,"run-1");
     ASSERT_TRUE(built.snapshot);
     const auto & snapshot=*built.snapshot;

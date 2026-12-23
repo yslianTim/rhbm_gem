@@ -118,12 +118,14 @@ class PdbFormat {
     explicit PdbFormat(std::istream * displacements = nullptr, double sigma = 0.);
     ~PdbFormat();
     std::unique_ptr<ModelObject> ReadModel(std::istream& stream, const std::string& source_name);
+    static std::unique_ptr<ModelObject> ReadGeometry(std::istream& stream);
     void WriteModel(const ModelObject& model_object, std::ostream& stream, int par);
 
   private:
     std::istream * m_displacements;
     double m_sigma;
     void LoadAtomSiteData(std::istream& stream);
+    static void ScanGeometryFields(const char* line, AtomSite& atom);
     void ScanAtomEntry(char* line, bool is_special, int model_number);
     PDB_HEADER MapToHeaderType(const std::string& name) const;
 };

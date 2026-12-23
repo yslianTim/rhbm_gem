@@ -13,6 +13,7 @@
 #include <cstring>
 #include <cstdio>
 #include <stdexcept>
+#include <vector>
 
 namespace rhbm_gem {
 
@@ -43,16 +44,15 @@ void PdbFormat::LoadAtomSiteData(std::istream& stream) {
     auto model_number{1};
     while (std::getline(stream, line)) {
         string_helper::StripCarriageReturn(line);
-        char* buffer{line.data()};
         std::string header_str{line.substr(0, static_cast<size_t>(header_string_length))};
         if (header_str == "ENDMDL")
             model_number++;
         switch (MapToHeaderType(header_str)) {
         case PDB_HEADER::ATOM:
-            ScanAtomEntry(buffer, false, model_number);
-            break;
         case PDB_HEADER::HETATM:
-            ScanAtomEntry(buffer, true, model_number);
+            // Missing trailing element/charge fields are blank in fixed-width PDB records.
+            if (line.size() < 80) line.resize(80, ' ');
+            ScanAtomEntry(line.data(), header_str == "HETATM", model_number);
             break;
         default:
             break;
@@ -60,22 +60,53 @@ void PdbFormat::LoadAtomSiteData(std::istream& stream) {
     }
 }
 
+void PdbFormat::ScanGeometryFields(const char* line, AtomSite& atom) {
+    // scanf skips leading spaces before counting the field width.
+    const auto field = [line](ATOM start, std::size_t width) {
+        return std::string(line + static_cast<int>(start), width);
+    };
+    if (std::sscanf(field(ATOM::SERIAL_ID, 5).c_str(), "%d", &atom.serial_id) != 1 ||
+        std::sscanf(field(ATOM::POSITION_X, 8).c_str(), "%lf", &atom.position_x) != 1 ||
+        std::sscanf(field(ATOM::POSITION_Y, 8).c_str(), "%lf", &atom.position_y) != 1 ||
+        std::sscanf(field(ATOM::POSITION_Z, 8).c_str(), "%lf", &atom.position_z) != 1)
+        throw std::runtime_error("Invalid PDB atom serial or Cartesian coordinates.");
+    std::sscanf(&line[static_cast<int>(ATOM::CHAIN_ID)], "%c", &atom.chain_id);
+    std::sscanf(&line[static_cast<int>(ATOM::ELEMENT)], "%2c", &atom.element[0]);
+}
+
+std::unique_ptr<ModelObject> PdbFormat::ReadGeometry(std::istream& stream) {
+    std::vector<std::unique_ptr<AtomObject>> atoms;
+    std::string line;
+    while (std::getline(stream, line)) {
+        // Like ModelImportState, take the first nonempty model in ENDMDL order.
+        if (line.starts_with("ENDMDL") && !atoms.empty()) break;
+        if (!line.starts_with("ATOM  ") && !line.starts_with("HETATM")) continue;
+        string_helper::StripCarriageReturn(line);
+        line.resize(80, ' ');
+        AtomSite site{};
+        ScanGeometryFields(line.c_str(), site);
+        auto atom{std::make_unique<AtomObject>()};
+        atom->SetSerialID(site.serial_id);
+        atom->SetPosition(site.position_x, site.position_y, site.position_z);
+        atom->SetChainID(std::string(1, site.chain_id));
+        if (string_helper::ConvertCharArrayToString(site.element) == "H")
+            atom->SetElement(Element::HYDROGEN);
+        atoms.emplace_back(std::move(atom));
+    }
+    return std::make_unique<ModelObject>(std::move(atoms));
+}
+
 void PdbFormat::ScanAtomEntry(char* line, bool is_special, int model_number) {
     auto atom{std::make_unique<AtomSite>()};
-    std::sscanf(&line[static_cast<int>(ATOM::SERIAL_ID)], "%d", &atom->serial_id);
+    ScanGeometryFields(line, *atom);
     std::sscanf(&line[static_cast<int>(ATOM::ATOM_NAME)], "%4c", &atom->atom_name[0]);
     std::sscanf(&line[static_cast<int>(ATOM::INDICATOR)], "%c", &atom->indicator);
     std::sscanf(&line[static_cast<int>(ATOM::RESIDUE_NAME)], "%3c", &atom->residue_name[0]);
-    std::sscanf(&line[static_cast<int>(ATOM::CHAIN_ID)], "%c", &atom->chain_id);
     std::sscanf(&line[static_cast<int>(ATOM::RESIDUE_ID)], "%d", &atom->sequence_id);
     std::sscanf(&line[static_cast<int>(ATOM::CODE)], "%c", &atom->code);
-    std::sscanf(&line[static_cast<int>(ATOM::POSITION_X)], "%8lf", &atom->position_x);
-    std::sscanf(&line[static_cast<int>(ATOM::POSITION_Y)], "%8lf", &atom->position_y);
-    std::sscanf(&line[static_cast<int>(ATOM::POSITION_Z)], "%8lf", &atom->position_z);
     std::sscanf(&line[static_cast<int>(ATOM::OCCUPANCY)], "%8lf", &atom->occupancy);
     std::sscanf(&line[static_cast<int>(ATOM::TEMPERATURE)], "%8lf", &atom->temperature);
     std::sscanf(&line[static_cast<int>(ATOM::SEGMENT_ID)], "%4c", &atom->segment_id[0]);
-    std::sscanf(&line[static_cast<int>(ATOM::ELEMENT)], "%2c", &atom->element[0]);
     std::sscanf(&line[static_cast<int>(ATOM::CHARGE)], "%2c", &atom->charge[0]);
 
     auto atom_object{std::make_unique<AtomObject>()};

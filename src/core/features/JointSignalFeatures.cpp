@@ -129,8 +129,7 @@ AcceptedJointSignal ExtractAcceptedJointSignal(const JointAnalysisResult & joint
     using Status = JointCheckStatus;
     using Boundary = joint_component::WidthBoundaryStatus;
     AcceptedJointSignal run;
-    if (joint.contributor_reconstruction)
-        run.run_id = joint.contributor_reconstruction->joint_run_id;
+    run.run_id = joint.joint_run_id;
     if (!joint.selection_domain) return run;
     const auto & domain = *joint.selection_domain;
     if (!domain.IsValid(joint.atom_ids.size())) return run;

@@ -134,7 +134,7 @@ Transient fitting state is cleared through `ModelAnalysisEditor`; `ModelObject` 
 
 Analysis facades return typed data, not presentation strings. Text that is used once stays close to its consumer:
 
-- selection-count and group-count summaries live in `PotentialAnalysisCommand`;
+- Joint reports geometry and numerical roles. RHBM owns chemical grouping and Spot summaries.
 - group-prior summaries and local-fitting CSV serialization live in `GaussianEstimator`.
 
 This keeps formatting changes out of the object API while preserving command output and numerical behavior.

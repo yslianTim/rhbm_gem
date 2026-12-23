@@ -35,6 +35,8 @@ with project internals.
 
 - [Test organization](../../tests/README.md) describes default correctness
   tests and Joint validation.
+- [Split workflow verification](joint-split-validation.md) records the v28
+  comparison, v14 release checks and resource measurements.
 - Read [release compliance](release-compliance.md) before preparing a source
   or binary release.
 
@@ -42,8 +44,7 @@ with project internals.
 
 - [`src/core/features/`](/src/core/features/) provides local geometry, accepted
   Joint signal features, original map shell medians and MAD scaling. It builds
-  in every configuration and uses the estimator's Joint state and reconstruction
-  definitions.
+  in every configuration and uses accepted Joint points and Original grid values.
 - [`src/core/classifier/`](/src/core/classifier/) prepares prediction inputs,
   loads the fitted model and runs element classification. It uses the shared
   features and frozen preprocessing.

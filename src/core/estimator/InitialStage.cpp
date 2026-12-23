@@ -200,6 +200,9 @@ JointInitialization FitInitialStageFromPreparedSamples(
 JointInitialization RunInitialStage(
     MapObject & map, ModelObject & model, const InitialStageWorkset & workset, const FitOptions & options)
 {
+#ifdef RHBM_GEM_TEST_INSTRUMENTATION
+    ++initial_stage_calls;
+#endif
     if (!options.quiet_mode)
     {
         const auto sampling_name{ options.initial_stage_sampling_method == SphereSamplingMethod::SpiralDeterministic

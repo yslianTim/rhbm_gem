@@ -23,7 +23,7 @@ void ExpectCurrentSchemaValidationFailure(
     const command_test::ScopedTempDir temp_dir{temp_dir_name};
     const auto path{temp_dir.path() / database_name};
     { rg::DataRepository repository{path}; }
-    ASSERT_EQ(data_test::GetUserVersion(path), 28);
+    ASSERT_EQ(data_test::GetUserVersion(path), 29);
 
     mutate_database(path);
     std::ifstream before_file(path,std::ios::binary);
@@ -31,7 +31,7 @@ void ExpectCurrentSchemaValidationFailure(
     EXPECT_THROW((void)rg::DataRepository(path), std::runtime_error);
     std::ifstream after_file(path,std::ios::binary);
     EXPECT_EQ(std::string((std::istreambuf_iterator<char>(after_file)),{}),before);
-    EXPECT_EQ(data_test::GetUserVersion(path), 28);
+    EXPECT_EQ(data_test::GetUserVersion(path), 29);
 }
 
 void RecreateChainMapTable(
@@ -134,7 +134,7 @@ TEST(DataObjectSchemaValidationTest, CurrentSchemaRequiresNotNullSelectionFlag)
                 "temperature DOUBLE, element INTEGER, structure INTEGER, is_special_atom INTEGER, "
                 "is_selected INTEGER DEFAULT 0, position_x DOUBLE, position_y DOUBLE, position_z DOUBLE, "
                 "component_key INTEGER, atom_key INTEGER, standard_qscore DOUBLE DEFAULT 0.0, "
-                "PRIMARY KEY (key_tag, serial_id), "
+                "source_ordinal INTEGER NOT NULL, residue INTEGER NOT NULL, PRIMARY KEY (key_tag, serial_id), "
                 "FOREIGN KEY(key_tag) REFERENCES model_object(key_tag) ON DELETE CASCADE);");
         });
 }
@@ -173,7 +173,7 @@ TEST(DataObjectSchemaValidationTest, ForeignKeyRejectsOrphanModelChildRows)
 
     EXPECT_THROW(
         data_test::ExecuteSql(path,
-            "INSERT INTO model_atom(key_tag, serial_id, is_selected) VALUES ('missing', 1, 0);"),
+            "INSERT INTO model_atom(key_tag, serial_id, is_selected, source_ordinal, residue) VALUES ('missing', 1, 0, 0, 0);"),
         std::runtime_error);
 }
 

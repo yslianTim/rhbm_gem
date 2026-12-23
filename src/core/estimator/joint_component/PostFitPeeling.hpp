@@ -11,10 +11,6 @@
 namespace rhbm_gem::core::detail {
 struct ContributorReconstructionBuildResult;
 
-std::vector<PostJointGridObservation> CollectPostJointGridObservations(
-    const MapObject &, const JointProblemInput &, std::size_t target,
-    const std::array<double,3> & target_position);
-
 struct JointPeelingContributor
 {
     int atom_id{};

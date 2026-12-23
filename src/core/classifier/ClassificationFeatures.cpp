@@ -61,10 +61,8 @@ features::AcceptedJointSignal PrepareJointSignal(const JointAnalysisResult & joi
     auto run = features::ExtractAcceptedJointSignal(joint);
     if (!IsQualifiedJointAnalysisResult(joint)) return run;
 
-    const auto & reconstruction = joint.contributor_reconstruction;
-    if (!reconstruction || run.run_id.empty() || reconstruction->contract != ContributorReconstructionContractVersion ||
-        reconstruction->donor_policy != ContributorReconstructionDonorPolicy)
-        throw std::invalid_argument("Invalid Joint run or Contributor Reconstruction provenance.");
+    if (run.run_id.empty())
+        throw std::invalid_argument("Missing qualified Joint run ID.");
     for (const std::string_view required : {"global-width-calibration", "endpoint-verification", "independent-replay"})
         if (std::ranges::count_if(joint.evidence, [&](const auto & check) { return check.name == required; }) != 1 ||
             std::ranges::none_of(joint.evidence, [&](const auto & check) {
@@ -81,9 +79,6 @@ features::AcceptedJointSignal PrepareJointSignal(const JointAnalysisResult & joi
         const auto & point = run.points.at(serial);
         if (stage.source.run_id != run.run_id || !features::MatchesAcceptedOutputPoint(stage, point))
             throw std::invalid_argument("Output estimate disagrees with the accepted Joint run.");
-        if (const auto & peeling = view.GetPostFitPeeling(); peeling &&
-            (peeling->mode != PostFitPeelingContract || peeling->source.run_id != run.run_id))
-            throw std::invalid_argument("Original-grid peeling provenance disagrees with the accepted Joint run.");
     }
     return run;
 }
@@ -164,11 +159,8 @@ PreparedClassificationFeatures PrepareClassificationFeatures(const ModelObject &
         std::vector<features::OriginalShell> observations;
         observations.reserve(output.size());
         for (const auto & [serial, atom] : output)
-        {
-            const auto & peeling = AtomLocalPotentialView::For(*atom).GetPostFitPeeling();
-            observations.push_back({serial, peeling ? &*peeling : nullptr, atom->GetPosition()});
-        }
-        shells = features::RobustShellContrast(joint->metadata, observations);
+            observations.push_back({serial, atom->GetPosition()});
+        shells = features::RobustShellContrast(*joint, observations, &model);
         prepared.map_union_median = shells.UnionMedian();
         prepared.map_union_mad = shells.UnionMad();
     }

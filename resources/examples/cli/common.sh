@@ -193,3 +193,36 @@ rhbm_gem_download_file() {
     } >&2
     return 1
 }
+
+rhbm_gem_run_examples() {
+    local executable="$1" work_dir="$2"
+    local joint="$work_dir/data/joint.sqlite" rhbm="$work_dir/data/rhbm.sqlite"
+    local key status result=0
+    local -a qualified=()
+    shift 2
+
+    # Finish publishing every Joint key before taking the source database digest.
+    while [ "$#" -gt 0 ]; do
+        key="$1"
+        status=0
+        "$executable" potential_joint -d "$joint" -k "$key" -a "$2" -m "$3" -j 4 || status=$?
+        shift 3
+        case "$status" in
+            0) qualified+=("$key") ;;
+            2|3)
+                echo "Joint diagnostics saved for $key. Skipping RHBM." >&2
+                result=$status
+                ;;
+            *) return "$status" ;;
+        esac
+        "$executable" result_dump -d "$joint" -k "$key" -o "$work_dir" --printer joint
+    done
+
+    if [ "${#qualified[@]}" -gt 0 ]; then
+        for key in "${qualified[@]}"; do
+            "$executable" potential_rhbm -d "$joint" -k "$key" --output-database "$rhbm"
+            "$executable" result_dump -d "$rhbm" -k "$key" -o "$work_dir" --printer gaus
+        done
+    fi
+    return "$result"
+}

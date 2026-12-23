@@ -111,7 +111,7 @@ def _append_command_executor_declaration(text: str, spec: ScaffoldSpec) -> tuple
         )
     else:
         pattern = re.compile(
-            r"(CommandResult ExecutePotentialAnalysisCommand.*?\n"
+            r"(CommandResult ExecutePotentialJointCommand.*?\n"
             r"CommandResult ExecutePotentialDisplayCommand.*?\n"
             r"CommandResult ExecuteResultDumpCommand.*?\n"
             r"CommandResult ExecuteMapSimulationCommand.*?\n"

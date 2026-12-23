@@ -1,5 +1,6 @@
 #include "core/sampling/MapSampler.hpp"
 #include "core/sampling/MapInterpolation.hpp"
+#include "core/estimator/joint_component/JointGeometryView.hpp"
 
 #include <array>
 #include <cstddef>
@@ -24,18 +25,11 @@ namespace {
 
 LocalPotentialSampleList BuildAtomInterpolatedSamplesFromPoints(
     const MapObject & map_object,
-    const AtomObject & atom,
+    JointGeometryView::Atom atom,
     SamplingPointList sampling_points)
 {
     const auto local_position{ atom.GetPosition() };
-    const auto neighbor_atom_list{ atom.FindNeighborAtoms() };
-    std::vector<std::array<double, 3>> reject_position_list;
-    reject_position_list.reserve(neighbor_atom_list.size());
-    for (const auto * neighbor_atom : neighbor_atom_list)
-    {
-        if (neighbor_atom->GetElement() == Element::HYDROGEN) continue;
-        reject_position_list.emplace_back(neighbor_atom->GetPosition());
-    }
+    const auto reject_position_list{ atom.NonHydrogenNeighborPositions() };
     sample_filter::FilterSamplingPointList(sampling_points, local_position, reject_position_list);
     return detail::BuildInterpolatedSamplingEntries(map_object, sampling_points);
 }
@@ -56,10 +50,11 @@ LocalPotentialSampleList BuildAtomInterpolatedMapSamples(
     const MapObject & map_object,
     const AtomObject & atom)
 {
+    const JointGeometryView::Atom geometry(atom);
     return BuildAtomInterpolatedSamplesFromPoints(
         map_object,
-        atom,
-        sphere_sampler::GenerateSamplingPointList(atom.GetPosition()));
+        geometry,
+        sphere_sampler::GenerateSamplingPointList(geometry.GetPosition()));
 }
 
 LocalPotentialSampleList BuildAtomInterpolatedMapSamples(
@@ -67,10 +62,11 @@ LocalPotentialSampleList BuildAtomInterpolatedMapSamples(
     const AtomObject & atom,
     SphereSamplingMethod sampling_method)
 {
+    const JointGeometryView::Atom geometry(atom);
     return BuildAtomInterpolatedSamplesFromPoints(
         map_object,
-        atom,
-        sphere_sampler::GenerateSamplingPointList(atom.GetPosition(), sampling_method));
+        geometry,
+        sphere_sampler::GenerateSamplingPointList(geometry.GetPosition(), sampling_method));
 }
 
 void RunPotentialSamplingWorkflow(

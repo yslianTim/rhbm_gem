@@ -40,18 +40,18 @@ struct RequestFieldCatalog<CommandRequestBase>
 };
 
 template <>
-struct RequestFieldCatalog<PotentialAnalysisRequest>
+struct RequestFieldCatalog<PotentialJointRequest>
 {
     template <typename Visitor>
     static void Visit(Visitor && visitor)
     {
-        using Self = PotentialAnalysisRequest;
+        using Self = PotentialJointRequest;
         VisitFieldList(visitor,
             RequestField{ "database_path", "-d,--database",
                 "Database file path",
                 &Self::database_path },
             RequestField{ "model_file_path", "-a,--model",
-                "Model file path",
+                "PDB, mmCIF or confirmed Joint geometry manifest",
                 &Self::model_file_path },
             RequestField{ "map_file_path", "-m,--map",
                 "Map file path",
@@ -68,6 +68,22 @@ struct RequestFieldCatalog<PotentialAnalysisRequest>
             RequestField{ "saved_key_tag", "-k,--save-key",
                 "New key tag for saving ModelObject results into database",
                 &Self::saved_key_tag });
+    }
+};
+
+template <>
+struct RequestFieldCatalog<PotentialRhbmRequest>
+{
+    template <typename Visitor>
+    static void Visit(Visitor && visitor)
+    {
+        using Self = PotentialRhbmRequest;
+        VisitFieldList(visitor,
+            RequestField{ "database_path", "-d,--database", "Read-only Joint database", &Self::database_path },
+            RequestField{ "model_key_tag", "-k,--model-key", "Joint key", &Self::model_key_tag },
+            RequestField{ "output_database", "--output-database", "Separate RHBM database", &Self::output_database },
+            RequestField{ "model_file_path", "-a,--model", "Relocated original model", &Self::model_file_path },
+            RequestField{ "map_file_path", "-m,--map", "Relocated original map", &Self::map_file_path });
     }
 };
 
@@ -211,7 +227,7 @@ struct RequestFieldCatalog<ElementPredictionRequest>
                 &Self::element_model_file},
             RequestField{"coordinate_sensitivity", "--coordinate-sensitivity",
                 "Evaluate labels and run 50 additional JCE fits on perturbed coordinates", &Self::coordinate_sensitivity},
-            RequestField{"model_file_path", "-a,--model", "Original atomic model override for coordinate sensitivity",
+            RequestField{"model_file_path", "-a,--model", "Relocated original model for verified annotations or coordinate sensitivity",
                 &Self::model_file_path},
             RequestField{"map_file_path", "-m,--map", "Original map override for coordinate sensitivity",
                 &Self::map_file_path});
@@ -288,7 +304,8 @@ struct RequestFieldCatalog<PositionEstimationRequest>
 };
 #endif
 
-CommandResult ExecutePotentialAnalysisCommand(const PotentialAnalysisRequest & request);
+CommandResult ExecutePotentialJointCommand(const PotentialJointRequest & request);
+CommandResult ExecutePotentialRhbmCommand(const PotentialRhbmRequest & request);
 CommandResult ExecutePotentialDisplayCommand(const PotentialDisplayRequest & request);
 CommandResult ExecuteResultDumpCommand(const ResultDumpRequest & request);
 CommandResult ExecuteMapSimulationCommand(const MapSimulationRequest & request);
@@ -313,11 +330,17 @@ struct CommandEntry
 };
 
 inline constexpr auto kStableCommands = std::tuple{
-    CommandEntry<PotentialAnalysisRequest>{
-        "potential_analysis",
-        "Run potential analysis",
-        "PotentialAnalysisRequest",
-        ExecutePotentialAnalysisCommand
+    CommandEntry<PotentialJointRequest>{
+        "potential_joint",
+        "Fit and certify Joint targets from geometry and map observations",
+        "PotentialJointRequest",
+        ExecutePotentialJointCommand
+    },
+    CommandEntry<PotentialRhbmRequest>{
+        "potential_rhbm",
+        "Run QScore, reconstruction, peeling, local and group fits from certified Joint results",
+        "PotentialRhbmRequest",
+        ExecutePotentialRhbmCommand
     },
     CommandEntry<PotentialDisplayRequest>{
         "potential_display",

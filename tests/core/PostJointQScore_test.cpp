@@ -85,6 +85,18 @@ TEST(PostJointQScoreTest, IsolatedAtomPreservesBlueAndEquivalentReferences)
     ExpectOracle(f);
 }
 
+TEST(PostJointQScoreTest, RequiresParentRunAndOriginalObservations)
+{
+    auto f=Make();
+    f.snapshot.joint_run_id="other-run";
+    EXPECT_THROW(f.Calculate(),std::invalid_argument);
+    f.snapshot.joint_run_id="qscore-test-run";
+    f.snapshot.original_observations=f.problem->OriginalInput().observations;
+    EXPECT_NO_THROW(f.Calculate());
+    f.snapshot.original_observations.front()+=1.;
+    EXPECT_THROW(f.Calculate(),std::invalid_argument);
+}
+
 TEST(PostJointQScoreTest, OverlappingGaussianAndChargeUseOnePeeledDataset)
 {
     for (const double charge:{0.,.35})

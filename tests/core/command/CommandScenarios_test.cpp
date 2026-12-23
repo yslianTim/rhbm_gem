@@ -9,14 +9,12 @@
 #include <memory>
 #include <string>
 #include <string_view>
-#include <unordered_map>
 #include <utility>
 #include <vector>
 
 #include "support/CommandTestHelpers.hpp"
 #include "core/command/detail/PotentialAnalysisDiagnostics.hpp"
 #include <rhbm_gem/core/CommandSystem.hpp>
-#include <rhbm_gem/core/QScoreHelper.hpp>
 #include <rhbm_gem/data/io/DataRepository.hpp>
 #include <rhbm_gem/data/io/ModelMapFileIO.hpp>
 #include <rhbm_gem/data/object/JointAnalysisResult.hpp>
@@ -162,11 +160,11 @@ std::vector<int> SelectedSerialIds(const ModelObject & model)
     return serial_ids;
 }
 
-PotentialAnalysisRequest MakeNormalizationScenarioRequest(
+PotentialJointRequest MakeNormalizationScenarioRequest(
     const std::filesystem::path & temp_dir,
     const std::filesystem::path & map_path)
 {
-    PotentialAnalysisRequest request{};
+    PotentialJointRequest request{};
     request.database_path = temp_dir / "analysis.sqlite";
     request.model_file_path = command_test::TestDataPath("test_model.cif");
     request.map_file_path = map_path;
@@ -187,9 +185,9 @@ TEST(CommandScenariosTest, MapSimulationRejectsAllInvalidBlurringWidthsAtPrepare
     EXPECT_TRUE(HasDiagnosticForOption(result.issues, "request"));
 }
 
-TEST(CommandScenariosTest, PotentialAnalysisRequiresPositiveResolutionWhenSimulationEnabled)
+TEST(CommandScenariosTest, PotentialJointRequiresPositiveResolutionWhenSimulationEnabled)
 {
-    PotentialAnalysisRequest request{};
+    PotentialJointRequest request{};
     request.model_file_path = command_test::TestDataPath("test_model.cif");
     request.map_file_path = command_test::TestDataPath("test_model.cif");
     request.simulation_flag = true;
@@ -201,9 +199,9 @@ TEST(CommandScenariosTest, PotentialAnalysisRequiresPositiveResolutionWhenSimula
     EXPECT_TRUE(HasDiagnosticForOption(result.issues, "request"));
 }
 
-TEST(CommandScenariosTest, PotentialAnalysisDefaultsToAllChains)
+TEST(CommandScenariosTest, PotentialJointDefaultsToAllChains)
 {
-    PotentialAnalysisRequest request{};
+    PotentialJointRequest request{};
 
     EXPECT_TRUE(request.selected_chain_ids.empty());
 }
@@ -222,9 +220,9 @@ TEST(CommandScenariosTest, MapSimulationDefaultsToAllAtoms)
     EXPECT_FALSE(request.only_backbone);
 }
 
-TEST(CommandScenariosTest, PotentialAnalysisRejectsEmptySavedKeyAtParse)
+TEST(CommandScenariosTest, PotentialJointRejectsEmptySavedKeyAtParse)
 {
-    PotentialAnalysisRequest request{};
+    PotentialJointRequest request{};
     request.saved_key_tag = "";
 
     const auto result{ RunCommand(request) };
@@ -233,28 +231,28 @@ TEST(CommandScenariosTest, PotentialAnalysisRejectsEmptySavedKeyAtParse)
     EXPECT_TRUE(HasDiagnosticForOption(result.issues, "-k,--save-key"));
 }
 
-TEST(CommandScenariosTest, PotentialAnalysisFailsWhenStandardQScoreIsOutsideMap)
+TEST(CommandScenariosTest, PotentialJointSkipsStandardQScoreOutsideMap)
 {
-    command_test::ScopedTempDir temp_dir{ "potential_analysis_qscore_boundary_failure" };
+    command_test::ScopedTempDir temp_dir{ "potential_joint_qscore_boundary_failure" };
     const auto map_path{ WriteConstantMapFixture(temp_dir.path() / "maps") };
     auto request{ MakeNormalizationScenarioRequest(temp_dir.path(), map_path) };
 
     const auto result{ RunCommand(request) };
 
-    EXPECT_FALSE(result.succeeded);
-    EXPECT_FALSE(std::filesystem::exists(request.database_path));
+    EXPECT_TRUE(result.succeeded);
+    EXPECT_TRUE(std::filesystem::exists(request.database_path));
 }
 
-TEST(CommandScenariosTest, PotentialAnalysisSelectsAllChainsAndExcludesHydrogen)
+TEST(CommandScenariosTest, PotentialJointSelectsAllChainsAndExcludesHydrogen)
 {
-    command_test::ScopedTempDir temp_dir{ "potential_analysis_all_chains" };
+    command_test::ScopedTempDir temp_dir{ "potential_joint_all_chains" };
     const auto model_path{ command_test::TestDataPath("potential_analysis_multichain.cif") };
     const auto map_path{
         command_test::GenerateMapFile(temp_dir.path() / "maps", model_path)
     };
     const auto database_path{ temp_dir.path() / "analysis.sqlite" };
 
-    PotentialAnalysisRequest include_request{};
+    PotentialJointRequest include_request{};
     include_request.output_dir = temp_dir.path() / "analysis_output";
     include_request.database_path = database_path;
     include_request.model_file_path = model_path;
@@ -279,16 +277,16 @@ TEST(CommandScenariosTest, PotentialAnalysisSelectsAllChainsAndExcludesHydrogen)
     EXPECT_EQ(selected_ids, (std::vector<int>{ 1, 2, 3, 4, 5, 6 }));
 }
 
-TEST(CommandScenariosTest, PotentialAnalysisSelectsBackboneAndSideChainAtoms)
+TEST(CommandScenariosTest, PotentialJointSelectsBackboneAndSideChainAtoms)
 {
-    command_test::ScopedTempDir temp_dir{ "potential_analysis_backbone_and_sidechain" };
+    command_test::ScopedTempDir temp_dir{ "potential_joint_backbone_and_sidechain" };
     const auto model_path{ WriteBackboneSideChainModelFixture(temp_dir.path() / "models") };
     const auto map_path{
         command_test::GenerateMapFile(temp_dir.path() / "maps", model_path)
     };
     const auto database_path{ temp_dir.path() / "analysis.sqlite" };
 
-    PotentialAnalysisRequest all_atom_request{};
+    PotentialJointRequest all_atom_request{};
     all_atom_request.output_dir = temp_dir.path() / "analysis_output";
     all_atom_request.database_path = database_path;
     all_atom_request.model_file_path = model_path;
@@ -303,41 +301,21 @@ TEST(CommandScenariosTest, PotentialAnalysisSelectsBackboneAndSideChainAtoms)
     auto all_atom_model{ repository.LoadModel("all_atoms") };
     ASSERT_NE(all_atom_model, nullptr);
     ASSERT_EQ(all_atom_model->GetSelectedAtomCount(), 2u);
-    EXPECT_EQ(all_atom_model->GetSelectedAtoms()[0]->GetSpot(), Spot::CA);
-    EXPECT_EQ(all_atom_model->GetSelectedAtoms()[1]->GetSpot(), Spot::CB);
-
-    auto normalized_map{ ReadMap(map_path) };
-    ASSERT_NE(normalized_map, nullptr);
-    normalized_map->MapValueArrayNormalization();
-    const auto [expected_reference_height, expected_reference_offset]{
-        GetReferenceGaussianParameters(*normalized_map)
-    };
-    std::unordered_map<int, double> expected_q_scores;
-    const auto expected_average{
-        CalculateAverageQScores(
-            *normalized_map,
-            *all_atom_model,
-            expected_reference_height,
-            expected_reference_offset,
-            expected_q_scores)
-    };
-    EXPECT_DOUBLE_EQ(
-        all_atom_model->GetStandardAverageQScore(),
-        expected_average);
-    EXPECT_DOUBLE_EQ(all_atom_model->GetReferenceHeight(), expected_reference_height);
-    EXPECT_DOUBLE_EQ(all_atom_model->GetReferenceOffset(), expected_reference_offset);
-    ASSERT_EQ(expected_q_scores.size(), all_atom_model->GetNumberOfAtom());
+    EXPECT_EQ(SelectedSerialIds(*all_atom_model), (std::vector<int>{1,2}));
+    EXPECT_TRUE(std::isnan(all_atom_model->GetStandardAverageQScore()));
+    EXPECT_TRUE(std::isnan(all_atom_model->GetReferenceHeight()));
+    EXPECT_TRUE(std::isnan(all_atom_model->GetReferenceOffset()));
     for (const auto & atom : all_atom_model->GetAtomList())
     {
-        EXPECT_DOUBLE_EQ(
-            atom->GetStandardQScore(),
-            expected_q_scores.at(atom->GetSerialID()));
+        EXPECT_EQ(atom->GetElement(), Element::UNK);
+        EXPECT_EQ(atom->GetSpot(), Spot::UNK);
+        EXPECT_TRUE(std::isnan(atom->GetStandardQScore()));
     }
 }
 
-TEST(CommandScenariosTest, PotentialAnalysisCliSelectsCommaSeparatedTargetChains)
+TEST(CommandScenariosTest, PotentialJointCliSelectsCommaSeparatedTargetChains)
 {
-    command_test::ScopedTempDir temp_dir{ "potential_analysis_cli_chain_selection" };
+    command_test::ScopedTempDir temp_dir{ "potential_joint_cli_chain_selection" };
     const auto model_path{ command_test::TestDataPath("potential_analysis_multichain.cif") };
     const auto map_path{
         command_test::GenerateMapFile(temp_dir.path() / "maps", model_path)
@@ -345,7 +323,7 @@ TEST(CommandScenariosTest, PotentialAnalysisCliSelectsCommaSeparatedTargetChains
     const auto database_path{ temp_dir.path() / "analysis.sqlite" };
     testing::internal::CaptureStderr();
     const auto result{ RunCli({
-        "RHBM-GEM", "potential_analysis",
+        "RHBM-GEM", "potential_joint",
         "--model", model_path.string(), "--map", map_path.string(),
         "--database", database_path.string(), "--folder", (temp_dir.path() / "out").string(),
         "--save-key", "cli", "--select-chain", "C, A", "--verbose", "2" }) };
@@ -359,25 +337,12 @@ TEST(CommandScenariosTest, PotentialAnalysisCliSelectsCommaSeparatedTargetChains
     EXPECT_EQ(model->GetNumberOfAtom(), 8u);
     EXPECT_EQ(SelectedSerialIds(*model), (std::vector<int>{ 1, 2, 5, 6 }));
 
-    auto map{ ReadMap(map_path) };
-    map->MapValueArrayNormalization();
-    const auto [height, offset]{ GetReferenceGaussianParameters(*map) };
-    double selected_score_sum{};
-    for (const auto * atom : model->GetSelectedAtoms())
-    {
-        const auto expected{ CalculateQScoreForAtom(*atom, *map, *model, height, offset) };
-        EXPECT_DOUBLE_EQ(atom->GetStandardQScore(), expected);
-        selected_score_sum += expected;
-    }
-    EXPECT_DOUBLE_EQ(model->GetStandardAverageQScore(),
-        selected_score_sum / static_cast<double>(model->GetSelectedAtomCount()));
-    for (const int serial_id : { 3, 4, 7, 8 })
-    {
-        EXPECT_TRUE(std::isnan(model->FindAtomPtr(serial_id)->GetStandardQScore()));
-    }
+    EXPECT_TRUE(std::isnan(model->GetStandardAverageQScore()));
+    for (const auto & atom : model->GetAtomList())
+        EXPECT_TRUE(std::isnan(atom->GetStandardQScore()));
 }
 
-TEST(CommandScenariosTest, PotentialAnalysisAdvisesLowPassForRecordedDonorShortages)
+TEST(CommandScenariosTest, PotentialJointAdvisesLowPassForRecordedDonorShortages)
 {
     JointAnalysisResult fit;
     fit.initialization.valid=true;
@@ -403,7 +368,7 @@ TEST(CommandScenariosTest, PotentialAnalysisAdvisesLowPassForRecordedDonorShorta
     EXPECT_TRUE(rhbm_gem::core::detail::BuildLowPassAdvice(fit).empty());
 }
 
-TEST(CommandScenariosTest, PotentialAnalysisOmitsLowPassAdviceOutsideDonorQualification)
+TEST(CommandScenariosTest, PotentialJointOmitsLowPassAdviceOutsideDonorQualification)
 {
     JointAnalysisResult fit;
     fit.initialization.valid=true;
@@ -439,15 +404,15 @@ TEST(CommandScenariosTest, PotentialAnalysisOmitsLowPassAdviceOutsideDonorQualif
     without_advice();
 }
 
-TEST(CommandScenariosTest, PotentialAnalysisChainSelectionNormalizesAndKeepsModelOrder)
+TEST(CommandScenariosTest, PotentialJointChainSelectionNormalizesAndKeepsModelOrder)
 {
-    command_test::ScopedTempDir temp_dir{ "potential_analysis_chain_selection_order" };
+    command_test::ScopedTempDir temp_dir{ "potential_joint_chain_selection_order" };
     const auto model_path{ command_test::TestDataPath("potential_analysis_multichain.cif") };
     const auto map_path{
         command_test::GenerateMapFile(temp_dir.path() / "maps", model_path)
     };
     const auto database_path{ temp_dir.path() / "analysis.sqlite" };
-    PotentialAnalysisRequest request{};
+    PotentialJointRequest request{};
     request.database_path = database_path;
     request.model_file_path = model_path;
     request.map_file_path = map_path;
@@ -470,14 +435,14 @@ TEST(CommandScenariosTest, PotentialAnalysisChainSelectionNormalizesAndKeepsMode
     EXPECT_EQ(SelectedSerialIds(*reordered), SelectedSerialIds(*first));
 }
 
-TEST(CommandScenariosTest, PotentialAnalysisRejectsInvalidChainSelectionsBeforeFitting)
+TEST(CommandScenariosTest, PotentialJointRejectsInvalidChainSelectionsBeforeFitting)
 {
-    command_test::ScopedTempDir temp_dir{ "potential_analysis_invalid_chain_selection" };
+    command_test::ScopedTempDir temp_dir{ "potential_joint_invalid_chain_selection" };
     const auto model_path{ command_test::TestDataPath("potential_analysis_multichain.cif") };
     const auto map_path{
         command_test::GenerateMapFile(temp_dir.path() / "maps", model_path)
     };
-    PotentialAnalysisRequest request{};
+    PotentialJointRequest request{};
     request.database_path = temp_dir.path() / "analysis.sqlite";
     request.model_file_path = model_path;
     request.map_file_path = map_path;
@@ -507,9 +472,9 @@ TEST(CommandScenariosTest, PotentialAnalysisRejectsInvalidChainSelectionsBeforeF
     EXPECT_FALSE(std::filesystem::exists(request.database_path));
 }
 
-TEST(CommandScenariosTest, PotentialAnalysisCliRejectsEmptyChainTokens)
+TEST(CommandScenariosTest, PotentialJointCliRejectsEmptyChainTokens)
 {
-    command_test::ScopedTempDir temp_dir{ "potential_analysis_empty_chain_tokens" };
+    command_test::ScopedTempDir temp_dir{ "potential_joint_empty_chain_tokens" };
     const auto model_path{ command_test::TestDataPath("potential_analysis_multichain.cif") };
     const auto map_path{
         command_test::GenerateMapFile(temp_dir.path() / "maps", model_path)
@@ -519,7 +484,7 @@ TEST(CommandScenariosTest, PotentialAnalysisCliRejectsEmptyChainTokens)
     for (std::size_t index = 0; index < invalid_values.size(); ++index)
     {
         const auto result{ RunCli({
-            "RHBM-GEM", "potential_analysis",
+            "RHBM-GEM", "potential_joint",
             "--model", model_path.string(), "--map", map_path.string(),
             "--database", database_path.string(), "--folder", (temp_dir.path() / "out").string(),
             "--save-key", "invalid", "--select-chain", invalid_values[index], "--verbose", "0" }) };
@@ -528,16 +493,16 @@ TEST(CommandScenariosTest, PotentialAnalysisCliRejectsEmptyChainTokens)
     }
 }
 
-TEST(CommandScenariosTest, PotentialAnalysisNoLongerAcceptsRemovedOptions)
+TEST(CommandScenariosTest, PotentialJointNoLongerAcceptsRemovedOptions)
 {
-    command_test::ScopedTempDir temp_dir{ "potential_analysis_removed_options" };
+    command_test::ScopedTempDir temp_dir{ "potential_joint_removed_options" };
     const auto model_path{ command_test::TestDataPath("test_model.cif") };
     const auto map_path{
         command_test::GenerateMapFile(temp_dir.path() / "maps", model_path)
     };
     testing::internal::CaptureStdout();
     testing::internal::CaptureStderr();
-    const auto help_result{ RunCli({ "RHBM-GEM", "potential_analysis", "--help" }) };
+    const auto help_result{ RunCli({ "RHBM-GEM", "potential_joint", "--help" }) };
     const auto help_output{ testing::internal::GetCapturedStdout()
         + testing::internal::GetCapturedStderr() };
     ASSERT_EQ(help_result, 0);
@@ -563,7 +528,7 @@ TEST(CommandScenariosTest, PotentialAnalysisNoLongerAcceptsRemovedOptions)
     {
         const auto database_path{ temp_dir.path() / ("removed_" + std::to_string(index) + ".sqlite") };
         const auto result{ RunCli({
-            "RHBM-GEM", "potential_analysis",
+            "RHBM-GEM", "potential_joint",
             "--model", model_path.string(), "--map", map_path.string(),
             "--database", database_path.string(), "--folder", (temp_dir.path() / "out").string(),
             "--save-key", "removed", removed_options[index].first, removed_options[index].second,

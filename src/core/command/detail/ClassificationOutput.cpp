@@ -160,7 +160,8 @@ void ClassificationPublication::Publish()
 }
 
 void WritePredictionCsv(std::ostream & out, const ModelObject & model,
-    const PreparedClassificationFeatures & features, std::span<const ElementPrediction> predictions)
+    const PreparedClassificationFeatures & features, std::span<const ElementPrediction> predictions,
+    bool annotations_available)
 {
     out << "atom_serial_id,chain_id,residue_id,atom_name,candidate_element,predicted_element,prediction_status,prediction_branch,"
         "geometry_available,signal_available,rejection_reason,signal_unavailable_reason,compatible_elements,"
@@ -172,9 +173,13 @@ void WritePredictionCsv(std::ostream & out, const ModelObject & model,
         const auto & prediction = predictions[i];
         const auto * atom = model.FindAtomPtr(prediction.serial);
         out << prediction.serial << ',';
-        CsvString(out, atom->GetChainID());
-        out << ',' << atom->GetSequenceID() << ',';
-        CsvString(out, atom->GetAtomID());
+        if (annotations_available)
+        {
+            CsvString(out, atom->GetChainID());
+            out << ',' << atom->GetSequenceID() << ',';
+            CsvString(out, atom->GetAtomID());
+        }
+        else out << ",,";
         out << ',' << (prediction.candidate ? kClassificationClasses[*prediction.candidate] : "")
             << ',' << (prediction.element ? kClassificationClasses[*prediction.element] : "")
             << ',' << StatusName(prediction.status) << ',' << (prediction.candidate ? "integrated" : "unavailable")
@@ -207,7 +212,7 @@ json::object WriteClassificationOutput(const ClassificationPublication & publica
     const PreparedClassificationFeatures & features, std::span<const ElementPrediction> predictions,
     const ClassificationPredictionTimings & timing, Clock::time_point start,
     double snapshot_seconds, double artifact_seconds, double index_seconds, double inference_seconds,
-    const json::array & warnings)
+    const json::array & warnings, bool annotations_available)
 {
     const auto write_start = Clock::now();
     const auto csv = publication.Staged(PredictionFile::Csv);
@@ -215,7 +220,7 @@ json::object WriteClassificationOutput(const ClassificationPublication & publica
     out.exceptions(std::ios::badbit | std::ios::failbit);
     out.imbue(std::locale::classic());
     out.open(csv, std::ios::binary);
-    WritePredictionCsv(out, model, features, predictions);
+    WritePredictionCsv(out, model, features, predictions, annotations_available);
     out.close();
     ClassSupport element_counts{};
     std::array<std::size_t, 4> status_counts{};
@@ -240,7 +245,8 @@ json::object WriteClassificationOutput(const ClassificationPublication & publica
         provenance["map_simulation"] = m.simulation;
         provenance["normalization_divisor"] = m.map_normalization->divisor;
     }
-    provenance["identity_verification"] = "persisted v28 snapshot and Output/Joint identities";
+    provenance["identity_verification"] = "persisted snapshot and Output/Joint identities";
+    provenance["annotations_available"] = annotations_available;
     provenance["map_bytes_reread"] = false;
 
     const auto csv_sha = FileSha256(csv);

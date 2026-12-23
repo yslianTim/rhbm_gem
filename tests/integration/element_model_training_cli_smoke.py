@@ -39,7 +39,7 @@ def make_snapshot(executable, root, key, variant):
     map_dir = root / key
     run(executable, "map_simulation", "-a", model, "-o", map_dir, "--potential-model", "single",
         "--blurring-width", 0.5, "-g", 0.5, "-v", 0)
-    run(executable, "potential_analysis", "--select-chain", "A", "-a", model,
+    run(executable, "potential_joint", "--select-chain", "A", "-a", model,
         "-m", next(map_dir.glob("*.map")), "-d", database, "-k", key, "-j", 1, "-v", 0)
     return database
 
@@ -90,16 +90,27 @@ def refit_permuted_labels(executable, root, original):
             lines[i] = " ".join(fields)
     model.write_text("\n".join(lines) + "\n")
     rerun = root / "rerun.sqlite"
-    run(executable, "potential_analysis", "--select-chain", "A", "-a", model,
+    run(executable, "potential_joint", "--select-chain", "A", "-a", model,
         "-m", next(original.with_suffix("").glob("*.map")), "-d", rerun, "-k", "rerun", "-j", 1, "-v", 0)
     with sqlite3.connect(original) as before, sqlite3.connect(rerun) as after:
-        labels = "SELECT element FROM model_atom ORDER BY serial_id"
-        assert [r[0] for r in before.execute(labels)] == [6, 7, 8, 16] * 10
-        assert [r[0] for r in after.execute(labels)] == [7, 8, 16, 6] * 10
+        for db in (before, after):
+            assert not db.execute("SELECT 1 FROM model_atom").fetchall()
+            assert not db.execute("SELECT 1 FROM model_component").fetchall()
+        geometry = "SELECT * FROM model_joint_geometry ORDER BY ordinal"
+        assert [r[1:] for r in before.execute(geometry)] == [r[1:] for r in after.execute(geometry)]
+        observations = "SELECT first_row, values_f64le FROM model_joint_observation ORDER BY first_row"
+        assert before.execute(observations).fetchall() == after.execute(observations).fetchall()
         a, b = (json.loads(db.execute("SELECT result_json FROM model_joint_result").fetchone()[0])
                 for db in (before, after))
     assert a["metadata"]["map_sha256"] == b["metadata"]["map_sha256"]
     assert a["metadata"]["model_sha256"] != b["metadata"]["model_sha256"]
+    assert a["metadata"]["geometry_sha256"] == b["metadata"]["geometry_sha256"]
+    assert a["metadata"]["selection_sha256"] == b["metadata"]["selection_sha256"]
+    for first, second in zip(a["components"], b["components"], strict=True):
+        assert first["atoms"] == second["atoms"]
+        for field in ("ac", "tau", "log_tau"):
+            assert [struct.pack(">d", x) for x in first["state"][field]] == [
+                struct.pack(">d", x) for x in second["state"][field]]
     for key in ("selection_domain", "initialization", "assembled_state", "objective", "available_row_mask", "evidence"):
         assert a[key] == b[key], key
     return rerun
@@ -145,7 +156,12 @@ def main():
             assert error in train("incorrect_manifest_provenance", 1, [datasets[0] | extra, datasets[1]], success=False)
         for extra in ({"alpha": 0.035}, {"weighting": "protein-family-balanced"}, {"method": "leave-one-atom-out"}):
             train("invalid_calibration", 1, datasets, success=False, calibration_inputs=calibrated | extra)
-        log = train("fit", 1, [datasets[0] | {"snapshot_sha256": digest(train_b), "reference_count": 30}, datasets[1]])
+        moved_training = train_a.with_suffix(".cif").rename(root / "relocated_training.cif")
+        train("missing_source", 1, datasets, success=False)
+        train("wrong_source", 1, [datasets[0], datasets[1] | {"model_file": "train_b.cif"}], success=False)
+        log = train("fit", 1, [datasets[0] | {"snapshot_sha256": digest(train_b), "reference_count": 30},
+                               datasets[1] | {"model_file": moved_training.name}])
+        moved_training.rename(train_a.with_suffix(".cif"))
         model = root / "fit" / "custom_element_model.json"
         model_digest = digest(model)
         assert model_digest in log and "Qualified references: 59" in log, log
@@ -231,44 +247,65 @@ def main():
         center = metadata["joint_population"]["original_map_union_median_1_2a"]
         mad = metadata["joint_population"]["original_map_union_mad_1_2a"]
         assert subset["joint_population"] == metadata["joint_population"]
+        # The independent RHBM run provides a second, per-atom view of the same raw observations.
+        rhbm = root / "downstream.sqlite"
+        run(executable, "potential_rhbm", "-d", query, "-k", "query", "--output-database", rhbm)
+        predict("downstream", *custom, "--evaluate-labels", database=rhbm)
+        assert csv_path("downstream").read_bytes() == original
         with sqlite3.connect(query) as database:
+            stage = json.loads(database.execute("SELECT result_json FROM model_stage_result").fetchone()[0])
+            assert not any(atom.get("peeling") for atom in stage["atoms"])
+            joint = json.loads(database.execute("SELECT result_json FROM model_joint_result").fetchone()[0])
+            assert not joint.get("contributor_reconstruction")
+            assert joint["joint_run_id"] == metadata["joint_run_id"]
+            raw = b"".join(row[0] for row in database.execute(
+                "SELECT values_f64le FROM model_joint_observation ORDER BY first_row"))
+            by_grid = dict(zip(map(int, joint["row_ids"]), struct.unpack(f"<{len(raw) // 8}d", raw), strict=True))
+        with sqlite3.connect(rhbm) as database:
             stage = json.loads(database.execute("SELECT result_json FROM model_stage_result").fetchone()[0])
         shell = [sample for atom in stage["atoms"] for sample in atom["peeling"]["samples"]
                  if 1 < sample["squared_distance"] <= 4]
         union = {sample["grid"]: sample["raw_response"] for sample in shell}
+        assert all(struct.pack(">d", by_grid[index]) == struct.pack(">d", value) for index, value in union.items())
         assert math.isclose(center, statistics.median(union.values()), rel_tol=1e-14)
         assert math.isclose(mad, statistics.median(abs(x - center) for x in union.values()), rel_tol=1e-14)
 
-        # A zero median with positive MAD is valid. A constant nonzero shell is not.
-        for folder, scale in (("rescaled", 2), ("constant", 0)):
-            db = root / (folder + ".sqlite")
-            shutil.copyfile(query, db)
-            for sample in shell:
-                sample["raw_response"] = scale * (union[sample["grid"]] - center) if scale else 1.
-            with sqlite3.connect(db) as database:
-                database.execute("UPDATE model_stage_result SET result_json=?", (json.dumps(stage),))
-            predict(folder, *custom, database=db)
-            rows = list(csv.DictReader(csv_path(folder).read_text().splitlines()))
-            assert len(rows) == 40
-            if scale:
-                assert all(row["candidate_element"] == ref["candidate_element"]
-                           for row, ref in zip(rows, expected, strict=True))
-                assert all(math.isclose(float(row["integrated_nonconformity_" + c]),
-                                        float(ref["integrated_nonconformity_" + c]), abs_tol=1e-12)
-                           for row, ref in zip(rows, expected, strict=True) for c in "CNO")
-            else:
-                assert all(row["prediction_status"] == "unavailable" and
-                           row["signal_unavailable_reason"] == "invalid-output-mad" for row in rows)
+        tampered = root / "tampered.sqlite"
+        shutil.copyfile(query, tampered)
+        with sqlite3.connect(tampered) as database:
+            chunk = bytearray(database.execute(
+                "SELECT values_f64le FROM model_joint_observation WHERE first_row=0").fetchone()[0])
+            chunk[0] ^= 1
+            database.execute("UPDATE model_joint_observation SET values_f64le=? WHERE first_row=0", (chunk,))
+        predict("tampered_grid", *custom, database=tampered, success=False)
+        assert not csv_path("tampered_grid").exists()
 
+        # Annotation loss affects the three descriptive CSV columns only.
+        moved = query.with_suffix(".cif").rename(root / "moved.cif")
+        log = predict("no_model", *custom)
+        assert "No verified annotations" in log, log
+        rows = list(csv.DictReader(csv_path("no_model").read_text().splitlines()))
+        assert rows == [row | {"chain_id": "", "residue_id": "", "atom_name": ""} for row in expected]
+        missing = json.loads((root / "no_model" / "query_element_prediction_metadata.json").read_text())
+        assert not missing["provenance"]["annotations_available"]
+        predict("missing_labels", *custom, "--evaluate-labels", success=False)
+        shutil.copyfile(train_b.with_suffix(".cif"), query.with_suffix(".cif"))
+        predict("mismatched_source", *custom)
+        assert csv_path("mismatched_source").read_bytes() == csv_path("no_model").read_bytes()
+        predict("mismatched_labels", *custom, "--evaluate-labels", success=False)
+        predict("wrong_labels", *custom, "--evaluate-labels", "-a", train_b.with_suffix(".cif"), success=False)
+        predict("moved", *custom, "--evaluate-labels", "-a", moved)
+        assert csv_path("moved").read_bytes() == original
+        predict("detached", *custom, "--evaluate-labels", database=rhbm)
+        assert csv_path("detached").read_bytes() == original
+        moved.replace(query.with_suffix(".cif"))
+
+        # Unknown non-hydrogen labels cannot change the estimates or predictions.
+        unknown = root / "unknown.cif"
+        unknown.write_text(query.with_suffix(".cif").read_text().replace("ATOM 1 C CA", "ATOM 1 X CA"))
         relabeled = root / "relabeled.sqlite"
-        shutil.copyfile(query, relabeled)
-        with sqlite3.connect(relabeled) as database:
-            database.execute("UPDATE model_atom SET element = CASE element "
-                             "WHEN 6 THEN 7 WHEN 7 THEN 8 WHEN 8 THEN 16 WHEN 16 THEN 6 END")
-        predict("relabeled", *custom, "--evaluate-labels", database=relabeled)
-        assert csv_path("relabeled").read_bytes() == original
-        with sqlite3.connect(relabeled) as database:
-            database.execute("UPDATE model_atom SET element=0 WHERE serial_id=1")
+        run(executable, "potential_joint", "-a", unknown, "-m", next((root / "query").glob("*.map")),
+            "-d", relabeled, "-k", "query", "-v", 0)
         log = predict("excluded", *custom, "--evaluate-labels", database=relabeled)
         assert "39 / 40" in log, log
         assert next(line for line in log.splitlines() if line.startswith("Excluded labels")).split() == [

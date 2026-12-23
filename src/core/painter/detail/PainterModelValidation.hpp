@@ -94,7 +94,7 @@ inline void RequireGroupedAnalyzedModel(
 
     throw std::runtime_error(
         std::string(painter_name)
-        + " requires grouped analysis data. Run potential analysis before painting.");
+        + " requires grouped analysis data. Run potential_rhbm before painting.");
 }
 
 } // namespace rhbm_gem::painter_internal

@@ -1,6 +1,6 @@
 # Element Prediction
 
-`element_prediction` predicts carbon, nitrogen or oxygen from local geometry, integrated own signal and original map observations computed from a SQLite v28 analysis snapshot. The default model is `atom-cno-open-set-v14`. The command reads the analysis database in read-only mode.
+`element_prediction` predicts carbon, nitrogen or oxygen from local geometry, integrated own signal and original map observations saved by [potential_joint](potential_joint.md). The command also accepts a [potential_rhbm](potential_rhbm.md) database or a verified read-only v28 archive. The default model is `atom-cno-open-set-v14`. The command reads the analysis database in read-only mode.
 
 ```sh
 RHBM-GEM element_prediction -d joint.sqlite -k example \
@@ -9,7 +9,11 @@ RHBM-GEM element_prediction -d joint.sqlite -k example \
 
 The default target scope is all stored non-hydrogen Output atoms. Pass `--atom-ids FILE` to select targets by canonical atom serial, one per line. Geometry uses the full finite non-hydrogen model. Own-signal normalization uses the accepted Output and Buffer points from the Joint Component Estimator (JCE). Pass `--element-model-file FILE` to load a custom format 13 artifact. [Training command](element_model_training.md)
 
-Ordinary prediction and `--evaluate-labels` alone use the saved snapshot. Neither requires the original files or plotting packages. To test how coordinate noise affects accuracy, see [Coordinate sensitivity](#coordinate-sensitivity).
+Ordinary prediction works with the Joint snapshot alone. When the original annotated model is available, the command verifies its SHA-256, atom order, geometry, hydrogen mask and Output selection before including chain, residue and atom names. If verification fails, ordinary prediction leaves those three CSV fields empty and sets `provenance.annotations_available` to `false`.
+
+The v14 feature contract requires an applied map normalization. Joint runs using `--simulation true` skip this step and are incompatible with this contract.
+
+Use `-a/--model` to locate a moved original model. Explicit relocation and `--evaluate-labels` require verified annotations. An RHBM database already contains them. Ordinary prediction and evaluation both use the stored voxel values and require no plotting packages. To test how coordinate noise affects accuracy, see [Coordinate sensitivity](#coordinate-sensitivity).
 
 ## Features
 
@@ -27,9 +31,9 @@ The model uses nine features in the order shown below. Four distances and one an
 | Original Map | Robust Shell Contrast | `(local_median − union_median) / (1.4826 × union_MAD)` |
 | Local Geometry | Weighted Angular Cosine Dispersion | Weighted population variance of the cosines between pairs of neighbor directions. |
 
-The shell contains the signed original `map_value` observations at `1 < r ≤ 2 Å` in the stored `original-grid-v3` grid, including samples without a peeled response. The local median uses the target atom’s shell. The union includes the shells of all stored non-hydrogen Output atoms, including non-CNO atoms, and counts each `global_grid_index` once. Buffer and External Halo atoms are excluded. Selecting target serials leaves the union unchanged.
+The shell contains the signed original `map_value` observations at `1 < r ≤ 2 Å`, including voxels excluded from Joint fitting. The `original-grid-v3` feature uses these observations directly, independently of Peeling. The local median uses the target atom’s shell. The union includes the shells of all stored non-hydrogen Output atoms, including non-CNO atoms, and counts each `global_grid_index` once. Buffer and External Halo atoms are excluded. Selecting target serials leaves the union unchanged.
 
-The union MAD is the median absolute deviation of the unique voxel values from their union median. The median can be zero or negative. A zero or nonfinite scale, missing or incomplete 2 Å grids, conflicting voxel values or an empty union make the map signal unavailable for the entire run. An empty local shell or an unrepresentable contrast makes that target unavailable.
+The union MAD is the median absolute deviation of the unique voxel values from their union median. The median can be zero or negative. An incomplete grid or conflicting voxel values cause an integrity error. A zero or nonfinite scale or an empty union makes the map signal unavailable for the entire run. An empty local shell or an unrepresentable contrast makes that target unavailable.
 
 All five geometry features use the full finite non-hydrogen model and exclude the target by identity. The 2 Å cutoff applies only to the distance sum. Geometry is unavailable if the target has fewer than four neighbors or if any neighbor coincides with it. Training skips that reference and prediction reports `unavailable`.
 
@@ -66,7 +70,7 @@ RHBM-GEM element_prediction -d joint.sqlite -k example \
     --coordinate-sensitivity -o results -j 4
 ```
 
-The command uses the original structure and map paths saved in the Joint metadata. If either file moved or its path cannot be resolved, supply the original bytes with `-a/--model` and/or `-m/--map`. Both options require sensitivity mode. You can also supply a custom classifier JSON through `--element-model-file`. The same classifier is used for all 51 predictions.
+The command uses the original structure and map paths saved in the Joint metadata. If either file moved or its path cannot be resolved, supply the original bytes with `-a/--model` and/or `-m/--map`. The map override applies only in sensitivity mode. You can also supply a custom classifier JSON through `--element-model-file`. The same classifier is used for all 51 predictions.
 
 ```sh
 RHBM-GEM element_prediction -d joint.sqlite -k example \
@@ -74,7 +78,7 @@ RHBM-GEM element_prediction -d joint.sqlite -k example \
     --element-model-file fitted/custom_element_model.json -o results -j 4
 ```
 
-Use a baseline with a usable Joint fit and downstream reconstruction under BCD v3 (1,000 sweeps maximum). Rebuild older baselines with [potential_analysis](potential_analysis.md) before analyzing sensitivity. The command checks source SHA-256 digests and requires at least one valid non-hydrogen label among the selected targets. It excludes the same missing labels throughout. Passing `--evaluate-labels` as well evaluates the baseline once.
+Use a certified Joint baseline under BCD v3 (1,000 sweeps maximum). Sensitivity runs only the Joint solver and classifier. Rebuild older baselines with [potential_joint](potential_joint.md) before analyzing sensitivity. The command checks source SHA-256 digests and requires at least one valid non-hydrogen label among the selected targets. It excludes the same missing labels throughout. Passing `--evaluate-labels` as well evaluates the baseline once.
 
 The saved prediction is the single σ = 0 baseline. Five paired seeds are used at each per-axis standard deviation from 0.01 to 0.10 Å in 0.01 Å steps. Each fit uses at most four workers. The map stays fixed while all eligible coordinates move, including atoms outside the selected chains. `--atom-ids` limits reporting and evaluation only. Each run rebuilds neighbors, JCE estimates, signal normalization and the full Output shell union.
 
@@ -98,6 +102,8 @@ Sensitivity adds four files to the same `<model-key>_element_prediction` prefix.
 | `_sensitivity_runs.csv` | 51 records with σ, seed, fit status, failure details, elapsed time, sweeps, counts and rates. |
 | `_sensitivity_summary.csv` | 66 records covering 11 σ levels, conditional and end-to-end results, and All, Main-chain and Side-chain. Each metric has a mean, sample SD and valid count. |
 | `_sensitivity_metadata.json` | Format 1 with baseline CSV and source fingerprints, classifier, solver, vector digests, package versions, warnings, availability, curve summaries and output digests. |
+
+For each σ, the sensitivity metadata reports the current `available` count and the count that would have met the former reconstruction requirement in `legacy_available`. The difference, `legacy_donor_unavailable`, counts certified runs with External Halo atoms but no eligible donor. These extra runs change the denominator used for conditional metrics.
 
 The ordinary sidecar's `map_bytes_reread=false` describes snapshot prediction. The separate sensitivity report records the map verification. A later ordinary prediction keeps previous sensitivity files. Compare the baseline CSV digest and source fingerprints before reusing them.
 

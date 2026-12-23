@@ -67,7 +67,8 @@ enum class CommandOutcome
     JointInitializationFailed,
     JointNotConverged,
     JointQualified,
-    JointDownstreamUnavailable
+    RhbmCompleted,
+    RhbmReconstructionUnavailable
 };
 
 struct CommandResult
@@ -84,7 +85,7 @@ struct CommandRequestBase
     std::filesystem::path output_dir{};
 };
 
-struct PotentialAnalysisRequest : public CommandRequestBase
+struct PotentialJointRequest : public CommandRequestBase
 {
     std::filesystem::path database_path{ GetDefaultDatabasePath() };
     std::filesystem::path model_file_path{};
@@ -93,6 +94,15 @@ struct PotentialAnalysisRequest : public CommandRequestBase
     bool simulation_flag{ false };
     double simulated_map_resolution{ 0.0 };
     std::string saved_key_tag{ "model" };
+};
+
+struct PotentialRhbmRequest : public CommandRequestBase
+{
+    std::filesystem::path database_path{};
+    std::string model_key_tag{ "model" };
+    std::filesystem::path output_database{};
+    std::filesystem::path model_file_path{};
+    std::filesystem::path map_file_path{};
 };
 
 struct PotentialDisplayRequest : public CommandRequestBase

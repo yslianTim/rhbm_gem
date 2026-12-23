@@ -6,7 +6,7 @@
 #include "utils/domain/FileFingerprint.hpp"
 #include "data/io/detail/JointResultJson.hpp"
 
-#include <rhbm_gem/core/QScoreHelper.hpp>
+#include "data/io/JointGeometry.hpp"
 #include <rhbm_gem/data/io/DataRepository.hpp>
 #include <rhbm_gem/data/io/ModelMapFileIO.hpp>
 #include <rhbm_gem/data/object/AtomObject.hpp>
@@ -14,17 +14,13 @@
 #include <rhbm_gem/data/object/JointAnalysisResult.hpp>
 #include <rhbm_gem/data/object/ModelAnalysisEditor.hpp>
 #include <rhbm_gem/data/object/ModelAnalysisView.hpp>
-#include <rhbm_gem/data/object/ModelAnalysisView.hpp>
 #include <rhbm_gem/data/object/ModelObject.hpp>
-#include <rhbm_gem/utils/domain/ChemicalDataHelper.hpp>
 #include <rhbm_gem/utils/domain/Logger.hpp>
 
 #include <algorithm>
-#include <map>
 #include <cctype>
 #include <filesystem>
 #include <iomanip>
-#include <limits>
 #include <locale>
 #include <memory>
 #include <sstream>
@@ -73,7 +69,7 @@ std::string detail::BuildLowPassAdvice(const JointAnalysisResult & fit)
         << "% coverage, " << 100.0 * MinimumQualifiedDonorCoverage << "% required).\n"
         "Map signal quality may be insufficient for local Gaussian estimation. "
         "Verify map provenance and map-model alignment. If the input is an EMDB VA Raw Map, "
-        "consider a resolution-matched low-pass filter before retrying potential_analysis. "
+        "consider a resolution-matched low-pass filter before retrying potential_joint. "
         "Use the EMDB nominal resolution in angstroms:\n"
         "  python3 resources/tools/user/low_pass_filter.py \"<input-map>\" <EMDB-resolution>";
     return advice.str();
@@ -104,43 +100,15 @@ std::string TrimChainId(const std::string & chain_id)
     return std::string(first, last);
 }
 
-std::string BuildAtomCountingSummary(const ModelObject & model_object)
-{
-    std::map<Element, std::size_t> element_counts;
-    for (const auto * atom : model_object.GetSelectedAtoms())
-    {
-        element_counts[atom->GetElement()]++;
-    }
-
-    std::string description{
-        "Number of selected atom = " + std::to_string(model_object.GetSelectedAtomCount())
-    };
-    for (const auto & [element, count] : element_counts)
-    {
-        description +=
-            "\n - Element type: " + ChemicalDataHelper::GetLabel(element) + " include "
-            + std::to_string(count) + " atoms.";
-    }
-    return description;
-}
-
-std::string BuildAtomGroupingSummary(const ModelObject & model_object)
-{
-    return "Atomic model includes "
-        + std::to_string(model_object.GetAnalysisView()
-            .CollectAtomGroupKeys().size())
-        + " atom groups.";
-}
-
 void NormalizeAndValidateRequest(
-    CommandRunner<PotentialAnalysisRequest> & runner,
-    PotentialAnalysisRequest & request)
+    CommandRunner<PotentialJointRequest> & runner,
+    PotentialJointRequest & request)
 {
-    runner.RequireExistingPath(request, &PotentialAnalysisRequest::model_file_path);
-    runner.RequireExistingPath(request, &PotentialAnalysisRequest::map_file_path);
+    runner.RequireExistingPath(request, &PotentialJointRequest::model_file_path);
+    runner.RequireExistingPath(request, &PotentialJointRequest::map_file_path);
     runner.RequireFiniteNonNegativeScalar(
-        request, &PotentialAnalysisRequest::simulated_map_resolution);
-    runner.RequireNonEmptyList(request, &PotentialAnalysisRequest::saved_key_tag);
+        request, &PotentialJointRequest::simulated_map_resolution);
+    runner.RequireNonEmptyList(request, &PotentialJointRequest::saved_key_tag);
     std::vector<std::string> selected_chain_ids;
     std::unordered_set<std::string> unique_chain_ids;
     bool has_empty_chain_id{};
@@ -159,13 +127,13 @@ void NormalizeAndValidateRequest(
     request.selected_chain_ids = std::move(selected_chain_ids);
     if (has_empty_chain_id)
     {
-        runner.AddFieldValidationError(&PotentialAnalysisRequest::selected_chain_ids,
+        runner.AddFieldValidationError(&PotentialJointRequest::selected_chain_ids,
             "--select-chain cannot contain an empty chain ID.");
     }
     if (request.job_count > 4)
     {
         request.job_count = 4;
-        runner.AddFieldNormalizationWarning(&PotentialAnalysisRequest::job_count,
+        runner.AddFieldNormalizationWarning(&PotentialJointRequest::job_count,
             "Joint initialization is limited to four workers.");
     }
 }
@@ -197,35 +165,21 @@ CommandOutcome PotentialOutcome(const JointAnalysisResult & fit)
 {
     if (!fit.initialization.valid) return CommandOutcome::JointInitializationFailed;
     if (!IsQualifiedJointAnalysisResult(fit)) return CommandOutcome::JointNotConverged;
-    if (HasUnavailableJointContributorReconstruction(fit)) return CommandOutcome::JointDownstreamUnavailable;
     return CommandOutcome::JointQualified;
 }
 
 CommandOutcome FitPotentialModel(ModelObject & model, MapObject & map, JointAnalysisMetadata metadata,
     int jobs, bool quiet)
 {
-    const auto [reference_height, reference_offset] = GetReferenceGaussianParameters(map);
-    for (const auto & atom : model.GetAtomList())
-        atom->SetStandardQScore(std::numeric_limits<double>::quiet_NaN());
-    double selected_score_sum{};
-    for (auto * atom : model.GetSelectedAtoms())
-    {
-        const auto score = CalculateQScoreForAtom(*atom, map, model, reference_height, reference_offset);
-        atom->SetStandardQScore(score);
-        selected_score_sum += score;
-    }
-    model.SetStandardAverageQScore(selected_score_sum / static_cast<double>(model.GetSelectedAtomCount()));
-    model.SetReferenceHeight(reference_height);
-    model.SetReferenceOffset(reference_offset);
-
-    if (!quiet) Logger::Log(LogLevel::Info, BuildAtomCountingSummary(model));
     FitOptions options;
     options.joint_initialization_thread_size = jobs;
     options.quiet_mode = quiet;
-    RunPotentialFittingWorkflow(map, model, options);
-    if (!quiet) Logger::Log(LogLevel::Info, BuildAtomGroupingSummary(model));
+    detail::RunJointWorkflow(map, model, options);
 
     const auto & fit = *model.GetAnalysisView().GetJointResult();
+    metadata.support_sha256 = fit.metadata.support_sha256;
+    metadata.geometry_sha256 = JointGeometrySha256(model);
+    metadata.selection_sha256 = JointSelectionSha256(model);
     metadata.software = fit.metadata.software;
     metadata.solver = fit.metadata.solver;
     const auto outcome = PotentialOutcome(fit);
@@ -238,23 +192,21 @@ CommandOutcome FitPotentialModel(ModelObject & model, MapObject & map, JointAnal
 namespace {
 
 bool ExecutePreparedRequest(
-    const PotentialAnalysisRequest & request,
+    const PotentialJointRequest & request,
     PreparedPotentialAnalysisInputs inputs,
     CommandOutcome & outcome)
 {
     auto model_object = std::move(inputs.model_object);
     auto & metadata = inputs.metadata;
-    metadata.model_path = request.model_file_path.string();
-    metadata.map_path = request.map_file_path.string();
+    metadata.map_path = std::filesystem::absolute(request.map_file_path).string();
     metadata.simulation = request.simulation_flag;
     auto map_object = command_internal::LoadPotentialMap(metadata);
-    if (FileSha256(request.model_file_path) != metadata.model_sha256)
-        throw std::runtime_error("Model SHA-256 changed while preparing Joint input.");
     if (request.simulation_flag) model_object->ApplySimulationMetadata(request.simulated_map_resolution);
     const auto fit_outcome = command_internal::FitPotentialModel(*model_object, *map_object, std::move(metadata), request.job_count, false);
+    map_object.reset();
 
     DataRepository repository{ request.database_path };
-    repository.SaveModel(*model_object, request.saved_key_tag);
+    repository.SaveJoint(*model_object, request.saved_key_tag);
     outcome = fit_outcome;
     const auto & fit=*model_object->GetAnalysisView().GetJointResult();
     std::size_t available=0;
@@ -280,12 +232,6 @@ bool ExecutePreparedRequest(
         const auto advice=detail::BuildLowPassAdvice(fit);
         if (!advice.empty()) Logger::Log(LogLevel::Warning, advice);
     }
-    else if (outcome == CommandOutcome::JointDownstreamUnavailable)
-    {
-        Logger::Log(LogLevel::Warning,
-            "Joint fitting qualified but contributor reconstruction was unavailable; "
-            "diagnostic result was saved (CLI exit 4).");
-    }
     else
     {
         Logger::Log(LogLevel::Info,"Joint fitting qualified.");
@@ -295,8 +241,8 @@ bool ExecutePreparedRequest(
 }
 
 void ValidatePreparedRequest(
-    CommandRunner<PotentialAnalysisRequest> & runner,
-    const PotentialAnalysisRequest & request,
+    CommandRunner<PotentialJointRequest> & runner,
+    const PotentialJointRequest & request,
     PreparedPotentialAnalysisInputs & inputs)
 {
     runner.RequirePrepareCondition(
@@ -309,19 +255,18 @@ void ValidatePreparedRequest(
 
     try
     {
-        inputs.metadata.model_sha256 = FileSha256(request.model_file_path);
         inputs.metadata.map_sha256 = FileSha256(request.map_file_path);
-        inputs.model_object = ReadModel(request.model_file_path);
+        inputs.model_object = ReadJointGeometry(request.model_file_path, &inputs.metadata);
     }
     catch (const std::exception & error)
     {
-        runner.AddFieldValidationError(&PotentialAnalysisRequest::model_file_path,
+        runner.AddFieldValidationError(&PotentialJointRequest::model_file_path,
             "Unable to load model for target validation: " + std::string(error.what()));
         return;
     }
     if (inputs.model_object == nullptr)
     {
-        runner.AddFieldValidationError(&PotentialAnalysisRequest::model_file_path,
+        runner.AddFieldValidationError(&PotentialJointRequest::model_file_path,
             "Unable to load model for target validation.");
         return;
     }
@@ -339,7 +284,7 @@ void ValidatePreparedRequest(
             continue;
         }
         has_unknown_chain = true;
-        runner.AddFieldValidationError(&PotentialAnalysisRequest::selected_chain_ids,
+        runner.AddFieldValidationError(&PotentialJointRequest::selected_chain_ids,
             "Chain ID '" + chain_id + "' specified by --select-chain does not exist in the model.");
     }
     if (has_unknown_chain)
@@ -357,7 +302,7 @@ void ValidatePreparedRequest(
     });
     if (inputs.model_object->GetSelectedAtomCount() == 0)
     {
-        runner.AddFieldValidationError(&PotentialAnalysisRequest::selected_chain_ids,
+        runner.AddFieldValidationError(&PotentialJointRequest::selected_chain_ids,
             request.selected_chain_ids.empty()
                 ? "The model contains no non-hydrogen target atoms."
                 : "--select-chain selected no non-hydrogen target atoms.");
@@ -368,23 +313,23 @@ void ValidatePreparedRequest(
 
 namespace command_internal {
 
-CommandResult ExecutePotentialAnalysisCommand(const PotentialAnalysisRequest & request)
+CommandResult ExecutePotentialJointCommand(const PotentialJointRequest & request)
 {
     PreparedPotentialAnalysisInputs inputs;
     CommandOutcome outcome{CommandOutcome::Completed};
-    auto result = CommandRunner<PotentialAnalysisRequest>{}.Run(
+    auto result = CommandRunner<PotentialJointRequest>{}.Run(
         request,
         NormalizeAndValidateRequest,
         [&inputs](auto & runner, const auto & prepared)
         {
             ValidatePreparedRequest(runner, prepared, inputs);
         },
-        [&inputs,&outcome](const PotentialAnalysisRequest & prepared)
+        [&inputs,&outcome](const PotentialJointRequest & prepared)
         {
             try { return ExecutePreparedRequest(prepared, std::move(inputs), outcome); }
             catch (const std::exception & error)
             {
-                Logger::Log(LogLevel::Error,"PotentialAnalysisCommand : "+std::string(error.what()));
+                Logger::Log(LogLevel::Error,"PotentialJointCommand : "+std::string(error.what()));
                 return false;
             }
         });

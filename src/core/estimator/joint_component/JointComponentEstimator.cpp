@@ -1,4 +1,5 @@
 #include "core/estimator/joint_component/JointComponentEstimator.hpp"
+#include "core/estimator/joint_component/JointGeometryView.hpp"
 #include "core/estimator/joint_component/Problem.hpp"
 #include "core/estimator/joint_component/BufferExpansion.hpp"
 #include "core/estimator/joint_component/WidthCalibration.hpp"
@@ -96,16 +97,7 @@ void RemapComponentForOriginalDomain(JointAnalysisComponent & component,
         for(auto & atom:block.core_atoms) RemapAtomIndex(atom,atom_mapping);
     RemapTargetEvidence(component.target_evidence,atom_mapping,component.rows.size());
 }
-std::vector<const AtomObject *> EligibleAtoms(const ModelObject & model)
-{
-    std::vector<const AtomObject *> atoms;
-    for(const auto & atom:model.GetAtomList()) if(atom->GetElement()!=Element::HYDROGEN) atoms.push_back(atom.get());
-    std::sort(atoms.begin(),atoms.end(),[](const auto * left,const auto * right) {
-        return left->GetSerialID()<right->GetSerialID();
-    });
-    return atoms;
-}
-template<class Visit> void VisitSupport(const MapObject & map,const AtomObject & atom,Visit visit)
+template<class Visit> void VisitSupport(const MapObject & map,JointGeometryView::Atom atom,Visit visit)
 {
     const auto dims=map.GetGridSize(); const auto spacing=map.GetGridSpacing(),origin=map.GetOrigin();
     const auto position=atom.GetPosition(); std::array<int,3> lo{},hi{};
@@ -147,7 +139,7 @@ TargetSpatialBounds BoundsForRows(const MapObject & map,const std::vector<std::s
     bounds.available=true;
     return bounds;
 }
-bool MayOverlapTargetRows(const AtomObject & atom,const TargetSpatialBounds & bounds)
+bool MayOverlapTargetRows(JointGeometryView::Atom atom,const TargetSpatialBounds & bounds)
 {
     if(!bounds.available) return true;
     const auto position=atom.GetPosition();
@@ -437,19 +429,22 @@ struct SelectedObservationClosure
     std::size_t non_output_candidates{};
 };
 
-SelectedObservationClosure BuildSelectedObservationClosure(const MapObject & map,const ModelObject & model)
+SelectedObservationClosure BuildSelectedObservationClosure(const MapObject & map,JointGeometryView geometry)
 {
-    const auto atoms=EligibleAtoms(model); SelectedObservationClosure closure;
+    auto atoms=geometry.NonHydrogens();
+    std::sort(atoms.begin(),atoms.end(),[](auto left,auto right) {
+        return left.GetSerialID()<right.GetSerialID();
+    });
+    SelectedObservationClosure closure;
     auto & input=closure.original;
-    std::set<const AtomObject *> selected;
-    for(const auto * atom:model.GetSelectedAtoms()) if(atom->GetElement()!=Element::HYDROGEN) selected.insert(atom);
+    const auto selected=geometry.Outputs();
     if(selected.empty()) throw std::invalid_argument("Joint fitting requires at least one selected non-hydrogen atom.");
     const auto dims=map.GetGridSize(); const auto spacing=map.GetGridSpacing(),origin=map.GetOrigin();
     for(std::size_t k=0;k<3;++k) if(dims[k]<=0 || !std::isfinite(spacing[k]) || spacing[k]<=0 || !std::isfinite(origin[k]))
         throw std::invalid_argument("Invalid joint map geometry.");
     std::size_t selected_support_entries{};
-    for(const auto * atom:atoms) if(selected.contains(atom))
-        VisitSupport(map,*atom,[&](auto,double) {
+    for(const auto atom:atoms) if(selected.contains(atom))
+        VisitSupport(map,atom,[&](auto,double) {
             if(!n::CheckedAddBytes(selected_support_entries,1,selected_support_entries))
                 throw std::runtime_error("resource-limit:build-joint-problem:size-overflow");
         });
@@ -457,7 +452,7 @@ SelectedObservationClosure BuildSelectedObservationClosure(const MapObject & map
     if(!n::CheckedMultiplyBytes(selected_support_entries,sizeof(std::size_t),selected_row_buffer))
         throw std::runtime_error("resource-limit:build-joint-problem:size-overflow");
     std::size_t builder_resident=selected_row_buffer,builder_tracking{};
-    if(!AddEstimatedBytes(builder_tracking,atoms.capacity(),sizeof(const AtomObject *)) ||
+    if(!AddEstimatedBytes(builder_tracking,atoms.capacity(),sizeof(JointGeometryView::Atom)) ||
         !AddEstimatedBytes(builder_tracking,selected.size(),4*sizeof(void *)+32) ||
         !AddEstimatedBytes(builder_tracking,selected_support_entries,sizeof(std::size_t)) ||
         !AddEstimatedBytes(builder_tracking,atoms.size(),sizeof(std::size_t)) ||
@@ -471,8 +466,8 @@ SelectedObservationClosure BuildSelectedObservationClosure(const MapObject & map
         RejectBuildPreflight(shape,"raw-target-row-buffer-exceeds-budget");
     }
     std::vector<std::size_t> rows; rows.reserve(selected_support_entries);
-    for(const auto * atom:atoms) if(selected.contains(atom))
-        VisitSupport(map,*atom,[&](auto index,double) {rows.push_back(index);});
+    for(const auto atom:atoms) if(selected.contains(atom))
+        VisitSupport(map,atom,[&](auto index,double) {rows.push_back(index);});
     std::sort(rows.begin(),rows.end()); rows.erase(std::unique(rows.begin(),rows.end()),rows.end());
     const auto target_bounds=BoundsForRows(map,rows);
 
@@ -480,13 +475,13 @@ SelectedObservationClosure BuildSelectedObservationClosure(const MapObject & map
     std::size_t maximum_atom_support{},maximum_halo_support{};
     std::vector<std::size_t> atom_support_counts;
     atom_support_counts.reserve(atoms.size());
-    for(const auto * atom:atoms)
+    for(const auto atom:atoms)
     {
         const bool selected_target=selected.contains(atom);
         std::size_t memberships{};
-        if(selected_target || MayOverlapTargetRows(*atom,target_bounds))
+        if(selected_target || MayOverlapTargetRows(atom,target_bounds))
         {
-            VisitSupport(map,*atom,[&](auto index,double) {
+            VisitSupport(map,atom,[&](auto index,double) {
                 if(std::binary_search(rows.begin(),rows.end(),index) &&
                     !n::CheckedAddBytes(memberships,1,memberships))
                     throw std::runtime_error("resource-limit:build-joint-problem:size-overflow");
@@ -566,20 +561,20 @@ SelectedObservationClosure BuildSelectedObservationClosure(const MapObject & map
     int previous_serial{};
     for(std::size_t atom_index=0;atom_index<atoms.size();++atom_index)
     {
-        const auto * atom=atoms[atom_index];
+        const auto atom=atoms[atom_index];
         bool selected_target=selected.contains(atom);
         const auto memberships=atom_support_counts[atom_index];
         if(!selected_target && memberships==0) continue;
         std::vector<JointSupport> support;
         support.reserve(memberships);
-        VisitSupport(map,*atom,[&](auto index,double square) {
+        VisitSupport(map,atom,[&](auto index,double square) {
             const auto row=std::lower_bound(rows.begin(),rows.end(),index);
             if(row!=rows.end() && *row==index)
                 support.push_back({static_cast<std::size_t>(row-rows.begin()),square});
         });
         if(selected_target || !support.empty())
         {
-            const auto serial=atom->GetSerialID();
+            const auto serial=atom.GetSerialID();
             if(serial<=previous_serial)
                 throw std::invalid_argument("Invalid or duplicate Joint contributor serial ID.");
             previous_serial=serial;
@@ -595,7 +590,7 @@ SelectedObservationClosure BuildSelectedObservationClosure(const MapObject & map
 
 JointProblem BuildJointProblem(const MapObject & map,const ModelObject & model)
 {
-    auto closure=BuildSelectedObservationClosure(map,model);
+    auto closure=BuildSelectedObservationClosure(map,JointGeometryView(model));
     auto & original=closure.original;
     const auto selection_start=Clock::now();
     auto expansion=n::SelectBuffer(original,closure.output_indices);
@@ -674,6 +669,9 @@ JointFitResult detail::FitJointComponentsInitializedWithProgress(
     const JointProblem & problem,const JointInitialization & initialization,
     const joint_component::JointProgressObserver & observer,joint_component::WidthGridSpacing width_grid)
 {
+#ifdef RHBM_GEM_TEST_INSTRUMENTATION
+    ++joint_solver_calls;
+#endif
     const auto & input=problem.Input();
     const auto invalid=[&](std::string reason) {
         JointFitResult out; out.problem=problem; out.initialization=initialization;

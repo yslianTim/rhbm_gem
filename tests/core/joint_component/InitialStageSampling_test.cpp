@@ -9,6 +9,7 @@
 #include <rhbm_gem/data/object/MapObject.hpp>
 #include <rhbm_gem/data/object/ModelAnalysisEditor.hpp>
 #include <rhbm_gem/data/object/ModelObject.hpp>
+#include <rhbm_gem/data/object/ModelAnalysisView.hpp>
 #include <algorithm>
 #include <memory>
 
@@ -75,6 +76,34 @@ TEST(InitialStageSamplingTest, DefaultExactlyMatchesExplicitInitialStageSampling
     for (std::size_t i=0;i<2;++i)
         SameSamples(AtomLocalPotentialView::For(*explicit_workset.contributors[i]).GetSamplingEntriesView(),
             AtomLocalPotentialView::For(*new_workset.contributors[i]).GetSamplingEntriesView());
+}
+
+TEST(InitialStageSamplingTest, JointInitializationNeedsNeitherLabelsNorGroups)
+{
+    auto map=Map();
+    auto annotated=Model(), geometry=Model();
+    for (const auto & atom:geometry->GetAtomList())
+    {
+        atom->SetElement(Element::UNK);
+        atom->SetComponentID("X");
+        atom->SetAtomID("Y");
+        atom->SetSpot(Spot::CB);
+        atom->SetSpecialAtomFlag(true);
+        atom->SetOccupancy(.17);
+        atom->SetTemperature(80.);
+    }
+    geometry->EditAnalysis().InitializeJointFromSelection();
+    EXPECT_TRUE(geometry->GetAnalysisView().CollectAtomGroupKeys().empty());
+    FitOptions options;
+    options.quiet_mode=true;
+    const auto run=[&](ModelObject & model) {
+        const auto work=d::BuildInitialStageWorkset(model,BuildJointProblem(map,model));
+        return d::RunInitialStage(map,model,work,options);
+    };
+    SameInitialization(run(*annotated),run(*geometry));
+    for (int id:{1,2})
+        SameSamples(AtomLocalPotentialView::For(*annotated->FindAtomPtr(id)).GetSamplingEntriesView(),
+            AtomLocalPotentialView::For(*geometry->FindAtomPtr(id)).GetSamplingEntriesView());
 }
 
 TEST(InitialStageSamplingTest, DeterministicAcrossWorkersAndRepeatedRuns)

@@ -10,6 +10,7 @@
 #include "core/estimator/joint_component/ContributorReconstruction.hpp"
 #include "core/estimator/GroupingStage.hpp"
 #include "core/estimator/joint_component/PostFitPeeling.hpp"
+#include "core/estimator/joint_component/OriginalJointGrid.hpp"
 #include "support/JointPostprocessingTestHelpers.hpp"
 #include "core/estimator/PotentialFittingWorkflow.hpp"
 #include "core/estimator/joint_component/Problem.hpp"
@@ -718,7 +719,7 @@ TEST(PureHaloSupportExclusionTest, PersistsVersionedDualDomainAndMedianProvenanc
     snapshot.contributor_reconstruction=core::detail::BuildContributorReconstruction(
         fixture.model,problem,snapshot,"pure-peeling-run").TakeSnapshot();
     const auto encoded=joint_result_io::Encode(snapshot);
-    EXPECT_EQ(boost::json::parse(encoded).at("schema_version").as_int64(),28);
+    EXPECT_EQ(boost::json::parse(encoded).at("schema_version").as_int64(),29);
     const auto encoded_root=boost::json::parse(encoded).as_object();
     const auto & median_json=encoded_root.at("contributor_reconstruction").as_object();
     EXPECT_EQ(median_json.at("neighbor_count").as_int64(),4);
@@ -774,7 +775,20 @@ TEST(PureHaloSupportExclusionTest, RunsFullPureWorkflowWithGeometryLocalHaloSour
         EXPECT_EQ(halo_result.donor_atom_ids,(std::vector<std::string>{"1","22","14","16"}));
     }
     const auto target=AtomLocalPotentialView::For(*fixture.model.FindAtomPtr(1));
-    EXPECT_TRUE(target.GetPostFitPeeling());
+    ASSERT_TRUE(target.GetPostFitPeeling());
+    auto archive=*result;
+    archive.original_observations.clear();
+    archive.metadata.grid_size=fixture.map.GetGridSize();
+    archive.metadata.origin=fixture.map.GetOrigin();
+    archive.metadata.grid_spacing=fixture.map.GetGridSpacing();
+    archive.metadata.geometry_sha256.clear();
+    const auto legacy=core::detail::OriginalJointGrid(archive,&fixture.model).Collect(
+        fixture.model.FindAtomPtr(1)->GetPosition());
+    ASSERT_EQ(legacy.size(),target.GetPostFitPeeling()->samples.size());
+    for (const auto & sample:legacy)
+        EXPECT_EQ(sample.map_value,result->original_observations.at(sample.original_row_index));
+    archive.metadata.geometry_sha256=std::string(64,'a');
+    EXPECT_THROW(core::detail::OriginalJointGrid(archive,&fixture.model),std::invalid_argument);
     EXPECT_TRUE(target.GetPostJointLocalResult());
     EXPECT_EQ(target.GetJointStageEstimate().source.role,FittingRole::OutputTarget);
     const auto halo=AtomLocalPotentialView::For(*fixture.model.FindAtomPtr(2));
@@ -1017,6 +1031,14 @@ TEST(PostJointGridContractTest, SelectsOriginalVoxelsAtInclusiveRadiusWithStable
         const auto collect=[&] { return core::detail::CollectPostJointGridObservations(map,input,0,center); };
         const auto samples=collect();
         const auto repeated=collect();
+        JointAnalysisResult snapshot;
+        snapshot.row_ids=input.row_ids;
+        snapshot.original_observations=input.observations;
+        snapshot.metadata.grid_size=map.GetGridSize();
+        snapshot.metadata.origin=map.GetOrigin();
+        snapshot.metadata.grid_spacing=map.GetGridSpacing();
+        const auto saved=core::detail::OriginalJointGrid(snapshot).Collect(center);
+        ASSERT_EQ(saved.size(),samples.size());
         std::set<std::size_t> expected,actual;
         for(std::size_t grid=0;grid<map.GetMapValueArraySize();++grid)
             if(core::simulation::SupportSquare(map.GetGridPosition(grid),center)<=4.0) expected.insert(grid);
@@ -1032,6 +1054,10 @@ TEST(PostJointGridContractTest, SelectsOriginalVoxelsAtInclusiveRadiusWithStable
             EXPECT_DOUBLE_EQ(sample.map_value,map.GetMapValue(sample.global_grid_index));
             EXPECT_DOUBLE_EQ(sample.squared_distance,core::simulation::SupportSquare(sample.position,center));
             EXPECT_EQ(sample.global_grid_index,repeated[i].global_grid_index);
+            EXPECT_EQ(saved[i].original_row_index,sample.original_row_index);
+            EXPECT_EQ(saved[i].global_grid_index,sample.global_grid_index);
+            EXPECT_EQ(saved[i].squared_distance,sample.squared_distance);
+            EXPECT_EQ(saved[i].map_value,sample.map_value);
             if(std::find(problem.FittingToOriginalRows().begin(),problem.FittingToOriginalRows().end(),
                     sample.original_row_index)==problem.FittingToOriginalRows().end()) outside_fitting=true;
         }

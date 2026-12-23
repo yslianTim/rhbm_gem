@@ -1,6 +1,7 @@
 #include "JointResultJson.hpp"
 #include "PersistenceSchema.hpp"
 #include "core/estimator/joint_component/ConvergenceCriteria.hpp"
+#include "core/estimator/joint_component/TargetEvidence.hpp"
 #include "core/estimator/joint_component/WidthBounds.hpp"
 #include "core/estimator/joint_component/ContributorReconstruction.hpp"
 #include <boost/json.hpp>
@@ -509,6 +510,8 @@ Object Metadata(const JointAnalysisMetadata & m)
             {"bcd_local_search",OptionalText(p.bcd_local_search)}};
     }
     return {{"model_path",m.model_path},{"map_path",m.map_path},
+        {"geometry_sha256",m.geometry_sha256},{"selection_sha256",m.selection_sha256},
+        {"support_sha256",m.support_sha256},
         {"grid_size",j::value_from(m.grid_size)},{"grid_spacing",j::value_from(m.grid_spacing)},
         {"origin",j::value_from(m.origin)},{"simulation",m.simulation},
         {"map_normalization",std::move(normalization)},{"model_sha256",OptionalText(m.model_sha256)},
@@ -520,6 +523,9 @@ JointAnalysisMetadata ReadMetadata(const Object & m)
 {
     JointAnalysisMetadata out;
     out.model_path=Read<std::string>(m,"model_path"); out.map_path=Read<std::string>(m,"map_path");
+    out.geometry_sha256=Read<std::string>(m,"geometry_sha256");
+    out.selection_sha256=Read<std::string>(m,"selection_sha256");
+    out.support_sha256=Read<std::string>(m,"support_sha256");
     out.grid_size=Read<std::array<int,3>>(m,"grid_size");
     out.grid_spacing=Read<std::array<double,3>>(m,"grid_spacing");
     out.origin=Read<std::array<double,3>>(m,"origin"); out.simulation=Read<bool>(m,"simulation");
@@ -561,6 +567,8 @@ void ValidateMetadata(const JointAnalysisMetadata & m)
 {
     for(const auto * hash:{&m.model_sha256,&m.map_sha256})
         Require(!*hash || IsSha256(**hash),"invalid input SHA-256");
+    for(const auto * hash:{&m.geometry_sha256,&m.selection_sha256,&m.support_sha256})
+        Require(hash->empty() || IsSha256(*hash),"invalid Joint geometry or support SHA-256");
     if(m.software)
     {
         const auto & p=*m.software;
@@ -751,7 +759,7 @@ std::optional<JointTargetEvidence> ReadTarget(const j::value & value)
     return t;
 }
 void ValidateTarget(const std::optional<JointTargetEvidence> & value,const std::vector<std::size_t> & expected_atoms,
-    std::size_t rows)
+    std::size_t rows,bool qualified)
 {
     if(!value) return;
     const auto & t=*value;
@@ -761,6 +769,9 @@ void ValidateTarget(const std::optional<JointTargetEvidence> & value,const std::
     for(const auto & point:t.point_atoms)
     {
         Require(expected.contains(point.atom) && seen.insert(point.atom).second,"point atom mapping");
+        if(qualified)
+            Require(point.component_convergence==JointCheckStatus::Passed &&
+                point.parameter_validity==JointCheckStatus::Passed,"uncertified Joint point evidence");
         Require(point.local_conditioning=="Adequate" || point.local_conditioning=="Warning" ||
             point.local_conditioning=="Unavailable" || point.local_conditioning=="NotAssessed","point local conditioning status");
         Require(point.point_quality=="Available" || point.point_quality=="Warning" ||
@@ -881,7 +892,8 @@ void Validate(const JointAnalysisResult & x)
         ValidateState(*x.assembled_state,targets.size());
         validate_bound(*x.assembled_state);
     }
-    ValidateTarget(x.target_evidence,targets,rows);
+    const bool qualified=IsQualifiedJointAnalysisResult(x);
+    ValidateTarget(x.target_evidence,targets,rows,qualified);
     Require(!(x.runtime_convergence==JointCheckStatus::Passed) ||
         (x.initialization.valid && x.assembled_state && x.objective),
         "passed convergence evidence is missing its assembled state");
@@ -906,11 +918,19 @@ void Validate(const JointAnalysisResult & x)
             for(const auto atom:block.core_atoms)
                 Require(std::binary_search(c.atoms.begin(),c.atoms.end(),atom),"local conditioning atom mapping");
         }
-        ValidateTarget(c.target_evidence,c.atoms,c.rows.size());
+        ValidateTarget(c.target_evidence,c.atoms,c.rows.size(),qualified);
+        if(qualified)
+            Require(c.state && c.runtime_convergence==JointCheckStatus::Passed &&
+                c.target_runtime_convergence==JointCheckStatus::Passed,"uncertified Joint component");
         if(c.state)
         {
             ValidateState(*c.state,c.atoms.size());
             validate_bound(*c.state);
+            if(qualified)
+                for(std::size_t i=0;i<c.atoms.size();++i)
+                    Require(core::joint_component::ValidJointPointParameters(
+                        c.state->ac[2*i],c.state->tau[i],c.state->ac[2*i+1],c.state->log_tau[i]),
+                        "invalid certified Joint component point");
             if(!selection.buffer_indices.empty())
             {
                 const auto buffer=selection.buffer_indices.front();
@@ -951,6 +971,8 @@ void Validate(const JointAnalysisResult & x)
         Require(used_atoms.contains(selection.buffer_indices.front()),"missing Buffer component");
     if(!selection.buffer_indices.empty() && x.assembled_state)
         Require(certified_buffer_state,"assembled Buffer parameters lack a certified component");
+    if(qualified)
+        Require(x.target_evidence && used_atoms.size()==targets.size(),"incomplete Joint point coverage");
     core::detail::ValidateSavedContributorReconstruction(x);
 }
 }
@@ -980,6 +1002,7 @@ std::string Encode(const JointAnalysisResult & x)
         components.emplace_back(std::move(component));
     }
     Object out{{"schema_version",persistence_schema::JointResultJson},
+        {"joint_run_id",x.joint_run_id},
         {"estimator","joint-components"},{"estimator_contract","guarded-joint-ls-v1"},
         {"objective_contract","parent-normalized-half-rss-v1"},{"support_contract","sphere-fma-v1"},
         {"parameterization_contract",x.parameterization_contract},{"metadata",Metadata(m)},
@@ -1004,7 +1027,7 @@ std::string Encode(const JointAnalysisResult & x)
 }
 JointAnalysisResult DecodeCurrent(const Object & o)
 {
-    RequireOnlyKeys(o,{"schema_version","estimator","estimator_contract","objective_contract","support_contract",
+    RequireOnlyKeys(o,{"schema_version","joint_run_id","estimator","estimator_contract","objective_contract","support_contract",
         "parameterization_contract","metadata","selection_domain","atom_ids","row_ids","fitting_row_ids",
         "fitting_to_original_contributors","fitting_to_original_rows","initialization","costs","components",
         "assembled_state","objective","available_row_mask","evidence","search_completed","observation_scale",
@@ -1012,13 +1035,13 @@ JointAnalysisResult DecodeCurrent(const Object & o)
         "contributor_reconstruction"},"unknown current Joint result field");
     const auto & metadata=o.at("metadata").as_object();
     RequireOnlyKeys(metadata,{"model_path","map_path","grid_size","grid_spacing","origin","simulation",
+        "geometry_sha256","selection_sha256","support_sha256",
         "map_normalization","model_sha256","map_sha256","software","solver","units"},
         "unknown current Joint metadata field");
     RequireOnlyKeys(o.at("costs").as_object(),{"construction_seconds","initialization_seconds","search_seconds",
         "assessment_seconds","assembly_seconds"},"unknown current Joint cost field");
     JointAnalysisResult x;
-    Require(Read<int>(o,"schema_version")==persistence_schema::JointResultJson,
-        "unsupported current Joint result schema");
+    x.joint_run_id=Read<std::string>(o,"joint_run_id");
     Require(Read<std::string>(o,"estimator")=="joint-components" &&
         Read<std::string>(o,"estimator_contract")=="guarded-joint-ls-v1" &&
         Read<std::string>(o,"objective_contract")=="parent-normalized-half-rss-v1" &&
@@ -1111,12 +1134,39 @@ JointAnalysisResult DecodeCurrent(const Object & o)
     Validate(x);
     return x;
 }
-JointAnalysisResult Decode(std::string_view text)
+JointAnalysisResult Decode(std::string_view text,bool legacy)
 {
     j::parse_options options; options.numbers=j::number_precision::precise;
-    const auto parsed=j::parse(text,{},options); const auto & o=parsed.as_object();
+    auto parsed=j::parse(text,{},options); auto & o=parsed.as_object();
     const int version=Read<int>(o,"schema_version");
-    Require(version==persistence_schema::JointResultJson,"unsupported Joint result schema version; rerun potential_analysis");
-    return DecodeCurrent(o);
+    Require(version==(legacy ? 28 : persistence_schema::JointResultJson),"unsupported Joint result schema version");
+    if(legacy)
+    {
+        auto & metadata=o.at("metadata").as_object();
+        for(const auto key:{"geometry_sha256","selection_sha256","support_sha256"})
+            Require(metadata.emplace(key,"").second,"unexpected v28 Joint metadata");
+        const auto & saved=o.at("contributor_reconstruction");
+        Require(o.emplace("joint_run_id",saved.is_null() ? std::string{} :
+            Read<std::string>(saved.as_object(),"joint_run_id")).second,"unexpected v28 Joint run ID");
+    }
+    auto result=DecodeCurrent(o);
+    if(legacy && IsQualifiedJointAnalysisResult(result) &&
+        result.selection_domain->FittingCount()!=result.atom_ids.size())
+        Require(result.contributor_reconstruction.has_value(),"missing v28 Halo reconstruction");
+    return result;
+}
+
+std::string EncodeReconstruction(const JointAnalysisResult & result)
+{
+    Require(result.contributor_reconstruction.has_value(),"missing RHBM reconstruction");
+    return j::serialize(ContributorReconstructionSnapshot(result.contributor_reconstruction));
+}
+
+void DecodeReconstruction(JointAnalysisResult & result,std::string_view text)
+{
+    j::parse_options options; options.numbers=j::number_precision::precise;
+    result.contributor_reconstruction=ReadContributorReconstructionSnapshot(j::parse(text,{},options));
+    Require(result.contributor_reconstruction &&
+        result.contributor_reconstruction->joint_run_id==result.joint_run_id,"RHBM reconstruction run mismatch");
 }
 }

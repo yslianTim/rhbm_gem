@@ -164,7 +164,8 @@ TYPED_TEST_SUITE(CommandEnumMappingTest, CommandEnumTypes, );
 std::vector<std::string> BuildExpectedCommandNames()
 {
     std::vector<std::string> expected{
-        "potential_analysis",
+        "potential_joint",
+        "potential_rhbm",
         "potential_display",
         "result_dump",
         "map_simulation",
@@ -205,10 +206,10 @@ TEST(CommandCatalogTest, PainterTypeDoesNotExposeRemovedModelAliases)
     EXPECT_EQ(cli_map.find("1"), cli_map.end());
 }
 
-TEST(CommandCatalogTest, PotentialAnalysisCatalogExposesOnlyCurrentSelectionAndPolicies)
+TEST(CommandCatalogTest, PotentialJointCatalogExposesOnlyCurrentSelectionAndPolicies)
 {
     std::set<std::string> analysis_options;
-    command_internal::RequestFieldCatalog<PotentialAnalysisRequest>::Visit(
+    command_internal::RequestFieldCatalog<PotentialJointRequest>::Visit(
         [&](const auto & field) { analysis_options.insert(field.cli_flags); });
     for (const auto * removed_option : {
         "--estimator", "--map-normalization", "--exclude-hydrogen", "--only-backbone", "--asymmetry",
@@ -217,6 +218,12 @@ TEST(CommandCatalogTest, PotentialAnalysisCatalogExposesOnlyCurrentSelectionAndP
         EXPECT_EQ(analysis_options.count(removed_option), 0u) << removed_option;
     }
     EXPECT_EQ(analysis_options.count("--select-chain"), 1u);
+
+    std::set<std::string> rhbm_options;
+    command_internal::RequestFieldCatalog<PotentialRhbmRequest>::Visit(
+        [&](const auto & field) { rhbm_options.insert(field.cli_flags); });
+    EXPECT_EQ(rhbm_options, (std::set<std::string>{
+        "-d,--database", "-k,--model-key", "--output-database", "-a,--model", "-m,--map" }));
 
     std::set<std::string> simulation_options;
     command_internal::RequestFieldCatalog<MapSimulationRequest>::Visit(
@@ -281,7 +288,7 @@ TEST(CommandCatalogTest, RunCommandCLIReturnsSuccessForHelpRequest)
     const int argc{ static_cast<int>(std::size(argv)) };
 
     EXPECT_EQ(RunCommandCLI(argc, argv), 0);
-    for (const auto & name : { "potential_analysis", "rhbm_test" })
+    for (const auto & name : { "potential_joint", "potential_rhbm", "rhbm_test" })
     {
         std::string command_name{ name };
         char * command_argv[]{ program, command_name.data(), help_flag };

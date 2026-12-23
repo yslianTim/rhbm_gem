@@ -14,5 +14,7 @@ Start here if you want to set up your environment, install RHBM-GEM, and run it 
 
 If you need to change project internals, extend commands, or understand the repository architecture, switch to [`docs/developer/README.md`](/docs/developer/README.md).
 
-See [Potential Analysis](/docs/user/command/potential_analysis.md) for map
-selection and optional low-pass preprocessing.
+See [potential_joint](command/potential_joint.md) for map selection, optional
+low-pass preprocessing and certified estimates. Continue with
+[potential_rhbm](command/potential_rhbm.md) for group inference. Use
+[result_dump](command/result_dump.md) to export results from either database.

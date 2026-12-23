@@ -136,6 +136,33 @@ conditioning, strict local certificates, projected width KKT, endpoint/replay,
 rank/near-singular recovery, persistence, Halo/peeling and workflow behavior.
 The Eigen scope test group sets its required two-thread environment.
 
+### Split workflow checks
+
+Keep a full v28 run from `f4481daf` and use identical input bytes, selection,
+compiler flags, floating-point environment and worker count for each comparison.
+Run the checks separately for `-j 1` and `-j 4`.
+
+```bash
+python3 tests/integration/compare_joint_split.py sample old.sqlite joint.sqlite rhbm.sqlite
+python3 tests/integration/validate_sensitivity_9kay.py path/to/9KAY-output
+```
+
+Omit the RHBM database for a Joint-only comparison. The comparator checks
+component A, τ, C and log τ as binary64 values, then checks sampling, solver
+evidence and atom views. The optional `--captures old.bin new.bin` also checks
+pre-publication hook output. For each point in component order, write
+`serial role component_id local_index ` in ASCII with a trailing space,
+four native doubles in the order above, and a newline. The role is 1 for
+Output and 2 for Buffer. Capture immediately after `CaptureJointAnalysisResult`.
+
+The full comparison includes reconstruction, QScores, Local and group
+results. For reproducible group posteriors, supply the same test-only
+random seed to both group trainers. Production group training draws a random
+sample. See the [split verification report](../docs/developer/joint-split-validation.md).
+
+The fixture `potential_analysis_multichain.cif` retains its historical name
+to test multichain selection across the migration.
+
 ## Adding New Tests
 
 ### General placement

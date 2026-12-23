@@ -31,13 +31,14 @@ private:
 
 void CsvString(std::ostream & out, std::string_view value);
 void WritePredictionCsv(std::ostream & out, const ModelObject & model,
-    const classifier::PreparedClassificationFeatures & features, std::span<const classifier::ElementPrediction> predictions);
+    const classifier::PreparedClassificationFeatures & features, std::span<const classifier::ElementPrediction> predictions,
+    bool annotations_available = true);
 boost::json::object WriteClassificationOutput(const ClassificationPublication & publication,
     const ElementPredictionRequest & request, const ModelObject & model,
     const classifier::FittedClassificationModel & fitted,
     const classifier::PreparedClassificationFeatures & features, std::span<const classifier::ElementPrediction> predictions,
     const classifier::ClassificationPredictionTimings & timing, std::chrono::steady_clock::time_point start,
     double snapshot_seconds, double artifact_seconds, double index_seconds, double inference_seconds,
-    const boost::json::array & warnings);
+    const boost::json::array & warnings, bool annotations_available);
 
 } // namespace rhbm_gem::core::command_internal

@@ -1,5 +1,6 @@
 #include "detail/ClassificationTargetSerials.hpp"
 #include "detail/CommandRunner.hpp"
+#include "detail/PotentialAnalysis.hpp"
 #include "core/classifier/ClassificationModelTrainer.hpp"
 #include "utils/domain/FileFingerprint.hpp"
 
@@ -70,12 +71,17 @@ void TrainElementModel(const ElementModelTrainingRequest & request)
             const auto serials = dataset.contains("atom_ids") ?
                 ReadTargetSerials(base / NonEmptyString(dataset, "atom_ids")) : std::vector<int>{};
             const DataRepository repository(database, DataRepository::Access::ReadOnly);
-            const auto model = repository.LoadModel(key);
+            auto model = repository.LoadModel(key);
             if (model->GetKeyTag() != key)
                 throw std::invalid_argument("Saved Model key does not match the requested identity.");
+            if (repository.RecordKind(key) == DataRepository::Kind::Joint)
+                model = LoadAnnotatedJoint(*model, dataset.contains("model_file") ?
+                    base / NonEmptyString(dataset, "model_file") : fs::path{});
+            else if (dataset.contains("model_file"))
+                throw std::invalid_argument("model_file relocation requires a Joint-only snapshot.");
             const auto & joint = model->GetAnalysisView().GetJointResult();
-            if (dataset.contains("joint_run_id") && (!joint || !joint->contributor_reconstruction ||
-                joint->contributor_reconstruction->joint_run_id != NonEmptyString(dataset, "joint_run_id")))
+            if (dataset.contains("joint_run_id") && (!joint ||
+                joint->joint_run_id != NonEmptyString(dataset, "joint_run_id")))
                 throw std::invalid_argument("The saved Joint run ID does not match the manifest.");
             if (joint && joint->metadata.simulation)
                 Logger::Log(LogLevel::Warning, "Training source " + source + " uses a simulated map.");

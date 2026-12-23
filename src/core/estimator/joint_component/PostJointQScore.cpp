@@ -47,6 +47,7 @@ std::vector<std::pair<int, PostJointQScoreResult>> BuildPostJointQScores(
         throw std::invalid_argument("QScore requires a qualified matching Joint snapshot.");
     const auto & original=problem.OriginalInput();
     if (snapshot.selection_domain!=original.selection_domain ||
+        (!snapshot.original_observations.empty() && snapshot.original_observations!=original.observations) ||
         snapshot.row_ids!=original.row_ids || snapshot.metadata.grid_size!=map.GetGridSize() ||
         snapshot.metadata.grid_spacing!=map.GetGridSpacing() || snapshot.metadata.origin!=map.GetOrigin())
         throw std::invalid_argument("QScore map/Original-domain identity mismatch.");
@@ -60,7 +61,8 @@ std::vector<std::pair<int, PostJointQScoreResult>> BuildPostJointQScores(
     const auto & output_indices=snapshot.selection_domain->output_indices;
     const auto * first=model.FindAtomPtr(std::stoi(snapshot.atom_ids.at(output_indices.front())));
     const auto run=AtomLocalPotentialView::For(*first).GetJointStageEstimate().source.run_id;
-    if (run.empty()) throw std::invalid_argument("QScore requires Joint run identity.");
+    if (run.empty() || (!snapshot.joint_run_id.empty() && snapshot.joint_run_id!=run))
+        throw std::invalid_argument("QScore requires a matching Joint run identity.");
     const auto expected=data_internal::BuildJointStageEstimates(snapshot,run);
     std::optional<ContributorReconstructionBuildResult> rebuilt;
     if (!reconstruction || reconstruction->published_snapshot!=&snapshot)

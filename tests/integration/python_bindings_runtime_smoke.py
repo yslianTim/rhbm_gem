@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import sqlite3
 import tempfile
 from pathlib import Path
 
@@ -22,7 +23,8 @@ EXPECTED_COMMON_FIELDS = {
 
 DATABASE_REQUEST_TYPES = {
     "ElementPredictionRequest",
-    "PotentialAnalysisRequest",
+    "PotentialJointRequest",
+    "PotentialRhbmRequest",
     "PotentialDisplayRequest",
     "ResultDumpRequest",
 }
@@ -34,6 +36,8 @@ def assert_module_surface() -> None:
     assert hasattr(m, "CommandOutcome")
     assert hasattr(m.CommandOutcome, "JOINT_NOT_CONVERGED")
     assert hasattr(m, "RunCommand")
+    assert not hasattr(m, "PotentialAnalysisRequest")
+    assert hasattr(m, "write_joint_geometry_manifest")
     assert hasattr(m, "ElementPredictionRequest")
     assert hasattr(m, "ElementModelTrainingRequest")
     assert not hasattr(m, "AtomClassificationRequest")
@@ -73,7 +77,8 @@ def assert_request_objects_are_usable() -> None:
     request_types = [
         m.ElementPredictionRequest,
         m.ElementModelTrainingRequest,
-        m.PotentialAnalysisRequest,
+        m.PotentialJointRequest,
+        m.PotentialRhbmRequest,
         m.PotentialDisplayRequest,
         m.ResultDumpRequest,
         m.MapSimulationRequest,
@@ -129,7 +134,7 @@ def assert_request_objects_are_usable() -> None:
     assert simulation.exclude_hydrogen is True
     assert simulation.only_backbone is True
 
-    analysis = m.PotentialAnalysisRequest()
+    analysis = m.PotentialJointRequest()
     assert not hasattr(analysis, "estimator")
     assert not hasattr(m, "PotentialEstimator")
     assert analysis.selected_chain_ids == []
@@ -146,7 +151,7 @@ def assert_request_objects_are_usable() -> None:
         "enable_second_stage_failed_only_refinement",
     ):
         assert not hasattr(analysis, removed_field_name), (
-            f"PotentialAnalysisRequest still exposes {removed_field_name}"
+            f"PotentialJointRequest still exposes {removed_field_name}"
         )
     for removed_field_name in (
         "sampling_profile_choice",
@@ -163,7 +168,7 @@ def assert_request_objects_are_usable() -> None:
         "alpha_g",
     ):
         assert not hasattr(analysis, removed_field_name), (
-            f"PotentialAnalysisRequest still exposes {removed_field_name}"
+            f"PotentialJointRequest still exposes {removed_field_name}"
         )
     display = m.PotentialDisplayRequest()
     assert not hasattr(display, "map_file_path")
@@ -189,12 +194,47 @@ def assert_command_result_runtime_behavior() -> None:
     assert not report.succeeded
     assert has_issue(report, "-a,--model")
 
-    analysis = m.PotentialAnalysisRequest()
+    analysis = m.PotentialJointRequest()
     analysis.saved_key_tag = ""
     report = m.RunCommand(analysis)
     assert isinstance(report, m.CommandResult)
     assert not report.succeeded
     assert has_issue(report, "-k,--save-key")
+
+
+def assert_legacy_import(archive: Path, key: str) -> None:
+    # Recreate v28's combined document from this small full-workflow fixture.
+    with sqlite3.connect(archive) as db:
+        joint = json.loads(db.execute("SELECT result_json FROM model_joint_result").fetchone()[0])
+        parent = joint.pop("joint_run_id")
+        joint["schema_version"] = 28
+        for field in ("geometry_sha256", "selection_sha256", "support_sha256"):
+            del joint["metadata"][field]
+        joint["contributor_reconstruction"] = json.loads(
+            db.execute("SELECT reconstruction_json FROM model_rhbm_run").fetchone()[0])
+        db.execute("UPDATE model_joint_result SET result_json=?", (json.dumps(joint),))
+        db.executescript("""
+            UPDATE model_stage_result SET result_json=replace(result_json,'"version":13','"version":12');
+            ALTER TABLE model_object DROP COLUMN record_kind;
+            ALTER TABLE model_object DROP COLUMN rhbm_run_id;
+            ALTER TABLE model_object DROP COLUMN payload_sha256;
+            ALTER TABLE model_atom DROP COLUMN source_ordinal;
+            ALTER TABLE model_atom DROP COLUMN residue;
+            DROP TABLE model_joint_geometry;
+            DROP TABLE model_joint_observation;
+            DROP TABLE model_rhbm_run;
+            PRAGMA user_version=28;
+        """)
+    digest = hashlib.sha256(archive.read_bytes()).digest()
+    target = archive.with_name("import.sqlite")
+    m.import_legacy_joint(archive, key, target)
+    assert hashlib.sha256(archive.read_bytes()).digest() == digest
+    with sqlite3.connect(target) as db:
+        saved = json.loads(db.execute("SELECT result_json FROM model_joint_result").fetchone()[0])
+        assert saved["joint_run_id"] == parent and saved["contributor_reconstruction"] is None
+        assert saved["components"] == joint["components"]
+        assert db.execute("SELECT count(*) FROM model_atom").fetchone()[0] == 0
+        assert db.execute("SELECT sum(length(values_f64le)) FROM model_joint_observation").fetchone()[0] == 8 * len(joint["row_ids"])
 
 
 def assert_joint_workflow() -> None:
@@ -220,7 +260,7 @@ def assert_joint_workflow() -> None:
         simulation_result = m.RunCommand(simulation)
         assert simulation_result.succeeded
         assert simulation_result.outcome == m.CommandOutcome.COMPLETED
-        analysis = m.PotentialAnalysisRequest()
+        analysis = m.PotentialJointRequest()
         analysis.selected_chain_ids = ["A"]
         analysis.model_file_path = simulation.model_file_path
         analysis.map_file_path = next(root.glob("*.map"))
@@ -232,6 +272,15 @@ def assert_joint_workflow() -> None:
         model_hash = hashlib.sha256(local_model.read_bytes()).hexdigest()
         map_path = Path(analysis.map_file_path)
         map_hash = hashlib.sha256(map_path.read_bytes()).hexdigest()
+        rhbm = m.PotentialRhbmRequest()
+        rhbm.database_path = analysis.database_path
+        rhbm.model_key_tag = analysis.saved_key_tag
+        rhbm.output_database = root / "rhbm.sqlite"
+        rhbm.verbosity = 0
+        assert not hasattr(rhbm, "selected_chain_ids")
+        downstream = m.RunCommand(rhbm)
+        assert downstream.succeeded and downstream.outcome == m.CommandOutcome.RHBM_COMPLETED
+        assert_legacy_import(Path(rhbm.output_database), analysis.saved_key_tag)
         local_model.unlink()
         map_path.unlink()
         export = m.ResultDumpRequest()
@@ -241,7 +290,7 @@ def assert_joint_workflow() -> None:
         export.output_dir = root
         assert m.RunCommand(export).succeeded
         saved = json.loads((root / "joint_result_model.json").read_text())
-        assert saved["schema_version"] == 28
+        assert saved["schema_version"] == 29
         assert saved["selection_domain"]["output_indices"] == list(range(25))
         assert saved["selection_domain"]["buffer_indices"] == []
         assert saved["atom_ids"] == [str(index) for index in range(1, 26)]
@@ -257,8 +306,7 @@ def assert_joint_workflow() -> None:
         assert saved["parameterization_contract"] == "fixed-output-domain-buffer-expansion-v1"
         assert saved["assembled_state"] is not None
         assert "fixed_halos" not in saved
-        if saved["contributor_reconstruction"] is not None:
-            assert saved["contributor_reconstruction"]["replacements"] == []
+        assert saved["contributor_reconstruction"] is None and saved["joint_run_id"]
         assert saved["components"]
         assert saved["components"][0]["state"] is not None
         assert saved["components"][0]["stop_reason"] == "block-stationary"

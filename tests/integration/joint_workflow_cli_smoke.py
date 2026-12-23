@@ -6,9 +6,54 @@ import csv
 import json
 from pathlib import Path
 import sqlite3
+import struct
+import shutil
 import subprocess
 import sys
 import tempfile
+
+
+def check_pdb(run, root: Path, map_path: Path, positions: list[tuple]) -> None:
+    model, unknown = root / "input.pdb", root / "unknown.pdb"
+    joint, rhbm = root / "pdb.sqlite", root / "pdb-rhbm.sqlite"
+    rows = []
+    for serial, x, y in reversed(positions):
+        name, element = (" CA  ALA", "C") if serial % 2 else (" O   GLY", "O")
+        row = f"ATOM  {serial:5d} {name} A{serial:4d}    {x:8.3f}{y:8.3f}{3.:8.3f}  1.00  0.00"
+        rows.append(row if serial == 1 else row + f"          {element:>2}  ")
+    model.write_text("\n".join(rows) + "\nEND\n")
+    # Omit the element columns entirely. An atom named H still belongs to the non-H population.
+    unknown.write_text("".join(f"HETATM{row[6:11]}  H   UNK {row[21:54]}  0.25 80.00\n" for row in rows) + "END\n")
+    args = ("potential_joint", "-m", map_path, "-d", joint, "-v", 0)
+    run(*args, "-a", model)
+    run(*args, "-a", unknown, "-k", "unknown")
+    with sqlite3.connect(joint) as db:
+        fits = {key: json.loads(payload) for key, payload in db.execute("SELECT key_tag,result_json FROM model_joint_result")}
+    a, b = fits["model"], fits["unknown"]
+    assert a["metadata"]["model_sha256"] != b["metadata"]["model_sha256"]
+    for field in ("geometry_sha256", "selection_sha256", "support_sha256"):
+        assert a["metadata"][field] == b["metadata"][field]
+    assert a["atom_ids"] == b["atom_ids"] == [str(i) for i, _, _ in positions]
+    for left, right in zip(a["components"], b["components"], strict=True):
+        assert (left["id"], left["atoms"]) == (right["id"], right["atoms"])
+        for field in ("ac", "tau", "log_tau"):
+            values = left["state"][field]
+            fmt = f"<{len(values)}d"
+            assert struct.pack(fmt, *values) == struct.pack(fmt, *right["state"][field])
+
+    downstream = ("potential_rhbm", "-d", joint, "--output-database", rhbm, "-v", 0)
+    run(*downstream)
+    with sqlite3.connect(rhbm) as db:
+        assert db.execute("SELECT DISTINCT component_key,atom_key FROM model_atom").fetchall() == [(0, 0)]
+        groups = json.loads(db.execute("SELECT result_json FROM model_stage_result").fetchone()[0])["groups"]
+        assert [(g["key"], g["members"]) for g in groups] == [(0, [i for i, _, _ in reversed(positions)])]
+    run("result_dump", "-d", rhbm, "-k", "model", "--printer", "atom_pos", "-o", root)
+    with next(root.glob("atom_position_list_*.csv")).open() as stream:
+        residues = {int(row["SerialID"]): row["Residue"] for row in csv.DictReader(stream)}
+    assert residues == {i: "ALA" if i % 2 else "GLY" for i, _, _ in positions}, residues
+    for changed in (rows[0][:76] + " H  ", rows[0][:30] + "  31.125" + rows[0][38:]):
+        model.write_text("\n".join([changed, *rows[1:]]) + "\nEND\n")
+        run(*downstream, expected_exit=1)
 
 
 def main() -> int:
@@ -21,11 +66,13 @@ def main() -> int:
         atom_marker = template_text.find("ATOM 1 C CA . ALA A 1")
         assert atom_marker >= 0
         atoms = []
+        positions = []
         for index in range(25):
             serial = index + 1
             x, y = 3 + 7 * (index % 5), 3 + 7 * (index // 5)
             if index == 0:
                 x += 0.5  # Vary nearest-neighbor distance while keeping Joint supports disjoint.
+            positions.append((serial, x, y))
             atoms.append(f"ATOM {serial} C CA . ALA A {serial} {x} {y} 3.0 1.0 0.0 1")
         local_model.write_text(template_text[:atom_marker] + "\n".join(atoms) + "\n#\n")
         model = local_model
@@ -40,18 +87,76 @@ def main() -> int:
         run("map_simulation", "-a", model, "-o", root, "--potential-model", "single",
             "--blurring-width", ".5", "-g", ".5", "-v", "0")
         map_path = next(root.glob("*.map"))
+        check_pdb(run, root, map_path, positions)
         generator = json.loads(Path(str(map_path) + ".simulation.json").read_text())["generator"]
         database = root / "joint.sqlite"
-        run("potential_analysis", "--select-chain", "A", "-a", model,
+        run("potential_joint", "--select-chain", "A", "-a", model,
             "-m", map_path, "-d", database, "-k", "example", "-v", "0", expected_exit=0)
         model_hash = hashlib.sha256(model.read_bytes()).hexdigest()
         map_hash = hashlib.sha256(map_path.read_bytes()).hexdigest()
+        source_hash = hashlib.sha256(database.read_bytes()).hexdigest()
+        destination = root / "rhbm.sqlite"
+        rhbm = ("potential_rhbm", "-d", database, "-k", "example", "-v", "0")
+        for alias in (database, root / "link.sqlite", root / "hardlink.sqlite"):
+            if alias.name == "link.sqlite":
+                alias.symlink_to(database)
+            if alias.name == "hardlink.sqlite":
+                alias.hardlink_to(database)
+            run(*rhbm, "--output-database", alias, expected_exit=1)
+        run(*rhbm, expected_exit=1)
+        run("potential_joint", "-j", "xyz", expected_exit=1)
+        run(*rhbm, "--output-database", destination, "--select-chain", "A", expected_exit=1)
+        run("potential_rhbm", "--help")
+        removed = subprocess.run([executable, "potential_analysis"], capture_output=True, text=True)
+        assert removed.returncode == 1 and "potential_joint" in removed.stderr and "potential_rhbm" in removed.stderr
+        run(*rhbm, "--output-database", destination)
+        original = model.read_bytes()
+        model.write_bytes(original + b"\n")
+        previous = hashlib.sha256(destination.read_bytes()).digest()
+        run(*rhbm, "--output-database", destination, expected_exit=1)
+        assert hashlib.sha256(destination.read_bytes()).digest() == previous
+        model.write_bytes(original)
+        moved_model = model.rename(root / "relocated.cif")
+        moved_map = map_path.rename(root / "relocated.map")
+        run(*rhbm, "--output-database", destination, expected_exit=1)
+        run(*rhbm, "--output-database", destination, "-a", moved_model, "-m", moved_map)
+        moved_model.rename(model)
+        moved_map.rename(map_path)
+        with sqlite3.connect(destination) as db:
+            runs = db.execute("SELECT rhbm_run_id,parent_joint_run_id,source_sha256,version,status FROM model_rhbm_run").fetchall()
+            assert len(runs) == 2 and runs[0][0] != runs[1][0]
+            assert all(row[2:] == (source_hash, 1, "completed") for row in runs)
+            derived = json.loads(db.execute("SELECT result_json FROM model_stage_result").fetchone()[0])
+            copied = db.execute("SELECT result_json FROM model_joint_result").fetchone()[0]
+            assert derived["groups"]
+            assert all(a["peeling"]["mode"] == "original-grid-v3" and a["post_joint_local"] and
+                       a["post_joint_qscore"] for a in derived["atoms"])
+            db.execute("CREATE TRIGGER interrupt BEFORE INSERT ON model_stage_result BEGIN SELECT RAISE(ABORT,'interrupt'); END")
+        run(*rhbm, "--output-database", destination, expected_exit=1)
+        with sqlite3.connect(destination) as db:
+            assert db.execute("SELECT COUNT(*) FROM model_rhbm_run").fetchone()[0] == 2
+            assert json.loads(db.execute("SELECT result_json FROM model_stage_result").fetchone()[0]) == derived
+            db.execute("DROP TRIGGER interrupt")
+        bad_map = root / "mismatch.map"
+        bad_map.write_bytes(map_path.read_bytes() + b"x")
+        run(*rhbm, "--output-database", destination, "-m", bad_map, expected_exit=1)
+        assert hashlib.sha256(database.read_bytes()).hexdigest() == source_hash
+        for table, update in (("model_joint_geometry", "position_x=position_x+0.01"),
+                              ("model_joint_geometry", "is_hydrogen=1"),
+                              ("model_joint_geometry", "is_selected=0"),
+                              ("model_joint_observation", "values_f64le=zeroblob(length(values_f64le))")):
+            corrupt = root / "corrupt.sqlite"
+            shutil.copyfile(database, corrupt)
+            with sqlite3.connect(corrupt) as db:
+                db.execute(f"UPDATE {table} SET {update}")
+            run("potential_rhbm", "-d", corrupt, "-k", "example", "--output-database", destination, expected_exit=1)
+
         # The same path with different bytes must produce a different fingerprint.
         model.write_text(model.read_text() + "\n# provenance test\n")
-        run("potential_analysis", "--select-chain", "A", "-a", model,
+        run("potential_joint", "--select-chain", "A", "-a", model,
             "-m", map_path, "-d", database, "-k", "changed", "-v", "0", expected_exit=0)
         changed_hash = hashlib.sha256(model.read_bytes()).hexdigest()
-        run("potential_analysis", "--select-chain", "A", "-a", model,
+        run("potential_joint", "--select-chain", "A", "-a", model,
             "-m", map_path, "-d", database, "-k", "example.contributions", "-v", "0", expected_exit=0)
         map_path.unlink()
         model.unlink()
@@ -63,28 +168,35 @@ def main() -> int:
         assert not list(collision.glob("joint_*")), "Collision must fail before writing any result"
         saved = json.loads((root / "joint_result_example.json").read_text())
         with sqlite3.connect(database) as connection:
-            assert connection.execute("PRAGMA user_version").fetchone()[0] == 28
+            assert connection.execute("PRAGMA user_version").fetchone()[0] == 29
             payload = connection.execute("SELECT result_json FROM model_joint_result WHERE key_tag='example'").fetchone()[0]
             changed = json.loads(connection.execute("SELECT result_json FROM model_joint_result WHERE key_tag='changed'").fetchone()[0])
             stages = json.loads(connection.execute("SELECT result_json FROM model_stage_result WHERE key_tag='example'").fetchone()[0])
-            assert stages["version"] == 12
+            assert stages["version"] == 13
             assert len(stages["atoms"]) == 25
             assert all(set(atom) == {"id", "initial", "joint", "initial_native", "raw",
                                      "geometry", "peeling", "post_joint_local", "post_joint_qscore", "posterior"}
                        for atom in stages["atoms"])
-            for group in stages["groups"]:
-                if group["summary"] and group["summary"]["inference"]:
-                    assert "members" not in group["summary"]["inference"]
-            assert all(atom["joint"]["source"]["method"] == 3 for atom in stages["atoms"])
+            assert payload == copied
+            assert all(row[1] == saved["joint_run_id"] and row[0] != row[1] for row in runs)
+            assert not stages["groups"] and saved["contributor_reconstruction"] is None
             for atom in stages["atoms"]:
-                if atom["joint"]["source"]["role"] == 1:  # Output Target
-                    assert atom["peeling"]["mode"] == "original-grid-v3"
-                else:
-                    assert atom["peeling"] is None
-                    assert atom["post_joint_local"] is None
+                assert atom["joint"]["source"]["method"] == 3
+                assert atom["joint"]["source"]["run"] == saved["joint_run_id"]
+                assert all(atom[field] is None for field in ("peeling", "post_joint_local", "post_joint_qscore", "posterior"))
+            for table in ("model_atom", "model_bond", "model_component", "model_rhbm_run"):
+                assert connection.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0] == 0
+            raw = b"".join(row[0] for row in connection.execute(
+                "SELECT values_f64le FROM model_joint_observation WHERE key_tag='example' ORDER BY first_row"))
+            assert len(raw) == len(saved["row_ids"]) * 8
+            for atom in derived["atoms"]:
+                for sample in atom["peeling"]["samples"]:
+                    row = sample["original_row"]
+                    assert int(saved["row_ids"][row]) == sample["grid"]
+                    assert struct.pack("<d", sample["raw_response"]) == raw[8*row:8*row+8]
             assert connection.execute("SELECT COUNT(*) FROM sqlite_master WHERE name IN ('model_atom_local_potential','model_atom_posterior','model_atom_group_potential')").fetchone()[0] == 0
         assert saved == json.loads(payload)
-        assert saved["schema_version"] == 28
+        assert saved["schema_version"] == 29
         assert saved["metadata"]["units"]["contract"] == "joint-kernel-map-units-v2"
         assert saved["metadata"]["units"]["tau"] == "angstrom"
         assert "B" not in saved["metadata"]["units"]
@@ -114,8 +226,6 @@ def main() -> int:
         assert saved["selection_domain"]["contributor_policy"] == "buffer-expansion-external-halo-exclusion-v1"
         assert saved["atom_ids"] == [str(index) for index in range(1, 26)]
         assert "fixed_halos" not in saved
-        if saved["contributor_reconstruction"] is not None:
-            assert saved["contributor_reconstruction"]["replacements"] == []
         assert saved["initialization"]["data_scope"] == "contributor-local-sampling-may-read-outside-target-domain"
         csv_lines = (root / "joint_atoms_example.csv").read_text().splitlines()
         assert not (root / "joint_atoms_example.contributions.csv").exists()

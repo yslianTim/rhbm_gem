@@ -47,6 +47,7 @@ If you change database persistence behavior:
 - `/include/rhbm_gem/data/io/DataRepository.hpp`
 - `/src/data/io/DataRepository.cpp`
 - `/src/data/io/sqlite/ModelObjectStorage.*`
+- `/src/data/io/detail/PersistenceSchema.hpp` and the affected JSON codecs
 - `/tests/data/DataObjectPersistence_test.cpp`
 - `/tests/data/DataObjectSchemaLifecycle_test.cpp`
 - `/tests/data/DataObjectSchemaValidation_test.cpp`
@@ -95,14 +96,20 @@ std::vector<AtomObject *> CollectAtomsWithLocalPotentialEntries(ModelObject & mo
 
 Typical command flow:
 
-1. for file-backed input, call `ReadModel(...)` or `ReadMap(...)` directly and assign any command-local `key_tag`
-2. for a database-backed model, create `DataRepository repository{database_path}` in the command workflow and call `LoadModel(...)`
-3. when persisting a command-owned model, call `DataRepository::SaveModel(...)`; maps remain file-backed
+1. for file-backed input, use `ReadJointGeometry(...)` for Joint, `ReadModel(...)` for annotated models and `ReadMap(...)` for maps
+2. open input databases with `DataRepository::Access::ReadOnly`, check `RecordKind(key)` for required capabilities and call `LoadModel(key)`
+3. use `SaveModel` for general models, `SaveJoint` for geometry and solver evidence, and `SaveRhbm` for derived results in a separate output database
 4. keep loaded `shared_ptr` objects in typed command-owned members
 5. wrap failures with command-specific context near the orchestration boundary
 6. keep `ExecutePreparedRequest()` and local workflow helpers focused on typed orchestration
 
 Repository-backed command request structs default `database_path` through `GetDefaultDatabasePath()` in `/include/rhbm_gem/core/CommandTypes.hpp`, so command changes should preserve that behavior unless the command contract is intentionally changing.
+
+The [persistence contract](architecture/dataobject-io-architecture.md#persistence-contract)
+uses SQLite v29, Joint JSON v29, Stage JSON v13 and RHBM v1. For a verified
+v28 endpoint, call `rhbm_gem::core::ImportLegacyJoint(v28_path, key, new_path,
+optional_model, optional_map)` to publish a new Joint file. Keep the archive
+read-only and compute the digest of the new file for any training manifest.
 
 ## 6. Test Checklist
 
@@ -116,7 +123,9 @@ Add or update tests for:
 - database round-trip for model structure, selection, and analysis
 - renamed persisted key semantics
 - missing database key behavior
-- empty-database bootstrap to schema v28, valid v28 open, and unchanged rejection of unsupported schemas
+- empty-database bootstrap to v29, read-only v28 access, verified import and unchanged rejection of unsupported schemas
+- exact component points, Initial samples, Original row identities, source ordinals and record-specific payloads
+- unchanged Joint digest after RHBM, separate run identities and rollback of a failed publication
 - command-cache type mismatch behavior when command-local routing changes
 - command-level failure context when file or database loading fails
 

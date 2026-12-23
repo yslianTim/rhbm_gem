@@ -1,12 +1,13 @@
 #include "CoordinateSensitivity.hpp"
 #include "PotentialAnalysis.hpp"
 #include "SensitivityStatistics.hpp"
+#include "core/estimator/joint_component/OriginalJointGrid.hpp"
+#include "core/features/JointSignalFeatures.hpp"
 #include "data/io/detail/JointResultJson.hpp"
 #include "data/io/file/PdbFormat.hpp"
 #include "utils/domain/FileFingerprint.hpp"
 
 #include <rhbm_gem/data/io/ModelMapFileIO.hpp>
-#include <rhbm_gem/data/object/AtomLocalPotentialView.hpp>
 #include <rhbm_gem/data/object/AtomObject.hpp>
 #include <rhbm_gem/data/object/MapObject.hpp>
 #include <rhbm_gem/data/object/ModelAnalysisView.hpp>
@@ -17,6 +18,7 @@
 #include <boost/hash2/sha2.hpp>
 #include <boost/json.hpp>
 
+#include <algorithm>
 #include <fstream>
 #include <map>
 #include <set>
@@ -125,13 +127,13 @@ void VerifyBaseline(const ModelObject & snapshot, ModelObject & original, const 
             throw std::invalid_argument("Original model position or atom identity differs for serial " +
                 std::to_string(atom->GetSerialID()));
     }
+    const detail::OriginalJointGrid grid(*snapshot.GetAnalysisView().GetJointResult(), &snapshot);
     for (const auto & [serial, atom] : output)
     {
-        const auto & peeling = AtomLocalPotentialView::For(*atom).GetPostFitPeeling();
-        if (!peeling) throw std::invalid_argument("Missing baseline Output grid for serial " + std::to_string(serial));
-        for (const auto & sample : peeling->samples)
+        const auto samples = grid.Collect(atom->GetPosition());
+        if (samples.empty()) throw std::invalid_argument("Missing baseline Output grid for serial " + std::to_string(serial));
+        for (const auto & obs : samples)
         {
-            const auto & obs = sample.observation;
             if (obs.global_grid_index >= map.GetMapValueArraySize() || obs.map_value != map.GetMapValue(obs.global_grid_index))
                 throw std::invalid_argument("Baseline grid sample differs from original map for serial " +
                     std::to_string(serial));
@@ -165,7 +167,20 @@ SensitivityRun DescribeRun(const JointAnalysisResult & fit, CommandOutcome outco
     json::array sweeps;
     for (const auto & component : fit.components) sweeps.emplace_back(component.search_sweeps);
     run.sweeps = json::serialize(sweeps);
-    if (outcome == CommandOutcome::JointQualified) return run;
+    if (outcome == CommandOutcome::JointQualified)
+    {
+        // Report the old availability denominator without reconstructing any Halo.
+        if (fit.selection_domain->FittingCount() < fit.atom_ids.size())
+        {
+            const auto accepted = features::ExtractAcceptedJointSignal(fit);
+            run.legacy_donor_unavailable = std::ranges::none_of(fit.target_evidence->point_atoms, [&](const auto & point) {
+                return point.local_conditioning == "Adequate" &&
+                    accepted.points.at(std::stoi(fit.atom_ids.at(point.atom))).boundary ==
+                        joint_component::WidthBoundaryStatus::Interior;
+            });
+        }
+        return run;
+    }
     if (outcome == CommandOutcome::JointInitializationFailed)
     {
         run.exit_code = 2;
@@ -173,7 +188,7 @@ SensitivityRun DescribeRun(const JointAnalysisResult & fit, CommandOutcome outco
     }
     else
     {
-        run.exit_code = outcome == CommandOutcome::JointNotConverged ? 3 : 4;
+        run.exit_code = 3;
         for (const auto & check : fit.evidence)
             if ((check.status == JointCheckStatus::Failed || check.status == JointCheckStatus::Unavailable) &&
                 !check.reason.empty())
@@ -190,11 +205,11 @@ SensitivityRun DescribeRun(const JointAnalysisResult & fit, CommandOutcome outco
 void ResolveSensitivityInputs(ElementPredictionRequest & request, const ModelObject & model)
 {
     const auto & joint = model.GetAnalysisView().GetJointResult();
-    if (!joint || PotentialOutcome(*joint) != CommandOutcome::JointQualified || !joint->contributor_reconstruction)
-        throw std::invalid_argument("Coordinate sensitivity requires a qualified Joint baseline with contributor reconstruction.");
+    if (!joint || PotentialOutcome(*joint) != CommandOutcome::JointQualified || joint->joint_run_id.empty())
+        throw std::invalid_argument("Coordinate sensitivity requires a qualified Joint baseline with a run ID.");
     const auto & m = joint->metadata;
     if (!m.solver || m.solver->bcd_policy_version != BcdPolicyContractVersion || m.solver->bcd_maximum_sweeps != 1000)
-        throw std::invalid_argument("Rebuild the baseline with potential_analysis using BCD v3 and 1000 sweeps.");
+        throw std::invalid_argument("Rebuild the baseline with potential_joint using BCD v3 and 1000 sweeps.");
     const auto resolve = [](fs::path & path, const std::string & stored, const std::string & option) {
         if (path.empty()) path = stored;
         if (!fs::is_regular_file(path))

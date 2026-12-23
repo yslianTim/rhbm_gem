@@ -18,6 +18,8 @@ The build and install rules publish `element_prediction_v14.json` under `share/R
 
 ## User Examples
 
+The examples run [`potential_joint`](/docs/user/command/potential_joint.md) and export Joint results from `data/joint.sqlite`. For qualified runs, [`potential_rhbm`](/docs/user/command/potential_rhbm.md) publishes derived results to `data/rhbm.sqlite`. The CLI helper `RHBM-GEM-geometry` and the Python binding `write_joint_geometry_manifest` resolve alternate conformers for 6Z6U and 9GXM before fitting.
+
 - [`resources/examples/cli/00_quickstart.sh`](/resources/examples/cli/00_quickstart.sh): CLI quickstart with executable auto-discovery for macOS/Linux.
 - [`resources/examples/cli/01_end_to_end_from_three_examples.sh`](/resources/examples/cli/01_end_to_end_from_three_examples.sh): CLI end-to-end example for three downloaded structures.
 - [`resources/examples/python/00_quickstart.py`](/resources/examples/python/00_quickstart.py): Python quickstart that downloads one example model/map pair and runs analysis plus result dump through the bindings.
@@ -25,7 +27,7 @@ The build and install rules publish `element_prediction_v14.json` under `share/R
 
 ## User Scripts
 
-- [`resources/tools/user/run_local_template.sh`](/resources/tools/user/run_local_template.sh): baseline local execution template for `potential_analysis`.
+- [`resources/tools/user/run_local_template.sh`](/resources/tools/user/run_local_template.sh) runs Joint and then RHBM. Use `RHBM_GEM_DATABASE_PATH` for the Joint database and `RHBM_GEM_OUTPUT_DATABASE` for a separate RHBM destination.
 - [`resources/tools/user/low_pass_filter.py`](/resources/tools/user/low_pass_filter.py)
   applies the resolution-matched radial raised-cosine filter to an EMDB VA Raw Map.
   Run `python3 resources/tools/user/low_pass_filter.py <map-file> <resolution>` from
@@ -44,7 +46,7 @@ The build and install rules publish `element_prediction_v14.json` under `share/R
   keeps the extension. Publication requires a directory that supports hard
   links and preserves existing files. A stem already ending in `_LPF` is
   rejected. Keep the terminal summary for fingerprints and processing settings.
-  [Potential Analysis guide](/docs/user/command/potential_analysis.md)
+  [Joint fitting guide](/docs/user/command/potential_joint.md)
 
 ## Developer Scripts
 

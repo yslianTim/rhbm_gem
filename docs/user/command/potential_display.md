@@ -1,13 +1,19 @@
 # Potential Display
 
-Use a ROOT-enabled build to plot results saved by `potential_analysis`.
+Use a ROOT-enabled build to plot results saved by [potential_joint](potential_joint.md) or [potential_rhbm](potential_rhbm.md).
 
 ```bash
 RHBM-GEM potential_display --database joint.sqlite --model-keylist example \
-  --painter signal --pick-chain A --folder plots
+  --painter signal --folder plots
+RHBM-GEM potential_display --database rhbm.sqlite --model-keylist example \
+  --painter gaus --pick-chain A --folder plots
 ```
 
-`--painter signal` (also `SIGNAL` or `5`) uses the saved Joint stage. The default `--painter gaus` (`0`) requires Grouping results and writes six diagnostic PDFs. Run each painter to get both sets of plots.
+`--painter signal` (also `SIGNAL` or `5`) uses the saved Joint stage. The `atom` painter plots raw samples and Joint curves. Both require a qualified Joint run. For failed runs, use [result_dump](result_dump.md) with `--printer joint` to inspect diagnostics. Q-score plots and peeled responses require the corresponding RHBM results.
+
+The `signal` painter verifies the recorded atomic model for element coloring and main-chain sequence plots. Without verified annotations it uses a single unknown-element category and skips sequence plots. Chain, residue and element filters require verified annotations. The default `gaus` painter and the `comparison`, `demo` and `collective` painters require Grouping results from the RHBM database for every supplied key.
+
+### Signal plots
 
 | PDF prefix | Contents |
 | --- | --- |
@@ -53,7 +59,7 @@ Use `PotentialDisplayRequest.painter_choice = PainterType.SIGNAL` in Python or C
 Use `--painter collective` (`COLLECTIVE` or `6`) with saved Joint and Grouping results. Supply model keys separated by spaces or commas. Omit `--ref-group` for input models alone, or repeat it to compare named sets.
 
 ```bash
-RHBM-GEM potential_display --database joint.sqlite --painter collective \
+RHBM-GEM potential_display --database rhbm.sqlite --painter collective \
   --model-keylist 6z6u 8dqv 9evx \
   --ref-group family=beta01,beta02 --ref-group simulated=sim01,sim02 \
   --folder plots

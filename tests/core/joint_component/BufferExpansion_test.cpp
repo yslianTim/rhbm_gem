@@ -239,7 +239,15 @@ TEST(BufferExpansionTest, CertifiedBufferSurvivesWorkflowAndSQLiteRoundTrip)
     options.quiet_mode=true;
     options.thread_size=1;
     rhbm_gem::core::detail::JointPostprocessingMetrics metrics;
-    rhbm_gem::core::detail::RunPotentialFittingWorkflowForSelection(map,model,options,&metrics);
+    const auto published=rhbm_gem::core::detail::RunJointWorkflow(map,model,options);
+    const auto & parent=*model.GetAnalysisView().GetJointResult();
+    EXPECT_FALSE(parent.joint_run_id.empty());
+    EXPECT_FALSE(parent.contributor_reconstruction);
+    EXPECT_EQ(parent.original_observations,original.observations);
+    EXPECT_TRUE(model.GetAnalysisView().CollectAtomGroupKeys().empty());
+    EXPECT_TRUE(AtomLocalPotentialView::For(*model.FindAtomPtr(20)).GetJointStageEstimate().point);
+    EXPECT_FALSE(AtomLocalPotentialView::For(*model.FindAtomPtr(15)).GetJointStageEstimate().point);
+    rhbm_gem::core::detail::RunRhbmWorkflow(map,model,published,options,metrics);
     const auto & result=model.GetAnalysisView().GetJointResult();
     ASSERT_TRUE(result);
     ASSERT_TRUE(IsQualifiedJointAnalysisResult(*result));

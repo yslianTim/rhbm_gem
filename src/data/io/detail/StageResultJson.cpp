@@ -396,12 +396,12 @@ std::string Encode(const ModelObject & model)
     for(const auto key:g.CollectGroupKeys()) { A ids; for(const auto * a:g.GetMembers(key)) ids.push_back(a->GetSerialID()); groups.push_back(O{{"key",static_cast<std::uint64_t>(key)},{"members",ids},{"alpha",g.GetParameterSummary(key) && !g.GetParameterSummary(key)->inference ? V(g.GetAlphaG(key)):V{}},{"native",g.GetParameterSummary(key) ? V{}:V(O{{"alpha",g.GetAlphaG(key)},{"mean",Pack(g.GetMean(key))},{"mdpde",Pack(g.GetMDPDE(key))},{"prior",Pack(g.GetPriorWithUncertainty(key))}})},{"summary",g.GetParameterSummary(key) ? Pack(*g.GetParameterSummary(key)):V{}}}); }
     return j::serialize(O{{"version",persistence_schema::StageResultJson},{"atoms",atoms},{"groups",groups}});
 }
-void Decode(ModelObject & model, const std::string & text)
+void Decode(ModelObject & model, const std::string & text, bool legacy)
 {
     j::parse_options parse_options; parse_options.numbers=j::number_precision::precise;
     const auto document=j::parse(text,{},parse_options); const auto & root=document.as_object();
-    if(Read<int>(root,"version")!=persistence_schema::StageResultJson)
-        throw std::invalid_argument("Unsupported Stage result schema version. Rerun potential_analysis.");
+    if(Read<int>(root,"version")!=(legacy ? 12 : persistence_schema::StageResultJson))
+        throw std::invalid_argument("Unsupported Stage result schema version.");
     auto & data=ModelAnalysisData::Of(model); std::set<int> seen;
     for(const auto & value:root.at("atoms").as_array())
     {
@@ -490,6 +490,9 @@ void Validate(const ModelObject & model)
             (s.source.method!=EstimateMethod::JointComponents &&
                 (s.source.method!=EstimateMethod::Unspecified || s.point)))
             throw std::invalid_argument("Estimate method does not match the fitting stage.");
+        if (s.source.method==EstimateMethod::JointComponents && joint_snapshot &&
+            !joint_snapshot->joint_run_id.empty() && s.source.run_id!=joint_snapshot->joint_run_id)
+            throw std::invalid_argument("Joint stage and parent run identities differ.");
         if (s.source.method == EstimateMethod::JointComponents && !s.source.run_id.empty())
         {
             if (!joint_run_id) joint_run_id=s.source.run_id;

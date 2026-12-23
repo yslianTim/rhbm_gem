@@ -22,10 +22,13 @@ int main()
     using namespace rhbm_gem;
     using namespace rhbm_gem::core;
 
-    PotentialAnalysisRequest request;
+    PotentialJointRequest request;
     request.verbosity = 0;
     const auto rejected = RunCommand(request);
     if (rejected.succeeded || rejected.issues.empty()) return 2;
+
+    PotentialRhbmRequest rhbm;
+    if (RunCommand(rhbm).succeeded) return 9;
 
     ElementPredictionRequest prediction;
     prediction.database_path = "consumer-analysis.sqlite";
@@ -64,7 +67,7 @@ int main()
     WriteJointAnalysisResult(result, "consumer-joint.json", "consumer-joint.csv");
     std::ifstream json("consumer-joint.json");
     const std::string payload((std::istreambuf_iterator<char>(json)), {});
-    if (payload.find("\"schema_version\":28") == std::string::npos ||
+    if (payload.find("\"schema_version\":29") == std::string::npos ||
         payload.find("\"search_method\":\"gauss-seidel-bcd\"") == std::string::npos ||
         payload.find("joint-solver-provenance-v6") == std::string::npos ||
         payload.find("fixed-output-domain-buffer-expansion-v1") == std::string::npos)

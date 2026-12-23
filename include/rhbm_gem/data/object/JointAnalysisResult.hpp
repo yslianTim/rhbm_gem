@@ -43,6 +43,7 @@ struct JointAnalysisMetadata
     // Unknown for callers that supply only an in-memory problem.
     std::optional<JointMapNormalization> map_normalization;
     std::optional<std::string> model_sha256, map_sha256;
+    std::string geometry_sha256, selection_sha256, support_sha256;
     std::optional<JointSoftwareProvenance> software;
     std::optional<JointSolverProvenance> solver;
 };
@@ -55,6 +56,9 @@ struct JointAnalysisComponent : JointComponentData
 // audit/restart bundle. Convergence is captured and never inferred by storage.
 struct JointAnalysisResult
 {
+    std::string joint_run_id;
+    // One normalized value per Original row, including rows excluded from fitting.
+    std::vector<double> original_observations;
     std::string parameterization_contract{JointBufferExpansionParameterizationContract};
     JointAnalysisMetadata metadata;
     std::vector<std::string> atom_ids, row_ids;

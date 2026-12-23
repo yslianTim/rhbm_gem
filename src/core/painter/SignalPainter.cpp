@@ -446,8 +446,12 @@ void SignalPainter::PaintAverageQScoreToSequenceSummary(
     std::set<std::string> chains;
     for (const auto & graphs:qscore_graph_map)
         for (const auto & [chain,graph]:graphs) { (void)graph; chains.insert(chain); }
-    if (chains.empty()) Logger::Log(LogLevel::Info,"No available QScore curves.");
-    else root_helper::PrintCanvasOpen(canvas.get(), file_path);
+    if (chains.empty())
+    {
+        Logger::Log(LogLevel::Warning, "Skipping QScore plots. No residue scores available. Run potential_rhbm.");
+        return;
+    }
+    root_helper::PrintCanvasOpen(canvas.get(), file_path);
     for (const auto & chain_id:chains)
     {
         std::vector<double> x_array, y_array;
@@ -520,12 +524,10 @@ void SignalPainter::PaintAverageQScoreToSequenceSummary(
         legend->Draw();
         root_helper::PrintCanvasPad(canvas.get(), file_path);
     }
-    if (!chains.empty())
-    {
-        root_helper::PrintCanvasClose(canvas.get(), file_path);
-        Logger::Log(LogLevel::Info, " Output file: " + file_path);
-    }
+    root_helper::PrintCanvasClose(canvas.get(), file_path);
+    Logger::Log(LogLevel::Info, " Output file: " + file_path);
 
+    if (!std::isfinite(model_object->GetStandardAverageQScore())) return;
     const auto & atoms{ model_object->GetAtomList() };
     const bool selected_average{ std::any_of(atoms.begin(), atoms.end(), [](const auto & atom)
     {
@@ -558,7 +560,8 @@ void SignalPainter::Run(const core::ModelObjectList & models) const
 #ifdef HAVE_ROOT
     for (auto * model : models)
     {
-        const auto label{ painter_internal::BuildPainterOutputLabel(*model) };
+        const auto label = model->GetPdbID().empty() ? path_helper::EnsureSanitizedTag(model->GetKeyTag()) + ".pdf" :
+            painter_internal::BuildPainterOutputLabel(*model);
         PaintAtomXYPosition(model, "atom_position_" + label);
         PaintGausScatterPlot(*model, m_folder_path + "gaus_scatter_" + label);
         PaintAverageQScoreToSequenceSummary(model, "average_qscore_to_sequence_summary_" + label);

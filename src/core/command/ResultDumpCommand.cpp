@@ -1,4 +1,5 @@
 #include "detail/CommandRunner.hpp"
+#include "detail/JointAnnotations.hpp"
 
 #include <rhbm_gem/data/io/DataRepository.hpp>
 #include <rhbm_gem/data/io/JointAnalysisFileIO.hpp>
@@ -39,6 +40,11 @@ struct ResultDumpInputs
     std::unique_ptr<MapObject> map_object;
 };
 
+std::string DumpLabel(const ModelObject & model)
+{
+    return model.GetPdbID().empty() ? path_helper::EnsureSanitizedTag(model.GetKeyTag()) : model.GetPdbID();
+}
+
 std::filesystem::path BuildResultDumpOutputPath(
     const std::filesystem::path & output_dir,
     std::string_view stem,
@@ -57,7 +63,7 @@ std::optional<ResultDumpInputs> LoadResultDumpInputs(const ResultDumpRequest & r
     ScopeTimer timer("ResultDumpCommand::BuildDataObjectList");
     try
     {
-        DataRepository repository{ request.database_path };
+        DataRepository repository{ request.database_path, DataRepository::Access::ReadOnly };
         ResultDumpInputs inputs;
         if (request.map_file_path.empty())
         {
@@ -73,6 +79,16 @@ std::optional<ResultDumpInputs> LoadResultDumpInputs(const ResultDumpRequest & r
         for (const auto & key : request.model_key_tag_list)
         {
             auto model_object{ repository.LoadModel(key) };
+            const auto & joint = model_object->GetAnalysisView().GetJointResult();
+            if (request.printer_choice == PrinterType::GAUS_ESTIMATES && joint && !IsQualifiedJointAnalysisResult(*joint))
+                throw std::invalid_argument("No qualified Joint points for key '" + key +
+                    "'. Use result_dump --printer joint for diagnostics.");
+            if (request.printer_choice == PrinterType::ATOM_OUTLIER &&
+                !model_object->GetAnalysisView().HasGroupedAnalysisData())
+                throw std::invalid_argument("Outlier export requires potential_rhbm group results for key '" + key + "'.");
+            if ((request.printer_choice == PrinterType::ATOM_POSITION || request.printer_choice == PrinterType::GAUS_ESTIMATES)
+                && repository.RecordKind(key) == DataRepository::Kind::Joint)
+                command_internal::LoadOptionalJointAnnotations(model_object);
             Logger::Log(LogLevel::Info,
                 "Selected atoms for key tag [" + key + "]: "
                     + std::to_string(model_object->GetSelectedAtoms().size()));
@@ -153,7 +169,7 @@ void RunAtomPositionDumping(
 {
     for (const auto & model_object : model_object_list)
     {
-        const std::string file_name{ "atom_position_list_" + model_object->GetPdbID() };
+        const std::string file_name{ "atom_position_list_" + DumpLabel(*model_object) };
         const auto output_path{ BuildResultDumpOutputPath(output_dir, file_name, ".csv") };
         std::ofstream outfile(output_path);
         if (!outfile.is_open())
@@ -219,7 +235,7 @@ void RunMapValueDumping(
         atom_range_max.at(2) = array_helper::ComputeMax(z_list.data(), atom_size) + margin;
 
         const std::string file_name{
-            "map_value_list_" + model_object->GetEmdID() + "_" + model_object->GetPdbID()
+            "map_value_list_" + model_object->GetEmdID() + "_" + DumpLabel(*model_object)
         };
         const auto output_path{ BuildResultDumpOutputPath(output_dir, file_name, ".csv") };
         std::ofstream outfile(output_path);
@@ -258,7 +274,7 @@ void RunGausEstimatesDumping(
 {
     for (const auto & model_object : model_object_list)
     {
-        const std::string csv_file_name{ "local_gaus_list_" + model_object->GetPdbID() };
+        const std::string csv_file_name{ "local_gaus_list_" + DumpLabel(*model_object) };
         const auto output_csv_file{ BuildResultDumpOutputPath(output_dir, csv_file_name, ".csv") };
         std::ofstream outfile(output_csv_file);
         if (!outfile.is_open())
@@ -312,6 +328,12 @@ void RunGroupGausEstimatesDumping(
     for (const auto & model_object : model_object_list)
     {
         const auto entry_view{ model_object->GetAnalysisView() };
+        if (!entry_view.HasGroupedAnalysisData())
+        {
+            Logger::Log(LogLevel::Warning, "Skipping group export for " + model_object->GetKeyTag() +
+                ". Group estimates require potential_rhbm.");
+            continue;
+        }
         const std::string file_name{ "group_gaus_list_" + model_object->GetPdbID() };
         const auto output_path{ BuildResultDumpOutputPath(output_dir, file_name, ".csv") };
         std::ofstream outfile(output_path);

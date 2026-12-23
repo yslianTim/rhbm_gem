@@ -3,7 +3,6 @@ import csv
 import importlib.util
 import json
 from pathlib import Path
-import sqlite3
 import sys
 import tempfile
 
@@ -14,14 +13,17 @@ def main(executable):
     with tempfile.TemporaryDirectory(prefix="sensitivity inputs ") as temporary:
         root = Path(temporary)
         database = make_snapshot(executable, root, "query", 3)
-        model = (root / "query.cif").rename(root / "moved.mmcif")
-        density = next((root / "query").glob("*.map")).rename(root / "moved.map")
+        model = root / "query.cif"
+        density = next((root / "query").glob("*.map"))
+        # Keep one non-hydrogen target with an unknown original label.
+        model.write_text(model.read_text().replace("ATOM 1 C CA", "ATOM 1 X CA"))
+        run(executable, "potential_joint", "-a", model, "-m", density, "-d", database, "-k", "query", "-v", 0)
+        model = model.rename(root / "moved.mmcif")
+        density = density.rename(root / "moved.map")
         ids = root / "ids.txt"
         result = root / "results"
         command = [executable, "element_prediction", "-d", database, "-k", "query", "-o", result, "--atom-ids", ids]
         sensitivity = [*command, "--coordinate-sensitivity", "-a", model, "-m", density]
-        with sqlite3.connect(database) as db:
-            db.execute("UPDATE model_atom SET element=0 WHERE serial_id=1")
         ids.write_text("1\n")
         assert "require --coordinate-sensitivity" in run(*command, "-m", density, success=False)
         assert "usable non-hydrogen labels" in run(*sensitivity, success=False)
@@ -43,6 +45,8 @@ def main(executable):
         assert (meta["output_count"], meta["target_count"], meta["labeled_count"]) == (40, 3, 2)
         assert meta["baseline_csv_sha256"] == base["csv_sha256"] == digest(result / f"{prefix}.csv")
         assert len(meta["vectors"]) == 5 and all(v["eligible"] == 40 for v in meta["vectors"])
+        assert all(row["qualified"] == row["available"] == row["legacy_available"]
+                   and not row["legacy_donor_unavailable"] for row in meta["availability"])
         with (result / f"{prefix}_sensitivity_runs.csv").open(newline="") as stream:
             runs = list(csv.DictReader(stream))
         assert len(runs) == 51 and runs[1]["available"] == "1" and runs[1]["csv_sha256"]

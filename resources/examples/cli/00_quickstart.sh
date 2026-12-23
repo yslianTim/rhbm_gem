@@ -6,7 +6,7 @@
 #
 # Purpose:
 #   Download one example model/map pair (PDB-6Z6U/EMD-11103),
-#   run `potential_analysis`, and then export the estimation results with `result_dump`.
+#   run `potential_joint`, and export Joint and qualified RHBM results.
 #
 # Audience / Platform:
 #   New RHBM-GEM CLI users on macOS or Linux.
@@ -126,16 +126,13 @@ mkdir -p "$data_dir"
 
 model_name="$data_dir/6Z6U.cif"
 map_name="$data_dir/emd_11103_additional.map"
-compressed_map_name="${map_name}.gz"
 
 if [ "$skip_download" = false ]; then
     echo "Downloading data files under $data_dir"
     (
         cd "$data_dir"
         rhbm_gem_download_file "https://files.rcsb.org/download/6Z6U.cif"
-        curl -L "https://drive.usercontent.google.com/download?id=1MA7jQRZAKc0hGMLom_I2RAPcEqDc6ZSh&confirm=xxx" -o $map_name
-        #rhbm_gem_download_file "https://ftp.ebi.ac.uk/pub/databases/emdb/structures/EMD-11103/other/emd_11103_additional.map.gz"
-        #gunzip -f "$compressed_map_name"
+        curl -L "https://drive.usercontent.google.com/download?id=1MA7jQRZAKc0hGMLom_I2RAPcEqDc6ZSh&confirm=xxx" -o "$map_name"
     )
 else
     echo "Skipping downloads; expecting existing files under $data_dir"
@@ -144,21 +141,7 @@ fi
 require_file "$model_name"
 require_file "$map_name"
 
-database="$data_dir/database.sqlite"
-jobs=4
-key_tag="6z6u"
-
-"$executable" potential_analysis \
-    -o "$work_dir" \
-    -d "$database" \
-    -m "$map_name" \
-    -a "$model_name" \
-    -k "$key_tag" \
-    -j "$jobs"
-
-echo "Output gaussian estimation results of following model: $key_tag"
-"$executable" result_dump \
-    -o "$work_dir" \
-    -d "$database" \
-    -k "$key_tag" \
-    -p 2
+# Resolve 6Z6U alternate conformers outside the numerical command.
+manifest="$data_dir/6Z6U.geometry.json"
+"${executable}-geometry" "$model_name" "$manifest"
+rhbm_gem_run_examples "$executable" "$work_dir" 6z6u "$manifest" "$map_name"

@@ -45,38 +45,47 @@ void ExpectUnsupportedVersionRejectedWithoutMutation(int version)
 
 } // namespace
 
-TEST(DataObjectSchemaLifecycleTest, EmptyDatabaseBootstrapsSchemaV28)
+TEST(DataObjectSchemaLifecycleTest, EmptyDatabaseBootstrapsSchemaV29)
 {
-    const command_test::ScopedTempDir temp_dir{"schema_v28_bootstrap"};
+    const command_test::ScopedTempDir temp_dir{"schema_v29_bootstrap"};
     const auto path{temp_dir.path() / "schema.sqlite"};
 
     { rg::DataRepository repository{path}; }
 
-    EXPECT_EQ(data_test::GetUserVersion(path), 28);
-    for (const auto table : std::array<std::string_view, 9>{
+    EXPECT_EQ(data_test::GetUserVersion(path), 29);
+    for (const auto table : std::array<std::string_view, 12>{
              "model_atom", "model_bond", "model_chain_map", "model_component",
              "model_component_atom", "model_component_bond", "model_joint_result",
-             "model_object", "model_stage_result"})
+             "model_object", "model_stage_result", "model_joint_geometry",
+             "model_joint_observation", "model_rhbm_run"})
         EXPECT_TRUE(data_test::HasTable(path, std::string(table)));
     EXPECT_NO_THROW((void)rg::DataRepository(path));
 }
 
-TEST(DataObjectSchemaLifecycleTest, ExistingSchemaV28OpensWithoutMutation)
+TEST(DataObjectSchemaLifecycleTest, ExistingSchemaV29OpensWithoutMutation)
 {
-    const command_test::ScopedTempDir temp_dir{"schema_v28_open"};
+    const command_test::ScopedTempDir temp_dir{"schema_v29_open"};
     const auto path{temp_dir.path() / "schema.sqlite"};
     { rg::DataRepository repository{path}; }
     const auto before{ReadFile(path)};
 
     EXPECT_NO_THROW((void)rg::DataRepository(path));
     EXPECT_EQ(ReadFile(path), before);
-    EXPECT_EQ(data_test::GetUserVersion(path), 28);
+    EXPECT_EQ(data_test::GetUserVersion(path), 29);
 }
 
 TEST(DataObjectSchemaLifecycleTest, UnsupportedVersionsAreRejectedWithoutMutation)
 {
-    for (const int version : {17, 18, 19, 21, 22, 23, 24, 99})
+    for (const int version : {17, 18, 19, 21, 22, 23, 24, 28, 99})
         ExpectUnsupportedVersionRejectedWithoutMutation(version);
+}
+
+TEST(DataObjectSchemaLifecycleTest, ReadOnlyOpenCannotCreateADatabase)
+{
+    const command_test::ScopedTempDir dir{"read_only_missing"};
+    const auto path=dir.path()/"missing.sqlite";
+    EXPECT_THROW((void)rg::DataRepository(path,rg::DataRepository::Access::ReadOnly),std::runtime_error);
+    EXPECT_FALSE(std::filesystem::exists(path));
 }
 
 TEST(DataObjectSchemaLifecycleTest, CurrentTableLayoutWithPreviousSchemaVersionIsRejectedWithoutMutation)
@@ -84,11 +93,11 @@ TEST(DataObjectSchemaLifecycleTest, CurrentTableLayoutWithPreviousSchemaVersionI
     const command_test::ScopedTempDir temp_dir{"previous_schema_current_layout"};
     const auto path{temp_dir.path() / "schema.sqlite"};
     { rg::DataRepository repository{path}; }
-    data_test::ExecuteSql(path,"PRAGMA user_version=27;");
+    data_test::ExecuteSql(path,"PRAGMA user_version=28;");
     const auto before{ReadFile(path)};
     EXPECT_THROW((void)rg::DataRepository(path),std::runtime_error);
     EXPECT_EQ(ReadFile(path),before);
-    EXPECT_EQ(data_test::GetUserVersion(path),27);
+    EXPECT_EQ(data_test::GetUserVersion(path),28);
 }
 
 TEST(DataObjectSchemaLifecycleTest, NonemptyUnversionedDatabaseIsRejectedWithoutMutation)

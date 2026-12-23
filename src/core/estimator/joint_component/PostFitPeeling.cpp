@@ -1,4 +1,5 @@
 #include "PostFitPeeling.hpp"
+#include "OriginalJointGrid.hpp"
 #include "ContributorReconstruction.hpp"
 #include "Numerics.hpp"
 #include <rhbm_gem/data/object/MapObject.hpp>
@@ -25,60 +26,13 @@ bool SameSource(const EstimateSource & a, const EstimateSource & b)
         a.run_id == b.run_id && a.role == b.role && a.fixed_from_initial_stage==b.fixed_from_initial_stage;
 }
 
-double SquaredDistance(const std::array<double, 3> & left, const std::array<double, 3> & right)
-{
-    double square{};
-    for (std::size_t axis = 0; axis < 3; ++axis)
-    {
-        const double delta = left[axis] - right[axis];
-        square += delta * delta;
-    }
-    return square;
-}
-
-
-
-}
-
-std::vector<PostJointGridObservation> CollectPostJointGridObservations(
-    const MapObject & map, const JointProblemInput & input, std::size_t target,
-    const std::array<double,3> & target_position)
-{
-    auto support = input.support.at(target);
-    std::sort(support.begin(), support.end(), [](const auto & a, const auto & b) { return a.row < b.row; });
-    std::vector<PostJointGridObservation> samples;
-    std::optional<std::size_t> previous;
-    for (const auto & entry : support)
-    {
-        if (previous == entry.row) throw std::invalid_argument("Duplicate Original support row.");
-        previous = entry.row;
-        if (entry.row >= input.row_ids.size() || entry.row >= input.observations.size() ||
-            !std::isfinite(entry.squared_distance) || entry.squared_distance < 0.0 || entry.squared_distance > 6.25)
-            throw std::invalid_argument("Invalid Original support identity.");
-        const auto grid = std::stoull(input.row_ids[entry.row]);
-        if (std::to_string(grid) != input.row_ids[entry.row] || grid >= map.GetMapValueArraySize())
-            throw std::invalid_argument("Invalid grid identity.");
-        const auto position = map.GetGridPosition(grid);
-        const double square = SquaredDistance(position, target_position);
-        if (!std::isfinite(square) || std::abs(square - entry.squared_distance) > 1.0e-12 * std::max(1.0,square))
-            throw std::invalid_argument("Original support geometry mismatch.");
-        if (entry.squared_distance > PostJointCandidateRadius * PostJointCandidateRadius) continue;
-        const double map_value = input.observations[entry.row];
-        if (!std::isfinite(map_value) || !std::isfinite(map.GetMapValue(grid)))
-            throw std::invalid_argument("missing-original-observation");
-        if (map_value != map.GetMapValue(grid))
-            throw std::invalid_argument("Original observation differs from current map.");
-        samples.push_back({entry.row,grid,entry.squared_distance,map_value,position});
-    }
-    return samples;
 }
 
 JointPeelingContributorUniverse BuildJointPeelingContributorUniverse(
     const ModelObject & model,const JointProblem & problem,const JointAnalysisResult & result)
 {
     JointPeelingContributorUniverse universe;
-    if (result.contributor_reconstruction)
-        universe.joint_run_id=result.contributor_reconstruction->joint_run_id;
+    universe.joint_run_id=result.joint_run_id;
     const auto & input=problem.OriginalInput();
     // Every voxel in the 2 A candidate set lies in a Target's Original 2.5 A
     // support. The Original-domain builder already includes every non-H atom
@@ -132,7 +86,8 @@ JointPostprocessingContext::JointPostprocessingContext(
         throw std::invalid_argument("Post-fit peeling requires a qualified Joint endpoint.");
     if (snapshot.atom_ids != input.atom_ids)
         throw std::invalid_argument("Joint peeling snapshot identity mismatch.");
-    if (snapshot.row_ids != input.row_ids)
+    if (snapshot.row_ids != input.row_ids ||
+        (!snapshot.original_observations.empty() && snapshot.original_observations != input.observations))
         throw std::invalid_argument("Joint peeling snapshot identity mismatch.");
     if (snapshot.selection_domain!=input.selection_domain ||
         snapshot.available_row_mask.size()!=input.row_ids.size() ||
@@ -194,7 +149,8 @@ std::vector<std::pair<int, PostFitPeelingResult>> JointPostprocessingContext::Bu
     const auto * target=m_model.FindAtomPtr(std::stoi(result.atom_ids[domain.output_indices.front()]));
     const auto & source=AtomLocalPotentialView::For(*target).GetJointStageEstimate().source;
     if (source.method!=EstimateMethod::JointComponents || source.role!=FittingRole::OutputTarget ||
-        source.run_id.empty() || (!m_contributors.joint_run_id.empty() && m_contributors.joint_run_id!=source.run_id) ||
+        source.run_id.empty() || (!result.joint_run_id.empty() && result.joint_run_id!=source.run_id) ||
+        (!m_contributors.joint_run_id.empty() && m_contributors.joint_run_id!=source.run_id) ||
         (result.contributor_reconstruction && result.contributor_reconstruction->joint_run_id!=source.run_id))
         throw std::invalid_argument("Invalid Joint Peeling run provenance.");
 

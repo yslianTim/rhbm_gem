@@ -176,7 +176,7 @@ def main():
     parser = argparse.ArgumentParser(
         description="Filter an EMDB VA Raw Map and write a sibling _LPF map.",
         epilog="Optional dependencies: Python 3.11+, NumPy 2+, and mrcfile. From the repository root, "
-               "run this tool and supply the resulting map to potential_analysis.",
+               "run this tool and supply the resulting map to potential_joint.",
     )
     parser.add_argument("map_file", type=Path, help="uncompressed .map, .mrc or .ccp4 volume")
     parser.add_argument("resolution", type=float, help="EMDB nominal resolution in angstroms")

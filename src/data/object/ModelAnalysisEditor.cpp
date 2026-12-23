@@ -66,7 +66,7 @@ std::vector<GroupKey> CollectAffectedGroupKeys(ModelAnalysisData & data, const s
     auto & groups = data.AtomGroupEntry();
     std::vector<GroupKey> affected;
     affected.reserve(groups.GroupCount());
-    if (ids.empty()) return affected;
+    if (ids.empty() || groups.GroupCount()==0) return affected;
     for (const auto key : groups.CollectGroupKeys())
         if (std::any_of(groups.GetMembers(key).begin(), groups.GetMembers(key).end(),
             [&](const auto * atom) { return ids.contains(atom->GetSerialID()); }))
@@ -138,6 +138,8 @@ ModelAnalysisEditor::ModelAnalysisEditor(ModelObject & model_object) :
 
 void ModelAnalysisEditor::ApplyJointResult(JointAnalysisResult result, const std::string & run_id)
 {
+    if (!result.joint_run_id.empty() && result.joint_run_id!=run_id)
+        throw std::invalid_argument("Joint root and stage run identities differ.");
     if (result.contributor_reconstruction && result.contributor_reconstruction->joint_run_id!=run_id)
         throw std::invalid_argument("Joint stage and contributor reconstruction run identities differ.");
     if (result.contributor_reconstruction || HasUnavailableJointContributorReconstruction(result))
@@ -404,11 +406,16 @@ void ModelAnalysisEditor::ClearTransientFitStates()
     }
 }
 
-void ModelAnalysisEditor::InitializeFromSelection()
+void ModelAnalysisEditor::InitializeJointFromSelection()
 {
     Clear();
-    RebuildAtomGroupsFromSelection();
     SetSelectedAtomsInitialStageAlphaR(kInitialLocalAlpha);
+}
+
+void ModelAnalysisEditor::InitializeFromSelection()
+{
+    InitializeJointFromSelection();
+    RebuildAtomGroupsFromSelection();
     InitializeGroupAlpha(kInitialGroupAlpha);
 }
 

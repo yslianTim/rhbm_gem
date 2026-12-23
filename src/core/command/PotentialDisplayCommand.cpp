@@ -1,4 +1,5 @@
 #include "detail/CommandRunner.hpp"
+#include "detail/JointAnnotations.hpp"
 #include <rhbm_gem/data/io/DataRepository.hpp>
 #include <rhbm_gem/data/object/AtomLocalPotentialView.hpp>
 #include <rhbm_gem/data/object/AtomObject.hpp>
@@ -35,8 +36,30 @@ std::optional<PotentialDisplayInputs> LoadPotentialDisplayInputs(
     ScopeTimer timer{ "PotentialDisplayCommand::BuildDataObject" };
     try
     {
-        DataRepository repository{ request.database_path };
+        DataRepository repository{ request.database_path, DataRepository::Access::ReadOnly };
         PotentialDisplayInputs inputs;
+        const bool filters = !request.pick_chain_id.empty() || !request.veto_chain_id.empty() ||
+            !request.pick_residue.empty() || !request.veto_residue.empty() ||
+            !request.pick_element.empty() || !request.veto_element.empty();
+        const auto load = [&](const std::string & key) {
+            auto model = repository.LoadModel(key);
+            if (request.painter_choice != PainterType::ATOM && request.painter_choice != PainterType::SIGNAL)
+            {
+                if (!model->GetAnalysisView().HasGroupedAnalysisData())
+                    throw std::invalid_argument("This plot requires potential_rhbm group results for key '" + key + "'.");
+            }
+            else if (const auto & joint = model->GetAnalysisView().GetJointResult();
+                     joint && !IsQualifiedJointAnalysisResult(*joint))
+                throw std::invalid_argument("No qualified Joint points for key '" + key +
+                    "'. Use result_dump --printer joint for diagnostics.");
+            else if (repository.RecordKind(key) == DataRepository::Kind::Joint)
+            {
+                if (filters) model = command_internal::LoadAnnotatedJoint(*model);
+                else if (request.painter_choice == PainterType::SIGNAL)
+                    command_internal::LoadOptionalJointAnnotations(model);
+            }
+            return model;
+        };
 
         auto model_size{ request.model_key_tag_list.size() };
         size_t model_count{ 1 };
@@ -45,7 +68,7 @@ std::optional<PotentialDisplayInputs> LoadPotentialDisplayInputs(
         for (const auto & key : request.model_key_tag_list)
         {
             Logger::ProgressBar(model_count, model_size);
-            inputs.model_objects.emplace_back(repository.LoadModel(key));
+            inputs.model_objects.emplace_back(load(key));
             model_count++;
         }
 
@@ -59,7 +82,7 @@ std::optional<PotentialDisplayInputs> LoadPotentialDisplayInputs(
             for (const auto & key_tag : key_tag_list)
             {
                 Logger::ProgressBar(ref_model_count, ref_model_size);
-                ref_model_objects.emplace_back(repository.LoadModel(key_tag));
+                ref_model_objects.emplace_back(load(key_tag));
                 ref_model_count++;
             }
         }

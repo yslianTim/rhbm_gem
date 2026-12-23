@@ -1,5 +1,6 @@
 #include <rhbm_gem/core/CommandSystem.hpp>
 
+#include <rhbm_gem/utils/domain/Logger.hpp>
 #include <rhbm_gem/utils/domain/ScopeTimer.hpp>
 #include <rhbm_gem/utils/domain/StringHelper.hpp>
 
@@ -226,8 +227,8 @@ std::vector<std::string> ParseSelectedChainIds(
 
 void BindSelectedChainCliField(
     CLI::App & command,
-    PotentialAnalysisRequest * request,
-    const command_internal::RequestField<PotentialAnalysisRequest, std::vector<std::string>> & field)
+    PotentialJointRequest * request,
+    const command_internal::RequestField<PotentialJointRequest, std::vector<std::string>> & field)
 {
     command.add_option_function<std::string>(
         field.cli_flags,
@@ -308,7 +309,7 @@ void BindCliField(
     }
     else if constexpr (VectorTraits<FieldType>::kIsVector)
     {
-        if constexpr (std::is_same_v<Request, PotentialAnalysisRequest>
+        if constexpr (std::is_same_v<Request, PotentialJointRequest>
             && std::is_same_v<FieldType, std::vector<std::string>>)
         {
             if (std::string(field.field_name) == "selected_chain_ids")
@@ -367,6 +368,12 @@ CommandResult RunCommandByRequestType(
 
 int RunCommandCLI(int argc, char * argv[])
 {
+    if (argc > 1 && std::string_view(argv[1]) == "potential_analysis")
+    {
+        Logger::Log(LogLevel::Error, "potential_analysis was removed. Run potential_joint, then potential_rhbm "
+            "with -d <joint.sqlite> -k <key> --output-database <rhbm.sqlite>.");
+        return 1;
+    }
     CLI::App app{"RHBM-GEM"};
     app.require_subcommand(1);
 
@@ -396,7 +403,7 @@ int RunCommandCLI(int argc, char * argv[])
                 throw CLI::RuntimeError(2);
             if (result.outcome == CommandOutcome::JointNotConverged)
                 throw CLI::RuntimeError(3);
-            if (result.outcome == CommandOutcome::JointDownstreamUnavailable)
+            if (result.outcome == CommandOutcome::RhbmReconstructionUnavailable)
                 throw CLI::RuntimeError(4);
         });
     });
@@ -405,9 +412,16 @@ int RunCommandCLI(int argc, char * argv[])
     {
         app.parse(argc, argv);
     }
-    catch (const CLI::ParseError & error)
+    catch (const CLI::RuntimeError & error)
     {
         return app.exit(error);
+    }
+    catch (const CLI::ParseError & error)
+    {
+        const int code = app.exit(error);
+        if (code != 0 && (app.got_subcommand("potential_joint") || app.got_subcommand("potential_rhbm")))
+            return 1;
+        return code;
     }
     return 0;
 }
