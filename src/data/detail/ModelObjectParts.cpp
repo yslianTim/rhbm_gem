@@ -10,7 +10,6 @@ namespace rhbm_gem {
 ModelObjectParts::ModelObjectParts() = default;
 ModelObjectParts::~ModelObjectParts() = default;
 ModelObjectParts::ModelObjectParts(ModelObjectParts && other) noexcept = default;
-ModelObjectParts & ModelObjectParts::operator=(ModelObjectParts && other) noexcept = default;
 
 ModelObject AssembleModelObject(ModelObjectParts parts)
 {

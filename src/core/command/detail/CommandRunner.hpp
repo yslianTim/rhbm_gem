@@ -43,16 +43,6 @@ class CommandRunner
     std::vector<PendingIssue> m_issues;
 
 public:
-    template <typename Execute>
-    CommandResult Run(const Request & request, Execute && execute)
-    {
-        return RunWithPhases(
-            request,
-            [](CommandRunner &, Request &) {},
-            [](CommandRunner &, const Request &) {},
-            std::forward<Execute>(execute));
-    }
-
     template <typename NormalizeAndValidate, typename Execute>
     CommandResult Run(
         const Request & request,

@@ -19,11 +19,6 @@ ModelDerivedState & ModelDerivedState::Of(ModelObject & model_object)
     return *model_object.m_derived_state;
 }
 
-const ModelDerivedState & ModelDerivedState::Of(const ModelObject & model_object)
-{
-    return Of(const_cast<ModelObject &>(model_object));
-}
-
 std::array<double, 3> ModelDerivedState::GetCenterOfMassPosition(ModelObject & model_object)
 {
     if (m_center_of_mass_position.has_value())

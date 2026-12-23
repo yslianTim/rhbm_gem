@@ -86,21 +86,6 @@ inline StyleSpec GetMainChainSpotStyle(Spot spot)
     }
 }
 
-inline StyleSpec GetMainChainStructureStyle(Structure structure)
-{
-    switch (structure)
-    {
-    case Structure::FREE:
-        return StyleSpec{ 633, 25, 25, 1, "N" };
-    case Structure::HELX_P:
-        return StyleSpec{ 418, 26, 26, 2, "#alpha" };
-    case Structure::SHEET:
-        return StyleSpec{ 862, 32, 32, 3, "#beta" };
-    default:
-        return kUnknownStyle;
-    }
-}
-
 } // namespace style_detail
 
 inline short GetMainChainElementColor(size_t member_id)
@@ -113,11 +98,6 @@ inline short GetMainChainSpotColor(Spot spot)
     return style_detail::GetMainChainSpotStyle(spot).color;
 }
 
-inline short GetMainChainStructureColor(Structure structure)
-{
-    return style_detail::GetMainChainStructureStyle(structure).color;
-}
-
 inline short GetMainChainElementSolidMarker(size_t member_id)
 {
     return style_detail::GetMainChainElementStyle(member_id).solid_marker;
@@ -126,11 +106,6 @@ inline short GetMainChainElementSolidMarker(size_t member_id)
 inline short GetMainChainSpotSolidMarker(Spot spot)
 {
     return style_detail::GetMainChainSpotStyle(spot).solid_marker;
-}
-
-inline short GetMainChainStructureMarker(Structure structure)
-{
-    return style_detail::GetMainChainStructureStyle(structure).solid_marker;
 }
 
 inline short GetMainChainElementOpenMarker(size_t member_id)
@@ -148,11 +123,6 @@ inline short GetMainChainSpotLineStyle(Spot spot)
     return style_detail::GetMainChainSpotStyle(spot).line_style;
 }
 
-inline short GetMainChainStructureLineStyle(Structure structure)
-{
-    return style_detail::GetMainChainStructureStyle(structure).line_style;
-}
-
 inline std::string GetMainChainElementLabel(size_t member_id)
 {
     return style_detail::GetMainChainElementStyle(member_id).label;
@@ -161,11 +131,6 @@ inline std::string GetMainChainElementLabel(size_t member_id)
 inline std::string GetMainChainSpotLabel(Spot spot)
 {
     return style_detail::GetMainChainSpotStyle(spot).label;
-}
-
-inline std::string GetMainChainStructureLabel(Structure structure)
-{
-    return style_detail::GetMainChainStructureStyle(structure).label;
 }
 
 inline std::string BuildPainterOutputLabel(const ModelObject & model_object)

@@ -21,7 +21,6 @@ struct ModelObjectParts
     ModelObjectParts();
     ~ModelObjectParts();
     ModelObjectParts(ModelObjectParts && other) noexcept;
-    ModelObjectParts & operator=(ModelObjectParts && other) noexcept;
     ModelObjectParts(const ModelObjectParts & other) = delete;
     ModelObjectParts & operator=(const ModelObjectParts & other) = delete;
 

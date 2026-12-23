@@ -49,27 +49,6 @@ Basis EvaluateBasis(double square,double width,double cutoff)
     const auto b=rhbm_gem::core::joint_component::EvaluateKernel(square,width,cutoff);
     return {b.gaussian,b.charge,b.d_gaussian_d_log_tau,b.d_charge_d_log_tau};
 }
-Design MakeDesign(const std::vector<Stencil> & stencils, const Position & center)
-{
-    Design out;
-    for (const auto & stencil : stencils)
-    {
-        auto & row{out.emplace_back()}; row.reserve(64);
-        for (const auto & slot : stencil.slots) row.push_back({SquareDistance(slot.position,center),slot.coefficient});
-    }
-    return out;
-}
-Eigen::MatrixXd EvaluateDesign(const Design & design, double width, double cutoff)
-{
-    Eigen::MatrixXd out{Eigen::MatrixXd::Zero(static_cast<Eigen::Index>(design.size()),4)};
-    for (std::size_t i=0;i<design.size();++i) for (const auto & term : design[i])
-    {
-        const auto b{EvaluateBasis(term.square,width,cutoff)};
-        out.row(static_cast<Eigen::Index>(i)) += term.coefficient*Eigen::RowVector4d{
-            b.gaussian,b.charge,b.d_gaussian_d_log_tau,b.d_charge_d_log_tau};
-    }
-    return out;
-}
 double Predict(const Stencil & stencil, const std::vector<Atom> & atoms, double cutoff,
     bool quantized, double * absolute_sum, double * quantization_bound)
 {

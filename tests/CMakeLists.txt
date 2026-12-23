@@ -288,8 +288,7 @@ target_sources(rhbm_tests PRIVATE
     support/JointSyntheticWorkload.cpp
     support/JointBlockCoordinate.cpp
     support/JointTestGeometry.cpp support/JointTestNumerics.cpp support/JointDenseReference.cpp
-    support/JointTestContext.cpp support/JointComponentChecks.cpp
-    support/JointHaloObservationExclusion.cpp)
+    support/JointTestContext.cpp support/JointComponentChecks.cpp)
 
 add_rhbm_gtest_group(rhbm_tests_joint_component_contract
     DOMAIN core INTENTS algorithm contract SOURCES ${JOINT_COMPONENT_CONTRACT_TEST_SOURCES})

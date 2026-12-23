@@ -13,7 +13,6 @@
 #include "support/JointPostprocessingTestHelpers.hpp"
 #include "support/JointComponentChecks.hpp"
 #include "support/JointSyntheticWorkload.hpp"
-#include "support/JointHaloObservationExclusion.hpp"
 #include "support/DataObjectTestSupport.hpp"
 #include "core/estimator/joint_component/Problem.hpp"
 #include "core/estimator/InitialStage.hpp"

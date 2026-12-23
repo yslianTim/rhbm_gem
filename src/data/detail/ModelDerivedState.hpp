@@ -26,7 +26,6 @@ public:
     ~ModelDerivedState();
 
     static ModelDerivedState & Of(ModelObject & model_object);
-    static const ModelDerivedState & Of(const ModelObject & model_object);
 
     std::array<double, 3> GetCenterOfMassPosition(ModelObject & model_object);
     std::tuple<double, double> GetModelPositionRange(ModelObject & model_object, int axis);
