@@ -1,7 +1,6 @@
 #include <gtest/gtest.h>
 
 #include <cmath>
-#include <initializer_list>
 #include <limits>
 #include <stdexcept>
 
@@ -10,55 +9,16 @@
 
 namespace rg = rhbm_gem;
 
-namespace
-{
-
-Eigen::VectorXd MakeVector(std::initializer_list<double> values)
-{
-    Eigen::VectorXd result(static_cast<Eigen::Index>(values.size()));
-    Eigen::Index index{ 0 };
-    for (const auto value : values)
-    {
-        result(index++) = value;
-    }
-    return result;
-}
-
-} // namespace
-
-TEST(GaussianModel3DTest, RoundTripsThroughCanonicalVector)
+TEST(GaussianModel3DTest, ExportsCanonicalVector)
 {
     const rg::GaussianModel3D model{ 9.0, 1.5, 0.25 };
 
     const auto parameters{ model.ToVector() };
-    const auto round_trip{ rg::GaussianModel3D::FromVector(parameters) };
 
     ASSERT_EQ(parameters.size(), rg::GaussianModel3D::ParameterSize());
     EXPECT_DOUBLE_EQ(parameters(rg::GaussianModel3D::AmplitudeIndex()), model.GetAmplitude());
     EXPECT_DOUBLE_EQ(parameters(rg::GaussianModel3D::WidthIndex()), model.GetWidth());
     EXPECT_DOUBLE_EQ(parameters(rg::GaussianModel3D::OffsetIndex()), model.GetOffset());
-    EXPECT_DOUBLE_EQ(round_trip.GetAmplitude(), model.GetAmplitude());
-    EXPECT_DOUBLE_EQ(round_trip.GetWidth(), model.GetWidth());
-    EXPECT_DOUBLE_EQ(round_trip.GetOffset(), model.GetOffset());
-}
-
-TEST(GaussianModel3DTest, RoundTripsThroughTransformedCoordinates)
-{
-    const rg::GaussianModel3D model{ 8.5, 0.65, -0.12 };
-
-    const auto coordinates{ model.ToTransformedCoordinates() };
-    ASSERT_TRUE(coordinates.has_value());
-    ASSERT_EQ(
-        coordinates->size(),
-        rg::GaussianModel3D::TransformedCoordinateSize());
-
-    const auto round_trip{
-        rg::GaussianModel3D::FromTransformedCoordinates(*coordinates)
-    };
-    ASSERT_TRUE(round_trip.has_value());
-    EXPECT_NEAR(round_trip->GetAmplitude(), model.GetAmplitude(), 1.0e-12);
-    EXPECT_NEAR(round_trip->GetWidth(), model.GetWidth(), 1.0e-12);
-    EXPECT_NEAR(round_trip->GetOffset(), model.GetOffset(), 1.0e-12);
 }
 
 TEST(GaussianModel3DTest, DefaultsToZeroOffset)
@@ -69,28 +29,6 @@ TEST(GaussianModel3DTest, DefaultsToZeroOffset)
     EXPECT_DOUBLE_EQ(model.GetWidth(), 1.0);
     EXPECT_DOUBLE_EQ(model.GetOffset(), 0.0);
     EXPECT_DOUBLE_EQ(model.GetModelParameter(rg::GaussianModel3D::OffsetIndex()), 0.0);
-}
-
-TEST(GaussianModel3DTest, FromVectorRequiresExactlyThreeFiniteEntries)
-{
-    EXPECT_NO_THROW(rg::GaussianModel3D::FromVector(MakeVector({ 1.0, 0.5, 0.0 })));
-    EXPECT_THROW(rg::GaussianModel3D::FromVector(MakeVector({ 1.0, 0.5 })),
-                 std::invalid_argument);
-    EXPECT_THROW(rg::GaussianModel3D::FromVector(MakeVector({ 1.0, 0.5, 0.0, 2.0 })),
-                 std::invalid_argument);
-    EXPECT_THROW(rg::GaussianModel3D::FromVector(
-                     MakeVector({ 1.0, std::numeric_limits<double>::quiet_NaN(), 0.0 })),
-                 std::invalid_argument);
-}
-
-TEST(GaussianModel3DTest, FromVectorPrefixAllowsLongerLegacyVectors)
-{
-    const auto model{
-        rg::GaussianModel3D::FromVectorPrefix(MakeVector({ 1.0, 0.5, 0.25, 8.0 })) };
-
-    EXPECT_DOUBLE_EQ(model.GetAmplitude(), 1.0);
-    EXPECT_DOUBLE_EQ(model.GetWidth(), 0.5);
-    EXPECT_DOUBLE_EQ(model.GetOffset(), 0.25);
 }
 
 TEST(GaussianModel3DTest, RejectsInvalidSamplingModels)
@@ -111,15 +49,14 @@ TEST(GaussianModel3DTest, RejectsInvalidSamplingModels)
         std::invalid_argument);
 }
 
-TEST(GaussianModel3DTest, WithMethodsReturnAdjustedCopies)
+TEST(GaussianModel3DTest, WithOffsetReturnsAdjustedCopy)
 {
     const rg::GaussianModel3D model{ 9.0, 1.5, 0.25 };
 
-    EXPECT_DOUBLE_EQ(model.WithAmplitude(8.0).GetAmplitude(), 8.0);
-    EXPECT_DOUBLE_EQ(model.WithWidth(0.75).GetWidth(), 0.75);
-    EXPECT_DOUBLE_EQ(model.WithOffset(0.5).GetOffset(), 0.5);
-    EXPECT_DOUBLE_EQ(model.GetAmplitude(), 9.0);
-    EXPECT_DOUBLE_EQ(model.GetWidth(), 1.5);
+    const auto adjusted{ model.WithOffset(0.5) };
+    EXPECT_DOUBLE_EQ(adjusted.GetAmplitude(), model.GetAmplitude());
+    EXPECT_DOUBLE_EQ(adjusted.GetWidth(), model.GetWidth());
+    EXPECT_DOUBLE_EQ(adjusted.GetOffset(), 0.5);
     EXPECT_DOUBLE_EQ(model.GetOffset(), 0.25);
 }
 
@@ -139,16 +76,20 @@ TEST(GaussianModel3DTest, ResponseMatchesClosedForm)
     EXPECT_DOUBLE_EQ(model.ResponseAtDistance(distance), expected_response);
 }
 
-TEST(GaussianModel3DTest, FusedEvaluationMatchesIndividualAccessors)
+TEST(GaussianModel3DTest, FusedEvaluationMatchesClosedFormAcrossCenterThreshold)
 {
     const rg::GaussianModel3D model{ 9.0, 1.5, 0.25 };
     for (const auto distance : { 0.0, 0.999e-5, 1.001e-5, 0.75 })
     {
         const auto evaluation{ model.EvaluateAtDistance(distance) };
-        EXPECT_DOUBLE_EQ(evaluation.signal, model.SignalAtDistance(distance));
-        EXPECT_DOUBLE_EQ(
-            evaluation.offset_basis,
-            model.OffsetBasisAtDistance(distance));
+        const double width = model.GetWidth();
+        const double signal = model.GetAmplitude() * std::pow(Constants::two_pi * width * width, -1.5)
+            * std::exp(-0.5 * distance * distance / (width * width));
+        const double basis = distance < 1.0e-5
+            ? std::sqrt(4.0 / Constants::two_pi) / width
+            : std::erf(distance / width / std::sqrt(2.0)) / distance;
+        EXPECT_DOUBLE_EQ(evaluation.signal, signal);
+        EXPECT_DOUBLE_EQ(evaluation.offset_basis, basis);
         EXPECT_DOUBLE_EQ(evaluation.response, model.ResponseAtDistance(distance));
         EXPECT_DOUBLE_EQ(
             evaluation.response,
@@ -166,7 +107,7 @@ TEST(GaussianModel3DTest, SignalAndIntensityDeriveFromZeroOffsetResponse)
         model.Intensity(),
         zero_offset_model.ResponseAtDistance(0.0));
     EXPECT_DOUBLE_EQ(
-        model.SignalAtDistance(distance),
+        model.EvaluateAtDistance(distance).signal,
         zero_offset_model.ResponseAtDistance(distance));
 }
 
@@ -175,7 +116,7 @@ TEST(GaussianModel3DTest, ZeroWidthKeepsExistingFallbackBehavior)
     const rg::GaussianModel3D model{ 9.0, 0.0, 0.25 };
 
     EXPECT_DOUBLE_EQ(model.Intensity(), 0.0);
-    EXPECT_DOUBLE_EQ(model.SignalAtDistance(0.75), 0.0);
+    EXPECT_DOUBLE_EQ(model.EvaluateAtDistance(0.75).signal, 0.0);
     EXPECT_DOUBLE_EQ(model.ResponseAtDistance(0.75), model.GetOffset());
 }
 
@@ -191,33 +132,13 @@ TEST(GaussianModel3DTest, DisplayParameterKeepsIntensitySeparateFromModelOffset)
         model.Intensity());
 }
 
-TEST(GaussianModel3DTest, UncertaintyRoundTripsThroughCanonicalVector)
+TEST(GaussianModel3DTest, UncertaintyUsesCanonicalParameterIndices)
 {
     const rg::GaussianModel3DUncertainty uncertainty{ 0.5, 0.2, 0.1 };
 
-    const auto parameters{ uncertainty.ToVector() };
-
-    ASSERT_EQ(parameters.size(), rg::GaussianModel3D::ParameterSize());
-    EXPECT_DOUBLE_EQ(parameters(rg::GaussianModel3D::AmplitudeIndex()), 0.5);
-    EXPECT_DOUBLE_EQ(parameters(rg::GaussianModel3D::WidthIndex()), 0.2);
-    EXPECT_DOUBLE_EQ(parameters(rg::GaussianModel3D::OffsetIndex()), 0.1);
-}
-
-TEST(GaussianModel3DTest, UncertaintyRequiresFiniteNonNegativeValues)
-{
-    EXPECT_NO_THROW(rg::GaussianModel3DUncertainty::RequireFiniteNonNegativeUncertainty(
-        rg::GaussianModel3DUncertainty{ 0.5, 0.2, 0.0 }));
-    EXPECT_THROW(
-        rg::GaussianModel3DUncertainty::RequireFiniteNonNegativeUncertainty(
-            rg::GaussianModel3DUncertainty{ -0.5, 0.2, 0.0 }),
-        std::invalid_argument);
-    EXPECT_THROW(
-        rg::GaussianModel3DUncertainty::RequireFiniteNonNegativeUncertainty(
-            rg::GaussianModel3DUncertainty{
-                0.5,
-                std::numeric_limits<double>::infinity(),
-                0.0 }),
-        std::invalid_argument);
+    EXPECT_DOUBLE_EQ(uncertainty.GetModelParameter(rg::GaussianModel3D::AmplitudeIndex()), 0.5);
+    EXPECT_DOUBLE_EQ(uncertainty.GetModelParameter(rg::GaussianModel3D::WidthIndex()), 0.2);
+    EXPECT_DOUBLE_EQ(uncertainty.GetModelParameter(rg::GaussianModel3D::OffsetIndex()), 0.1);
 }
 
 TEST(GaussianModel3DTest, WithUncertaintyComputesIntensityStandardDeviation)

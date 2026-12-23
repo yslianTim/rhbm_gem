@@ -1728,8 +1728,8 @@ TEST(JointComponentPartialSelectionTest, GroupInferenceUsesQualifiedLocalMeasure
             for(std::size_t i=0;i<samples.size();++i)
             {
                 const double distance=std::sqrt(samples[i].observation.squared_distance);
-                samples[i].response=2.+.01*static_cast<double>(i)+charge*
-                    stages[id].point->OffsetBasisAtDistance(distance);
+                const double basis=std::erf(distance/stages[id].point->GetWidth()/std::sqrt(2.0))/distance;
+                samples[i].response=2.+.01*static_cast<double>(i)+charge*basis;
             }
         }
         editor.ApplyJointStageEstimates(stages);

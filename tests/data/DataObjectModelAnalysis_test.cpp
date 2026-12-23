@@ -629,7 +629,10 @@ TEST(DataObjectModelAnalysisTest, InitialStagePointRestorationKeepsOnlyMatchingN
         EXPECT_EQ(replaced.mdpde.GetModel().ToVector(), stage.point->ToVector());
         EXPECT_FALSE(replaced.diagnostics);
         EXPECT_FALSE(replaced.fit_result);
-        EXPECT_EQ(replaced.mdpde.GetStandardDeviationModel().ToVector(), Eigen::Vector3d::Zero());
+        const auto & uncertainty = replaced.mdpde.GetStandardDeviationModel();
+        EXPECT_DOUBLE_EQ(uncertainty.GetAmplitude(), 0.0);
+        EXPECT_DOUBLE_EQ(uncertainty.GetWidth(), 0.0);
+        EXPECT_DOUBLE_EQ(uncertainty.GetOffset(), 0.0);
         EXPECT_DOUBLE_EQ(replaced.alpha_r, native.alpha_r);
         EXPECT_EQ(replaced.ols.GetModel().ToVector(), native.ols.GetModel().ToVector());
     }
@@ -1824,7 +1827,7 @@ TEST(DataObjectModelAnalysisTest, JointUpdatesInvalidateDependentResultsAcrossTh
     EXPECT_TRUE(view.GetPostJointLocalResult());
     EXPECT_FALSE(view.GetPeeledObservationEntries().empty());
     EXPECT_EQ(view.GetJointStageModel().ToVector(), point);
-    stage.point = stage.point->WithAmplitude(3);
+    stage.point = rg::GaussianModel3D{ 3, stage.point->GetWidth(), stage.point->GetOffset() };
     editor.SetAtomJointStageEstimate(*atom, stage);
     for (const auto & member : model->GetAtomList())
     {
@@ -1922,7 +1925,7 @@ TEST(DataObjectModelAnalysisTest, PostJointLocalResultHasIndependentJointEndpoin
     editor.SetAtomPostFitPeeling(atom, peeling);
     editor.SetAtomPostJointLocalResult(atom, local);
     auto changed = view.GetJointStageEstimate();
-    changed.point = changed.point->WithAmplitude(2.5);
+    changed.point = rg::GaussianModel3D{ 2.5, changed.point->GetWidth(), changed.point->GetOffset() };
     editor.SetAtomJointStageEstimate(atom, changed);
     EXPECT_FALSE(view.GetPostFitPeeling());
     EXPECT_FALSE(view.GetPostJointLocalResult());
@@ -1945,7 +1948,7 @@ TEST(DataObjectModelAnalysisTest, NativeDiagnosticsAndJointSamplesAreIndependent
     EXPECT_EQ(view.GetInitialStageGaussianResult().diagnostics->iterations.iterations, 7);
     EXPECT_FALSE(view.GetInitialStageGaussianResult().fit_result);
     auto stage = view.GetInitialStageEstimate();
-    stage.point = stage.point->WithAmplitude(4);
+    stage.point = rg::GaussianModel3D{ 4, stage.point->GetWidth(), stage.point->GetOffset() };
     editor.SetAtomInitialStageEstimate(atom, stage);
     EXPECT_EQ(view.GetInitialStageModel().ToVector(), view.GetInitialStageMDPDE().ToVector());
     EXPECT_EQ(view.GetInitialStageGaussianResult().mdpde.GetModel().ToVector(), stage.point->ToVector());

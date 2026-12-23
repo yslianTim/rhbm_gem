@@ -1450,7 +1450,7 @@ TEST(PureHaloSupportExclusionTest, GridPersistenceRejectsForeignIdentitiesAndInv
         EXPECT_DOUBLE_EQ(average_curve->Eval(distance),prior.ResponseAtDistance(distance));
         EXPECT_NE(prior_curve->Eval(distance),prior.WithOffset(0.).ResponseAtDistance(distance));
         prior_curve->SetParameter(2,0.);
-        EXPECT_DOUBLE_EQ(prior_curve->Eval(distance),prior.SignalAtDistance(distance));
+        EXPECT_DOUBLE_EQ(prior_curve->Eval(distance),prior.EvaluateAtDistance(distance).signal);
         prior_curve->SetParameter(2,median);
     }
     // Creating and evaluating curves must leave the recorded peeling and Local evidence intact.
