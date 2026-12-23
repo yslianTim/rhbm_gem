@@ -1,15 +1,17 @@
 #include "core/features/JointSignalFeatures.hpp"
-#include "core/features/JointModelResponse.hpp"
 #include "core/estimator/joint_component/ContributorReconstruction.hpp"
 
 #include <rhbm_gem/utils/hrl/GaussianEstimationTypes.hpp>
 #include <rhbm_gem/utils/math/GaussianModel3D.hpp>
 
+#include <boost/math/constants/constants.hpp>
 #include <boost/multiprecision/cpp_bin_float.hpp>
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <numeric>
+#include <utility>
 
 namespace rhbm_gem::core::features {
 
@@ -52,6 +54,55 @@ bool ValidSignalParameters(double amplitude, double width, double charge)
 bool ValidSignalPoint(const AcceptedSignalPoint & point)
 {
     return ValidSignalParameters(point.amplitude, point.width, point.charge);
+}
+
+std::pair<double, double> IntegrateSphere(double amplitude, double width, double charge)
+{
+    // Integrate both signal components over the same 1 Å sphere.
+    constexpr double radius{1.0};
+    using boost::math::constants::pi;
+    using boost::math::constants::root_two;
+    using boost::math::constants::root_two_div_pi;
+    static const WideSignal four_pi{ 4 * pi<WideSignal>() };
+    const WideSignal inverse_width{ WideSignal{1} / width };
+    WideSignal gaussian_mass, charge_volume;
+    if (width >= radius)
+    {
+        const WideSignal x{ radius * inverse_width };
+        const double y{ -0.5 * static_cast<double>(x * x) };
+        double gaussian_sum{}, charge_sum{};
+        // Integrate the exp and erf series term by term. For x <= 1 the
+        // first omitted term is bounded by (1/2)^15 / (15! * 33) in each sum.
+        for (int n = 14; n >= 0; --n)
+        {
+            const double step{ y / (n + 1) };
+            gaussian_sum = 1.0 / (2 * n + 3) + step * gaussian_sum;
+            charge_sum = 1.0 / ((2 * n + 1) * (2 * n + 3)) + step * charge_sum;
+        }
+        gaussian_mass = root_two_div_pi<WideSignal>() * x * x * x * gaussian_sum;
+        charge_volume = four_pi * root_two_div_pi<WideSignal>() * (radius * radius) * x * charge_sum;
+    }
+    else if (width <= radius / 64.0)
+    {
+        // At x >= 64 the omitted exponential tails are below binary64
+        // precision. The charge integral still has its algebraic width correction.
+        gaussian_mass = 1;
+        charge_volume = (four_pi / 2) * (radius * radius - WideSignal{width} * width);
+    }
+    else
+    {
+        const double x{ radius / width };
+        const double erf{ std::erf(x / root_two<double>()) };
+        const double exponential{ root_two_div_pi<double>() * std::exp(-0.5 * x * x) };
+        gaussian_mass = erf - x * exponential;
+        charge_volume = (four_pi / 2) *
+            ((radius * radius - width * width) * erf + radius * width * exponential);
+    }
+    const auto narrow = [](const WideSignal & value) {
+        if (abs(value) > std::numeric_limits<double>::max()) return std::numeric_limits<double>::quiet_NaN();
+        return static_cast<double>(value);
+    };
+    return {narrow(gaussian_mass * amplitude), narrow(charge_volume * charge)};
 }
 
 Ratio BoundedSignedFraction(const WideSignal & gaussian, const WideSignal & charge)
@@ -149,8 +200,7 @@ IntegratedJointSignal IntegrateModelSignal(double amplitude, double width, doubl
 {
     if (!ValidSignalParameters(amplitude, width, coefficient)) return {};
     IntegratedJointSignal result;
-    const auto [center, gaussian, charge] = EvaluateJointModelResponseFeatures(
-        GaussianModel3D{amplitude, width, coefficient});
+    const auto [gaussian, charge] = IntegrateSphere(amplitude, width, coefficient);
     if (!std::isfinite(gaussian) || !std::isfinite(charge) || gaussian < 0.)
     {
         result.integral_fraction.status = result.integrated_magnitude.status = RatioStatus::InvalidNumerator;
@@ -164,11 +214,6 @@ IntegratedJointSignal IntegrateModelSignal(double amplitude, double width, doubl
     result.integral_fraction = BoundedSignedFraction(WideSignal{gaussian}, WideSignal{charge});
     result.integrated_magnitude = NarrowSignal(WideSignal{gaussian} + std::abs(charge));
     return result;
-}
-
-IntegratedJointSignal IntegrateAcceptedJointSignal(const AcceptedSignalPoint & point)
-{
-    return IntegrateModelSignal(point.amplitude, point.width, point.charge);
 }
 
 PreparedJointSignal PrepareJointSignalStatistics(const AcceptedJointSignal & run)
@@ -185,7 +230,7 @@ PreparedJointSignal PrepareJointSignalStatistics(const AcceptedJointSignal & run
         statistics.lower_bound += point.boundary == Boundary::LowerBound;
         statistics.upper_bound += point.boundary == Boundary::UpperBound;
         widths.push_back(point.width);
-        const auto response = IntegrateAcceptedJointSignal(point);
+        const auto response = IntegrateModelSignal(point.amplitude, point.width, point.charge);
         prepared.responses.emplace(serial, response);
         if (response.integrated_magnitude.value) magnitudes.push_back(*response.integrated_magnitude.value);
     }

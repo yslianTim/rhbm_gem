@@ -1,9 +1,9 @@
 #pragma once
 
-#include "core/classifier/ClassificationFeatures.hpp"
+#include "core/classifier/FittedClassificationModel.hpp"
 
+#include <array>
 #include <span>
-#include <string>
 #include <vector>
 
 namespace rhbm_gem::core::classifier {
@@ -17,40 +17,27 @@ struct KnnNeighbor
 
 struct KnnNeighbors
 {
-    std::vector<KnnNeighbor> rows;
-    std::string failure;
+    std::array<KnnNeighbor, kClassificationNeighbors> rows;
+    ClassValues minimum_squared{};
+#ifdef RHBM_GEM_TEST_INSTRUMENTATION
+    std::size_t visited{};
+#endif
+
+    ClassValues Vote() const;
 };
 
-struct KnnVote
-{
-    std::vector<double> proportions;
-    std::optional<std::size_t> predicted_class;
-    std::string failure;
-    bool tie{};
-};
-
-void AdjustKnnPriors(std::span<double> scores, std::span<const double> priors, double alpha);
+void AdjustKnnPriors(ClassValues & scores, const ClassValues & priors);
 
 class KnnClassifier
 {
 public:
-    static KnnClassifier Fit(std::span<const FeatureVector> features, std::span<const std::size_t> labels,
-        std::span<const std::size_t> canonical_indices, std::size_t dimensions, std::size_t classes);
-
-    KnnNeighbors Nearest(const FeatureVector & features, std::size_t k) const;
-    KnnVote Vote(const KnnNeighbors & neighbors, std::size_t k) const;
+    explicit KnnClassifier(std::span<const FeatureVector> references);
+    KnnNeighbors Nearest(const FeatureVector & query, std::span<const FeatureVector> references,
+        std::span<const ClassificationReferenceIdentity> identities) const;
 
 private:
-    struct Point
-    {
-        FeatureVector coordinates;
-        std::size_t sample_index{}, label{};
-    };
-
-    std::vector<Point> m_points;
     FeatureVector m_min{}, m_max{};
     std::array<std::vector<double>, std::tuple_size_v<FeatureVector>> m_small_coordinates;
-    std::size_t m_dimensions{}, m_classes{};
 };
 
 } // namespace rhbm_gem::core::classifier

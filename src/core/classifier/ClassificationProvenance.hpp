@@ -14,7 +14,7 @@ struct ClassificationSourceIdentity
 
 ClassificationSourceIdentity ReadClassificationSource(const ModelObject & model, std::string_view joint_run_id);
 ClassificationSourceIdentity ReadClassificationSource(const boost::json::object & source);
-bool SameClassificationReconstruction(const ClassificationSourceIdentity & left, const ClassificationSourceIdentity & right);
+bool DuplicateTrainingReconstruction(const ClassificationSourceIdentity & left, const ClassificationSourceIdentity & right);
 
 std::vector<std::string> ClassificationIndependenceWarnings(const FittedClassificationModel & model,
     const ClassificationSourceIdentity & query, std::span<const int> query_serials);

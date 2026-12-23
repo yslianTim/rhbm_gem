@@ -99,6 +99,12 @@ def assert_request_objects_are_usable() -> None:
     prediction = m.ElementPredictionRequest()
     assert not hasattr(prediction, "assume_cnos")
     assert prediction.evaluate_labels is False
+    assert prediction.coordinate_sensitivity is False
+    prediction.coordinate_sensitivity = True
+    prediction.model_file_path = "original.cif"
+    prediction.map_file_path = "original.map"
+    assert prediction.coordinate_sensitivity and Path(prediction.model_file_path).name == "original.cif"
+    assert Path(prediction.map_file_path).name == "original.map"
     prediction.evaluate_labels = True
     prediction.element_model_file = "model.json"
     assert prediction.evaluate_labels is True

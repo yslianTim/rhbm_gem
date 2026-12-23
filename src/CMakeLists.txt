@@ -9,6 +9,9 @@ set(RHBM_GEM_COMMAND_SOURCES
     core/command/detail/SimulationManifest.cpp
     core/command/PotentialAnalysisCommand.cpp
     core/command/ElementPredictionCommand.cpp
+    core/command/detail/ClassificationOutput.cpp
+    core/command/detail/CoordinateSensitivity.cpp
+    core/command/detail/SensitivityStatistics.cpp
     core/command/ElementModelTrainingCommand.cpp
     core/command/PotentialDisplayCommand.cpp
     core/command/ResultDumpCommand.cpp
@@ -49,7 +52,7 @@ target_sources(rhbm_gem PRIVATE
     core/estimator/gaussian_fit/PreparedLocalGaussianFit.cpp
     core/sampling/MapSampler.cpp
     core/estimator/joint_component/PostJointQScore.cpp
-    core/features/JointModelResponse.cpp
+    core/features/RobustShellContrast.cpp
     core/classifier/ClassificationFeatures.cpp
     core/classifier/ClassificationEvaluation.cpp
     core/classifier/ClassificationModelTrainer.cpp
@@ -161,6 +164,9 @@ configure_file("${_classification_model}"
 install(FILES "${_classification_model}" DESTINATION "${_classification_model_dir}")
 file(GENERATE OUTPUT "${PROJECT_BINARY_DIR}/generated/$<CONFIG>/ClassificationModelResource.hpp"
     CONTENT "#define RHBM_GEM_CLASSIFICATION_MODEL_DIR R\"(${_classification_model_dir})\"\n")
+set(_sensitivity_helper "${PROJECT_SOURCE_DIR}/resources/tools/element_sensitivity.py")
+configure_file("${_sensitivity_helper}" "${PROJECT_BINARY_DIR}/share/${PROJECT_NAME}/element_sensitivity.py" COPYONLY)
+install(FILES "${_sensitivity_helper}" DESTINATION "${CMAKE_INSTALL_DATADIR}/${PROJECT_NAME}")
 include(SimulationBuildInfo)
 
 if(WIN32 AND BUILD_SHARED_LIBS)

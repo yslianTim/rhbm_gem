@@ -730,6 +730,7 @@ TEST(CommandApiPipelineTest, ProductionBoundedJointDefaultPersistsReloadsAndFeed
 
     const auto reloaded_again = repository.LoadModel(key);
     ASSERT_NE(reloaded_again, nullptr);
+    std::vector<rgc::features::OriginalShell> shells;
     std::size_t target_count{}, sample_count{}, local_result_count{}, local_available_count{}, group_member_count{};
     for(const auto * atom:loaded->GetSelectedAtoms())
     {
@@ -747,7 +748,7 @@ TEST(CommandApiPipelineTest, ProductionBoundedJointDefaultPersistsReloadsAndFeed
         ASSERT_NE(reloaded_atom, nullptr);
         const auto & expected = rg::AtomLocalPotentialView::For(*reference_atom).GetPostFitPeeling();
         ASSERT_TRUE(expected);
-        EXPECT_TRUE(rgc::features::HasCompleteOriginalGrid(*expected, stored.metadata, atom->GetPosition()));
+        shells.push_back({serial, &*expected, atom->GetPosition()});
         joint_component_test::postprocessing::ExpectSameGridPeeling(*expected, local);
         joint_component_test::postprocessing::ExpectSameGridPeeling(*expected, rg::AtomLocalPotentialView::For(*reloaded_atom));
         sample_count += expected->samples.size();
@@ -757,6 +758,7 @@ TEST(CommandApiPipelineTest, ProductionBoundedJointDefaultPersistsReloadsAndFeed
         group_member_count+=local.GetGroupMemberResult().has_value();
     }
     EXPECT_EQ(target_count,25u);
+    EXPECT_TRUE(rgc::features::RobustShellContrast(stored.metadata, shells).UnionMedian());
     EXPECT_EQ(metrics.grid_peeling_sample_count, sample_count);
     EXPECT_EQ(metrics.available_peeling_sample_count, sample_count);
     EXPECT_EQ(metrics.unavailable_peeling_sample_count, 0u);

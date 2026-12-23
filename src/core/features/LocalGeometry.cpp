@@ -2,11 +2,16 @@
 
 #include <rhbm_gem/data/object/AtomObject.hpp>
 #include <rhbm_gem/data/object/ModelObject.hpp>
+#include <rhbm_gem/utils/math/ArrayHelper.hpp>
 
 #include <boost/json.hpp>
 
+#include <algorithm>
+#include <cmath>
+#include <limits>
 #include <numbers>
 #include <stdexcept>
+#include <vector>
 
 namespace rhbm_gem::core::features {
 namespace {
@@ -18,23 +23,41 @@ bool HasFinitePosition(const AtomObject & atom)
     });
 }
 
-} // namespace
-
-LocalGeometryContext::LocalGeometryContext(const ModelObject & model)
+struct LocalGeometry
 {
-    std::vector<const AtomObject *> atoms;
-    for (const auto & atom : model.GetAtomList())
-        if (atom->GetElement() != Element::HYDROGEN && HasFinitePosition(*atom))
-            atoms.push_back(atom.get());
-    m_tree = KDTreeAlgorithm<const AtomObject>::BuildKDTree(atoms);
-    m_size = atoms.size();
-}
+    double sum{};
+    double distance{std::numeric_limits<double>::quiet_NaN()};
+    double third_distance{};
+    std::optional<std::array<double, 3>> mean_distances; // 4-NN, 3-NN, 2-NN
+};
 
-std::optional<ClassificationGeometry> LocalGeometryContext::FindClassificationGeometry(const AtomObject & atom) const
+LocalGeometry FindLocalGeometry(const KDNode<const AtomObject> * tree, const AtomObject * atom, std::size_t size)
 {
-    if (!HasFinitePosition(atom)) return {};
-    const auto geometry = FindLocalGeometry<const AtomObject>(m_tree.get(), &atom, m_size);
-    return BuildClassificationGeometry(m_tree.get(), atom, geometry);
+    using Tree = KDTreeAlgorithm<const AtomObject>;
+    const auto neighbors = Tree::RangeSearch(tree, atom, kLocalGeometryRadius);
+    auto closest = Tree::KNearestNeighbors(tree, atom, std::min(std::size_t{5}, size));
+    std::erase(closest, atom);
+    const auto & position = atom->GetPositionRef();
+    LocalGeometry result;
+    if (!closest.empty())
+        result.distance = array_helper::ComputeNorm(closest.front()->GetPositionRef(), position);
+    // The radius limits only the sum. Keep coincident atoms distinct by identity.
+    if (closest.size() >= 4)
+    {
+        double prefix = result.distance;
+        std::array<double, 3> means{};
+        for (std::size_t k = 2; k <= 4; ++k)
+        {
+            const double distance = array_helper::ComputeNorm(closest[k - 1]->GetPositionRef(), position);
+            if (k == 3) result.third_distance = distance;
+            prefix += distance;
+            means[4 - k] = prefix / static_cast<double>(k);
+        }
+        if (std::isfinite(prefix)) result.mean_distances = means;
+    }
+    for (const auto * neighbor : neighbors)
+        if (neighbor != atom) result.sum += array_helper::ComputeNorm(neighbor->GetPositionRef(), position);
+    return result;
 }
 
 std::optional<ClassificationGeometry> BuildClassificationGeometry(
@@ -91,26 +114,36 @@ std::optional<ClassificationGeometry> BuildClassificationGeometry(
     return ClassificationGeometry{geometry.sum, four, three, two, variance / total};
 }
 
-std::optional<std::array<double, 2>> LocalGeometryContext::Find(const AtomObject & atom) const
+} // namespace
+
+LocalGeometryContext::LocalGeometryContext(const ModelObject & model)
+{
+    std::vector<const AtomObject *> atoms;
+    for (const auto & atom : model.GetAtomList())
+        if (atom->GetElement() != Element::HYDROGEN && HasFinitePosition(*atom))
+            atoms.push_back(atom.get());
+    m_tree = KDTreeAlgorithm<const AtomObject>::BuildKDTree(atoms);
+    m_size = atoms.size();
+}
+
+std::optional<ClassificationGeometry> LocalGeometryContext::FindClassificationGeometry(const AtomObject & atom) const
 {
     if (!HasFinitePosition(atom)) return {};
-    const auto geometry = FindLocalGeometry<const AtomObject>(m_tree.get(), &atom, m_size);
-    if (!std::isfinite(geometry.sum) || !std::isfinite(geometry.distance)) return {};
-    return std::array{geometry.sum, geometry.distance};
+    const auto geometry = FindLocalGeometry(m_tree.get(), &atom, m_size);
+    return BuildClassificationGeometry(m_tree.get(), atom, geometry);
 }
 
 std::optional<std::array<double, 2>> LocalGeometryContext::FindNormalized(const AtomObject & atom) const
 {
-    auto geometry = Find(atom);
-    if (geometry)
-    {
-        DecodeFeatureValues(*geometry);
-        geometry->front() = NormalizeNeighborDistanceSum(geometry->front());
-    }
-    return geometry;
+    if (!HasFinitePosition(atom)) return {};
+    const auto geometry = FindLocalGeometry(m_tree.get(), &atom, m_size);
+    if (!std::isfinite(geometry.sum) || !std::isfinite(geometry.distance)) return {};
+    std::array values{geometry.sum, geometry.distance};
+    DecodeAndNormalizeFeatureValues(values);
+    return values;
 }
 
-void DecodeFeatureValues(std::span<double> values)
+void DecodeAndNormalizeFeatureValues(std::span<double> values)
 {
     boost::json::array encoded;
     encoded.reserve(values.size());
@@ -126,6 +159,7 @@ void DecodeFeatureValues(std::span<double> values)
     const auto decoded = boost::json::parse(boost::json::serialize(encoded), {}, options);
     for (std::size_t i = 0; i < values.size(); ++i)
         values[i] = decoded.as_array()[i].as_double();
+    values.front() /= kLocalGeometryRadius;
 }
 
 } // namespace rhbm_gem::core::features

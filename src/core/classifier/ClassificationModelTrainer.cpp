@@ -53,7 +53,7 @@ ClassificationTrainingReport ClassificationModelTrainer::AddDataset(std::string 
     for (const auto & [existing_id, provenance] : m_sources)
     {
         const auto previous = ReadClassificationSource(provenance);
-        if (reconstruction.joint_run_id == previous.joint_run_id || reconstruction.map_sha256 == previous.map_sha256)
+        if (DuplicateTrainingReconstruction(reconstruction, previous))
             throw std::invalid_argument("Duplicate training reconstruction from source " + existing_id + ".");
     }
 
@@ -103,16 +103,15 @@ FittedClassificationModel ClassificationModelTrainer::Fit(std::string model_vers
     model.m_class_counts = FittedClassificationModel::ValidateIdentities(model.m_identities);
 
     auto & integrated = model.m_integrated;
-    integrated.dimensions = FeatureVector{}.size();
     integrated.references.resize(m_references.size());
     for (std::size_t i = 0; i < integrated.priors.size(); ++i)
         integrated.priors[i] = static_cast<double>(model.m_class_counts[i]) / static_cast<double>(m_references.size());
 
-    std::array<std::exception_ptr, FeatureVector{}.size()> errors;
+    std::array<std::exception_ptr, kElementFeatures.size()> errors;
 #ifdef USE_OPENMP
     #pragma omp parallel for num_threads(std::min(jobs, static_cast<int>(errors.size()))) schedule(static)
 #endif
-    for (std::size_t i = 0; i < integrated.dimensions; ++i)
+    for (std::size_t i = 0; i < kElementFeatures.size(); ++i)
     {
         try
         {
@@ -122,7 +121,6 @@ FittedClassificationModel ClassificationModelTrainer::Fit(std::string model_vers
                 column.push_back(reference.decoded_features[i]);
             scratch = column;
             integrated.mad[i] = features::FitFrozenMadColumn(scratch);
-            integrated.metric_scales[i] = 1.;
             for (std::size_t row = 0; row < column.size(); ++row)
                 integrated.references[row][i] = features::TransformFrozenMadValue(column[row], integrated.mad[i]);
         }

@@ -26,12 +26,6 @@ void AccumulateIntegrated(const FeatureVector & query, const FeatureVector & poi
     minimum = std::min(minimum, squared);
 }
 
-void RequireIntegratedSupport(const ClassValues & scores)
-{
-    if (!std::ranges::all_of(scores, [](double value) { return std::isfinite(value); }))
-        throw std::invalid_argument("Missing Integrated rejection reference class.");
-}
-
 double CutoffCompatibility(double score, double cutoff)
 {
     if (score == 0.) return cutoff == 0. ? .5 : 1.;
@@ -49,21 +43,6 @@ RejectionDecision FinalizeDecision(RejectionDecision result, std::size_t candida
 }
 
 } // namespace
-
-ClassValues ScoreIntegratedRejection(const FeatureVector & query, std::span<const FeatureVector> references,
-    std::span<const std::size_t> labels)
-{
-    if (labels.size() != references.size()) throw std::invalid_argument("Mismatched rejection references and labels.");
-    ClassValues result;
-    result.fill(std::numeric_limits<double>::infinity());
-    for (std::size_t index = 0; index < references.size(); ++index)
-    {
-        const auto & point = references[index];
-        AccumulateIntegrated(query, point, result.at(labels[index]));
-    }
-    RequireIntegratedSupport(result);
-    return result;
-}
 
 double ScoreTrainingNonconformity(const FeatureVector & query, std::span<const ReconstructionReferences> sources,
     std::size_t held_out, std::size_t label)

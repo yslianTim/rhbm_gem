@@ -35,7 +35,6 @@ public:
 
 private:
     FittedClassificationModel m_model;
-    std::vector<std::size_t> m_labels;
     KnnClassifier m_integrated_knn;
 };
 

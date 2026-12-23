@@ -13,8 +13,8 @@ TEST(ClassificationEvaluation, SeparatesOtherGroundTruthAndThreeAbstentionStatus
 {
     using enum PredictionStatus;
     const ClassificationOutcome outcomes[]{
-        {Element::CARBON, 0, Predicted}, {Element::CARBON, {}, Unknown},
-        {Element::NITROGEN, {}, Ambiguous}, {Element::OXYGEN, {}, Unavailable},
+        {Element::CARBON, 0, Predicted, 0}, {Element::CARBON, {}, Unknown, 0},
+        {Element::NITROGEN, {}, Ambiguous, 1}, {Element::OXYGEN, {}, Unavailable},
         {Element::SULFUR, {}, Unknown}, {Element::PHOSPHORUS, 0, Predicted},
         {Element::UNK, 0, Predicted}};
     const auto result = EvaluateClassification(outcomes);
@@ -24,6 +24,7 @@ TEST(ClassificationEvaluation, SeparatesOtherGroundTruthAndThreeAbstentionStatus
     EXPECT_EQ(result.ambiguous_count, 1u);
     EXPECT_EQ(result.unavailable_count, 1u);
     EXPECT_EQ(result.excluded_label_count, 1u);
+    EXPECT_EQ(result.closed_accuracy, .75);
     EXPECT_EQ(result.known_coverage, .25);
     EXPECT_EQ(result.known_effective_accuracy, .25);
     EXPECT_EQ(result.known_false_rejection, .25);

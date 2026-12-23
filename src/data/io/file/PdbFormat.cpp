@@ -16,7 +16,8 @@
 
 namespace rhbm_gem {
 
-PdbFormat::PdbFormat() : m_data_block{std::make_unique<ModelImportState>()} {
+PdbFormat::PdbFormat(std::istream * displacements, double sigma)
+    : m_displacements(displacements), m_sigma(sigma) {
 }
 
 PdbFormat::~PdbFormat() {
@@ -25,11 +26,15 @@ PdbFormat::~PdbFormat() {
 std::unique_ptr<ModelObject> PdbFormat::ReadModel(
     std::istream& stream, const std::string& source_name) {
     m_data_block = std::make_unique<ModelImportState>();
+    // PDB atom records carry no resolution. Keep the model's unknown value.
+    m_data_block->SetResolution("-1");
     if (!stream) {
         Logger::Log(LogLevel::Error, "Cannot read the file stream: " + source_name);
         throw std::runtime_error("PdbFormat::Read() failed: invalid input stream.");
     }
     LoadAtomSiteData(stream);
+    if (m_displacements && !(*m_displacements >> std::ws).eof())
+        throw std::runtime_error("Unexpected extra PDB displacement rows.");
     return m_data_block->TakeModelObject();
 }
 
@@ -88,6 +93,15 @@ void PdbFormat::ScanAtomEntry(char* line, bool is_special, int model_number) {
     atom_object->SetSequenceID(atom->sequence_id);
     atom_object->SetSerialID(atom->serial_id);
     atom_object->SetChainID(std::string(1, atom->chain_id));
+    if (m_displacements)
+    {
+        double dx, dy, dz;
+        if (!(*m_displacements >> dx >> dy >> dz))
+            throw std::runtime_error("Missing PDB displacement row.");
+        atom->position_x += m_sigma * dx;
+        atom->position_y += m_sigma * dy;
+        atom->position_z += m_sigma * dz;
+    }
     atom_object->SetPosition(atom->position_x, atom->position_y, atom->position_z);
     atom_object->SetOccupancy(atom->occupancy);
     atom_object->SetTemperature(atom->temperature);

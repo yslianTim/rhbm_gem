@@ -3,7 +3,6 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
-#include <set>
 #include <stdexcept>
 #include <tuple>
 
@@ -18,12 +17,19 @@ bool Better(const KnnNeighbor & lhs, const KnnNeighbor & rhs)
     return std::tie(lhs.squared_distance, lhs.sample_index) < std::tie(rhs.squared_distance, rhs.sample_index);
 }
 
+double FiniteSquare(double delta)
+{
+    const auto square = delta * delta;
+    if (!std::isfinite(square)) throw std::runtime_error("Classification squared coordinate gap overflow.");
+    return square;
+}
+
 } // namespace
 
-void AdjustKnnPriors(std::span<double> scores, std::span<const double> priors, double alpha)
+void AdjustKnnPriors(ClassValues & scores, const ClassValues & priors)
 {
     for (std::size_t i = 0; i < scores.size(); ++i)
-        scores[i] = scores[i] > 0. ? std::log(scores[i]) - alpha * std::log(priors[i]) :
+        scores[i] = scores[i] > 0. ? std::log(scores[i]) - kClassificationPriorAlpha * std::log(priors[i]) :
             -std::numeric_limits<double>::infinity();
     const double largest = *std::ranges::max_element(scores);
     double sum{};
@@ -31,61 +37,46 @@ void AdjustKnnPriors(std::span<double> scores, std::span<const double> priors, d
     for (auto & score : scores) score /= sum;
 }
 
-KnnClassifier KnnClassifier::Fit(std::span<const FeatureVector> features, std::span<const std::size_t> labels,
-    std::span<const std::size_t> indices, std::size_t dimensions, std::size_t classes)
+KnnClassifier::KnnClassifier(std::span<const FeatureVector> references)
 {
-    if (features.empty() || features.size() != labels.size() || labels.size() != indices.size() ||
-        dimensions == 0 || dimensions > std::tuple_size_v<FeatureVector> || classes < 2)
-        throw std::invalid_argument("Invalid KNN training dimensions.");
-    KnnClassifier model;
-    model.m_dimensions = dimensions;
-    model.m_classes = classes;
-    model.m_points.reserve(features.size());
-    model.m_min = model.m_max = features.front();
-    std::set<std::size_t> identities;
-    std::vector<bool> present(classes);
-    for (std::size_t row = 0; row < features.size(); ++row)
-    {
-        if (labels[row] >= classes || !identities.insert(indices[row]).second)
-            throw std::invalid_argument("Invalid KNN label or duplicate training identity.");
-        present[labels[row]] = true;
-        Point point{{}, indices[row], labels[row]};
-        for (std::size_t axis = 0; axis < dimensions; ++axis)
+    if (references.size() < kClassificationNeighbors)
+        throw std::invalid_argument("Insufficient KNN references.");
+    m_min = m_max = references.front();
+    for (const auto & point : references)
+        for (std::size_t axis = 0; axis < point.size(); ++axis)
         {
-            const auto value = features[row][axis];
+            const auto value = point[axis];
             if (!std::isfinite(value)) throw std::invalid_argument("Nonfinite KNN training coordinate.");
-            point.coordinates[axis] = value;
-            model.m_min[axis] = std::min(model.m_min[axis], value);
-            model.m_max[axis] = std::max(model.m_max[axis], value);
+            m_min[axis] = std::min(m_min[axis], value);
+            m_max[axis] = std::max(m_max[axis], value);
             if (std::abs(value) < 2 * kSmallCoordinateMagnitude)
-                model.m_small_coordinates[axis].push_back(value);
+                m_small_coordinates[axis].push_back(value);
         }
-        model.m_points.push_back(point);
-    }
-    if (std::ranges::find(present, false) != present.end())
-        throw std::invalid_argument("KNN training is missing a class.");
-    for (auto & values : model.m_small_coordinates)
+    for (auto & values : m_small_coordinates)
     {
         std::ranges::sort(values);
         values.erase(std::unique(values.begin(), values.end()), values.end());
     }
-    return model;
 }
 
-KnnNeighbors KnnClassifier::Nearest(const FeatureVector & query, std::size_t k) const
+KnnNeighbors KnnClassifier::Nearest(const FeatureVector & query, std::span<const FeatureVector> references,
+    std::span<const ClassificationReferenceIdentity> identities) const
 {
-    if (k == 0 || k > m_points.size()) return {{}, "k-out-of-range"};
+    if (references.size() != identities.size() || references.size() < kClassificationNeighbors)
+        throw std::invalid_argument("Invalid KNN reference population.");
     // Certify the distance bound for the complete training population. Near zero, binary64
     // spacing alone cannot prove that nonzero coordinate gaps square normally.
     double diagonal{};
-    for (std::size_t axis = 0; axis < m_dimensions; ++axis)
+    for (std::size_t axis = 0; axis < query.size(); ++axis)
     {
         const auto value = query[axis];
-        if (!std::isfinite(value)) return {{}, "nonfinite-query-coordinate"};
+        if (!std::isfinite(value))
+            throw std::runtime_error("Classification integrated search failed: nonfinite-query-coordinate");
         const auto farthest = std::max(std::abs(value - m_min[axis]), std::abs(value - m_max[axis]));
         const auto infinity = std::numeric_limits<double>::infinity();
         diagonal = std::nextafter(diagonal + std::nextafter(farthest * farthest, infinity), infinity);
-        if (!std::isfinite(diagonal)) return {{}, "squared-distance-bound-overflow"};
+        if (!std::isfinite(diagonal))
+            throw std::runtime_error("Classification integrated search failed: squared-distance-bound-overflow");
         if (std::abs(value) < kSmallCoordinateMagnitude)
         {
             const auto & values = m_small_coordinates[axis];
@@ -93,26 +84,37 @@ KnnNeighbors KnnClassifier::Nearest(const FeatureVector & query, std::size_t k) 
             const auto upper = lower != values.end() && *lower == value ? lower + 1 : lower;
             if ((lower != values.begin() && (value - *(lower - 1)) < kMinGap) ||
                 (upper != values.end() && (*upper - value) < kMinGap))
-                return {{}, "nonzero-coordinate-gap-squares-below-normal-range"};
+                throw std::runtime_error("Classification integrated search failed: nonzero-coordinate-gap-squares-below-normal-range");
         }
     }
 
     KnnNeighbors result;
+    result.minimum_squared.fill(std::numeric_limits<double>::infinity());
     auto & heap = result.rows;
-    heap.reserve(k);
-    for (const auto & point : m_points)
+    for (std::size_t row = 0; row < references.size(); ++row)
     {
-        double squared{};
-        for (std::size_t axis = 0; axis < m_dimensions; ++axis)
+#ifdef RHBM_GEM_TEST_INSTRUMENTATION
+        ++result.visited;
+#endif
+        const auto & point = references[row];
+        double prefix{};
+        for (std::size_t axis = 0; axis + 1 < query.size(); ++axis)
+            prefix += FiniteSquare(query[axis] - point[axis]);
+        // The original scalar voting tail can contract to FMA. Rejection rounds
+        // the final square separately, just like the LORO calibration distances.
+        const auto tail = query.back() - point.back();
+        const auto squared = prefix + FiniteSquare(tail);
+        if (!std::isfinite(squared)) throw std::runtime_error("Classification integrated distance overflow.");
+        const auto label = identities[row].label;
+        auto & minimum = result.minimum_squared.at(label);
+        minimum = std::min(minimum, squared);
+
+        // Validated model rows are ordered by source ID, then serial.
+        const KnnNeighbor candidate{prefix + tail * tail, row, label};
+        if (row < heap.size())
         {
-            const auto delta = query[axis] - point.coordinates[axis];
-            squared += delta * delta;
-        }
-        const KnnNeighbor candidate{squared, point.sample_index, point.label};
-        if (heap.size() < k)
-        {
-            heap.push_back(candidate);
-            std::push_heap(heap.begin(), heap.end(), Better);
+            heap[row] = candidate;
+            if (row + 1 == heap.size()) std::make_heap(heap.begin(), heap.end(), Better);
         }
         else if (Better(candidate, heap.front()))
         {
@@ -125,23 +127,12 @@ KnnNeighbors KnnClassifier::Nearest(const FeatureVector & query, std::size_t k) 
     return result;
 }
 
-KnnVote KnnClassifier::Vote(const KnnNeighbors & neighbors, std::size_t k) const
+ClassValues KnnNeighbors::Vote() const
 {
-    KnnVote result;
-    if (!neighbors.failure.empty() || k == 0 || k > neighbors.rows.size())
-    {
-        result.failure = neighbors.failure.empty() ? "k-out-of-range" : neighbors.failure;
-        return result;
-    }
-    std::vector<std::size_t> votes(m_classes);
-    for (std::size_t i = 0; i < k; ++i) ++votes.at(neighbors.rows[i].label);
-    const auto winner = std::ranges::max_element(votes);
-    result.predicted_class = static_cast<std::size_t>(winner - votes.begin());
-    result.tie = std::ranges::count(votes, *winner) > 1;
-    result.proportions.reserve(m_classes);
-    for (const auto count : votes)
-        result.proportions.push_back(static_cast<double>(count) / static_cast<double>(k));
-    return result;
+    ClassValues votes{};
+    for (const auto & neighbor : rows) ++votes[neighbor.label];
+    for (auto & vote : votes) vote /= kClassificationNeighbors;
+    return votes;
 }
 
 } // namespace rhbm_gem::core::classifier

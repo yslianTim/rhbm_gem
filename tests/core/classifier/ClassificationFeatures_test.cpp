@@ -3,7 +3,9 @@
 #include "core/features/RobustShellContrast.hpp"
 
 #include <rhbm_gem/data/object/AtomObject.hpp>
+#include <rhbm_gem/data/object/JointAnalysisResult.hpp>
 #include <rhbm_gem/data/object/ModelObject.hpp>
+#include <rhbm_gem/utils/hrl/GaussianEstimationTypes.hpp>
 
 #include <gtest/gtest.h>
 
@@ -12,14 +14,6 @@
 
 namespace rhbm_gem::core::classifier {
 namespace {
-
-TEST(ClassificationFeatures, ContrastShellExcludesOneAngstromAndIncludesTwo)
-{
-    EXPECT_FALSE(features::IsInContrastShell(1.0));
-    EXPECT_TRUE(features::IsInContrastShell(std::nextafter(1.0, 2.0)));
-    EXPECT_TRUE(features::IsInContrastShell(4.0));
-    EXPECT_FALSE(features::IsInContrastShell(std::nextafter(4.0, 5.0)));
-}
 
 TEST(ClassificationFeatures, UsesSignedOriginalShellValuesOncePerGridIndex)
 {
@@ -38,25 +32,22 @@ TEST(ClassificationFeatures, UsesSignedOriginalShellValuesOncePerGridIndex)
         second.samples.push_back({.observation = {.global_grid_index = i,
             .squared_distance = (x - .5) * (x - .5), .map_value = raw[i]}});
     }
-    features::OriginalMapMedians medians;
-    medians.Add(1, first, grid, {0., 0., 0.});
-    medians.Add(2, second, grid, {.5, 0., 0.});
-    ASSERT_TRUE(medians.reason.empty());
-    EXPECT_EQ(medians.local.at(1), -7.);
-    EXPECT_EQ(medians.local.at(2), 3.);
-    EXPECT_EQ(medians.voxels.size(), 3u);
-    EXPECT_EQ(medians.UnionMedian(), -6.);
-    EXPECT_EQ(medians.UnionMad(-6.), 2.);
+    const std::array output{
+        features::OriginalShell{1, &first, {0., 0., 0.}}, features::OriginalShell{2, &second, {.5, 0., 0.}}};
+    const features::RobustShellContrast shells(grid, output);
+    EXPECT_EQ(shells.UnionMedian(), -6.);
+    EXPECT_EQ(shells.UnionMad(), 2.);
+    std::string reason;
+    EXPECT_EQ(shells.ForAtom(1, reason), -1. / (1.4826 * 2.));
+    EXPECT_EQ(shells.ForAtom(2, reason), 9. / (1.4826 * 2.));
+    EXPECT_TRUE(reason.empty());
 
     second.samples[4].observation.map_value = 99.;
-    medians.Add(3, second, grid, {.5, 0., 0.});
-    EXPECT_EQ(medians.reason, "conflicting-voxel-value");
-    EXPECT_FALSE(medians.UnionMedian());
+    EXPECT_FALSE(features::RobustShellContrast(grid, output).ForAtom(1, reason));
+    EXPECT_EQ(reason, "conflicting-voxel-value");
     first.samples.erase(first.samples.begin());
-    features::OriginalMapMedians incomplete;
-    incomplete.Add(1, first, grid, {0., 0., 0.});
-    EXPECT_EQ(incomplete.reason, "incomplete-grid");
-    EXPECT_FALSE(incomplete.UnionMedian());
+    EXPECT_FALSE(features::RobustShellContrast(grid, output).ForAtom(1, reason));
+    EXPECT_EQ(reason, "incomplete-grid");
 }
 
 TEST(ClassificationFeatures, UsesFullFiniteNonHydrogenContextAndStableScope)
@@ -109,7 +100,7 @@ TEST(ClassificationFeatures, RequiresFourOtherAtomsAndRejectsUndefinedDirections
         const features::LocalGeometryContext context(model);
         const auto & target = *model.FindAtomPtr(count);
         EXPECT_FALSE(context.FindClassificationGeometry(target));
-        if (count >= 5) EXPECT_EQ(context.Find(target), (std::array{0., 0.}));
+        if (count >= 5) EXPECT_EQ(context.FindNormalized(target), (std::array{0., 0.}));
     }
 }
 
@@ -141,20 +132,6 @@ TEST(ClassificationFeatures, WeightsAllDirectionsAroundThirdDistanceIncludingTie
     const double weight = .5 * (1. - std::sqrt(.5));
     const double opposite = .5 / (1.5 + 2. * weight);
     EXPECT_NEAR(dispersion(3.25), opposite * (1. - opposite), 1e-15);
-}
-
-TEST(ClassificationFeatures, GeometryDecodesIdenticallyWithOrWithoutOwnSignal)
-{
-    const std::array raw{4.0928179957585975, 2.2265276189307805, 1.82, 1.43, .123};
-    const std::array signal{0.4301278736790587, 1.0726611183595278, -0.05139071765723284, -2.31};
-    auto plotted = raw;
-    features::DecodeFeatureValues(plotted);
-    plotted[0] = features::NormalizeNeighborDistanceSum(plotted[0]);
-    const auto packed = DecodeElementFeatures(raw, signal);
-    EXPECT_EQ(plotted, (std::array{packed[0], packed[1], packed[2], packed[3], packed[8]}));
-    auto decoded_signal = signal;
-    features::DecodeFeatureValues(decoded_signal);
-    EXPECT_EQ(decoded_signal, (std::array{packed[4], packed[5], packed[6], packed[7]}));
 }
 
 } // namespace

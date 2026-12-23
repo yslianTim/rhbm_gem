@@ -74,12 +74,13 @@ void BindPathCliField(
     auto & option{
         *command.add_option_function<std::string>(
             field.cli_flags,
-            [request, member = field.member](const std::string & value)
+            [request, field](const std::string & value)
             {
                 if constexpr (std::is_same_v<Request, ElementPredictionRequest>)
-                    if (member == &ElementPredictionRequest::element_model_file && value.empty())
-                        throw CLI::ValidationError("--element-model-file", "Expected a nonempty model file path.");
-                request->*member = std::filesystem::path{ value };
+                    if (value.empty() && (field.member == &ElementPredictionRequest::element_model_file ||
+                        field.member == &ElementPredictionRequest::model_file_path || field.member == &ElementPredictionRequest::map_file_path))
+                        throw CLI::ValidationError(field.cli_flags, "Expected a nonempty file path.");
+                request->*(field.member) = std::filesystem::path{ value };
             },
             field.help)
     };

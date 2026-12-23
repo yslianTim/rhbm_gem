@@ -81,6 +81,7 @@ set(CORE_COMMAND_TEST_SOURCES
     core/command/CommandRunnerLifecycle_test.cpp
     core/command/CommandValidationHelpers_test.cpp
     core/command/ElementPredictionCommand_test.cpp
+    core/command/CoordinateSensitivity_test.cpp
     core/command/CommandScenarios_test.cpp
     core/command/MapSimulation_test.cpp
 )
@@ -458,6 +459,16 @@ if(DEFINED Python_EXECUTABLE AND NOT Python_EXECUTABLE STREQUAL "")
     set_tests_properties(joint_workflow_cli_smoke_test
         PROPERTIES LABELS "core;domain:integration;intent:command;joint:workflow" TIMEOUT 300
         ENVIRONMENT "OMP_NUM_THREADS=1")
+    add_test(NAME element_sensitivity_test
+        COMMAND ${Python_EXECUTABLE} -B ${PROJECT_SOURCE_DIR}/tests/integration/element_sensitivity_test.py)
+    set_tests_properties(element_sensitivity_test PROPERTIES
+        LABELS "core;domain:integration;intent:algorithm" SKIP_RETURN_CODE 77 TIMEOUT 120)
+    add_test(NAME element_sensitivity_cli_smoke_test
+        COMMAND ${Python_EXECUTABLE} -B ${PROJECT_SOURCE_DIR}/tests/integration/element_sensitivity_cli_smoke.py
+            $<TARGET_FILE:rhbm_gem_cli>)
+    set_tests_properties(element_sensitivity_cli_smoke_test PROPERTIES
+        LABELS "core;domain:integration;intent:command" SKIP_RETURN_CODE 77 TIMEOUT 300
+        ENVIRONMENT "OMP_NUM_THREADS=1;OMP_THREAD_LIMIT=4")
     add_test(NAME element_model_training_cli_smoke_test
         COMMAND ${Python_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tests/integration/element_model_training_cli_smoke.py
             $<TARGET_FILE:rhbm_gem_cli>)

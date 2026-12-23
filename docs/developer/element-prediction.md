@@ -6,6 +6,8 @@
 
 Eligible accepted Output and Buffer points supply the own-signal medians. GroupingStage group estimates are outside this contract. Prediction targets are the requested stored non-hydrogen Output serials.
 
+The compile-time `kElementFeatures` table in [ClassificationFeatures.hpp](../../src/core/classifier/ClassificationFeatures.hpp) maps stable IDs 0–8 to names and typed source fields. Training, inference, model layout checks, feature warnings and metadata use this order. Decode with Boost.JSON `imprecise` before normalizing the first distance sum. Format 13 stores each metric scale as binary64 one.
+
 | Position | Feature | Definition |
 |---|---|---|
 | 1 | Normalized Neighbor Distance Sum | Sum of distances to other atoms within 2 Å, divided by 2 Å after frozen decimal decoding. |
@@ -41,13 +43,13 @@ The sums cover unordered pairs `j < k`. All neighbors inside `d₃ + 0.5 Å` con
 
 For experimental map fitting, JCE uses a common Gaussian and charge-kernel model for every non-hydrogen atom. The fitting objective has no non-hydrogen element-specific amplitude, width or charge priors or scattering-factor model. Non-hydrogen membership defines the estimation population, and atomic coordinates are structural inputs. The resulting Local Geometry Features can reflect chemical geometry imposed during structure refinement. `map_simulation` can use element-dependent physical models when generating a map. That is a separate operation from JCE fitting. Known element labels are used for supervised reference training, calibration and optional post-inference evaluation. Query features use non-hydrogen membership, coordinates, accepted point estimates and original map observations.
 
-`ElementClassifier` runs an exact nine-dimensional search over the entire reference population. It keeps the 15 lowest squared Euclidean distances, weighting all standardized features equally. Equal distances are resolved by source ID and then atom serial.
+`ElementClassifier` visits all references once per complete query, 94,045 visits with the bundled model. Each row updates its class minimum before the search tests admission to the nearest 15. This keeps class distances exact even when a class has no votes. The search weights all nine standardized features equally. Equal distances are resolved by source ID and then atom serial.
 
 Each neighbor casts one vote. `AdjustKnnPriors` divides each class vote proportion by the square root of its frozen empirical prior and normalizes the three scores to sum to one. The highest adjusted score determines the candidate. Ties in adjusted scores follow C, N, O order.
 
 ## Rejection and score contracts
 
-The bundled model uses **Integrated Class-conditional Pooled Empirical Quantile Rejection**. For each CNO class, its Integrated nonconformity is the minimum squared Euclidean distance over the complete same-class reference population in the frozen nine-dimensional coordinate space. This search is independent of the 15 voting neighbors.
+The bundled model uses **Integrated Class-conditional Pooled Empirical Quantile Rejection**. For each CNO class, its Integrated nonconformity is the minimum squared Euclidean distance over the complete same-class reference population in the frozen nine-dimensional coordinate space. For example, querying the bundled reference 22FX / 3 with itself included gives 15 C votes. The closest N ranks 50th and passes its cutoff, so the compatible set contains both C and N.
 
 During training, each reconstruction supplies its own run-local signal medians. A single Robust MAD scaler fitted on all references defines the coordinates used for calibration and prediction. Leave-one-reconstruction-out (LORO) calibration scores each training atom once. For atom \(i\) of class \(y_i\) from reconstruction \(g_i\), the score is \(\min_{j:y_j=y_i,\,g_j\ne g_i} \sum_{k=1}^{9}(z_{ik}-z_{jk})^2\). The trainer partitions the frozen coordinates by reconstruction and class for an exact scan. Inference restores all references.
 
@@ -82,3 +84,82 @@ Copy the [training manifest](../../resources/models/element_prediction_training.
 Output metadata format 4 records model and CSV integrity, cutoffs, provenance, count and timing data. The integrated neighbor search time is recorded in `seconds.integrated_search_worker_sum`. The `classifier` object identifies the feature groups as `normalized-distance-sum-neighbor-means-and-weighted-angular-cosine-dispersion`, `integrated-jce-own-signal` and `original-grid-v3`. The `joint_population` object records `original_map_union_median_1_2a` and the unscaled `original_map_union_mad_1_2a`. The final two features are `robust_shell_contrast_1_2a` and `weighted_angular_cosine_dispersion`. The classifier records `angular_weight_center` as `third-nearest-distance` and `angular_transition_width_angstrom` as 1. The `classifier.feature_names` array lists the nine feature identifiers in the order above. The top-level `feature_contract` field identifies the serialized contract of the fitted model.
 
 8DQV and 7UUR are Huc hydrogenase reconstructions. 9EVX is Photosystem II. Both families are absent from training. Repeated comparisons on these validation inputs and 9KAY limit generalization claims.
+
+For performance comparisons, use `seconds.inference_wall`, elapsed process time and peak memory. The shared scan contributes once to `integrated_search_worker_sum`. Only the rejection decision contributes to `rejection_worker_sum`. These sums include concurrent work. Compare per-atom CSV bytes and scientific metadata first, then run at least five paired Release measurements after warm-up for both target subsets and the full reconstruction at one and four workers.
+
+## Coordinate sensitivity
+
+The [command](../user/command/element_prediction.md#coordinate-sensitivity) uses the stored prediction once at σ = 0. Before any refit, verify the original structure and map digests, grid dimensions, origin, spacing, normalization, Output identities and selected labels. A usable baseline must match the production BCD v3 policy with a 1,000-sweep limit. Only `potential_analysis` persists new Joint results. Sensitivity fits run in memory and leave SQLite read-only.
+
+One loaded format 13 classifier supplies the same references, scaling, priors, K = 15 and rejection cutoffs for every run. Evaluation compares the baseline with training sources once. Consistent Joint run identity or matching structure and map digests allow a serial intersection. A shared map alone signals shared observations. A shared structure digest or normalized PDB ID also warrants a warning. Missing or contradictory evidence can leave independence uncertain. These checks affect reporting only.
+
+### Paired coordinates
+
+For seeds 188–192, draw one binary64 matrix with `Generator(PCG64([seed, int(source_sha256, 16)])).standard_normal((N, 3))`. The source digest covers the entire original atomic file. The vector digest covers the raw little-endian binary64 values in C order. For each integer step 1–10, use `original + (step / 100) * matrix`. The standard deviation σ applies independently to each Cartesian axis, giving a theoretical three-dimensional RMS displacement of √3 σ.
+
+Use original row order and finite coordinates, excluding H, D and T. For single-block `.cif`, `.mmcif` and `.mcif`, sample before merging alternate conformers, including unselected chains and eligible heteroatoms. Round-trip the edited `_atom_site` rows at 17 significant digits. For PDB, apply displacements in double precision during ATOM/HETATM import. The [optional helper test](../../tests/integration/element_sensitivity_test.py) fixes the five reference vector digests.
+
+The full Output selection stays fixed. Each run recomputes Q-scores, neighborhoods, Buffer and Halo membership, grid observations, JCE parameters, Output + Buffer medians and the full Output shell union. `PrepareClassificationFeatures`, `ElementClassifier::Predict` and `EvaluateClassificationByChain` process the requested targets. The helper renders the C++ summary directly.
+
+### Statistics and failure handling
+
+| Metric | Per-run definition |
+|---|---|
+| `kea` | Correctly accepted CNO predictions divided by valid CNO labels. |
+| `closed_accuracy` | Correct candidates before rejection divided by valid CNO labels. Missing candidates receive no credit. |
+| `n_recall` | Correctly accepted N predictions divided by valid N labels. |
+| `kea_loss_pp` | 100 × (baseline KEA − run KEA), with both KEAs on the 0–1 scale. |
+| `other_unknown_recall` | Unknown decisions among valid Other labels divided by all valid Other labels. |
+| `false_acceptance` | Accepted CNO predictions among valid Other labels divided by all valid Other labels. |
+
+Initialization failure (2), nonconvergence (3) and unavailable downstream reconstruction (4) leave a run record and allow the next fit. Code 4 is numerically qualified and unavailable for classification. Input changes, identity mismatches and I/O errors abort publication.
+
+Each σ has two scopes and three chain strata. `conditional` includes usable runs only. `end_to_end` includes every scheduled run, assigning Unavailable to all targets on a failed run. Both scopes keep individual Unavailable predictions and use the fixed valid labels of each stratum. Compute each rate and paired loss per seed, then report the mean, sample SD (divisor n − 1) and valid n. Zero denominators give missing rates. SD is blank at n < 2. If a level has no usable runs, the conditional curve breaks there.
+
+For each scope, R is the trapezoidal integral of the 11 All-target mean KEA values divided by 0.10 Å. A missing point leaves R undefined. These paired seeds characterize variation for the selected reconstruction. They cannot estimate uncertainty across protein families.
+
+The runs CSV uses an empty seed for the baseline. Each available record includes the SHA-256 of that run's per-atom prediction CSV. Only the baseline CSV is published. The summary CSV keys rows by `sigma`, `scope` and `chain`, followed by `planned`, `qualified`, `available` and the metric columns ending in `_mean`, `_sd` and `_n`. Sensitivity metadata format 1 links the baseline through `baseline_csv_sha256`, records `vectors` and `packages`, and stores the per-level `availability` and both `R` values.
+
+The command stages all outputs together and checks destination identities before computation and again before publication. It backs up existing files and publishes metadata last. Renames can be rolled back on an exception. A power loss can still leave a partially published set, so the command refuses to reuse an existing pending directory.
+
+## 9KAY release check
+
+Use the [reference Python environment](build-and-configuration.md#optional-coordinate-sensitivity) and the following file SHA-256 digests.
+
+| Input | SHA-256 |
+|---|---|
+| `9KAY.cif` | `aa74acbdf36fd3f0a04cce2ee0e51431ae8197423fc0b96c6d2c02d3b351d2ee` |
+| `emd_62216_rawmap.map` | `a46b0f4ff8f5dde9f70e4875ac9dbc3764385e3fb573e49a85c93f99a900109b` |
+| `element_prediction_v14.json` | `82879f241c3aeb183f52b5d666b68a3536620298dce614eb29759d58d4e44eef` |
+
+In a fresh directory containing the structure and map, generate the baseline and `results/9KAY_element_prediction_sensitivity.png` with
+
+```sh
+export OMP_THREAD_LIMIT=4
+RHBM-GEM potential_analysis -a 9KAY.cif -m emd_62216_rawmap.map \
+    --select-chain A -d joint.sqlite -k 9KAY -j 4
+RHBM-GEM element_prediction -d joint.sqlite -k 9KAY \
+    --coordinate-sensitivity -a 9KAY.cif -m emd_62216_rawmap.map -o results -j 4
+```
+
+The reference run perturbs 30,168 rows and scores label chain A (auth Aa), with 789 C, 229 N, 233 O and 6 S. The CNO denominator is 1,251. All 51 runs were usable and their per-atom prediction digests matched the historical v14 records. Both scopes yielded R ≈ 0.920631495.
+
+The table gives the single baseline and the five-seed means from the full run. The historical records provide the KEA curve and prediction digests. The other columns come from the new run, with independent checks against the original classifier at baseline and at σ = 0.01 and 0.10 Å for seed 188.
+
+| σ (Å) | KEA (%) | Closed-set accuracy (%) | N recall (%) | KEA loss (pp) |
+|---:|---:|---:|---:|---:|
+| 0.00 | 97.122302 | 97.841727 | 94.323144 | 0.000000 |
+| 0.01 | 96.754596 | 97.458034 | 93.886463 | 0.367706 |
+| 0.02 | 96.003197 | 96.770584 | 92.139738 | 1.119105 |
+| 0.03 | 95.411671 | 96.163070 | 90.829694 | 1.710631 |
+| 0.04 | 94.308553 | 94.996003 | 88.733624 | 2.813749 |
+| 0.05 | 93.045564 | 93.860911 | 85.065502 | 4.076739 |
+| 0.06 | 91.318945 | 92.358114 | 80.436681 | 5.803357 |
+| 0.07 | 89.848122 | 91.031175 | 76.157205 | 7.274181 |
+| 0.08 | 88.169464 | 89.944045 | 73.013100 | 8.952838 |
+| 0.09 | 85.467626 | 88.473221 | 67.685590 | 11.654676 |
+| 0.10 | 83.485212 | 87.705835 | 65.414847 | 13.637090 |
+
+From the repository root, run `python3 tests/integration/validate_sensitivity_9kay.py <output-dir>` with the absolute path to `results`. The [release validator](../../tests/integration/validate_sensitivity_9kay.py) checks the [reference fingerprints](../../tests/fixtures/element_prediction/9kay_v14.json), all 51 prediction digests, the 66 summary records and both values of R.
+
+![Coordinate sensitivity of the v14 classifier on 9KAY chain A](element-prediction-knn-sensitivity.png)

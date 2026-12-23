@@ -481,6 +481,8 @@ Object Units()
         {"geometry","angstrom"},{"A","fit-map-unit*angstrom^3"},{"tau","angstrom"},
         {"C","fit-map-unit*angstrom"}};
 }
+} // namespace
+
 Object Metadata(const JointAnalysisMetadata & m)
 {
     j::value normalization=nullptr,software=nullptr,solver=nullptr;
@@ -513,6 +515,7 @@ Object Metadata(const JointAnalysisMetadata & m)
         {"map_sha256",OptionalText(m.map_sha256)},{"software",std::move(software)},
         {"solver",std::move(solver)},{"units",Units()}};
 }
+namespace {
 JointAnalysisMetadata ReadMetadata(const Object & m)
 {
     JointAnalysisMetadata out;

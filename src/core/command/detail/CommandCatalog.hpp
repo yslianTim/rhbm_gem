@@ -208,7 +208,13 @@ struct RequestFieldCatalog<ElementPredictionRequest>
             RequestField{"evaluate_labels", "--evaluate-labels", "Evaluate C, N, O and Other against stored labels",
                 &Self::evaluate_labels},
             RequestField{"element_model_file", "--element-model-file", "Custom fitted element model JSON",
-                &Self::element_model_file});
+                &Self::element_model_file},
+            RequestField{"coordinate_sensitivity", "--coordinate-sensitivity",
+                "Evaluate labels and run 50 additional JCE fits on perturbed coordinates", &Self::coordinate_sensitivity},
+            RequestField{"model_file_path", "-a,--model", "Original atomic model override for coordinate sensitivity",
+                &Self::model_file_path},
+            RequestField{"map_file_path", "-m,--map", "Original map override for coordinate sensitivity",
+                &Self::map_file_path});
     }
 };
 

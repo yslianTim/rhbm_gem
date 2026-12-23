@@ -9,6 +9,10 @@ RHBM-GEM element_prediction -d joint.sqlite -k example \
 
 The default target scope is all stored non-hydrogen Output atoms. Pass `--atom-ids FILE` to select targets by canonical atom serial, one per line. Geometry uses the full finite non-hydrogen model. Own-signal normalization uses the accepted Output and Buffer points from the Joint Component Estimator (JCE). Pass `--element-model-file FILE` to load a custom format 13 artifact. [Training command](element_model_training.md)
 
+Ordinary prediction and `--evaluate-labels` alone use the saved snapshot. Neither requires the original files or plotting packages. To test how coordinate noise affects accuracy, see [Coordinate sensitivity](#coordinate-sensitivity).
+
+## Features
+
 The model uses nine features in the order shown below. Four distances and one angular dispersion describe local geometry. Three features describe the atom's own JCE signal, and one measures shell contrast in the original map.
 
 | Feature group | Feature | Definition |
@@ -48,13 +52,54 @@ The own-signal magnitude is the Gaussian integral plus the absolute signed charg
 
 `--evaluate-labels` prints per-element support, recall, precision, one-vs-rest balanced accuracy and one-vs-rest accuracy for All atoms, Main-chain and Side-chain. Main-chain uses `AtomObject::IsMainChainAtom()` for each output target, including recognized protein and nucleic-acid backbone spots. Side-chain contains the remaining output targets, including unrecognized spots. Waters, ligands and ions follow the same predicate. Undefined rates appear as `N/A`.
 
-The Other row groups valid non-hydrogen ground-truth elements outside CNO. An Unknown result on an Other atom counts as a true positive. Known Effective Accuracy uses all CNO targets, including abstentions. The summary reports coverage, rejection rates, exclusions, Ambiguous and Unavailable counts, and S Unknown Recall when sulfur is present. Evaluation reads labels and chain membership after prediction.
+The Other row groups valid non-hydrogen ground-truth elements outside CNO. An Unknown result on an Other atom counts as a true positive. Known Effective Accuracy uses all CNO targets, including abstentions. Closed-set accuracy scores the candidate before rejection against the same denominator. The summary reports coverage, rejection rates, exclusions, Ambiguous and Unavailable counts, and S Unknown Recall when sulfur is present. Evaluation reads labels and chain membership after prediction.
+
+Evaluation warns when a training source shares the reconstruction, density map or structure, or when provenance leaves independence uncertain. The log and metadata report overlapping target serials only for reconstructions that can be aligned. These warnings leave the predictions unchanged.
+
+## Coordinate sensitivity
+
+Add `--coordinate-sensitivity` to evaluate labels and run **50 additional JCE fits**. Install the optional packages in the environment of `python3` on your `PATH` (`python` on Windows). The command runs the installed helper automatically and renders the plot without a display or ROOT.
+
+```sh
+python3 -m pip install numpy gemmi matplotlib
+RHBM-GEM element_prediction -d joint.sqlite -k example \
+    --coordinate-sensitivity -o results -j 4
+```
+
+The command uses the original structure and map paths saved in the Joint metadata. If either file moved or its path cannot be resolved, supply the original bytes with `-a/--model` and/or `-m/--map`. Both options require sensitivity mode. You can also supply a custom classifier JSON through `--element-model-file`. The same classifier is used for all 51 predictions.
+
+```sh
+RHBM-GEM element_prediction -d joint.sqlite -k example \
+    --coordinate-sensitivity -a inputs/model.cif -m inputs/original.map \
+    --element-model-file fitted/custom_element_model.json -o results -j 4
+```
+
+Use a baseline with a usable Joint fit and downstream reconstruction under BCD v3 (1,000 sweeps maximum). Rebuild older baselines with [potential_analysis](potential_analysis.md) before analyzing sensitivity. The command checks source SHA-256 digests and requires at least one valid non-hydrogen label among the selected targets. It excludes the same missing labels throughout. Passing `--evaluate-labels` as well evaluates the baseline once.
+
+The saved prediction is the single σ = 0 baseline. Five paired seeds are used at each per-axis standard deviation from 0.01 to 0.10 Å in 0.01 Å steps. Each fit uses at most four workers. The map stays fixed while all eligible coordinates move, including atoms outside the selected chains. `--atom-ids` limits reporting and evaluation only. Each run rebuilds neighbors, JCE estimates, signal normalization and the full Output shell union.
+
+The plot shows All targets. The solid line and band show the mean among usable runs and one sample standard deviation. A dashed line shows the end-to-end mean wherever the two curves differ. An unusable run counts every selected labeled target as Unavailable in the end-to-end calculation. An unavailable atom within a usable run stays in both denominators. For example, four usable runs at 90% accuracy and one failed fit give 90% conditional accuracy and 72% end-to-end accuracy.
+
+KEA loss is baseline Known Effective Accuracy minus the run's accuracy, in percentage points. Negative loss means improvement. No N labels gives `N/A` for N recall. With only Other labels, the plot marks the missing CNO denominators and shows Unknown recall and false acceptance for Other. The [statistical definitions](../../developer/element-prediction.md#coordinate-sensitivity) also cover the two normalized areas under the KEA curves.
 
 ## Outputs
 
 The command writes `<model-key>_element_prediction.csv` and `<model-key>_element_prediction_metadata.json`. The CSV includes the atom serial, chain, residue and atom name, the original candidate, the final element when predicted, the status, and the compatible class set. A comma-separated set is CSV-quoted and follows C, N, O order. Nonconformity, compatibility, vote proportions and prior-adjusted scores are present for Integrated rows. Compatibility values describe distance relative to the fitted cutoffs.
 
-The JSON sidecar uses output metadata format 4. It records model and input identity, the rejection policy and calibration provenance, class and status totals, timings, and the CSV SHA-256. In `classifier`, `geometry` is `normalized-distance-sum-neighbor-means-and-weighted-angular-cosine-dispersion`, `signal` is `integrated-jce-own-signal`, `map_signal` is `original-grid-v3`, and `feature_names` lists the machine-readable feature identifiers in the table order. The `joint_population` object records `original_map_union_median_1_2a` and the unscaled `original_map_union_mad_1_2a`. The final two features are `robust_shell_contrast_1_2a` and `weighted_angular_cosine_dispersion`. The classifier records `angular_weight_center` as `third-nearest-distance` and `angular_transition_width_angstrom` as 1. Output publication verifies paths and stages both files before replacement.
+The JSON sidecar uses output metadata format 4. It records model and input identity, the rejection policy and calibration provenance, class and status totals, timings, and the CSV SHA-256. In `classifier`, `geometry` is `normalized-distance-sum-neighbor-means-and-weighted-angular-cosine-dispersion`, `signal` is `integrated-jce-own-signal`, `map_signal` is `original-grid-v3`, and `feature_names` lists the machine-readable feature identifiers in the table order. The `joint_population` object records `original_map_union_median_1_2a` and the unscaled `original_map_union_mad_1_2a`. The final two features are `robust_shell_contrast_1_2a` and `weighted_angular_cosine_dispersion`. The classifier records `angular_weight_center` as `third-nearest-distance` and `angular_transition_width_angstrom` as 1.
+
+Sensitivity adds four files to the same `<model-key>_element_prediction` prefix.
+
+| Suffix | Contents |
+|---|---|
+| `_sensitivity.png` | Four panels and available run counts for each σ. |
+| `_sensitivity_runs.csv` | 51 records with σ, seed, fit status, failure details, elapsed time, sweeps, counts and rates. |
+| `_sensitivity_summary.csv` | 66 records covering 11 σ levels, conditional and end-to-end results, and All, Main-chain and Side-chain. Each metric has a mean, sample SD and valid count. |
+| `_sensitivity_metadata.json` | Format 1 with baseline CSV and source fingerprints, classifier, solver, vector digests, package versions, warnings, availability, curve summaries and output digests. |
+
+The ordinary sidecar's `map_bytes_reread=false` describes snapshot prediction. The separate sensitivity report records the map verification. A later ordinary prediction keeps previous sensitivity files. Compare the baseline CSV digest and source fingerprints before reusing them.
+
+All destinations must be distinct from the inputs and each other, including hard links. Output symlinks are refused. The command stages the complete set beside the destinations and publishes metadata last. If interrupted, check any reported `.pending` directory for recovery files before retrying.
 
 ## C++ and Python
 
@@ -70,3 +115,5 @@ request.evaluate_labels = True
 request.output_dir = "results"
 result = rg.RunCommand(request)
 ```
+
+To request sensitivity, set `request.coordinate_sensitivity = True` before calling `RunCommand`. The optional source overrides are `model_file_path` and `map_file_path`. Use `element_model_file` for a custom classifier.

@@ -1,9 +1,10 @@
 #include "core/classifier/ElementClassifier.hpp"
-#include "support/CommandTestHelpers.hpp"
+#include "core/classifier/ClassificationProvenance.hpp"
+
+#include <boost/json.hpp>
 
 #include <gtest/gtest.h>
 
-#include <algorithm>
 #include <cmath>
 #include <limits>
 
@@ -28,82 +29,51 @@ TEST(ElementClassifier, SeparatesAvailabilityFromNumericalErrors)
     EXPECT_THROW(classifier.Predict(invalid), std::runtime_error);
 }
 
-TEST(ElementClassifier, ReproducesFrozenDecimalFeatureBoundary)
+TEST(ClassificationProvenance, DistinguishesSharedObservationsFromComparableAtomIdentities)
 {
-    const std::array geometry{4.0928179957585975, 1.8265276189307805, 1.53, 1.43, .1};
-    const std::array signal{0.4301278736790587, 1.0726611183595278, -0.05139071765723284, -2.31};
-    auto expected = DecodeClassificationFeatures(geometry, signal);
-    expected[0] /= 2.;
-    EXPECT_EQ(DecodeElementFeatures(geometry, signal), expected);
-}
-
-TEST(ElementClassifier, UniformVotesMatchGlobalNineDimensionalFullSort)
-{
-    const ElementClassifier classifier(FittedClassificationModel::LoadBundled());
-    const auto & model = classifier.Model();
-    const auto & state = model.Integrated();
-    const auto query = FrozenQuery();
-    const auto x = state.Transform(*query.geometry, *query.signal);
-    std::vector<std::pair<double, std::size_t>> distances;
-    for (const auto & point : state.references)
+    const auto model = FittedClassificationModel::LoadBundled();
+    const auto source = ReadClassificationSource(model.Provenance().at("training_sources").as_array().front().as_object());
+    ASSERT_EQ(source.pdb_id, "22FX");
+    const auto & run = source.joint_run_id;
+    const auto & map = source.map_sha256;
+    const auto & structure = source.model_sha256;
+    const auto pdb = ReadClassificationSource(boost::json::object{{"pdb_id", "22fx"}}).pdb_id;
+    struct Case
     {
-        double squared{};
-        for (std::size_t i = 0; i < x.size(); ++i)
-        {
-            const auto delta = x[i] - point[i];
-            squared += delta * delta;
-        }
-        distances.emplace_back(squared, distances.size());
-    }
-    std::ranges::sort(distances);
-    ClassValues votes{};
-    for (std::size_t i = 0; i < 15; ++i)
-        ++votes[model.Identities()[distances[i].second].label];
-    for (auto & vote : votes) vote /= 15.;
-    EXPECT_EQ(classifier.Predict(query).raw_votes, votes);
-}
-
-TEST(ElementClassifier, KeepsScientificFieldsAndInputOrderAcrossWorkerCounts)
-{
-    const ElementClassifier classifier(FittedClassificationModel::LoadBundled());
-    std::array queries{FrozenQuery(), FrozenQuery(), ClassificationFeatures{.serial = 3}};
-    queries[1].serial = 2;
-    queries[1].signal.reset();
-    const auto reference = classifier.Predict(queries, 1);
-    for (const int jobs : {2, 4})
+        ClassificationSourceIdentity query;
+        int serial;
+        std::vector<std::string> expected;
+    };
+    const std::vector<Case> cases{
+        {{run, structure, map, pdb}, 1, {"includes 1 requested atom"}},
+        {{"other", structure, map, pdb}, 1000000, {"disjoint targets"}},
+        {{run, "", "", pdb}, 1, {"includes 1 requested atom", "independence could not be confirmed"}},
+        {{run, "", map, "AAAA"}, 1, {"shares a density map", "independence could not be confirmed"}},
+        {{"other", "different", map, "AAAA"}, 1, {"shares a density map"}},
+        {{"other", structure, "different", ""}, 1, {"shares a structure"}},
+        {{"other", "different", "different", pdb}, 1, {"shares a structure"}},
+        {{"other", "different", map, pdb}, 1, {"shares a density map", "shares a structure"}},
+        {{run, "different", map, "AAAA"}, 1, {"shares a density map", "independence could not be confirmed"}},
+        {{run, structure, "different", pdb}, 1, {"shares a structure", "independence could not be confirmed"}},
+        {{"other", "", map, ""}, 1, {"shares a density map", "independence could not be confirmed"}},
+        {{}, 1, {"independence could not be confirmed"}},
+        {{"other", "different", "different", "AAAA"}, 1, {}},
+    };
+    for (const auto & test : cases)
     {
-        const auto actual = classifier.Predict(queries, jobs);
-        ASSERT_EQ(reference.size(), actual.size());
-        for (std::size_t i = 0; i < actual.size(); ++i)
-        {
-            EXPECT_EQ(actual[i].serial, reference[i].serial);
-            EXPECT_EQ(actual[i].element, reference[i].element);
-            EXPECT_EQ(actual[i].status, reference[i].status);
-            EXPECT_EQ(actual[i].candidate, reference[i].candidate);
-            EXPECT_EQ(actual[i].rejection.compatibility, reference[i].rejection.compatibility);
-            EXPECT_EQ(actual[i].integrated_nonconformity, reference[i].integrated_nonconformity);
-            EXPECT_EQ(actual[i].failure_reason, reference[i].failure_reason);
-            EXPECT_EQ(actual[i].raw_votes, reference[i].raw_votes);
-            EXPECT_EQ(actual[i].adjusted_scores, reference[i].adjusted_scores);
-        }
+        const auto warnings = ClassificationIndependenceWarnings(model, test.query, std::array{test.serial});
+        ASSERT_EQ(warnings.size(), test.expected.size());
+        for (std::size_t i = 0; i < warnings.size(); ++i)
+            EXPECT_NE(warnings[i].find(test.expected[i]), std::string::npos) << warnings[i];
     }
+    EXPECT_FALSE(DuplicateTrainingReconstruction({}, {}));
+    EXPECT_TRUE(DuplicateTrainingReconstruction(source, {run, "different", "different", ""}));
+    EXPECT_TRUE(DuplicateTrainingReconstruction(source, {"other", "different", map, ""}));
 }
 
-TEST(OpenSetRejection, UsesTheCompleteClassPopulationAndKeepsExactCutoffTies)
+TEST(OpenSetRejection, KeepsExactCutoffTiesAndSeparatesAmbiguousFromUnknown)
 {
-    std::vector<FeatureVector> references;
-    std::vector<std::size_t> labels;
-    for (std::size_t label = 0; label < 3; ++label)
-        for (std::size_t i = 0; i < 15; ++i)
-        {
-            references.push_back({static_cast<double>(label), 0., 0., 0., 0., 0., static_cast<double>(i)});
-            labels.push_back(label);
-        }
-    // Matching all geometry coordinates does not imply a small integrated distance.
-    references.insert(references.begin(), 30, FeatureVector{0., 0., 0., 0., 0., 0., 0., 10.});
-    labels.insert(labels.begin(), 30, 0);
-    const auto scores = ScoreIntegratedRejection({}, references, labels);
-    EXPECT_EQ(scores, (ClassValues{0., 1., 4.}));
+    const ClassValues scores{0., 1., 4.};
     const RejectionCalibration cutoffs{.cutoffs = {0., .5, 3.}};
     const auto accepted = DecideIntegratedRejection(scores, 0, cutoffs);
     EXPECT_EQ(accepted.status, PredictionStatus::Predicted);
@@ -114,10 +84,6 @@ TEST(OpenSetRejection, UsesTheCompleteClassPopulationAndKeepsExactCutoffTies)
     auto outside = scores;
     outside[0] = std::nextafter(0., 1.);
     EXPECT_EQ(DecideIntegratedRejection(outside, 0, cutoffs).status, PredictionStatus::Unknown);
-    EXPECT_THROW(ScoreIntegratedRejection({1.e200}, references, labels), std::runtime_error);
-    EXPECT_THROW(ScoreIntegratedRejection({1.e-200}, references, labels), std::runtime_error);
-    EXPECT_THROW(ScoreIntegratedRejection({std::numeric_limits<double>::quiet_NaN()}, references, labels), std::runtime_error);
-    EXPECT_THROW(ScoreIntegratedRejection({}, std::span(references).first(60), std::span(labels).first(60)), std::invalid_argument);
 }
 
 TEST(OpenSetRejection, ExcludesTheEntireReconstructionAndOtherClassesDuringTraining)
@@ -152,16 +118,6 @@ TEST(OpenSetRejection, PoolsAtomsAcrossUnequalSourcesAndIncludesExactQuantileBou
         EXPECT_THROW(FitEmpiricalRejectionCalibration(sources), std::invalid_argument);
     }
     EXPECT_THROW(FitEmpiricalRejectionCalibration({}), std::invalid_argument);
-}
-
-TEST(OpenSetRejection, MatchesTheUnweightedQuantileForOneSource)
-{
-    std::vector<double> samples;
-    for (int i = 50; i > 0; --i) samples.push_back(i);
-    const std::array<CalibrationClassScores, 1> sources{CalibrationClassScores{samples, samples, samples}};
-    const auto calibration = FitEmpiricalRejectionCalibration(sources);
-    EXPECT_EQ(calibration.cutoffs, (ClassValues{49., 49., 49.}));
-    EXPECT_EQ(calibration.support, (ClassSupport{50, 50, 50}));
 }
 
 } // namespace

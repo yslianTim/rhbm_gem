@@ -1,5 +1,6 @@
 #include "detail/CommandRunner.hpp"
 #include "detail/PotentialAnalysisDiagnostics.hpp"
+#include "detail/PotentialAnalysis.hpp"
 #include "core/estimator/PotentialFittingWorkflow.hpp"
 #include "core/estimator/joint_component/WidthCalibration.hpp"
 #include "utils/domain/FileFingerprint.hpp"
@@ -169,103 +170,92 @@ void NormalizeAndValidateRequest(
     }
 }
 
+} // namespace
+
+namespace command_internal {
+
+std::unique_ptr<MapObject> LoadPotentialMap(JointAnalysisMetadata & metadata)
+{
+    auto map = ReadMap(metadata.map_path);
+    if (!map || FileSha256(metadata.map_path) != metadata.map_sha256)
+        throw std::runtime_error("Map SHA-256 changed while preparing Joint input.");
+    JointMapNormalization normalization{!metadata.simulation, false, 1};
+    if (!metadata.simulation)
+    {
+        const auto divisor = map->MapValueArrayNormalization();
+        normalization.applied = divisor.has_value();
+        normalization.divisor = divisor.value_or(1);
+    }
+    metadata.grid_size = map->GetGridSize();
+    metadata.grid_spacing = map->GetGridSpacing();
+    metadata.origin = map->GetOrigin();
+    metadata.map_normalization = normalization;
+    return map;
+}
+
+CommandOutcome PotentialOutcome(const JointAnalysisResult & fit)
+{
+    if (!fit.initialization.valid) return CommandOutcome::JointInitializationFailed;
+    if (!IsQualifiedJointAnalysisResult(fit)) return CommandOutcome::JointNotConverged;
+    if (HasUnavailableJointContributorReconstruction(fit)) return CommandOutcome::JointDownstreamUnavailable;
+    return CommandOutcome::JointQualified;
+}
+
+CommandOutcome FitPotentialModel(ModelObject & model, MapObject & map, JointAnalysisMetadata metadata,
+    int jobs, bool quiet)
+{
+    const auto [reference_height, reference_offset] = GetReferenceGaussianParameters(map);
+    for (const auto & atom : model.GetAtomList())
+        atom->SetStandardQScore(std::numeric_limits<double>::quiet_NaN());
+    double selected_score_sum{};
+    for (auto * atom : model.GetSelectedAtoms())
+    {
+        const auto score = CalculateQScoreForAtom(*atom, map, model, reference_height, reference_offset);
+        atom->SetStandardQScore(score);
+        selected_score_sum += score;
+    }
+    model.SetStandardAverageQScore(selected_score_sum / static_cast<double>(model.GetSelectedAtomCount()));
+    model.SetReferenceHeight(reference_height);
+    model.SetReferenceOffset(reference_offset);
+
+    if (!quiet) Logger::Log(LogLevel::Info, BuildAtomCountingSummary(model));
+    FitOptions options;
+    options.joint_initialization_thread_size = jobs;
+    options.quiet_mode = quiet;
+    RunPotentialFittingWorkflow(map, model, options);
+    if (!quiet) Logger::Log(LogLevel::Info, BuildAtomGroupingSummary(model));
+
+    const auto & fit = *model.GetAnalysisView().GetJointResult();
+    metadata.software = fit.metadata.software;
+    metadata.solver = fit.metadata.solver;
+    const auto outcome = PotentialOutcome(fit);
+    model.EditAnalysis().UpdateJointMetadata(std::move(metadata));
+    return outcome;
+}
+
+} // namespace command_internal
+
+namespace {
+
 bool ExecutePreparedRequest(
     const PotentialAnalysisRequest & request,
     PreparedPotentialAnalysisInputs inputs,
     CommandOutcome & outcome)
 {
-    JointAnalysisMetadata metadata{ std::move(inputs.metadata) };
-    auto model_object{ std::move(inputs.model_object) };
-    std::unique_ptr<MapObject> map_object;
-    try
-    {
-        map_object = ReadMap(request.map_file_path);
-        if (FileSha256(request.model_file_path)!=*metadata.model_sha256 ||
-            FileSha256(request.map_file_path)!=*metadata.map_sha256)
-            throw std::runtime_error("Model/map file changed while preparing joint input.");
-    }
-    catch (const std::exception & e)
-    {
-        Logger::Log(LogLevel::Error, "PotentialAnalysisCommand : " + std::string(e.what()));
-        return false;
-    }
-    if (model_object == nullptr || map_object == nullptr)
-    {
-        Logger::Log(LogLevel::Error,
-            "PotentialAnalysisCommand : model/map object missing after load.");
-        return false;
-    }
-    if (request.simulation_flag)
-    {
-        model_object->ApplySimulationMetadata(request.simulated_map_resolution);
-    }
-    JointMapNormalization normalization{!request.simulation_flag,false,1};
-    if (!request.simulation_flag)
-    {
-        const auto divisor=map_object->MapValueArrayNormalization();
-        normalization.applied=divisor.has_value();
-        normalization.divisor=divisor.value_or(1);
-    }
-
-    try
-    {
-        const auto [reference_height, reference_offset]{
-            GetReferenceGaussianParameters(*map_object)
-        };
-        for (const auto & atom : model_object->GetAtomList())
-        {
-            atom->SetStandardQScore(std::numeric_limits<double>::quiet_NaN());
-        }
-        double selected_score_sum{};
-        for (auto * atom : model_object->GetSelectedAtoms())
-        {
-            const auto score{ CalculateQScoreForAtom(
-                *atom, *map_object, *model_object, reference_height, reference_offset) };
-            atom->SetStandardQScore(score);
-            selected_score_sum += score;
-        }
-        model_object->SetStandardAverageQScore(
-            selected_score_sum / static_cast<double>(model_object->GetSelectedAtomCount()));
-        model_object->SetReferenceHeight(reference_height);
-        model_object->SetReferenceOffset(reference_offset);
-    }
-    catch (const std::exception & e)
-    {
-        Logger::Log(LogLevel::Error,
-            "PotentialAnalysisCommand : reference Gaussian/Q-score calculation failed: "
-                + std::string(e.what()));
-        return false;
-    }
-
-    Logger::Log(LogLevel::Info, BuildAtomCountingSummary(*model_object));
-
-    FitOptions options;
-    options.joint_initialization_thread_size = request.job_count;
-    try
-    {
-        RunPotentialFittingWorkflow(*map_object, *model_object, options);
-    }
-    catch (const std::exception & e)
-    {
-        Logger::Log(LogLevel::Error,
-            "PotentialAnalysisCommand : potential fitting failed: " + std::string(e.what()));
-        return false;
-    }
-
-    Logger::Log(LogLevel::Info, BuildAtomGroupingSummary(*model_object));
-    {
-        const auto & fit=*model_object->GetAnalysisView().GetJointResult();
-        metadata.model_path=request.model_file_path.string(); metadata.map_path=request.map_file_path.string();
-        metadata.grid_size=map_object->GetGridSize(); metadata.grid_spacing=map_object->GetGridSpacing();
-        metadata.origin=map_object->GetOrigin(); metadata.simulation=request.simulation_flag;
-        metadata.map_normalization=normalization;
-        metadata.software=fit.metadata.software;
-        metadata.solver=fit.metadata.solver;
-        model_object->EditAnalysis().UpdateJointMetadata(std::move(metadata));
-    }
+    auto model_object = std::move(inputs.model_object);
+    auto & metadata = inputs.metadata;
+    metadata.model_path = request.model_file_path.string();
+    metadata.map_path = request.map_file_path.string();
+    metadata.simulation = request.simulation_flag;
+    auto map_object = command_internal::LoadPotentialMap(metadata);
+    if (FileSha256(request.model_file_path) != metadata.model_sha256)
+        throw std::runtime_error("Model SHA-256 changed while preparing Joint input.");
+    if (request.simulation_flag) model_object->ApplySimulationMetadata(request.simulated_map_resolution);
+    const auto fit_outcome = command_internal::FitPotentialModel(*model_object, *map_object, std::move(metadata), request.job_count, false);
 
     DataRepository repository{ request.database_path };
     repository.SaveModel(*model_object, request.saved_key_tag);
+    outcome = fit_outcome;
     const auto & fit=*model_object->GetAnalysisView().GetJointResult();
     std::size_t available=0;
     for (const auto & component:fit.components)
@@ -280,28 +270,24 @@ bool ExecutePreparedRequest(
         ", runtime_convergence="+std::string(joint_result_io::StatusText(fit.runtime_convergence))+
         ", target_runtime_convergence="+std::string(joint_result_io::StatusText(fit.target_runtime_convergence)));
     if (!fit.initialization.valid) Logger::Log(LogLevel::Warning,"Joint initialization unavailable: "+fit.initialization.reason);
-    if (!fit.initialization.valid)
+    if (outcome == CommandOutcome::JointInitializationFailed)
     {
-        outcome = CommandOutcome::JointInitializationFailed;
         Logger::Log(LogLevel::Warning,"Joint initialization failed; diagnostic result was saved (CLI exit 2).");
     }
-    else if (!IsQualifiedJointAnalysisResult(fit))
+    else if (outcome == CommandOutcome::JointNotConverged)
     {
-        outcome = CommandOutcome::JointNotConverged;
         Logger::Log(LogLevel::Warning,"Joint fitting did not converge; diagnostic result was saved (CLI exit 3).");
         const auto advice=detail::BuildLowPassAdvice(fit);
         if (!advice.empty()) Logger::Log(LogLevel::Warning, advice);
     }
-    else if (HasUnavailableJointContributorReconstruction(fit))
+    else if (outcome == CommandOutcome::JointDownstreamUnavailable)
     {
-        outcome = CommandOutcome::JointDownstreamUnavailable;
         Logger::Log(LogLevel::Warning,
             "Joint fitting qualified but contributor reconstruction was unavailable; "
             "diagnostic result was saved (CLI exit 4).");
     }
     else
     {
-        outcome = CommandOutcome::JointQualified;
         Logger::Log(LogLevel::Info,"Joint fitting qualified.");
     }
     model_object->EditAnalysis().ClearTransientFitStates();

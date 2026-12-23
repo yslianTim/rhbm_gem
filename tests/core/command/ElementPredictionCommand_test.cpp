@@ -99,12 +99,6 @@ TEST(ElementPredictionCommand, RejectsOutOfScopeAndPreservesResultsOnPublication
     SaveClassificationFixture(request.database_path, request.model_key_tag);
     const auto csv = sandbox.path() / "..%2Fquery_element_prediction.csv";
     const auto metadata = sandbox.path() / "..%2Fquery_element_prediction_metadata.json";
-    const auto previous_csv = sandbox.path() / "..%2Fquery_atom_classification.csv";
-    const auto previous_metadata = sandbox.path() / "..%2Fquery_atom_classification_metadata.json";
-    std::ofstream(previous_csv) << "previous predictions\n";
-    std::ofstream(previous_metadata) << "previous metadata\n";
-    const auto previous_csv_digest = FileSha256(previous_csv);
-    const auto previous_metadata_digest = FileSha256(previous_metadata);
     std::ofstream(request.atom_ids_path) << "99\n";
     EXPECT_FALSE(RunCommand(request).succeeded);
     EXPECT_FALSE(fs::exists(csv));
@@ -119,8 +113,32 @@ TEST(ElementPredictionCommand, RejectsOutOfScopeAndPreservesResultsOnPublication
     EXPECT_FALSE(RunCommand(request).succeeded);
     EXPECT_EQ(FileSha256(csv), digest);
     EXPECT_TRUE(fs::is_directory(metadata));
-    EXPECT_EQ(FileSha256(previous_csv), previous_csv_digest);
-    EXPECT_EQ(FileSha256(previous_metadata), previous_metadata_digest);
+}
+
+TEST(ElementPredictionCommand, ProtectsSerialInventoryAndOtherOutputFromAliases)
+{
+    const command_test::ScopedTempDir sandbox("prediction_aliases");
+    ElementPredictionRequest request;
+    request.database_path = sandbox.path() / "input.sqlite";
+    request.model_key_tag = "query";
+    request.output_dir = sandbox.path();
+    SaveClassificationFixture(request.database_path, request.model_key_tag);
+    for (const bool hard_link : {false, true})
+        for (const auto suffix : {".csv", "_metadata.json"})
+        {
+            const auto csv = sandbox.path() / "query_element_prediction.csv";
+            const auto metadata = sandbox.path() / "query_element_prediction_metadata.json";
+            const auto path = sandbox.path() / (std::string("query_element_prediction") + suffix);
+            std::ofstream(csv) << "1\n";
+            std::ofstream(metadata) << "2\n";
+            request.atom_ids_path = hard_link ? sandbox.path() / "ids.txt" : path;
+            if (hard_link) fs::create_hard_link(path, request.atom_ids_path);
+            const auto csv_hash = FileSha256(csv), metadata_hash = FileSha256(metadata);
+            EXPECT_FALSE(RunCommand(request).succeeded);
+            EXPECT_EQ(FileSha256(csv), csv_hash);
+            EXPECT_EQ(FileSha256(metadata), metadata_hash);
+            if (hard_link) fs::remove(request.atom_ids_path);
+        }
 }
 
 } // namespace

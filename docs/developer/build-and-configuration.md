@@ -10,6 +10,33 @@ The fitted model for [element prediction](element-prediction.md) is copied to
 `<build-dir>/share/RHBM_GEM/models/` and installed under
 `<prefix>/<CMAKE_INSTALL_DATADIR>/RHBM_GEM/models/`. Element prediction works with or without ROOT.
 
+## Optional coordinate sensitivity
+
+CMake copies the private `element_sensitivity.py` helper into
+`<build-dir>/share/RHBM_GEM/` and installs it under
+`<prefix>/<CMAKE_INSTALL_DATADIR>/RHBM_GEM/`. Keep the executable, libraries
+and data tree together when moving an installation. The command locates the
+helper from the installation and can run outside the source tree.
+
+Only `element_prediction --coordinate-sensitivity` needs the helper's Python
+packages. It invokes `python3` (`python` on Windows) on `PATH` even when
+`BUILD_PYTHON_BINDINGS=OFF`. In a Python 3.11 environment, reproduce the
+reference coordinate generation and headless Agg rendering with
+
+```sh
+python3 -m pip install numpy==2.4.6 gemmi==0.7.5 matplotlib==3.11.2
+python3 -B tests/integration/element_sensitivity_test.py
+```
+
+The test checks all five reference vector digests without the 9KAY files.
+It also checks mmCIF row identity, PDB displacements and chart data. CTest
+skips this optional test if the configured interpreter lacks those packages.
+For release validation, use the same Python environment on `PATH` and for
+`Python_EXECUTABLE`. Build with at most four jobs and run the tests serially
+with `OMP_THREAD_LIMIT=4 ctest --test-dir build --parallel 1 --output-on-failure`.
+Run the [full 9KAY check](element-prediction.md#9kay-release-check) separately
+from a relocated Release installation.
+
 ## Dependency Strategy
 
 This project requires CMake 3.24 or newer and uses C++20 with GNU extensions enabled by default. A single dependency-provider switch controls third-party resolution:

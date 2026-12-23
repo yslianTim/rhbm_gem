@@ -144,6 +144,9 @@ struct ElementPredictionRequest : public CommandRequestBase
     std::filesystem::path atom_ids_path{};
     bool evaluate_labels{false};
     std::filesystem::path element_model_file{};
+    bool coordinate_sensitivity{false};
+    std::filesystem::path model_file_path{};
+    std::filesystem::path map_file_path{};
 };
 
 struct ElementModelTrainingRequest : public CommandRequestBase

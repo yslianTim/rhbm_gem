@@ -6,7 +6,6 @@
 #include <boost/json.hpp>
 
 #include <algorithm>
-#include <map>
 #include <set>
 
 namespace rhbm_gem::core::classifier {
@@ -30,6 +29,11 @@ bool Matches(const std::string & left, const std::string & right)
     return !left.empty() && left == right;
 }
 
+bool Conflicts(const std::string & left, const std::string & right)
+{
+    return !left.empty() && !right.empty() && left != right;
+}
+
 } // namespace
 
 ClassificationSourceIdentity ReadClassificationSource(const ModelObject & model, std::string_view joint_run_id)
@@ -51,61 +55,54 @@ ClassificationSourceIdentity ReadClassificationSource(const boost::json::object 
         CanonicalPdbId(ReadText(source, "pdb_id"))};
 }
 
-bool SameClassificationReconstruction(const ClassificationSourceIdentity & left, const ClassificationSourceIdentity & right)
+bool DuplicateTrainingReconstruction(const ClassificationSourceIdentity & left, const ClassificationSourceIdentity & right)
 {
-    return Matches(left.joint_run_id, right.joint_run_id) ||
-        (Matches(left.model_sha256, right.model_sha256) && Matches(left.map_sha256, right.map_sha256));
+    return Matches(left.joint_run_id, right.joint_run_id) || Matches(left.map_sha256, right.map_sha256);
 }
 
 std::vector<std::string> ClassificationIndependenceWarnings(const FittedClassificationModel & model,
     const ClassificationSourceIdentity & query, std::span<const int> query_serials)
 {
-    std::map<std::string, ClassificationSourceIdentity> sources;
-    const auto * provenance = model.Provenance().if_contains("training_sources");
-    if (provenance && provenance->is_array())
-        for (const auto & entry : provenance->as_array())
-            if (const auto * source = entry.if_object())
-                sources.try_emplace(ReadText(*source, "source_id"), ReadClassificationSource(*source));
-
     const std::set<int> targets(query_serials.begin(), query_serials.end());
-    std::set<std::string_view> reference_sources;
-    for (const auto & identity : model.Identities()) reference_sources.insert(identity.accession);
     std::vector<std::string> warnings;
-    bool missing_provenance{};
-    for (const auto id : reference_sources)
+    bool uncertain{};
+    for (const auto & entry : model.Provenance().at("training_sources").as_array())
     {
-        const auto it = sources.find(std::string(id));
-        if (it == sources.end())
+        const auto & record = entry.as_object();
+        const auto id = ReadText(record, "source_id");
+        const auto source = ReadClassificationSource(record);
+        const bool run = Matches(source.joint_run_id, query.joint_run_id);
+        const bool map = Matches(source.map_sha256, query.map_sha256);
+        const bool structure = Matches(source.model_sha256, query.model_sha256);
+        const bool conflict = (run && (Conflicts(source.map_sha256, query.map_sha256) ||
+            Conflicts(source.model_sha256, query.model_sha256))) ||
+            ((run || structure) && Conflicts(source.pdb_id, query.pdb_id));
+
+        // A shared observation alone does not establish a correspondence between serials.
+        if (!conflict && (run || (structure && map)))
         {
-            missing_provenance = true;
-            continue;
-        }
-        const auto & source = it->second;
-        if (SameClassificationReconstruction(source, query))
-        {
-            const auto overlap = std::ranges::count_if(model.Identities(), [&](const auto & reference) {
-                return reference.accession == id && targets.contains(reference.serial);
+            const auto references = std::ranges::equal_range(model.Identities(), id, {},
+                &ClassificationReferenceIdentity::accession);
+            const auto overlap = std::ranges::count_if(references, [&](const auto & reference) {
+                return targets.contains(reference.serial);
             });
             if (overlap)
                 warnings.push_back("Training-set evaluation includes " + std::to_string(overlap) +
-                    " requested atoms from training source " + it->first + ".");
+                    (overlap == 1 ? " requested atom" : " requested atoms") + " from training source " + id + ".");
             else
-                warnings.push_back("Evaluation uses disjoint targets from training reconstruction " + it->first + ".");
+                warnings.push_back("Evaluation uses disjoint targets from training reconstruction " + id + ".");
+            continue;
         }
-        else if (Matches(source.pdb_id, query.pdb_id) || Matches(source.model_sha256, query.model_sha256))
-            warnings.push_back("Evaluation shares a structure with training source " + it->first +
+        if (map)
+            warnings.push_back("Evaluation shares a density map with training source " + id +
+                ". Shared observations may affect scores.");
+        if (structure || Matches(source.pdb_id, query.pdb_id))
+            warnings.push_back("Evaluation shares a structure with training source " + id +
                 ". Scores may reflect that relationship.");
-        else
-        {
-            const bool comparable_structure = (!source.pdb_id.empty() && !query.pdb_id.empty()) ||
-                (!source.model_sha256.empty() && !query.model_sha256.empty());
-            const bool comparable_reconstruction = (!source.joint_run_id.empty() && !query.joint_run_id.empty()) ||
-                (!source.model_sha256.empty() && !query.model_sha256.empty() &&
-                    !source.map_sha256.empty() && !query.map_sha256.empty());
-            missing_provenance |= !comparable_structure || !comparable_reconstruction;
-        }
+        uncertain |= conflict || source.model_sha256.empty() || query.model_sha256.empty() ||
+            source.map_sha256.empty() || query.map_sha256.empty();
     }
-    if (missing_provenance)
+    if (uncertain)
         warnings.emplace_back("Training and evaluation independence could not be confirmed from the available provenance.");
     return warnings;
 }

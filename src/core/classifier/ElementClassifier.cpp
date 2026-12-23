@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <chrono>
 #include <exception>
-#include <numeric>
+#include <stdexcept>
 
 namespace rhbm_gem::core::classifier {
 namespace {
@@ -12,16 +12,9 @@ using Clock = std::chrono::steady_clock;
 
 } // namespace
 
-ElementClassifier::ElementClassifier(FittedClassificationModel model) : m_model(std::move(model))
-{
-    const auto identities = m_model.Identities();
-    std::vector<std::size_t> order(identities.size());
-    std::iota(order.begin(), order.end(), 0u);
-    m_labels.reserve(identities.size());
-    for (const auto & identity : identities) m_labels.push_back(identity.label);
-    m_integrated_knn = KnnClassifier::Fit(m_model.Integrated().references, m_labels, order, m_model.Integrated().dimensions,
-        kClassificationClasses.size());
-}
+ElementClassifier::ElementClassifier(FittedClassificationModel model) :
+    m_model(std::move(model)), m_integrated_knn(m_model.Integrated().references)
+{}
 
 ElementPrediction ElementClassifier::Predict(const ClassificationFeatures & features, ClassificationPredictionTimings * timing) const
 {
@@ -37,20 +30,16 @@ ElementPrediction ElementClassifier::Predict(const ClassificationFeatures & feat
     const auto transform_start = Clock::now();
     const auto coordinates = integrated.Transform(*features.geometry, *features.signal);
     const auto search_start = Clock::now();
-    const auto neighbors = m_integrated_knn.Nearest(coordinates, kClassificationNeighbors);
-    if (!neighbors.failure.empty())
-        throw std::runtime_error("Classification integrated search failed: " + neighbors.failure);
+    const auto neighbors = m_integrated_knn.Nearest(coordinates, integrated.references, m_model.Identities());
 
     const auto vote_start = Clock::now();
-    const auto votes = m_integrated_knn.Vote(neighbors, kClassificationNeighbors);
-    if (!votes.predicted_class) throw std::runtime_error("Classification voting failed: " + votes.failure);
-    std::ranges::copy(votes.proportions, result.raw_votes.begin());
+    result.raw_votes = neighbors.Vote();
     result.adjusted_scores = result.raw_votes;
-    AdjustKnnPriors(result.adjusted_scores, integrated.priors, kClassificationPriorAlpha);
+    AdjustKnnPriors(result.adjusted_scores, integrated.priors);
     result.candidate = static_cast<std::size_t>(std::ranges::max_element(result.adjusted_scores) - result.adjusted_scores.begin());
 
+    result.integrated_nonconformity = neighbors.minimum_squared;
     const auto rejection_start = Clock::now();
-    result.integrated_nonconformity = ScoreIntegratedRejection(coordinates, integrated.references, m_labels);
     result.rejection = DecideIntegratedRejection(result.integrated_nonconformity, *result.candidate,
         m_model.IntegratedCalibration());
     result.status = result.rejection.status;

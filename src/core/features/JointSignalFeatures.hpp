@@ -61,7 +61,6 @@ std::optional<double> SignalMedian(std::vector<double> values);
 AcceptedJointSignal ExtractAcceptedJointSignal(const JointAnalysisResult & joint);
 bool MatchesAcceptedOutputPoint(const LocalStageEstimate & stage, const AcceptedSignalPoint & point);
 IntegratedJointSignal IntegrateModelSignal(double amplitude, double width, double charge);
-IntegratedJointSignal IntegrateAcceptedJointSignal(const AcceptedSignalPoint & point);
 PreparedJointSignal PrepareJointSignalStatistics(const AcceptedJointSignal & run);
 NormalizedJointSignal NormalizeModelSignal(double width, const IntegratedJointSignal & response,
     const JointSignalStatistics & statistics);

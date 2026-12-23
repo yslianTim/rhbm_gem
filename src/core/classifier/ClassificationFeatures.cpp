@@ -90,25 +90,13 @@ features::AcceptedJointSignal PrepareJointSignal(const JointAnalysisResult & joi
 
 } // namespace
 
-FeatureVector DecodeClassificationFeatures(const features::ClassificationGeometry & geometry, std::span<const double> signal)
+FeatureVector DecodeElementFeatures(const features::ClassificationGeometry & geometry, const ClassificationSignal & signal)
 {
-    const auto dimensions = geometry.size() + signal.size();
-    if (dimensions != FeatureVector{}.size())
-        throw std::invalid_argument("Incorrect number of classification features.");
     FeatureVector packed{};
-    // Keep the signal columns between the four distances and angular dispersion.
-    const auto remaining = std::copy_n(geometry.begin(), kDistanceDimensions, packed.begin());
-    std::ranges::copy(signal, remaining);
-    packed.back() = geometry.back();
-    features::DecodeFeatureValues(std::span{packed}.first(dimensions));
+    for (const auto & field : kElementFeatures)
+        packed[field.id] = field.IsGeometry() ? geometry[field.SourceIndex()] : signal[field.SourceIndex()];
+    features::DecodeAndNormalizeFeatureValues(packed);
     return packed;
-}
-
-FeatureVector DecodeElementFeatures(const features::ClassificationGeometry & geometry, std::span<const double> signal)
-{
-    auto encoded = DecodeClassificationFeatures(geometry, signal);
-    encoded[0] = features::NormalizeNeighborDistanceSum(encoded[0]);
-    return encoded;
 }
 
 std::optional<std::size_t> ClassificationLabel(Element element)
@@ -169,26 +157,21 @@ PreparedClassificationFeatures PrepareClassificationFeatures(const ModelObject &
     prepared.accepted_buffer = statistics.accepted_buffer;
     prepared.lower_bound = statistics.lower_bound;
     prepared.upper_bound = statistics.upper_bound;
-    features::OriginalMapMedians medians;
+    features::RobustShellContrast shells;
     if (run.complete)
     {
         // Normalize over the entire Output, independent of labels and requested serials.
+        std::vector<features::OriginalShell> observations;
+        observations.reserve(output.size());
         for (const auto & [serial, atom] : output)
         {
             const auto & peeling = AtomLocalPotentialView::For(*atom).GetPostFitPeeling();
-            if (!peeling)
-            {
-                medians.reason = "missing-grid";
-                break;
-            }
-            medians.Add(serial, *peeling, joint->metadata, atom->GetPosition());
-            if (!medians.reason.empty()) break;
+            observations.push_back({serial, peeling ? &*peeling : nullptr, atom->GetPosition()});
         }
-        prepared.map_union_median = medians.UnionMedian();
-        if (prepared.map_union_median)
-            prepared.map_union_mad = medians.UnionMad(*prepared.map_union_median);
+        shells = features::RobustShellContrast(joint->metadata, observations);
+        prepared.map_union_median = shells.UnionMedian();
+        prepared.map_union_mad = shells.UnionMad();
     }
-    const double shell_scale = features::kShellMadFactor * prepared.map_union_mad.value_or(0.);
     const auto feature_start = Clock::now();
     for (auto & target : prepared.targets)
     {
@@ -199,21 +182,8 @@ PreparedClassificationFeatures PrepareClassificationFeatures(const ModelObject &
         if (!relative_magnitude.value || !relative_width.value || !fraction.value)
             target.signal_unavailable_reason = features::RatioStatusName(!relative_magnitude.value ? relative_magnitude.status :
                 !relative_width.value ? relative_width.status : fraction.status);
-        else if (!prepared.map_union_median)
-            target.signal_unavailable_reason = medians.reason.empty() ? "empty-output-shell" : medians.reason;
-        else if (!(shell_scale > 0.) || !std::isfinite(shell_scale))
-            target.signal_unavailable_reason = "invalid-output-mad";
-        else if (!medians.local.contains(target.serial))
-            target.signal_unavailable_reason = "empty-atom-shell";
-        else
-        {
-            const double delta = medians.local.at(target.serial) - *prepared.map_union_median;
-            const double contrast = delta / shell_scale;
-            if (!std::isfinite(contrast) || (contrast == 0. && delta != 0.))
-                target.signal_unavailable_reason = "unrepresentable-shell-contrast";
-            else
-                target.signal = {*relative_magnitude.value, *relative_width.value, *fraction.value, contrast};
-        }
+        else if (const auto contrast = shells.ForAtom(target.serial, target.signal_unavailable_reason))
+            target.signal = {*relative_magnitude.value, *relative_width.value, *fraction.value, *contrast};
     }
     prepared.geometry_seconds = std::chrono::duration<double>(joint_start - start).count();
     prepared.joint_statistics_seconds = std::chrono::duration<double>(feature_start - joint_start).count();

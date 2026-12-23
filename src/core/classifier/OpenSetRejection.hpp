@@ -34,8 +34,6 @@ struct RejectionDecision
     PredictionStatus status{PredictionStatus::Unknown};
 };
 
-ClassValues ScoreIntegratedRejection(const FeatureVector & query, std::span<const FeatureVector> references,
-    std::span<const std::size_t> labels);
 double ScoreTrainingNonconformity(const FeatureVector & query, std::span<const ReconstructionReferences> sources,
     std::size_t held_out, std::size_t label);
 RejectionCalibration FitEmpiricalRejectionCalibration(std::span<const CalibrationClassScores> sources);

@@ -33,7 +33,6 @@ constexpr std::array<std::string_view, 34> kAccessions{
     "7R5O", "7VD8", "8CPM", "8CPT", "8CPU", "8CPV", "8CPW", "8CPX", "8EMQ", "8EN7",
     "8F49", "8J5A", "8RI8", "8RQB", "8T4Q", "9HKI", "9IUY", "9JQC", "9JQD", "9SJR",
     "9SJS", "9SJU", "9SJV", "9WAL"};
-constexpr std::array<int, FeatureVector{}.size()> kLayout{0, 1, 2, 3, 4, 5, 6, 7, 8};
 constexpr char kModelFile[] = "element_prediction_v14.json";
 
 void Require(bool condition, std::string_view detail)
@@ -125,11 +124,11 @@ void ValidateCalibrationProvenance(const json::array & sources, std::span<const 
 json::object WriteState(const FittedClassificationState & state)
 {
     json::array layout, columns, metric, priors, references;
-    for (std::size_t i = 0; i < state.dimensions; ++i)
+    for (const auto & field : kElementFeatures)
     {
-        const auto & mad = state.mad[i];
-        layout.emplace_back(kLayout[i]);
-        metric.emplace_back(WriteBinary64(state.metric_scales[i]));
+        const auto & mad = state.mad[field.id];
+        layout.emplace_back(field.id);
+        metric.emplace_back(WriteBinary64(1.));
         columns.emplace_back(json::object{
             {"active", mad.active}, {"exponent", mad.exponent}, {"lower", WriteBinary64(mad.lower)},
             {"upper", WriteBinary64(mad.upper)}, {"half_gap", WriteBinary64(mad.half_gap)},
@@ -141,17 +140,18 @@ json::object WriteState(const FittedClassificationState & state)
     for (const auto & point : state.references)
     {
         json::array row;
-        row.reserve(state.dimensions);
-        for (std::size_t i = 0; i < state.dimensions; ++i) row.emplace_back(WriteBinary64(point[i]));
+        row.reserve(point.size());
+        for (const auto value : point) row.emplace_back(WriteBinary64(value));
         references.emplace_back(std::move(row));
     }
     return {{"active_layout_indices", std::move(layout)}, {"columns", std::move(columns)},
         {"metric_scales", std::move(metric)}, {"priors", std::move(priors)}, {"references", std::move(references)}};
 }
 
-FittedClassificationState ReadState(const json::object & state, std::size_t dimensions,
+FittedClassificationState ReadState(const json::object & state,
     const ClassificationClassCounts & counts, std::size_t reference_count)
 {
+    constexpr auto dimensions = kElementFeatures.size();
     const auto & columns = state.at("columns").as_array();
     const auto & layout = state.at("active_layout_indices").as_array();
     const auto & metric = state.at("metric_scales").as_array();
@@ -161,10 +161,10 @@ FittedClassificationState ReadState(const json::object & state, std::size_t dime
         priors.size() == counts.size() && rows.size() == reference_count,
         "incorrect fitted state dimensions");
     FittedClassificationState result;
-    result.dimensions = dimensions;
-    for (std::size_t i = 0; i < dimensions; ++i)
+    for (const auto & field : kElementFeatures)
     {
-        Require(layout[i].as_int64() == kLayout[i], "incompatible active layout");
+        const auto i = field.id;
+        Require(layout[i].as_int64() == static_cast<std::int64_t>(i), "incompatible active layout");
         const auto & source = columns[i].as_object();
         Require(source.size() == 8, "incorrect frozen MAD fields");
         auto & mad = result.mad[i];
@@ -183,8 +183,7 @@ FittedClassificationState ReadState(const json::object & state, std::size_t dime
             mad.multiplier == std::scalbn(1., -mad.exponent), "invalid frozen MAD state");
         Require(mad.active || (mad.exponent == 0 && mad.lower == mad.upper && mad.denominator == 1. &&
             !mad.zero_mad_fallback), "invalid inactive MAD state");
-        result.metric_scales[i] = ReadBinary64(metric[i]);
-        Require(result.metric_scales[i] == 1., "invalid packed metric scale");
+        Require(ReadBinary64(metric[i]) == 1., "invalid packed metric scale");
     }
     for (std::size_t i = 0; i < priors.size(); ++i)
     {
@@ -277,13 +276,11 @@ ClassificationClassCounts FittedClassificationModel::ValidateIdentities(
 }
 
 FeatureVector FittedClassificationState::Transform(const features::ClassificationGeometry & geometry,
-    std::span<const double> signal) const
+    const ClassificationSignal & signal) const
 {
-    if (geometry.size() + signal.size() != dimensions)
-        throw std::invalid_argument("Incorrect number of classification features.");
     auto packed = DecodeElementFeatures(geometry, signal);
-    for (std::size_t i = 0; i < geometry.size() + signal.size(); ++i)
-        packed[i] = features::TransformFrozenMadValue(packed[i], mad[i]);
+    for (const auto & field : kElementFeatures)
+        packed[field.id] = features::TransformFrozenMadValue(packed[field.id], mad[field.id]);
     return packed;
 }
 
@@ -294,29 +291,28 @@ FittedClassificationModel FittedClassificationModel::Load(const fs::path & path)
 
 void FittedClassificationModel::ValidateGeometryActivity() const
 {
-    Require(m_integrated.mad.back().active ||
-        std::ranges::any_of(std::span{m_integrated.mad}.first(kDistanceDimensions), &features::MadColumn::active),
-        "all local geometry features are inactive");
+    Require(std::ranges::any_of(kElementFeatures, [&](const auto & field) {
+        return field.IsGeometry() && m_integrated.mad[field.id].active;
+    }), "all local geometry features are inactive");
 }
 
 std::vector<std::string> FittedClassificationModel::FeatureActivityWarnings() const
 {
-    constexpr std::array<std::string_view, FeatureVector{}.size()> names{
-        "Normalized neighbor distance sum", "4-NN mean distance", "3-NN mean distance", "2-NN mean distance",
-        "Relative integrated magnitude",
-        "Relative width", "Signed integrated charge fraction", "Robust shell contrast (1-2 A)",
-        "Weighted angular cosine dispersion"};
     std::vector<std::string> warnings;
     std::string inactive;
-    for (std::size_t i = 0; i < m_integrated.dimensions; ++i)
+    bool active_signal = false;
+    for (const auto & field : kElementFeatures)
     {
-        if (m_integrated.mad[i].active) continue;
+        if (m_integrated.mad[field.id].active)
+        {
+            if (!field.IsGeometry()) active_signal = true;
+            continue;
+        }
         if (!inactive.empty()) inactive += ", ";
-        inactive += names[i];
+        inactive += field.display_name;
     }
     if (!inactive.empty()) warnings.push_back("Inactive features in integrated state: " + inactive + ".");
-    if (std::ranges::none_of(std::span{m_integrated.mad}.subspan(kDistanceDimensions, ClassificationSignal{}.size()),
-        &features::MadColumn::active))
+    if (!active_signal)
         warnings.emplace_back("All signal features are inactive, so integrated search uses geometry only.");
     return warnings;
 }
@@ -353,7 +349,7 @@ FittedClassificationModel FittedClassificationModel::Load(const fs::path & path,
     for (std::size_t i = 0; i < classes.size(); ++i)
         Require(classes[i].as_string() == kClassificationClasses[i], "invalid class order");
     const auto & config = artifact.at("configuration").as_object();
-    Require(config.size() == 10 && config.at("dimensions").as_int64() == kLayout.size() &&
+    Require(config.size() == 10 && config.at("dimensions").as_int64() == kElementFeatures.size() &&
         config.at("neighbors").as_int64() == kClassificationNeighbors &&
         ReadBinary64(config.at("prior_alpha")) == kClassificationPriorAlpha &&
         ReadBinary64(config.at("geometry_weight")) == 1. && ReadBinary64(config.at("signal_weight")) == 1. &&
@@ -373,7 +369,7 @@ FittedClassificationModel FittedClassificationModel::Load(const fs::path & path,
     Require(!bundled || (reference_count == kReferenceCount && model.m_class_counts == kClassCounts &&
         IsBundledInventory(model.m_identities)), "incorrect bundled reference source or class support");
     const auto & states = artifact.at("states").as_object();
-    model.m_integrated = ReadState(states.at("integrated").as_object(), kLayout.size(), model.m_class_counts, reference_count);
+    model.m_integrated = ReadState(states.at("integrated").as_object(), model.m_class_counts, reference_count);
     const auto * rejection = artifact.if_contains("rejection");
     Require(rejection && rejection->is_object(), "missing rejection calibration");
     const auto & calibration = rejection->as_object();
@@ -407,13 +403,18 @@ json::object FittedClassificationModel::RejectionMetadata() const
 
 FittedClassificationModel FittedClassificationModel::LoadBundled()
 {
+    return Load(BundledPath(), true);
+}
+
+fs::path FittedClassificationModel::BundledPath()
+{
     auto directory = ResourceOrigin();
     for (;;)
     {
         for (const fs::path location : {RHBM_GEM_CLASSIFICATION_MODEL_DIR, "share/RHBM_GEM/models"})
         {
             const auto candidate = directory / location / kModelFile;
-            if (fs::is_regular_file(candidate)) return Load(candidate, true);
+            if (fs::is_regular_file(candidate)) return candidate;
         }
         const auto parent = directory.parent_path();
         if (parent == directory) break;
@@ -433,7 +434,7 @@ void FittedClassificationModel::Save(const fs::path & path, const json::object &
         {"class_order", json::value_from(kClassificationClasses)}, {"numeric_encoding", "ieee754-binary64-hex-bits"},
         {"coordinate_contract", "standardized-unweighted"}, {"query_feature_encoding", "boost-json-imprecise-v1"},
         {"configuration", json::object{
-            {"neighbors", kClassificationNeighbors}, {"dimensions", kLayout.size()},
+            {"neighbors", kClassificationNeighbors}, {"dimensions", kElementFeatures.size()},
             {"prior_alpha", WriteBinary64(kClassificationPriorAlpha)}, {"geometry_weight", WriteBinary64(1.)},
             {"signal_weight", WriteBinary64(1.)},
             {"candidate_pool", "all-references"}, {"search", "exact-squared-distance"},

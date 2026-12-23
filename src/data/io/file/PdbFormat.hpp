@@ -92,6 +92,7 @@ class PdbFormat {
     };
 
     inline static std::unordered_map<std::string_view, PDB_HEADER> header_map{
+        {"END", PDB_HEADER::END},
         {"HEADER", PDB_HEADER::HEADER}, {"OBSLTE", PDB_HEADER::OBSLTE}, {"TITLE ", PDB_HEADER::TITLE}, {"SPLT  ", PDB_HEADER::SPLT}, {"CAVEAT", PDB_HEADER::CAVEAT}, {"COMPND", PDB_HEADER::COMPND}, {"SOURCE", PDB_HEADER::SOURCE}, {"KEYWDS", PDB_HEADER::KEYWDS}, {"EXPDTA", PDB_HEADER::EXPDTA}, {"NUMMDL", PDB_HEADER::NUMMDL}, {"MDLTYP", PDB_HEADER::MDLTYP}, {"AUTHOR", PDB_HEADER::AUTHOR}, {"REVDAT", PDB_HEADER::REVDAT}, {"SPRSDE", PDB_HEADER::SPRSDE}, {"JRNL  ", PDB_HEADER::JRNL}, {"REMARK", PDB_HEADER::REMARK}, {"DBREF ", PDB_HEADER::DBREF}, {"SEQADV", PDB_HEADER::SEQADV}, {"SEQRES", PDB_HEADER::SEQRES}, {"MODRES", PDB_HEADER::MODRES}, {"HET   ", PDB_HEADER::HET}, {"HETNAM", PDB_HEADER::HETNAM}, {"HETSYN", PDB_HEADER::HETSYN}, {"FORMUL", PDB_HEADER::FORMUL}, {"HELIX ", PDB_HEADER::HELIX}, {"SHEET ", PDB_HEADER::SHEET}, {"SSBOND", PDB_HEADER::SSBOND}, {"LINK  ", PDB_HEADER::LINK}, {"CISPEP", PDB_HEADER::CISPEP}, {"SITE  ", PDB_HEADER::SITE}, {"CRYST1", PDB_HEADER::CRYST1}, {"ORIGX1", PDB_HEADER::ORIGX1}, {"ORIGX2", PDB_HEADER::ORIGX2}, {"ORIGX3", PDB_HEADER::ORIGX3}, {"SCALE1", PDB_HEADER::SCALE1}, {"SCALE2", PDB_HEADER::SCALE2}, {"SCALE3", PDB_HEADER::SCALE3}, {"MTRIX1", PDB_HEADER::MTRIX1}, {"MTRIX2", PDB_HEADER::MTRIX2}, {"MTRIX3", PDB_HEADER::MTRIX3}, {"MODEL ", PDB_HEADER::MODEL}, {"ATOM  ", PDB_HEADER::ATOM}, {"HETATM", PDB_HEADER::HETATM}, {"ANISOU", PDB_HEADER::ANISOU}, {"TER   ", PDB_HEADER::TER}, {"ENDMDL", PDB_HEADER::ENDMDL}, {"CONECT", PDB_HEADER::CONECT}, {"MASTER", PDB_HEADER::MASTER}, {"END   ", PDB_HEADER::END}};
 
     struct AtomSite {
@@ -114,12 +115,14 @@ class PdbFormat {
     std::unique_ptr<ModelImportState> m_data_block;
 
   public:
-    PdbFormat();
+    explicit PdbFormat(std::istream * displacements = nullptr, double sigma = 0.);
     ~PdbFormat();
     std::unique_ptr<ModelObject> ReadModel(std::istream& stream, const std::string& source_name);
     void WriteModel(const ModelObject& model_object, std::ostream& stream, int par);
 
   private:
+    std::istream * m_displacements;
+    double m_sigma;
     void LoadAtomSiteData(std::istream& stream);
     void ScanAtomEntry(char* line, bool is_special, int model_number);
     PDB_HEADER MapToHeaderType(const std::string& name) const;

@@ -22,14 +22,15 @@ ClassificationEvaluationResult EvaluateClassification(std::span<const Classifica
     ClassificationEvaluationResult result;
     constexpr auto known = kClassificationClasses.size();
     std::size_t sulfur{}, sulfur_rejected{};
-    for (const auto & [truth, prediction, status] : outcomes)
+    for (const auto & [truth, prediction, status, candidate] : outcomes)
     {
-        if (truth < Element::HELIUM || truth > Element::THORIUM) continue;
+        if (!IsUsableClassificationLabel(truth)) continue;
         const auto actual = ClassificationLabel(truth).value_or(known);
         const auto column = status == PredictionStatus::Predicted ? prediction.value() :
             (status == PredictionStatus::Unknown ? known : status == PredictionStatus::Ambiguous ? known + 1 : known + 2);
         ++result.confusion.at(actual).at(column);
         ++result.labeled_count;
+        result.closed_correct += actual < known && candidate == actual;
         if (truth == Element::SULFUR)
         {
             ++sulfur;
@@ -70,6 +71,7 @@ ClassificationEvaluationResult EvaluateClassification(std::span<const Classifica
     }
     const auto & other = result.confusion[known];
     const auto & other_metrics = result.per_element[known];
+    result.closed_accuracy = Ratio(result.closed_correct, known_support);
     result.known_coverage = Ratio(known_predicted, known_support);
     result.known_effective_accuracy = Ratio(known_correct, known_support);
     result.known_false_rejection = Ratio(known_rejected, known_support);
@@ -90,7 +92,7 @@ StratifiedClassificationEvaluation EvaluateClassificationByChain(const ModelObje
     for (const auto & prediction : predictions)
     {
         const auto & atom = *model.FindAtomPtr(prediction.serial);
-        const ClassificationOutcome outcome{atom.GetElement(), prediction.element, prediction.status};
+        const ClassificationOutcome outcome{atom.GetElement(), prediction.element, prediction.status, prediction.candidate};
         all.push_back(outcome);
         auto & stratum = atom.IsMainChainAtom() ? main_chain : side_chain;
         stratum.push_back(outcome);

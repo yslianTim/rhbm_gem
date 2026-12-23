@@ -31,19 +31,18 @@ using ClassificationClassCounts = ClassSupport;
 
 struct FittedClassificationState
 {
-    std::size_t dimensions{};
-    std::array<features::MadColumn, FeatureVector{}.size()> mad;
-    FeatureVector metric_scales{};
+    std::array<features::MadColumn, kElementFeatures.size()> mad;
     ClassValues priors{};
     std::vector<FeatureVector> references;
 
-    FeatureVector Transform(const features::ClassificationGeometry & geometry, std::span<const double> signal) const;
+    FeatureVector Transform(const features::ClassificationGeometry & geometry, const ClassificationSignal & signal) const;
 };
 
 class FittedClassificationModel
 {
 public:
     static FittedClassificationModel Load(const std::filesystem::path & path);
+    static std::filesystem::path BundledPath();
     static FittedClassificationModel LoadBundled();
     void Save(const std::filesystem::path & path, const boost::json::object & distributions = {}) const;
 

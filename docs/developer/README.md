@@ -41,7 +41,7 @@ with project internals.
 ## Atomic feature modules
 
 - [`src/core/features/`](/src/core/features/) provides local geometry, accepted
-  Joint signal features, original map shell medians, canonical model response and MAD scaling. It builds
+  Joint signal features, original map shell medians and MAD scaling. It builds
   in every configuration and uses the estimator's Joint state and reconstruction
   definitions.
 - [`src/core/classifier/`](/src/core/classifier/) prepares prediction inputs,
@@ -49,5 +49,5 @@ with project internals.
   features and frozen preprocessing.
 - Element prediction and model training are registered and executed under [`src/core/command/`](/src/core/command/).
 - [Production element prediction](element-prediction.md) covers feature preparation,
-  the fitted model, exact inference and output. The [9KAY coordinate perturbation study](../../resources/tools/research/coordinate_perturbation/README.md)
-  describes how to reproduce the sensitivity analysis.
+  the fitted model, exact inference and output. [Coordinate sensitivity](element-prediction.md#coordinate-sensitivity)
+  describes the paired JCE runs and the [9KAY release check](element-prediction.md#9kay-release-check).
