@@ -107,11 +107,13 @@ void SetPrior(ModelObject & model, GroupKey key, std::vector<int> members,
 }
 
 #ifdef HAVE_ROOT
-ModelObject MakeDemoModel()
+ModelObject MakeDemoModel(Residue first_ca = Residue::GLY)
 {
     auto model = MakeGroupModel(MakeJointResult());
-    // Two CA sites for the GLY and PRO markers, then main-chain C, N and O.
-    constexpr std::array residues{Residue::GLY, Residue::PRO, Residue::ALA, Residue::ALA, Residue::ALA};
+    model.SetPdbID("6Z6U");
+    model.SetEmdID("EMD-11103");
+    // Two CA sites followed by main-chain C, N and O.
+    const std::array residues{first_ca, Residue::PRO, Residue::ALA, Residue::ALA, Residue::ALA};
     constexpr std::array<std::size_t, 5> spots{0, 0, 1, 2, 3};
     for (std::size_t i = 0; i < residues.size(); ++i)
     {
@@ -150,12 +152,103 @@ TEST(GroupPlotData, DemoWithoutMainModelKeepsReferencePlotsAndSkipsComparison)
     fsc.SetPdbID("8DQV");
     fsc.SetEmdID("EMD-27661");
     auto reference = MakeDemoModel();
-    reference.SetPdbID("6Z6U");
-    reference.SetEmdID("EMD-11103");
     core::PaintDemo({&fsc}, {{"with_charge", {&reference}}}, output.path().string());
     EXPECT_EQ(CountPdfPages(output.path() / "figure_2_c2.pdf"), 1);
     EXPECT_EQ(CountPdfPages(output.path() / "figure_2_d.pdf"), 1);
     EXPECT_FALSE(std::filesystem::exists(output.path() / "figure_5.pdf"));
+}
+
+TEST(GroupPlotData, DemoKeepsBackboneCurvesWithoutGlyOrProMarkers)
+{
+    gROOT->SetBatch(kTRUE);
+    for (const int id : {1, 2})
+    {
+        SCOPED_TRACE(id);
+        command_test::ScopedTempDir output("demo_optional_marker");
+        auto model = MakeDemoModel();
+        model.SetAtomSelected(id, false);
+        core::PaintDemo({&model}, {}, output.path().string());
+        EXPECT_EQ(CountPdfPages(output.path() / "figure_2_c1.pdf"), 1);
+    }
+}
+
+TEST(GroupPlotData, DemoKeepsSamplingAndBackbonePlotsWithOnlyAla)
+{
+    gROOT->SetBatch(kTRUE);
+    command_test::ScopedTempDir output("demo_ala_only");
+    auto model = MakeDemoModel(Residue::ALA);
+    model.SetAtomSelected(2, false);  // Exclude PRO.
+    core::PaintDemo({&model}, {}, output.path().string());
+    EXPECT_EQ(CountPdfPages(output.path() / "figure_1_a.pdf"), 1);
+    EXPECT_EQ(CountPdfPages(output.path() / "figure_2_c1.pdf"), 1);
+}
+
+TEST(GroupPlotData, DemoSkipsOnlyIncompleteChainPlots)
+{
+    gROOT->SetBatch(kTRUE);
+    command_test::ScopedTempDir output("demo_incomplete_chain");
+    auto model = MakeDemoModel();
+    model.SetAtomSelected(3, false);  // No chain A carbonyl carbon.
+    auto reference = MakeDemoModel();
+    for (auto * atom : reference.GetSelectedAtoms()) atom->SetChainID("B");
+    core::PaintDemo({&model}, {{"with_charge", {&reference}}}, output.path().string());
+    EXPECT_FALSE(std::filesystem::exists(output.path() / "figure_2_c1.pdf"));
+    EXPECT_FALSE(std::filesystem::exists(output.path() / "figure_2_c2.pdf"));
+    EXPECT_EQ(CountPdfPages(output.path() / "figure_2_d.pdf"), 1);
+    EXPECT_EQ(CountPdfPages(output.path() / "figure_3_b.pdf"), 1);
+    EXPECT_EQ(CountPdfPages(output.path() / "figure_5.pdf"), 1);
+}
+
+TEST(GroupPlotData, DemoDoesNotOpenSamplingPlotWithoutAlaCaMembers)
+{
+    gROOT->SetBatch(kTRUE);
+    for (const bool with_prior : {false, true})
+    {
+        SCOPED_TRACE(with_prior);
+        command_test::ScopedTempDir output("demo_missing_ala_ca");
+        auto model = MakeDemoModel();
+        if (with_prior)
+        {
+            model.EditAnalysis().SetAtomGroupAlphaG(kAla, .5);
+            SetPrior(model, kAla, {}, GaussianModel3D{3., .7, 0.});
+        }
+        core::PaintDemo({&model}, {}, output.path().string());
+        EXPECT_FALSE(std::filesystem::exists(output.path() / "figure_1_a.pdf"));
+        EXPECT_EQ(CountPdfPages(output.path() / "figure_2_c1.pdf"), 1);
+    }
+}
+
+TEST(GroupPlotData, DemoBoxplotRequiresCaCarbonAndNitrogenPriorsForEachModel)
+{
+    gROOT->SetBatch(kTRUE);
+    for (const auto missing : {Spot::CA, Spot::C, Spot::N, Spot::O})
+    {
+        SCOPED_TRACE(static_cast<int>(missing));
+        command_test::ScopedTempDir output("demo_missing_width");
+        auto main = MakeDemoModel();
+        auto second = MakeDemoModel();
+        second.SetPdbID("6DRV");
+        second.SetEmdID("EMD-8908");
+        for (const auto * atom : second.GetSelectedAtoms())
+        {
+            if (atom->GetSpot() == missing)
+                second.EditAnalysis().SetAtomGroupAlphaG(data_internal::GetGroupKey(atom), .5);
+        }
+        auto third = MakeDemoModel();
+        third.SetPdbID("9GXM");
+        third.SetEmdID("EMD-51667");
+        core::PaintDemo({&main, &second, &third}, {}, output.path().string());
+        const auto boxplot = output.path() / "figure_gaus_backbone_boxplot.pdf";
+        if (missing == Spot::O)
+        {
+            EXPECT_EQ(CountPdfPages(boxplot), 1);
+        }
+        else
+        {
+            EXPECT_FALSE(std::filesystem::exists(boxplot));
+        }
+        EXPECT_EQ(CountPdfPages(output.path() / "figure_3_b.pdf"), 1);
+    }
 }
 #endif
 

@@ -23,6 +23,12 @@ The `signal` painter uses stored RHBM annotations or verifies the recorded atomi
 
 The `demo` painter draws `figure_5.pdf` only when the input list (`-k`) includes PDB `6Z6U` paired with `EMD-11103` and `--ref-group with_charge=KEY` supplies a reference. A reference alone cannot supply the main model. If another configured FSC model is present without the main model, the painter skips figure 5 and still draws the eligible reference plots `figure_2_c2.pdf` and `figure_2_d.pdf`.
 
+The following plots have additional data requirements. If a requirement is unmet, the painter skips that PDF and leaves any existing file untouched.
+
+- `figure_1_a.pdf` requires an ALA CA group with a prior and at least one member.
+- `figure_2_c1.pdf` and `figure_2_c2.pdf` each require chain A data for CA, C, N and O in the main model and reference model, respectively. If GLY or PRO markers are missing, the plot keeps all four curves and omits only the missing markers and their legend entries.
+- `figure_gaus_backbone_boxplot.pdf` requires at least one group prior for each of CA, C and N in each of its three models.
+
 ### Signal plots
 
 | PDF prefix | Contents |

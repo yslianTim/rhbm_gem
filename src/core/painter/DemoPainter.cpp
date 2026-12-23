@@ -323,11 +323,15 @@ void DemoPainter::PaintAtomSamplingValueExample(
     Logger::Log(LogLevel::Info, " DemoPainter::PaintAtomSamplingValueExample");
 
     if (model_object == nullptr) return;
-    auto entry_iter{ model_object->GetAnalysisView() };
-    auto plot_builder{ std::make_unique<PotentialPlotBuilder>(model_object) };
 
     #ifdef HAVE_ROOT
+    const auto entry_iter{ model_object->GetAnalysisView() };
+    const auto group_key{ data_internal::GetMainChainGroupKey(0, Residue::ALA) };
+    if (!entry_iter.HasAtomGroupPrior(group_key)) return;
+    const auto & members{ entry_iter.GetAtomObjectList(group_key) };
+    if (members.empty()) return;
 
+    auto plot_builder{ std::make_unique<PotentialPlotBuilder>(model_object) };
     gStyle->SetLineScalePS(1.5);
     gStyle->SetGridColor(kGray);
 
@@ -340,9 +344,7 @@ void DemoPainter::PaintAtomSamplingValueExample(
     double amplitude_prior;
     double width_prior;
     std::vector<double> y_array;
-        auto group_key{ data_internal::GetMainChainGroupKey(0, Residue::ALA) };
-    if (!entry_iter.HasAtomGroupPrior(group_key)) return;
-    for (auto atom : entry_iter.GetAtomObjectList(group_key))
+    for (auto atom : members)
     {
         auto atom_plot_builder{ std::make_unique<PotentialPlotBuilder>(atom) };
         auto graph{ atom_plot_builder->CreateBinnedDistanceToSamplingValueGraph() };
@@ -1279,46 +1281,40 @@ void DemoPainter::PaintAtomGausMainChainDemoSingle(
 
     const int main_chain_element_count{ 4 };
 
-    gStyle->SetLineScalePS(1.0);
-    gStyle->SetGridColor(kGray);
-
-    auto canvas{ root_helper::CreateCanvas("test","", 3000, 500) };
-    root_helper::SetCanvasDefaultStyle(canvas.get());
-    root_helper::PrintCanvasOpen(canvas.get(), file_path);
+    const auto chain_a_graph = [&](size_t index, Residue residue = Residue::UNK) {
+        auto graphs{ plot_builder->CreateAtomGausEstimateToSequenceIDGraphMap(index, 0, residue) };
+        const auto it{ graphs.find("A") };
+        return it == graphs.end() ? nullptr : std::move(it->second);
+    };
 
     std::unique_ptr<TGraphErrors> gaus_graph[main_chain_element_count];
-    std::unique_ptr<TGraphErrors> gaus_gly_graph;
-    std::unique_ptr<TGraphErrors> gaus_pro_graph;
     std::vector<double> x_array, y_array;
 
     for (size_t i = 0; i < main_chain_element_count; i++)
     {
-        gaus_graph[i] = std::move(plot_builder->CreateAtomGausEstimateToSequenceIDGraphMap(i, 0).at("A"));
+        gaus_graph[i] = chain_a_graph(i);
+        if (!gaus_graph[i])
+        {
+            Logger::Log(LogLevel::Info, "Skipping " + name + " because chain A requires CA, C, N and O data.");
+            return;
+        }
         for (int p = 0; p < gaus_graph[i]->GetN(); p++)
         {
             x_array.emplace_back(gaus_graph[i]->GetPointX(p));
             y_array.emplace_back(gaus_graph[i]->GetPointY(p));
         }
     }
+    gStyle->SetLineScalePS(1.0);
+    gStyle->SetGridColor(kGray);
+    auto canvas{ root_helper::CreateCanvas("test","", 3000, 500) };
+    root_helper::SetCanvasDefaultStyle(canvas.get());
+    root_helper::PrintCanvasOpen(canvas.get(), file_path);
+
     auto x_range{ painter_internal::ComputePlotRange(x_array, 0.01) };
     auto y_range{ array_helper::ComputeScalingPercentileRangeTuple(y_array, 0.2) };
     auto frame{ root_helper::CreateHist2D(
         "frame","",
         100, 0.0, std::get<1>(x_range), 100, std::get<0>(y_range), std::get<1>(y_range)) };
-
-    gaus_gly_graph = std::move(plot_builder->CreateAtomGausEstimateToSequenceIDGraphMap(0, 0, Residue::GLY).at("A"));
-    gaus_pro_graph = std::move(plot_builder->CreateAtomGausEstimateToSequenceIDGraphMap(0, 0, Residue::PRO).at("A"));
-    for (size_t j = 0; j < main_chain_element_count; j++)
-    {
-        for (int p = 0; p < gaus_gly_graph->GetN(); p++)
-        {
-            gaus_gly_graph->SetPointY(p, std::get<1>(y_range));
-        }
-        for (int p = 0; p < gaus_pro_graph->GetN(); p++)
-        {
-            gaus_pro_graph->SetPointY(p, std::get<1>(y_range));
-        }
-    }
 
     canvas->cd();
     root_helper::SetPadMarginInCanvas(gPad, 0.07, 0.08, 0.25, 0.05);
@@ -1345,17 +1341,21 @@ void DemoPainter::PaintAtomGausMainChainDemoSingle(
         root_helper::SetLineAttribute(gaus_graph[i].get(), 1, 2, element_color);
         gaus_graph[i]->Draw("PL X0");
     }
-    root_helper::SetMarkerAttribute(gaus_gly_graph.get(), 23, 2.5f, kOrange-6);
-    gaus_gly_graph->Draw("P X0");
-    root_helper::SetMarkerAttribute(gaus_pro_graph.get(), 23, 2.5f, kCyan+1);
-    gaus_pro_graph->Draw("P X0");
-
     auto legend{ root_helper::CreateLegend(0.93, 0.20, 1.00, 1.00, false) };
     root_helper::SetLegendDefaultStyle(legend.get());
     root_helper::SetTextAttribute(legend.get(), 70.0f, 103, 12);
     root_helper::SetFillAttribute(legend.get(), 4000);
-    legend->AddEntry(gaus_gly_graph.get(), "GLY", "p");
-    legend->AddEntry(gaus_pro_graph.get(), "PRO", "p");
+    const auto draw_marker = [&](TGraphErrors * graph, short color, const char * label) {
+        if (!graph) return;
+        for (int p = 0; p < graph->GetN(); p++) graph->SetPointY(p, std::get<1>(y_range));
+        root_helper::SetMarkerAttribute(graph, 23, 2.5f, color);
+        graph->Draw("P X0");
+        legend->AddEntry(graph, label, "p");
+    };
+    auto gaus_gly_graph{ chain_a_graph(0, Residue::GLY) };
+    auto gaus_pro_graph{ chain_a_graph(0, Residue::PRO) };
+    draw_marker(gaus_gly_graph.get(), kOrange-6, "GLY");
+    draw_marker(gaus_pro_graph.get(), kCyan+1, "PRO");
     for (size_t i = 0; i < main_chain_element_count; i++)
     {
         auto element_label{ painter_internal::GetMainChainElementLabel(i) };
@@ -1403,6 +1403,11 @@ void DemoPainter::PaintGroupGausMergeResidueDemo(
                 {
                     ++it;
                 }
+            }
+            if (spot != Spot::O && group_key_list.empty())
+            {
+                Logger::Log(LogLevel::Info, "Skipping " + name + " because each model requires CA, C and N priors.");
+                return;
             }
         }
     }
