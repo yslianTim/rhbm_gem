@@ -44,13 +44,6 @@ void AtomKeySystem::RegisterAtom(const std::string & atom_id)
     m_id_to_key_map[atom_id] = new_atom_key;
 }
 
-void AtomKeySystem::RegisterAtom(const std::string & atom_id, AtomKey atom_key)
-{
-    std::lock_guard<std::mutex> lock(m_mutex);
-    if (m_id_to_key_map.find(atom_id) != m_id_to_key_map.end()) return;
-    m_id_to_key_map[atom_id] = atom_key;
-}
-
 AtomKey AtomKeySystem::GetAtomKey(const std::string & atom_id)
 {
     std::lock_guard<std::mutex> lock(m_mutex);

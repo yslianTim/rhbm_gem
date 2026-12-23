@@ -104,21 +104,6 @@ inline void RequireCols(
     }
 }
 
-template <typename LeftDerived, typename RightDerived, typename NameType>
-inline void RequireSameSize(
-    const Eigen::DenseBase<LeftDerived> & lhs,
-    const Eigen::DenseBase<RightDerived> & rhs,
-    const NameType & name,
-    std::string_view context = {})
-{
-    if (lhs.size() != rhs.size())
-    {
-        throw std::invalid_argument(detail::ApplyContext(
-            detail::GetName(name) + " must have matching sizes.",
-            context));
-    }
-}
-
 template <typename Derived, typename NameType>
 inline void RequireShape(
     const Eigen::DenseBase<Derived> & matrix,

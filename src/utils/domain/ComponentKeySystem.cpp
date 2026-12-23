@@ -45,14 +45,6 @@ void ComponentKeySystem::RegisterComponent(const std::string & component_id)
     m_id_to_key_map[component_id] = new_component_key;
 }
 
-void ComponentKeySystem::RegisterComponent(
-    const std::string & component_id, ComponentKey component_key)
-{
-    std::lock_guard<std::mutex> lock(m_mutex);
-    if (m_id_to_key_map.find(component_id) != m_id_to_key_map.end()) return;
-    m_id_to_key_map[component_id] = component_key;
-}
-
 ComponentKey ComponentKeySystem::GetComponentKey(const std::string & component_id)
 {
     std::lock_guard<std::mutex> lock(m_mutex);

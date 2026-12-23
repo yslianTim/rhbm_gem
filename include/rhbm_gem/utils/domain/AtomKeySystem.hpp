@@ -23,6 +23,5 @@ public:
     AtomKeySystem(const AtomKeySystem & other);
 
     void RegisterAtom(const std::string & atom_id);
-    void RegisterAtom(const std::string & atom_id, AtomKey atom_key);
     AtomKey GetAtomKey(const std::string & atom_id);
 };

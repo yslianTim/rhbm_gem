@@ -27,28 +27,6 @@ void ExpectInvalidArgumentMessage(
 
 } // namespace
 
-TEST(EigenValidationTest, RequireSameSizeAcceptsSameSizedVectors)
-{
-    const Eigen::VectorXd lhs{ Eigen::VectorXd::Zero(3) };
-    const Eigen::VectorXd rhs{ Eigen::VectorXd::Zero(3) };
-
-    EXPECT_NO_THROW(rg::eigen_validation::RequireSameSize(lhs, rhs, "vector pair"));
-}
-
-TEST(EigenValidationTest, RequireSameSizeRejectsMismatchedVectors)
-{
-    const Eigen::VectorXd lhs{ Eigen::VectorXd::Zero(3) };
-    const Eigen::VectorXd rhs{ Eigen::VectorXd::Zero(2) };
-
-    ExpectInvalidArgumentMessage(
-        [&]()
-        {
-            rg::eigen_validation::RequireSameSize(lhs, rhs, "vector pair");
-        },
-        "vector pair must have matching sizes."
-    );
-}
-
 TEST(EigenValidationTest, RequireVectorSizeWithContextPrefixesOriginalMessage)
 {
     const Eigen::VectorXd vector{ Eigen::VectorXd::Zero(2) };
@@ -111,23 +89,5 @@ TEST(EigenValidationTest, RequireColsWithContextPrefixesOriginalMessage)
                 "Column validation failed.");
         },
         "Column validation failed. Details: matrix must have 4 columns."
-    );
-}
-
-TEST(EigenValidationTest, RequireSameSizeWithContextPrefixesOriginalMessage)
-{
-    const Eigen::VectorXd lhs{ Eigen::VectorXd::Zero(3) };
-    const Eigen::VectorXd rhs{ Eigen::VectorXd::Zero(2) };
-
-    ExpectInvalidArgumentMessage(
-        [&]()
-        {
-            rg::eigen_validation::RequireSameSize(
-                lhs,
-                rhs,
-                "vector pair",
-                "Pair size check failed.");
-        },
-        "Pair size check failed. Details: vector pair must have matching sizes."
     );
 }

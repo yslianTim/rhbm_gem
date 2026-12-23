@@ -21,6 +21,5 @@ public:
     ComponentKeySystem(const ComponentKeySystem & other);
 
     void RegisterComponent(const std::string & component_id);
-    void RegisterComponent(const std::string & component_id, ComponentKey component_key);
     ComponentKey GetComponentKey(const std::string & component_id);
 };

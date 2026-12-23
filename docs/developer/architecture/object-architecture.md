@@ -139,12 +139,11 @@ Analysis facades return typed data, not presentation strings. Text that is used 
 
 This keeps formatting changes out of the object API while preserving command output and numerical behavior.
 
-The private Painter `PotentialPlotBuilder::CreateDistanceToResponseGraph()`
-selects its source with `DistanceResponseSource`: `SelectedSampling` (the default),
-`AllSampling`, or `PeeledObservation`. These map to `GetSelectedSamplingEntries()`,
-`GetSamplingEntriesView()`, and `GetPeeledObservationEntries()`, respectively.
-The graph writes points in sample order with distance as X and response as Y.
-The `AllSampling` path reads the stored samples by const reference.
+`PotentialPlotBuilder::CreateDistanceToResponseGraph()` requires an explicit
+`DistanceResponseSource`. `AllSampling` reads all stored samples by const reference
+through `GetSamplingEntriesView()`. `PeeledObservation` reads available peeled
+observations through `GetPeeledObservationEntries()`. The graph plots finite
+distance and response pairs in sample order, with distance as X and response as Y.
 
 ## 6. Sampling and Parallelism
 

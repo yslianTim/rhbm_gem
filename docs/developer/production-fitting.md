@@ -49,9 +49,9 @@ reference, retaining unselected points. `GetPeeledObservationEntries()` instead
 projects available Original-grid peeled observations without interpolation.
 Its shared response container serves plotting and series helpers;
 `GetPostFitPeeling()` retains complete voxel identity, unavailable reasons and
-provenance. Painter's `DistanceResponseSource` selects `SelectedSampling`
-(the default), `AllSampling`, or `PeeledObservation` with distance as X and
-response as Y.
+provenance. The atom painter explicitly selects `DistanceResponseSource::AllSampling`
+and `DistanceResponseSource::PeeledObservation` to plot the two series with
+distance as X and response as Y.
 
 The [command contract](commands/potential_joint.md) defines input, selection,
 and outcome semantics. [Runtime](joint-component-runtime.md) and

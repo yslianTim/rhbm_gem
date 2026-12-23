@@ -389,6 +389,7 @@ TEST(RHBMHelperTest, SingularAndUnavailableGroupCovariancesRemainDistinct)
     separated << -1000, -1000, 1000, 1000,
                      0,     0,    0,    0;
     const auto fallback = rg::rhbm_helper::EstimateMuMDPDE(0.2, separated);
+    ASSERT_EQ(fallback.status, rg::RHBMEstimationStatus::SUCCESS);
     EXPECT_FALSE(fallback.covariance_available);
     EXPECT_TRUE(fallback.capital_lambda.isIdentity());
 }
@@ -409,7 +410,7 @@ TEST(RHBMHelperTest, EstimateWEBFromInformationRejectsInvalidMemberCovarianceSha
                 { Eigen::MatrixXd::Identity(1, 1), Eigen::MatrixXd::Identity(2, 2) }
             );
         },
-        "EstimateWEB member covariance input is invalid. Details: member_capital_lambda must have shape 2x2."
+        "EstimateWEBFromInformation member covariance input is invalid. Details: member_capital_lambda must have shape 2x2."
     );
 }
 

@@ -12,7 +12,6 @@
 #include <rhbm_gem/utils/algorithm/KDTreeAlgorithm.hpp>
 
 #include <algorithm>
-#include <array>
 #include <cctype>
 #include <compare>
 #include <cstddef>

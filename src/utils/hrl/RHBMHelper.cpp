@@ -3,7 +3,6 @@
 #include "utils/hrl/MDPDEEquations.hpp"
 #endif
 
-#include <rhbm_gem/utils/domain/Logger.hpp>
 #include <rhbm_gem/utils/hrl/LinearizationService.hpp>
 #include <rhbm_gem/utils/math/EigenValidation.hpp>
 #include <rhbm_gem/utils/math/EigenHelper.hpp>
@@ -699,7 +698,7 @@ RHBMWebEstimateResult rhbm_helper::EstimateWEBFromInformation(
             ValidateSquareBasisMatrix(gram_matrix, basis_size, "precision", "Invalid information matrix.");
             eigen_validation::RequireVectorSize(moment_matrix, basis_size, "moment", "Invalid information vector.");
             eigen_validation::RequireFinite(moment_matrix, "moment");
-            ValidateSquareBasisMatrix(member_capital_lambda, basis_size, "member_capital_lambda", "EstimateWEB member covariance input is invalid.");
+            ValidateSquareBasisMatrix(member_capital_lambda, basis_size, "member_capital_lambda", "EstimateWEBFromInformation member covariance input is invalid.");
             const auto inv_member_capital_lambda = eigen_helper::GetInverseMatrix(member_capital_lambda);
             const RHBMGroupCovarianceMatrix inv_capital_sigma_posterior{
                 gram_matrix + inv_member_capital_lambda
