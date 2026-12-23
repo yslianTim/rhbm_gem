@@ -42,8 +42,8 @@ ComponentProblemView MakeComponentProblemView(const JointParameterLayout &,const
 struct BcdComponentResult;
 BcdComponentResult SolveBcdComponentView(
     const ComponentView &,const JointParameterLayout &,const Vector &,const EvaluationContext &,
-    const BcdExecutionPolicy &,const JointProgressObserver & = {},
-    const JointProgressComponent * = nullptr);
+    const BcdExecutionPolicy &,const JointProgressObserver &,
+    const JointProgressComponent *);
 struct BcdComponentBatch
 {
     std::vector<JointComponentResult> components;

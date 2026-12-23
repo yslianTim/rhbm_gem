@@ -95,9 +95,9 @@ j::object Trust(const Domain & d,const Vector & y,const Evaluation & e,const Eva
     const auto replay=runtime::CheckIndependentReplay(d,y,e,c ? *c : fallback);
     return runtime_json::Trust(runtime::CheckTrust(e,replay));
 }
-j::object Fit(const Domain & domain,const Vector & y,const Vector & initial_tau,const EvaluationContext * provided)
+j::object Fit(const Domain & domain,const Vector & y,const Vector & initial_tau)
 {
-    auto context=provided ? *provided : MakeContext(y,static_cast<Eigen::Index>(domain.atoms.size()));
+    auto context=MakeContext(y,static_cast<Eigen::Index>(domain.atoms.size()));
     if(!context.width_bounds.upper)
     {
         double maximum_initial_width{};

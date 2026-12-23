@@ -352,7 +352,7 @@ void SignalPainter::PaintAtomXYPosition(
     auto normalized_z_position{ 0.5 };
     auto z_ratio_window{ 0.1 };
     auto graph{ plot_builder->CreateAtomXYPositionTomographyGraph(
-        normalized_z_position, z_ratio_window, true, true)
+        normalized_z_position, z_ratio_window, true)
     };
     auto z_position{ model_object->GetModelPosition(2, normalized_z_position) };
     auto z_window{ model_object->GetModelLength(2) * z_ratio_window };

@@ -168,12 +168,12 @@ struct BcdComponentResult
 
 BcdStationarityState ClassifyBcdStationarity(
     double ac_kkt,double eta_gradient_inf,bool has_previous_complete_sweep,
-    const JointConvergenceCriteria & = StrictJointConvergenceCriteria);
+    const JointConvergenceCriteria &);
 bool ShouldAttemptBcdCertification(BcdStationarityState,std::size_t sweep,
     std::size_t & next_retry_sweep);
 BcdSearchResult SearchBcdComponent(
     const Domain &,const JointParameterLayout &,VectorRef y,VectorRef initial_eta,const EvaluationContext &,
-    const BcdSearchPolicy & = {});
+    const BcdSearchPolicy &);
 BcdEndpointCertification CertifyBcdEndpoint(
     const Domain &,VectorRef y,const BlockCoordinateState &,const EvaluationContext &,
     std::size_t resident_override=0,

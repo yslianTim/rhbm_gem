@@ -132,18 +132,14 @@ private:
     void PaintGroupGausMainChainSingle(ModelObject * model_object, const std::string & name);
     void PaintAtomWidthScatterPlotSingle(
         ModelObject * model_object,
-        const std::string & name,
-        bool draw_box_plot=false);
+        const std::string & name);
     void PaintGroupGausToFSC(const std::vector<ModelObject *> & model_list, const std::string & name);
     void PaintGroupWidthScatterPlot(
         const std::vector<ModelObject *> & model_list,
-        const std::string & name,
-        int par_id=0,
-        bool draw_box_plot=false);
+        const std::string & name);
     void PaintAtomGausMainChainDemoSingle(
         ModelObject * model_object,
-        const std::string & name,
-        int par_id=0);
+        const std::string & name);
     void PaintGroupGausMergeResidueDemo(
         const std::vector<ModelObject *> & model_list,
         const std::string & name);
@@ -279,18 +275,18 @@ void DemoPainter::Run()
 
     PaintAtomSamplingValueExample(demo_model_object, "figure_1_a.pdf");
     PaintGroupGausMainChainSummary(demo_model_list, "figure_1_b.pdf");
-    PaintAtomGausMainChainDemoSingle(demo_model_object, "figure_2_c1.pdf", 0);
+    PaintAtomGausMainChainDemoSingle(demo_model_object, "figure_2_c1.pdf");
 
     PaintGroupGausToFSC(demo_fsc_model_list, "figure_3_a.pdf");
-    PaintAtomWidthScatterPlotSingle(demo_model_object, "figure_3_b.pdf", true);
-    PaintGroupWidthScatterPlot(demo_model_list, "figure_3_c.pdf", 1, true);
+    PaintAtomWidthScatterPlotSingle(demo_model_object, "figure_3_b.pdf");
+    PaintGroupWidthScatterPlot(demo_model_list, "figure_3_c.pdf");
     
     for (auto & [key, model_list] : m_ref_model_object_list_map)
     {
         if (key != "with_charge") continue;
         for (auto & model : model_list)
         {
-            PaintAtomGausMainChainDemoSingle(model, "figure_2_c2.pdf", 0);
+            PaintAtomGausMainChainDemoSingle(model, "figure_2_c2.pdf");
             PaintGroupGausMainChainSingle(model, "figure_2_d.pdf");
             PaintSamplingValueComparisonSingle("figure_5.pdf", demo_model_object, model);
         }
@@ -1003,11 +999,10 @@ void DemoPainter::PaintGroupGausToFSC(
 }
 
 void DemoPainter::PaintAtomWidthScatterPlotSingle(
-    ModelObject * model_object, const std::string & name, bool draw_box_plot)
+    ModelObject * model_object, const std::string & name)
 {
     auto file_path{ m_folder_path + name };
     Logger::Log(LogLevel::Info, " DemoPainter::PaintAtomWidthScatterPlotSingle");
-    (void)draw_box_plot;
 
     if (model_object == nullptr) return;
     auto entry_iter{ model_object->GetAnalysisView() };
@@ -1029,7 +1024,7 @@ void DemoPainter::PaintAtomWidthScatterPlotSingle(
     auto normalized_z_position{ 0.5 };
     auto z_ratio_window{ 0.1 };
     auto graph_position{
-        plot_builder->CreateAtomXYPositionTomographyGraph(normalized_z_position, z_ratio_window, true)
+        plot_builder->CreateAtomXYPositionTomographyGraph(normalized_z_position, z_ratio_window)
     };
     auto z_position{ model_object->GetModelPosition(2, normalized_z_position) };
     auto z_window{ model_object->GetModelLength(2) * z_ratio_window };
@@ -1166,20 +1161,9 @@ void DemoPainter::PaintAtomWidthScatterPlotSingle(
 
         auto element_color{ painter_internal::GetMainChainElementColor(static_cast<size_t>(element_id)) };
         auto element_label{ painter_internal::GetMainChainElementLabel(static_cast<size_t>(element_id)) };
-        if (draw_box_plot == true)
-        {
-            root_helper::SetLineAttribute(summary_hist[element_id].get(), 1, 1, element_color);
-            root_helper::SetFillAttribute(summary_hist[element_id].get(), 1001, element_color, 0.3f);
-            summary_hist[element_id]->Draw("CANDLE3 SAME");
-        }
-        else
-        {
-            for (auto & graph : graph_list[element_id])
-            {
-                root_helper::SetMarkerAttribute(graph.get(), 24, 0.1f, element_color);
-                graph->Draw("P");
-            }
-        }
+        root_helper::SetLineAttribute(summary_hist[element_id].get(), 1, 1, element_color);
+        root_helper::SetFillAttribute(summary_hist[element_id].get(), 1001, element_color, 0.3f);
+        summary_hist[element_id]->Draw("CANDLE3 SAME");
         title_text[element_id] = root_helper::CreatePaveText(0.01, 0.95, 0.39, 1.20, "nbNDC ARC", true);
         root_helper::SetPaveTextDefaultStyle(title_text[element_id].get());
         root_helper::SetPaveAttribute(title_text[element_id].get(), 0, 0.2);
@@ -1212,13 +1196,10 @@ void DemoPainter::PaintAtomWidthScatterPlotSingle(
 
 namespace rhbm_gem {
 void DemoPainter::PaintGroupWidthScatterPlot(
-    const std::vector<ModelObject *> & model_list, const std::string & name,
-    int par_id, bool draw_box_plot)
+    const std::vector<ModelObject *> & model_list, const std::string & name)
 {
     auto file_path{ m_folder_path + name };
     Logger::Log(LogLevel::Info, " DemoPainter::PaintGroupWidthScatterPlot");
-    (void)par_id;
-    (void)draw_box_plot;
 
     for (auto & model : model_list) if (model == nullptr) return;
 
@@ -1249,9 +1230,7 @@ void DemoPainter::PaintGroupWidthScatterPlot(
             {
                 auto group_key{ data_internal::GetMainChainGroupKey(element_id, residue) };
                 if (!entry_iter.HasAtomGroupPrior(group_key)) continue;
-                auto graph{ (par_id == 0) ?
-                    plot_builder->CreateCOMDistanceToGausEstimateGraph(group_key, 1) :
-                    plot_builder->CreateInRangeAtomsToGausEstimateGraph(group_key, 5.0, 1) };
+                auto graph{ plot_builder->CreateInRangeAtomsToGausEstimateGraph(group_key, 5.0, 1) };
                 for (int p = 0; p < graph->GetN(); p++)
                 {
                     x_array[i][j].emplace_back(graph->GetPointX(p));
@@ -1335,22 +1314,9 @@ void DemoPainter::PaintGroupWidthScatterPlot(
             frame[i][j]->SetStats(0);
             frame[i][j]->Draw("Y+");
 
-            
-            if (draw_box_plot == true)
-            {
-                root_helper::SetLineAttribute(summary_hist[i][j].get(), 1, 1, element_color);
-                root_helper::SetFillAttribute(summary_hist[i][j].get(), 1001, element_color, 0.3f);
-                summary_hist[i][j]->Draw("CANDLE3 SAME");
-            }
-            else
-            {
-                for (auto & graph : graph_list[i][j])
-                {
-                    root_helper::SetMarkerAttribute(graph.get(), 24, 1.0f, element_color);
-                    root_helper::SetLineAttribute(graph.get(), 1, 2, element_color);
-                    graph->Draw("P");
-                }
-            }
+            root_helper::SetLineAttribute(summary_hist[i][j].get(), 1, 1, element_color);
+            root_helper::SetFillAttribute(summary_hist[i][j].get(), 1001, element_color, 0.3f);
+            summary_hist[i][j]->Draw("CANDLE3 SAME");
 
             if (i == 0)
             {
@@ -1423,11 +1389,10 @@ void DemoPainter::PaintGroupWidthScatterPlot(
 }
 
 void DemoPainter::PaintAtomGausMainChainDemoSingle(
-    ModelObject * model_object, const std::string & name, int par_id)
+    ModelObject * model_object, const std::string & name)
 {
     auto file_path{ m_folder_path + name };
     Logger::Log(LogLevel::Info, " DemoPainter::PaintAtomGausMainChainDemoSingle");
-    (void)par_id;
     
     if (model_object == nullptr) return;
     auto plot_builder{ std::make_unique<PotentialPlotBuilder>(model_object) };
@@ -1450,7 +1415,7 @@ void DemoPainter::PaintAtomGausMainChainDemoSingle(
 
     for (size_t i = 0; i < main_chain_element_count; i++)
     {
-        gaus_graph[i] = std::move(plot_builder->CreateAtomGausEstimateToSequenceIDGraphMap(i, par_id).at("A"));
+        gaus_graph[i] = std::move(plot_builder->CreateAtomGausEstimateToSequenceIDGraphMap(i, 0).at("A"));
         for (int p = 0; p < gaus_graph[i]->GetN(); p++)
         {
             x_array.emplace_back(gaus_graph[i]->GetPointX(p));
@@ -1463,8 +1428,8 @@ void DemoPainter::PaintAtomGausMainChainDemoSingle(
         "frame","",
         100, 0.0, std::get<1>(x_range), 100, std::get<0>(y_range), std::get<1>(y_range)) };
 
-    gaus_gly_graph = std::move(plot_builder->CreateAtomGausEstimateToSequenceIDGraphMap(0, par_id, Residue::GLY).at("A"));
-    gaus_pro_graph = std::move(plot_builder->CreateAtomGausEstimateToSequenceIDGraphMap(0, par_id, Residue::PRO).at("A"));
+    gaus_gly_graph = std::move(plot_builder->CreateAtomGausEstimateToSequenceIDGraphMap(0, 0, Residue::GLY).at("A"));
+    gaus_pro_graph = std::move(plot_builder->CreateAtomGausEstimateToSequenceIDGraphMap(0, 0, Residue::PRO).at("A"));
     for (size_t j = 0; j < main_chain_element_count; j++)
     {
         for (int p = 0; p < gaus_gly_graph->GetN(); p++)
@@ -1493,7 +1458,7 @@ void DemoPainter::PaintAtomGausMainChainDemoSingle(
     frame->GetXaxis()->CenterTitle();
     frame->GetYaxis()->CenterTitle();
     frame->GetXaxis()->SetTitle(Form("Residue ID (Chain #font[102]{A} in #font[102]{%s})", model_object->GetPdbID().data()));
-    frame->GetYaxis()->SetTitle((par_id == 0) ? "Amplitude #font[2]{A}" : "Width #font[2]{#tau}");
+    frame->GetYaxis()->SetTitle("Amplitude #font[2]{A}");
     frame->Draw();
     for (size_t i = 0; i < main_chain_element_count; i++)
     {

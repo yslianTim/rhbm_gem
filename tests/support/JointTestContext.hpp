@@ -11,12 +11,9 @@ namespace runtime=rhbm_gem::core::joint_component;
 using runtime::RankPolicy;
 using runtime::LinearPolicy;
 using runtime::EvaluationContext;
-EvaluationContext MakeContext(const Eigen::VectorXd &, Eigen::Index atoms,
-    const std::string & snapshot_hash = "");
+EvaluationContext MakeContext(const Eigen::VectorXd &, Eigen::Index atoms);
 std::shared_ptr<rhbm_gem::core::JointProblemInput> MakeSyntheticJointProblemInput(
-    const runtime::Domain &, const Eigen::VectorXd & observations,
-    std::vector<std::string> atom_ids = {}, std::vector<std::string> row_ids = {});
-EvaluationContext MakeContext(std::shared_ptr<const rhbm_gem::core::JointProblemInput>,
-    const std::string & snapshot_hash = "");
+    const runtime::Domain &, const Eigen::VectorXd & observations);
+EvaluationContext MakeContext(std::shared_ptr<const rhbm_gem::core::JointProblemInput>);
 boost::json::object ContextEvidence(const EvaluationContext &);
 } // namespace joint_component_test::matched::joint_component

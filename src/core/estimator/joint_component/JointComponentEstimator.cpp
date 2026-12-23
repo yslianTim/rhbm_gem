@@ -857,7 +857,7 @@ decltype(auto) CaptureTransfer(Value & value)
     else return (value);
 }
 template<class Fit>
-JointAnalysisResult CaptureJointAnalysisResultImpl(Fit && fit,JointAnalysisMetadata metadata)
+JointAnalysisResult CaptureJointAnalysisResultImpl(Fit && fit)
 {
     if (!fit.problem) throw std::invalid_argument("Cannot capture joint result without problem identities.");
     const auto & fitting_input=fit.problem->Input();
@@ -868,10 +868,9 @@ JointAnalysisResult CaptureJointAnalysisResultImpl(Fit && fit,JointAnalysisMetad
     const auto captured_target_runtime=fit.TargetRuntimeConvergence();
     if constexpr(std::is_rvalue_reference_v<Fit &&>) fit.prediction.reset();
     JointAnalysisResult out;
-    metadata.software=JointSoftwareProvenance{RHBM_GEM_SIMULATION_VERSION,
+    out.metadata.software=JointSoftwareProvenance{RHBM_GEM_SIMULATION_VERSION,
         RHBM_GEM_SIMULATION_SOURCE_SHA256,RHBM_GEM_SIMULATION_CONFIG_SHA256,
         RHBM_GEM_SIMULATION_BUILD_SHA256};
-    out.metadata=std::move(metadata);
     if(!fit.solver_provenance.search_method.empty())
         out.metadata.solver=CaptureTransfer<Fit>(fit.solver_provenance);
     out.atom_ids=buffer_expansion_policy ? original_input.atom_ids : fitting_input.atom_ids;
@@ -924,12 +923,12 @@ JointAnalysisResult CaptureJointAnalysisResultImpl(Fit && fit,JointAnalysisMetad
     return out;
 }
 }
-JointAnalysisResult CaptureJointAnalysisResult(JointFitResult && fit,JointAnalysisMetadata metadata)
-{return CaptureJointAnalysisResultImpl(std::move(fit),std::move(metadata));}
+JointAnalysisResult CaptureJointAnalysisResult(JointFitResult && fit)
+{return CaptureJointAnalysisResultImpl(std::move(fit));}
 
 #ifdef RHBM_GEM_TEST_INSTRUMENTATION
-JointAnalysisResult CaptureJointAnalysisResult(const JointFitResult & fit,JointAnalysisMetadata metadata)
-{return CaptureJointAnalysisResultImpl(fit,std::move(metadata));}
+JointAnalysisResult CaptureJointAnalysisResult(const JointFitResult & fit)
+{return CaptureJointAnalysisResultImpl(fit);}
 namespace {
 JointInitialization InitializeContributors(MapObject & map,ModelObject & model,const JointProblem & problem)
 {

@@ -21,7 +21,6 @@
 #endif
 
 #include <algorithm>
-#include <array>
 #include <cmath>
 #include <optional>
 #include <limits>
@@ -553,16 +552,14 @@ std::unique_ptr<TGraphErrors> PotentialPlotBuilder::CreateCOMDistanceToGausEstim
 }
 
 std::unique_ptr<TGraphErrors> PotentialPlotBuilder::CreateAtomXYPositionTomographyGraph(
-    double normalized_z_pos, double z_ratio_window, bool com_center, bool selected_joint_outputs)
+    double normalized_z_pos, double z_ratio_window, bool selected_joint_outputs)
 {
     if (IsModelObjectAvailable() == false)
     {
         return nullptr;
     }
     auto model_object{ m_model_object };
-    auto com_pos{
-        com_center ? model_object->GetCenterOfMassPosition() : std::array<double, 3>{ 0.0, 0.0, 0.0 }
-    };
+    const auto com_pos{ model_object->GetCenterOfMassPosition() };
     auto graph{ root_helper::CreateGraphErrors() };
     auto z_pos{ model_object->GetModelPosition(2, normalized_z_pos) };
     auto window_width{ 0.5 * model_object->GetModelLength(2) * z_ratio_window };

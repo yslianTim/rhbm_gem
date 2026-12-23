@@ -27,8 +27,7 @@ std::string_view StatusText(JointCheckStatus status)
 }
 namespace {
 using Object = j::object;
-void RequireOnlyKeys(const Object &,std::initializer_list<const char *>,const char *,
-    std::initializer_list<const char *> optional_keys={});
+void RequireOnlyKeys(const Object &,std::initializer_list<const char *>,const char *);
 template<class T> T Read(const Object & o, const char * key) {return j::value_to<T>(o.at(key));}
 JointCheckStatus Status(const j::value & v)
 {
@@ -308,13 +307,11 @@ JointInitialization ReadInitialization(const j::value & v)
 }
 void Require(bool condition, const char * message)
 {if(!condition) throw std::invalid_argument(std::string("Invalid joint result: ")+message);}
-void RequireOnlyKeys(const Object & object,std::initializer_list<const char *> keys,const char * message,
-    std::initializer_list<const char *> optional_keys)
+void RequireOnlyKeys(const Object & object,std::initializer_list<const char *> keys,const char * message)
 {
     for(const auto key:keys) Require(object.contains(key),message);
     for(auto it=object.begin();it!=object.end();++it)
-        Require(std::find(keys.begin(),keys.end(),it->key())!=keys.end() ||
-            std::find(optional_keys.begin(),optional_keys.end(),it->key())!=optional_keys.end(),message);
+        Require(std::find(keys.begin(),keys.end(),it->key())!=keys.end(),message);
 }
 bool IsSha256(const std::string & value)
 {

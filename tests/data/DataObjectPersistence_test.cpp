@@ -523,6 +523,27 @@ rg::JointAnalysisResult CurrentJointExample(bool with_halo=true)
         rg::JointEvidenceScope::AssembledGlobal,1.0,0.95,"output-only-qualified-initial-stage-widths"});
     return result;
 }
+rg::JointAnalysisResult QualifiedJointExample(bool with_halo)
+{
+    auto result=CurrentJointExample(with_halo);
+    result.search_completed=true;
+    result.runtime_convergence=rg::JointCheckStatus::Passed;
+    result.target_runtime_convergence=rg::JointCheckStatus::Passed;
+    result.components.front().search_completed=true;
+    result.components.front().runtime_convergence=rg::JointCheckStatus::Passed;
+    result.components.front().target_runtime_convergence=rg::JointCheckStatus::Passed;
+    result.components.front().target_evidence->checks.front().status=rg::JointCheckStatus::Passed;
+    result.components.front().target_evidence->checks.front().reason="selected-target-points-valid";
+    auto & component_point=result.components.front().target_evidence->point_atoms.front();
+    component_point.component_convergence=rg::JointCheckStatus::Passed;
+    component_point.local_conditioning="Adequate";
+    component_point.point_quality="Available";
+    component_point.reason="numerically-converged-point";
+    result.target_evidence=result.components.front().target_evidence;
+    result.target_evidence->original_rows=2;
+    result.target_evidence->checks.front().scope=rg::JointEvidenceScope::AssembledGlobal;
+    return result;
+}
 rg::JointAnalysisResult SavedJointExample() { return CurrentJointExample(); }
 }
 
@@ -736,23 +757,7 @@ TEST(DataObjectPersistenceTest, JointCurrentSchemaV29UsesTauAndInitialStageKeys)
 TEST(DataObjectPersistenceTest, JointCurrentSchemaV29RoundTripsQualifiedTargetWithoutHalo)
 {
     namespace io=rg::joint_result_io;
-    auto result=CurrentJointExample(false);
-    result.search_completed=true;
-    result.runtime_convergence=rg::JointCheckStatus::Passed;
-    result.target_runtime_convergence=rg::JointCheckStatus::Passed;
-    result.components.front().search_completed=true;
-    result.components.front().runtime_convergence=rg::JointCheckStatus::Passed;
-    result.components.front().target_runtime_convergence=rg::JointCheckStatus::Passed;
-    result.components.front().target_evidence->checks.front().status=rg::JointCheckStatus::Passed;
-    result.components.front().target_evidence->checks.front().reason="selected-target-points-valid";
-    auto & component_point=result.components.front().target_evidence->point_atoms.front();
-    component_point.component_convergence=rg::JointCheckStatus::Passed;
-    component_point.local_conditioning="Adequate";
-    component_point.point_quality="Available";
-    component_point.reason="numerically-converged-point";
-    result.target_evidence=result.components.front().target_evidence;
-    result.target_evidence->original_rows=2;
-    result.target_evidence->checks.front().scope=rg::JointEvidenceScope::AssembledGlobal;
+    auto result=QualifiedJointExample(false);
     ASSERT_TRUE(rg::IsQualifiedJointAnalysisResult(result));
     const auto decoded=io::Decode(io::Encode(result));
     EXPECT_TRUE(rg::IsQualifiedJointAnalysisResult(decoded));
@@ -770,23 +775,7 @@ TEST(DataObjectPersistenceTest, JointCurrentSchemaV29RoundTripsQualifiedTargetWi
 TEST(DataObjectPersistenceTest, JointCurrentSchemaV29RoundTripsGeometryLocalHaloMedian)
 {
     namespace io=rg::joint_result_io;
-    auto result=CurrentJointExample();
-    result.search_completed=true;
-    result.runtime_convergence=rg::JointCheckStatus::Passed;
-    result.target_runtime_convergence=rg::JointCheckStatus::Passed;
-    result.components.front().search_completed=true;
-    result.components.front().runtime_convergence=rg::JointCheckStatus::Passed;
-    result.components.front().target_runtime_convergence=rg::JointCheckStatus::Passed;
-    result.components.front().target_evidence->checks.front().status=rg::JointCheckStatus::Passed;
-    result.components.front().target_evidence->checks.front().reason="selected-target-points-valid";
-    auto & component_point=result.components.front().target_evidence->point_atoms.front();
-    component_point.component_convergence=rg::JointCheckStatus::Passed;
-    component_point.local_conditioning="Adequate";
-    component_point.point_quality="Available";
-    component_point.reason="numerically-converged-point";
-    result.target_evidence=result.components.front().target_evidence;
-    result.target_evidence->original_rows=2;
-    result.target_evidence->checks.front().scope=rg::JointEvidenceScope::AssembledGlobal;
+    auto result=QualifiedJointExample(true);
     rg::JointContributorReconstructionSnapshot snapshot;
     snapshot.joint_run_id="deterministic-run";
     result.joint_run_id=snapshot.joint_run_id;

@@ -224,8 +224,8 @@ std::vector<std::string> SplitMmCifTokens(const std::string& line) {
 }
 
 std::string BuildMmCifTokenPreview(
-    const std::vector<std::string>& token_list,
-    size_t max_items = 8) {
+    const std::vector<std::string>& token_list) {
+    constexpr size_t max_items = 8;
     std::ostringstream oss;
     oss << "[";
     for (size_t i = 0; i < token_list.size() && i < max_items; ++i) {
@@ -1128,7 +1128,7 @@ void LoadStructureConnectionBlock(CifFormatState& state) {
                     *ptnr1_comp_id,
                     ptnr1_seq_id_value,
                     ptnr1_atom_id_value,
-                    &model_number_1);
+                    model_number_1);
             }
             if (atom_2 == nullptr) {
                 atom_2 = state.data_block->GetAtomObjectPtrInAnyModel(
@@ -1136,7 +1136,7 @@ void LoadStructureConnectionBlock(CifFormatState& state) {
                     *ptnr2_comp_id,
                     ptnr2_seq_id_value,
                     ptnr2_atom_id_value,
-                    &model_number_2);
+                    model_number_2);
             }
             if (atom_1 == nullptr || atom_2 == nullptr) {
                 Logger::Log(LogLevel::Warning, "Cannot find atom object for connection: " + conn_id_label);

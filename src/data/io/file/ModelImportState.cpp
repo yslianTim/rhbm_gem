@@ -127,7 +127,8 @@ void ModelImportState::SetStructureInfo(AtomObject* atom_object) {
     atom_object->SetStructure(Structure::FREE);
 }
 
-std::unique_ptr<ModelObject> ModelImportState::TakeModelObject(int preferred_model_number) {
+std::unique_ptr<ModelObject> ModelImportState::TakeModelObject() {
+    constexpr int preferred_model_number = 1;
     auto model_number_list{GetModelNumberList()};
     if (model_number_list.empty()
         && GetPdbID().empty()
@@ -254,20 +255,21 @@ AtomObject* ModelImportState::GetAtomObjectPtrInTuple(
     const std::string& comp_id,
     const std::string& seq_id,
     const std::string& atom_id) const {
-    if (m_atom_object_in_tuple_map.find(model_number) == m_atom_object_in_tuple_map.end()) {
+    const auto model_iter{m_atom_object_in_tuple_map.find(model_number)};
+    if (model_iter == m_atom_object_in_tuple_map.end()) {
         Logger::Log(LogLevel::Warning,
                     "Model number " + std::to_string(model_number) +
                         " not found in atom object map.");
         return nullptr;
     }
     auto atom_tuple_key{std::make_tuple(chain_id, comp_id, seq_id, atom_id)};
-    if (m_atom_object_in_tuple_map.at(model_number).find(atom_tuple_key) ==
-        m_atom_object_in_tuple_map.at(model_number).end()) {
+    const auto atom_iter{model_iter->second.find(atom_tuple_key)};
+    if (atom_iter == model_iter->second.end()) {
         Logger::Log(LogLevel::Warning,
                     "Atom object (" + chain_id + ", " + comp_id + ", " + seq_id + ", " + atom_id + ") not found in atom object map.");
         return nullptr;
     }
-    return m_atom_object_in_tuple_map.at(model_number).at(atom_tuple_key);
+    return atom_iter->second;
 }
 
 AtomObject* ModelImportState::GetAtomObjectPtrInAnyModel(
@@ -275,7 +277,7 @@ AtomObject* ModelImportState::GetAtomObjectPtrInAnyModel(
     const std::string& comp_id,
     const std::string& seq_id,
     const std::string& atom_id,
-    int* model_number) const {
+    int& model_number) const {
     auto atom_tuple_key{std::make_tuple(chain_id, comp_id, seq_id, atom_id)};
     auto model_number_list{GetModelNumberList()};
     for (const auto current_model_number : model_number_list) {
@@ -285,9 +287,7 @@ AtomObject* ModelImportState::GetAtomObjectPtrInAnyModel(
         auto atom_iter{model_iter->second.find(atom_tuple_key)};
         if (atom_iter == model_iter->second.end())
             continue;
-        if (model_number != nullptr) {
-            *model_number = current_model_number;
-        }
+        model_number = current_model_number;
         return atom_iter->second;
     }
     return nullptr;

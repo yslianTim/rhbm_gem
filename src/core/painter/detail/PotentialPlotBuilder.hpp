@@ -53,31 +53,31 @@ public:
 
 #ifdef HAVE_ROOT
     std::unique_ptr<::TH1D> CreateAtomGausEstimateHistogram(GroupKey group_key, int par_id) const;
-    std::unordered_map<std::string, std::unique_ptr<::TGraphErrors>> CreateAtomGausEstimateToSequenceIDGraphMap(std::size_t main_chain_element_id, const int par_id=0, Residue residue=Residue::UNK);
+    std::unordered_map<std::string, std::unique_ptr<::TGraphErrors>> CreateAtomGausEstimateToSequenceIDGraphMap(std::size_t main_chain_element_id, const int par_id, Residue residue=Residue::UNK);
     std::unordered_map<std::string, std::unique_ptr<::TGraphErrors>> CreateAverageQScoreToSequenceIDGraphMap(QScoreMode mode);
-    std::unique_ptr<::TGraphErrors> CreateAtomGausEstimateToResidueGraph(const std::vector<GroupKey> & group_key_list, const int par_id=0);
-    std::unique_ptr<::TGraphErrors> CreateAtomGausEstimateToAtomIdGraph(const std::map<std::string, GroupKey> & group_key_map, const std::vector<std::string> & atom_id_list, const int par_id=0);
-    std::unique_ptr<::TGraphErrors> CreateAtomGausEstimateScatterGraph(GroupKey group_key, int par1_id=0, int par2_id=1, bool select_outliers=false);
-    std::unique_ptr<::TGraphErrors> CreateAtomGausEstimateScatterGraph(const std::vector<GroupKey> & group_key_list, int par1_id=0, int par2_id=1);
-    std::unique_ptr<::TGraphErrors> CreateJointStageParameterScatterGraph(Element element, int choice=0);
+    std::unique_ptr<::TGraphErrors> CreateAtomGausEstimateToResidueGraph(const std::vector<GroupKey> & group_key_list, const int par_id);
+    std::unique_ptr<::TGraphErrors> CreateAtomGausEstimateToAtomIdGraph(const std::map<std::string, GroupKey> & group_key_map, const std::vector<std::string> & atom_id_list, const int par_id);
+    std::unique_ptr<::TGraphErrors> CreateAtomGausEstimateScatterGraph(GroupKey group_key, int par1_id, int par2_id, bool select_outliers=false);
+    std::unique_ptr<::TGraphErrors> CreateAtomGausEstimateScatterGraph(const std::vector<GroupKey> & group_key_list, int par1_id, int par2_id);
+    std::unique_ptr<::TGraphErrors> CreateJointStageParameterScatterGraph(Element element, int choice);
     std::unique_ptr<::TGraphErrors> CreateDistanceToResponseGraph(
         DistanceResponseSource source);
     std::unique_ptr<::TGraphErrors> CreateBinnedDistanceToSamplingValueGraph(int bin_size=20, double x_min=0.0, double x_max=2.0);
     std::unique_ptr<::TH2D> CreateDistanceToPeeledResponseHistogram(GroupKey group_key, int bin_size_x=10, double x_min=0.0, double x_max=2.0, int bin_size_y=500, double y_min=-100.0, double y_max=100.0);
-    std::unique_ptr<::TH2D> CreateDistanceToPeeledResponseHistogram(const std::vector<AtomObject *> & atom_list, int bin_size_x=10, double x_min=0.0, double x_max=2.0, int bin_size_y=500, double y_min=-100.0, double y_max=100.0);
-    std::unique_ptr<::TH2D> CreateDistanceToOriginalMapValueHistogram(const std::vector<AtomObject *> & atom_list, int bin_size_x=10, double x_min=0.0, double x_max=2.0, int bin_size_y=500, double y_min=-100.0, double y_max=100.0);
-    std::unique_ptr<::TH2D> CreateDistanceToNeighborContributionHistogram(const std::vector<AtomObject *> & atom_list, int bin_size_x=10, double x_min=0.0, double x_max=2.0, int bin_size_y=500, double y_min=-100.0, double y_max=100.0);
-    std::unique_ptr<::TGraphErrors> CreateInRangeAtomsToGausEstimateGraph(GroupKey group_key, double range=5.0, int par_id=0);
-    std::unique_ptr<::TGraphErrors> CreateCOMDistanceToGausEstimateGraph(GroupKey group_key, int par_id=0);
+    std::unique_ptr<::TH2D> CreateDistanceToPeeledResponseHistogram(const std::vector<AtomObject *> & atom_list, int bin_size_x, double x_min, double x_max, int bin_size_y, double y_min, double y_max);
+    std::unique_ptr<::TH2D> CreateDistanceToOriginalMapValueHistogram(const std::vector<AtomObject *> & atom_list, int bin_size_x, double x_min, double x_max, int bin_size_y, double y_min, double y_max);
+    std::unique_ptr<::TH2D> CreateDistanceToNeighborContributionHistogram(const std::vector<AtomObject *> & atom_list, int bin_size_x, double x_min, double x_max, int bin_size_y, double y_min, double y_max);
+    std::unique_ptr<::TGraphErrors> CreateInRangeAtomsToGausEstimateGraph(GroupKey group_key, double range, int par_id);
+    std::unique_ptr<::TGraphErrors> CreateCOMDistanceToGausEstimateGraph(GroupKey group_key, int par_id);
     std::unique_ptr<::TGraphErrors> CreateAtomXYPositionTomographyGraph(
-        double normalized_z_pos=0.5, double z_ratio_window=0.1, bool com_center=false, bool selected_joint_outputs=false);
+        double normalized_z_pos, double z_ratio_window, bool selected_joint_outputs=false);
     static std::unique_ptr<::TGraphErrors> CreateBinnedSamplingValueScatterGraph(
         AtomKey atom_key,
         ModelObject * model1,
         ModelObject * model2,
-        int bin_size=15,
-        double x_min=0.0,
-        double x_max=1.5);
+        int bin_size,
+        double x_min,
+        double x_max);
     static std::vector<AtomObject *> CollectComponentAtomMembers(
         const ModelAnalysisView & model_view,
         AtomKey atom_key);

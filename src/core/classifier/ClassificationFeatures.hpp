@@ -89,7 +89,7 @@ struct PreparedClassificationFeatures
 
 // An empty serial list selects the full stored non-hydrogen Output scope.
 PreparedClassificationFeatures PrepareClassificationFeatures(
-    const ModelObject & model, std::span<const int> serials = {});
+    const ModelObject & model, std::span<const int> serials);
 
 } // namespace core::classifier
 } // namespace rhbm_gem

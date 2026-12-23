@@ -13,7 +13,6 @@
 #include <rhbm_gem/data/object/ModelAnalysisEditor.hpp>
 #include <rhbm_gem/core/CommandSystem.hpp>
 #include <rhbm_gem/data/object/ModelObject.hpp>
-#include <rhbm_gem/utils/domain/StringHelper.hpp>
 
 namespace command_test {
 
@@ -87,14 +86,13 @@ inline void SeedSavedModel(
 inline std::filesystem::path GenerateMapFile(
     const std::filesystem::path & output_dir,
     const std::filesystem::path & model_path,
-    const std::string & map_name = "sim_map",
-    const std::string & blurring_widths = "1.0")
+    const std::string & map_name = "sim_map")
 {
     rhbm_gem::core::MapSimulationRequest request{};
     request.output_dir = output_dir;
     request.model_file_path = model_path;
     request.map_file_name = map_name;
-    request.blurring_width_list = rhbm_gem::string_helper::ParseListOption<double>(blurring_widths);
+    request.blurring_width_list = { 1.0 };
 
     const auto result{ rhbm_gem::core::RunCommand(request) };
     if (!result.succeeded)

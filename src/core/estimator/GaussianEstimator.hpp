@@ -28,6 +28,6 @@ LocalGaussianResult EstimateLocalGaussian(
     const LocalPotentialSampleList & sample_entries,
     double alpha_r,
     const FitOptions & options,
-    const GaussianModel3D & offset_model = GaussianModel3D{ 0.0, 1.0, 0.0 });
+    const GaussianModel3D & offset_model);
 
 } // namespace rhbm_gem::core

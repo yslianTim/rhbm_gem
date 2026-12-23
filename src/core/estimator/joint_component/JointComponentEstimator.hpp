@@ -74,14 +74,14 @@ struct JointFitResult
     std::optional<JointTargetEvidence> target_evidence;
 };
 // Captures results without retaining the problem snapshot or running numerical checks.
-JointAnalysisResult CaptureJointAnalysisResult(JointFitResult &&, JointAnalysisMetadata = {});
+JointAnalysisResult CaptureJointAnalysisResult(JointFitResult &&);
 // Builds the fixed Output observation domain, selects a Buffer, then excludes
 // External Halo support. OriginalInput() keeps the reconstruction geometry.
 JointProblem BuildJointProblem(const MapObject &,const ModelObject &);
 JointProblem BuildJointProblem(const JointAnalysisResult &,const ModelObject &);
 
 #ifdef RHBM_GEM_TEST_INSTRUMENTATION
-JointAnalysisResult CaptureJointAnalysisResult(const JointFitResult &, JointAnalysisMetadata = {});
+JointAnalysisResult CaptureJointAnalysisResult(const JointFitResult &);
 // Builds the production problem, runs InitialStage and fits all Fitting Targets.
 // Updates successful Targets' InitialStage analysis only. Joint estimates are returned, not written
 // into the existing JointStage or group-fitting result fields. Replacing raw samples

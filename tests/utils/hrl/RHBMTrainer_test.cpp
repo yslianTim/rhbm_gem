@@ -51,10 +51,10 @@ double BestAlphaForErrors(
 }
 
 rg::rhbm_trainer::RHBMTrainingOptions MakeTrainingOptions(
-    double alpha_min = kAlphaMin,
-    double alpha_max = kAlphaMax,
-    double alpha_step = kAlphaStep,
-    std::size_t subset_size = 5)
+    double alpha_min,
+    double alpha_max,
+    double alpha_step,
+    std::size_t subset_size)
 {
     rg::rhbm_trainer::RHBMTrainingOptions options;
     options.alpha_min = alpha_min;
@@ -62,6 +62,28 @@ rg::rhbm_trainer::RHBMTrainingOptions MakeTrainingOptions(
     options.alpha_step = alpha_step;
     options.subset_size = subset_size;
     return options;
+}
+
+std::vector<std::vector<Eigen::VectorXd>> MakeBetaGroups()
+{
+    return {
+        {
+            MakeVector({ 1.0, 2.0 }),
+            MakeVector({ 1.5, 2.5 }),
+            MakeVector({ 2.0, 3.0 }),
+            MakeVector({ 2.5, 3.5 }),
+            MakeVector({ 3.0, 4.0 }),
+            MakeVector({ 3.5, 4.5 })
+        },
+        {
+            MakeVector({ -1.0, 0.5 }),
+            MakeVector({ -1.5, 1.0 }),
+            MakeVector({ -2.0, 1.5 }),
+            MakeVector({ -2.5, 2.0 }),
+            MakeVector({ -3.0, 2.5 }),
+            MakeVector({ -3.5, 3.0 })
+        }
+    };
 }
 } // namespace
 
@@ -171,24 +193,7 @@ TEST(RHBMTrainerTest, CrossValidationAlphaRAggregatesSingleBatchResultsAndSelect
 
 TEST(RHBMTrainerTest, CrossValidationAlphaGAggregatesSingleBatchResultsAndSelectsMinimum)
 {
-    const std::vector<std::vector<Eigen::VectorXd>> beta_group_list{
-        {
-            MakeVector({ 1.0, 2.0 }),
-            MakeVector({ 1.5, 2.5 }),
-            MakeVector({ 2.0, 3.0 }),
-            MakeVector({ 2.5, 3.5 }),
-            MakeVector({ 3.0, 4.0 }),
-            MakeVector({ 3.5, 4.5 })
-        },
-        {
-            MakeVector({ -1.0, 0.5 }),
-            MakeVector({ -1.5, 1.0 }),
-            MakeVector({ -2.0, 1.5 }),
-            MakeVector({ -2.5, 2.0 }),
-            MakeVector({ -3.0, 2.5 }),
-            MakeVector({ -3.5, 3.0 })
-        }
-    };
+    const auto beta_group_list{ MakeBetaGroups() };
     auto options{ MakeTrainingOptions(kAlphaMin, kAlphaMax, kAlphaStep, 3) };
     options.execution_options.random_seed = 11U;
 
@@ -209,24 +214,7 @@ TEST(RHBMTrainerTest, CrossValidationAlphaGAggregatesSingleBatchResultsAndSelect
 
 TEST(RHBMTrainerTest, CrossValidationAlphaGWithSeedIsDeterministic)
 {
-    const std::vector<std::vector<Eigen::VectorXd>> beta_group_list{
-        {
-            MakeVector({ 1.0, 2.0 }),
-            MakeVector({ 1.5, 2.5 }),
-            MakeVector({ 2.0, 3.0 }),
-            MakeVector({ 2.5, 3.5 }),
-            MakeVector({ 3.0, 4.0 }),
-            MakeVector({ 3.5, 4.5 })
-        },
-        {
-            MakeVector({ -1.0, 0.5 }),
-            MakeVector({ -1.5, 1.0 }),
-            MakeVector({ -2.0, 1.5 }),
-            MakeVector({ -2.5, 2.0 }),
-            MakeVector({ -3.0, 2.5 }),
-            MakeVector({ -3.5, 3.0 })
-        }
-    };
+    const auto beta_group_list{ MakeBetaGroups() };
     auto options{ MakeTrainingOptions(kAlphaMin, kAlphaMax, kAlphaStep, 3) };
     options.execution_options.random_seed = 7U;
 

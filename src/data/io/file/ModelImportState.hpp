@@ -111,11 +111,11 @@ class ModelImportState {
         const std::string& comp_id,
         const std::string& seq_id,
         const std::string& atom_id,
-        int* model_number = nullptr) const;
+        int& model_number) const;
     ComponentKeySystem* GetComponentKeySystemPtr() { return m_component_key_system.get(); }
     AtomKeySystem* GetAtomKeySystemPtr() { return m_atom_key_system.get(); }
     BondKeySystem* GetBondKeySystemPtr() { return m_bond_key_system.get(); }
-    std::unique_ptr<ModelObject> TakeModelObject(int preferred_model_number = 1);
+    std::unique_ptr<ModelObject> TakeModelObject();
 };
 
 } // namespace rhbm_gem

@@ -318,7 +318,6 @@ void GausPainter::PaintLocalGausSummary(ModelObject * model_object, const std::s
     auto entry_iter{ model_object->GetAnalysisView() };
     auto plot_builder{ std::make_unique<PotentialPlotBuilder>(model_object) };
     const auto component_key_list{ model_object->GetComponentKeyList() };
-    auto show_outlier{ true };
 
     #ifdef HAVE_ROOT
 
@@ -431,7 +430,7 @@ void GausPainter::PaintLocalGausSummary(ModelObject * model_object, const std::s
             root_helper::SetMarkerAttribute(scatter_graph.get(), 24, 1.5, kAzure-7, 1.0f);
             root_helper::SetMarkerAttribute(outlier_scatter_graph.get(), 5, 1.5, kRed+1, 1.0f);
             scatter_graph->Draw("P");
-            if (show_outlier == true) outlier_scatter_graph->Draw("P");
+            outlier_scatter_graph->Draw("P");
 
             pad[3]->cd();
             root_helper::SetPadMarginInCanvas(gPad, 0.09, 0.01, 0.02, 0.02);
@@ -532,10 +531,7 @@ void GausPainter::PaintLocalGausSummary(ModelObject * model_object, const std::s
             root_helper::SetTextAttribute(count_text.get(), 40.0f, 133, 32, 0.0, kGray+1);
             root_helper::SetFillAttribute(count_text.get(), 4000);
             count_text->AddText(Form("Number of Members: %ld ", member_size));
-            if (show_outlier == true)
-            {
-                count_text->AddText(Form("Group Outliers: #color[633]{%ld} ", outlier_size));
-            }
+            count_text->AddText(Form("Group Outliers: #color[633]{%ld} ", outlier_size));
             count_text->Draw();
 
             auto alpha_text{ root_helper::CreatePaveText(0.20, 0.10, 0.40, 0.40, "nbNDC", false) };

@@ -60,6 +60,22 @@ std::filesystem::path WriteConstantMapFixture(const std::filesystem::path & outp
     return map_path;
 }
 
+constexpr std::string_view kAtomSiteColumns{
+    "_atom_site.group_PDB\n"
+    "_atom_site.id\n"
+    "_atom_site.type_symbol\n"
+    "_atom_site.label_atom_id\n"
+    "_atom_site.label_alt_id\n"
+    "_atom_site.label_comp_id\n"
+    "_atom_site.label_asym_id\n"
+    "_atom_site.label_seq_id\n"
+    "_atom_site.Cartn_x\n"
+    "_atom_site.Cartn_y\n"
+    "_atom_site.Cartn_z\n"
+    "_atom_site.occupancy\n"
+    "_atom_site.B_iso_or_equiv\n"
+    "_atom_site.pdbx_PDB_model_num\n" };
+
 std::filesystem::path WriteCarbonHydrogenModelFixture(const std::filesystem::path & output_dir)
 {
     std::filesystem::create_directories(output_dir);
@@ -74,20 +90,7 @@ std::filesystem::path WriteCarbonHydrogenModelFixture(const std::filesystem::pat
         << "H\n"
         << "#\n"
         << "loop_\n"
-        << "_atom_site.group_PDB\n"
-        << "_atom_site.id\n"
-        << "_atom_site.type_symbol\n"
-        << "_atom_site.label_atom_id\n"
-        << "_atom_site.label_alt_id\n"
-        << "_atom_site.label_comp_id\n"
-        << "_atom_site.label_asym_id\n"
-        << "_atom_site.label_seq_id\n"
-        << "_atom_site.Cartn_x\n"
-        << "_atom_site.Cartn_y\n"
-        << "_atom_site.Cartn_z\n"
-        << "_atom_site.occupancy\n"
-        << "_atom_site.B_iso_or_equiv\n"
-        << "_atom_site.pdbx_PDB_model_num\n"
+        << kAtomSiteColumns
         << "ATOM 1 C CA . ALA A 1 0.0 0.0 0.0 1.0 0.0 1\n"
         << "ATOM 2 H H . ALA A 1 1.0 0.0 0.0 1.0 0.0 1\n"
         << "#\n";
@@ -107,20 +110,7 @@ std::filesystem::path WriteBackboneSideChainModelFixture(const std::filesystem::
         << "C\n"
         << "#\n"
         << "loop_\n"
-        << "_atom_site.group_PDB\n"
-        << "_atom_site.id\n"
-        << "_atom_site.type_symbol\n"
-        << "_atom_site.label_atom_id\n"
-        << "_atom_site.label_alt_id\n"
-        << "_atom_site.label_comp_id\n"
-        << "_atom_site.label_asym_id\n"
-        << "_atom_site.label_seq_id\n"
-        << "_atom_site.Cartn_x\n"
-        << "_atom_site.Cartn_y\n"
-        << "_atom_site.Cartn_z\n"
-        << "_atom_site.occupancy\n"
-        << "_atom_site.B_iso_or_equiv\n"
-        << "_atom_site.pdbx_PDB_model_num\n"
+        << kAtomSiteColumns
         << "ATOM 1 C CA . ALA A 1 0.0 0.0 0.0 1.0 0.0 1\n"
         << "ATOM 2 C CB . ALA A 1 3.0 0.0 0.0 1.0 0.0 1\n"
         << "#\n";

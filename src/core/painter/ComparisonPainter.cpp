@@ -67,17 +67,15 @@ private:
         size_t target_id,
         size_t reference_id,
         ::TGraphErrors * graph,
-        const std::vector<ModelObject *> & model_list,
-        bool use_component_average,
-        Residue residue=Residue::UNK);
+        const std::vector<ModelObject *> & model_list);
     void BuildAmplitudeRatioToWidthGraph(
         size_t target_id,
         size_t reference_id,
         ::TGraphErrors * graph,
         const std::vector<ModelObject *> & model_list,
         bool use_component_average,
-        bool draw_index=false,
-        Residue residue=Residue::UNK);
+        bool draw_index,
+        Residue residue);
 #endif
 };
 
@@ -231,9 +229,9 @@ void ComparisonPainter::PaintGroupGausEstimateComparison(const std::string & nam
         simulation1_graph[i] = root_helper::CreateGraphErrors();
         simulation2_graph[i] = root_helper::CreateGraphErrors();
         simulation3_graph[i] = root_helper::CreateGraphErrors();
-        BuildGausRatioToResolutionGraph(par_id[i], target_id, reference_id, simulation1_graph[i].get(), sim_with_charge_model_object_list, true);
-        BuildGausRatioToResolutionGraph(par_id[i], target_id, reference_id, simulation2_graph[i].get(), sim_amber95_model_object_list, true);
-        BuildGausRatioToResolutionGraph(par_id[i], target_id, reference_id, simulation3_graph[i].get(), sim_no_charge_model_object_list, true);
+        BuildGausRatioToResolutionGraph(par_id[i], target_id, reference_id, simulation1_graph[i].get(), sim_with_charge_model_object_list);
+        BuildGausRatioToResolutionGraph(par_id[i], target_id, reference_id, simulation2_graph[i].get(), sim_amber95_model_object_list);
+        BuildGausRatioToResolutionGraph(par_id[i], target_id, reference_id, simulation3_graph[i].get(), sim_no_charge_model_object_list);
         for (int p = 0; p < simulation1_graph[i]->GetN(); p++)
         {
             x_array_sim.push_back(simulation1_graph[i]->GetPointX(p));
@@ -811,41 +809,21 @@ void ComparisonPainter::PaintSamplingValueComparison(
 #ifdef HAVE_ROOT
 void ComparisonPainter::BuildGausRatioToResolutionGraph(
     int par_id, size_t target_id, size_t reference_id, TGraphErrors * graph,
-    const std::vector<ModelObject *> & model_list, bool use_component_average, Residue residue)
+    const std::vector<ModelObject *> & model_list)
 {
-    const auto group_key{ data_internal::GetMainChainGroupKey(target_id, residue) };
-    const auto ref_group_key{ data_internal::GetMainChainGroupKey(reference_id, residue) };
     const auto atom_key{ static_cast<AtomKey>(data_internal::GetMainChainSpot(target_id)) };
     const auto ref_atom_key{ static_cast<AtomKey>(data_internal::GetMainChainSpot(reference_id)) };
     auto count{ 0 };
     for (auto model_object : model_list)
     {
         const auto entry_view{ model_object->GetAnalysisView() };
-        double y_value{ 0.0 };
-        double y_error{ 0.0 };
-        double ref_y_value{ 0.0 };
-        double ref_y_error{ 0.0 };
-        if (use_component_average)
-        {
-            const auto prior{ PotentialPlotBuilder::ComputeComponentAtomAveragePrior(entry_view, atom_key) };
-            const auto ref_prior{ PotentialPlotBuilder::ComputeComponentAtomAveragePrior(entry_view, ref_atom_key) };
-            if (!prior.has_value() || !ref_prior.has_value()) continue;
-            y_value = prior->GetDisplayParameter(par_id);
-            y_error = prior->GetDisplayStandardDeviation(par_id);
-            ref_y_value = ref_prior->GetDisplayParameter(par_id);
-            ref_y_error = ref_prior->GetDisplayStandardDeviation(par_id);
-        }
-        else
-        {
-            if (!entry_view.HasAtomGroupPrior(group_key)) continue;
-            if (!entry_view.HasAtomGroupPrior(ref_group_key)) continue;
-            y_value = entry_view.GetAtomGroupPrior(group_key).GetDisplayParameter(par_id);
-            y_error = entry_view.GetAtomGroupPriorWithUncertainty(group_key)
-                .GetDisplayStandardDeviation(par_id);
-            ref_y_value = entry_view.GetAtomGroupPrior(ref_group_key).GetDisplayParameter(par_id);
-            ref_y_error = entry_view.GetAtomGroupPriorWithUncertainty(ref_group_key)
-                .GetDisplayStandardDeviation(par_id);
-        }
+        const auto prior{ PotentialPlotBuilder::ComputeComponentAtomAveragePrior(entry_view, atom_key) };
+        const auto ref_prior{ PotentialPlotBuilder::ComputeComponentAtomAveragePrior(entry_view, ref_atom_key) };
+        if (!prior.has_value() || !ref_prior.has_value()) continue;
+        const double y_value{ prior->GetDisplayParameter(par_id) };
+        const double y_error{ prior->GetDisplayStandardDeviation(par_id) };
+        const double ref_y_value{ ref_prior->GetDisplayParameter(par_id) };
+        const double ref_y_error{ ref_prior->GetDisplayStandardDeviation(par_id) };
         auto x_value{ model_object->GetResolution() };
         if (x_value == 0.0 || ref_y_value == 0.0) continue;
         auto ratio{ y_value/ref_y_value };

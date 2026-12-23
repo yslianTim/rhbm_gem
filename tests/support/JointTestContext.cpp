@@ -3,23 +3,23 @@
 #include <stdexcept>
 
 namespace joint_component_test::matched::joint_component {
-EvaluationContext MakeContext(const Eigen::VectorXd & y,Eigen::Index atoms,const std::string & hash)
+EvaluationContext MakeContext(const Eigen::VectorXd & y,Eigen::Index atoms)
 {
     auto input=std::make_shared<rhbm_gem::core::JointProblemInput>();
     input->observations.assign(y.data(),y.data()+y.size());
     for(Eigen::Index atom=0;atom<atoms;++atom) input->atom_ids.push_back(std::to_string(atom));
     for(Eigen::Index row=0;row<y.size();++row) input->row_ids.push_back(std::to_string(row));
-    return runtime::CreateContext(std::move(input),hash);
+    return runtime::CreateContext(std::move(input));
 }
 std::shared_ptr<rhbm_gem::core::JointProblemInput> MakeSyntheticJointProblemInput(
-    const runtime::Domain & domain,const Eigen::VectorXd & observations,
-    std::vector<std::string> atom_ids,std::vector<std::string> row_ids)
+    const runtime::Domain & domain,const Eigen::VectorXd & observations)
 {
     if(domain.rows!=observations.size() || !observations.allFinite())
         throw std::invalid_argument("Invalid synthetic joint observations.");
-    if(atom_ids.empty()) for(std::size_t atom=0;atom<domain.atoms.size();++atom)
+    std::vector<std::string> atom_ids,row_ids;
+    for(std::size_t atom=0;atom<domain.atoms.size();++atom)
         atom_ids.push_back("atom-"+std::to_string(atom));
-    if(row_ids.empty()) for(Eigen::Index row=0;row<domain.rows;++row)
+    for(Eigen::Index row=0;row<domain.rows;++row)
         row_ids.push_back("row-"+std::to_string(row));
     if(atom_ids.size()!=domain.atoms.size() || row_ids.size()!=static_cast<std::size_t>(domain.rows) ||
         std::set<std::string>(atom_ids.begin(),atom_ids.end()).size()!=atom_ids.size() ||
@@ -42,9 +42,8 @@ std::shared_ptr<rhbm_gem::core::JointProblemInput> MakeSyntheticJointProblemInpu
     input->row_ids=std::move(row_ids);
     return input;
 }
-EvaluationContext MakeContext(std::shared_ptr<const rhbm_gem::core::JointProblemInput> input,
-    const std::string & hash)
-{return runtime::CreateContext(std::move(input),hash);}
+EvaluationContext MakeContext(std::shared_ptr<const rhbm_gem::core::JointProblemInput> input)
+{return runtime::CreateContext(std::move(input));}
 boost::json::object ContextEvidence(const EvaluationContext & c)
 {
     namespace j=boost::json;

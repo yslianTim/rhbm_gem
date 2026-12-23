@@ -24,7 +24,7 @@ namespace
 void ValidateDatasetShape(
     const RHBMDesignMatrix & design_matrix,
     const RHBMResponseVector & response_vector,
-    std::string_view context = {})
+    std::string_view context)
 {
     eigen_validation::RequireRows(design_matrix, response_vector.rows(), "X", context);
     numeric_validation::RequirePositive(design_matrix.cols(), "X column count", context);
@@ -36,7 +36,7 @@ void ValidateDiagonalAgainstSize(
     const RHBMDiagonalMatrix & matrix,
     Eigen::Index expected_size,
     const char * name,
-    std::string_view context = {})
+    std::string_view context)
 {
     eigen_validation::RequireVectorSize(matrix.diagonal(), expected_size, name, context);
 }
@@ -46,7 +46,7 @@ void ValidateSquareBasisMatrix(
     const Eigen::DenseBase<Derived> & matrix,
     Eigen::Index basis_size,
     const char * name,
-    std::string_view context = {})
+    std::string_view context)
 {
     eigen_validation::RequireShape(matrix, basis_size, basis_size, name, context);
 }
@@ -280,9 +280,9 @@ RHBMGroupCovarianceMatrix CalculateMemberCovariance(
     const RHBMBetaMatrix & beta_matrix,
     const RHBMParameterVector & mu,
     const Eigen::ArrayXd & omega_array,
-    double omega_sum, bool * available = nullptr)
+    double omega_sum, bool & available)
 {
-    if (available) *available = true;
+    available = true;
     numeric_validation::RequireFiniteNonNegative(alpha, "alpha");
     eigen_validation::RequireRows(beta_matrix, mu.rows(), "beta_matrix",
         "Member covariance input is invalid.");
@@ -296,7 +296,7 @@ RHBMGroupCovarianceMatrix CalculateMemberCovariance(
     };
     if (denominator <= 0.0)
     {
-        if (available) *available = false;
+        available = false;
         return RHBMGroupCovarianceMatrix::Identity(basis_size, basis_size);
     }
 
@@ -314,7 +314,7 @@ RHBMGroupCovarianceMatrix CalculateMemberCovariance(
     }
     catch (const std::invalid_argument &)
     {
-        if (available) *available = false;
+        available = false;
         capital_lambda = RHBMGroupCovarianceMatrix::Identity(basis_size, basis_size);
     }
     return capital_lambda;
@@ -627,7 +627,7 @@ RHBMMuEstimateResult rhbm_helper::EstimateMuMDPDE(
                 result.mu_mdpde,
                 result.omega_array,
                 result.omega_sum,
-                &result.covariance_available
+                result.covariance_available
             );
             if ((result.mu_mdpde - mu_in_previous_iter).squaredNorm() < options.tolerance)
             {

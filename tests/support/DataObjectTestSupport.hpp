@@ -20,11 +20,10 @@ namespace data_test {
 namespace rg = rhbm_gem;
 
 inline std::shared_ptr<rg::ModelObject> LoadFixtureModel(
-    const std::filesystem::path & model_path,
-    const std::string & key_tag = "model")
+    const std::filesystem::path & model_path)
 {
     auto model{ rg::ReadModel(model_path) };
-    model->SetKeyTag(key_tag);
+    model->SetKeyTag("model");
     return std::shared_ptr<rg::ModelObject>{ std::move(model) };
 }
 
