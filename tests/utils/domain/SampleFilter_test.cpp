@@ -95,6 +95,18 @@ TEST(SampleFilterTest, RejectsPointsCloserToNearestNeighborThanReference)
     EXPECT_FALSE(point_list.at(2).is_selected);
 }
 
+TEST(SampleFilterTest, KeepsTiedDistancesAndPointsOnTheConeBoundary)
+{
+    auto points{ MakePointList() };
+    const std::array<double, 3> origin{};
+    const std::vector<std::array<double, 3>> neighbors{ { 2.0, 0.0, 0.0 } };
+    sf::FilterSamplingPointList(points, origin, neighbors, 0.0);
+    EXPECT_TRUE(AllSelected(points));
+
+    sf::FilterSamplingPointList(points, origin, neighbors, 180.0);
+    EXPECT_EQ(GetSelectedPositions(points), (std::vector<std::array<double, 3>>{ { -1.0, 0.0, 0.0 } }));
+}
+
 TEST(SampleFilterTest, UsesThirtyDegreeDefaultRejectAngle)
 {
     SamplingPointList point_list{
@@ -247,11 +259,10 @@ TEST(SampleFilterTest, RejectsRejectPositionsWithNonFiniteValuesAtZeroAngle)
         (void)sf::FilterSamplingPointList(
             point_list,
             { 0.0, 0.0, 0.0 },
-            { std::array<double, 3>{
-                1.0,
-                0.0,
-                std::numeric_limits<double>::quiet_NaN()
-            } },
+            {
+                std::array<double, 3>{ 1.0, 0.0, 0.0 },
+                std::array<double, 3>{ 1.0, 0.0, std::numeric_limits<double>::quiet_NaN() }
+            },
             0.0),
         std::invalid_argument);
 }

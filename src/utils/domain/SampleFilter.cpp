@@ -9,43 +9,44 @@
 namespace rhbm_gem::sample_filter {
 namespace {
 
+struct Neighbor
+{
+    std::array<double, 3> position;
+    std::array<double, 3> direction;
+};
+
 bool IsOwnedByNeighbor(
     const std::array<double, 3> & sample_position,
     const std::array<double, 3> & local_position,
-    const std::vector<std::array<double, 3>> & valid_neighbor_list)
+    const std::vector<Neighbor> & valid_neighbor_list)
 {
-    bool is_bad_point{ false };
     const auto to_local_distance{
         array_helper::ComputeNorm(sample_position, local_position)
     };
-    for (const auto & neighbor_position : valid_neighbor_list)
+    for (const auto & neighbor : valid_neighbor_list)
     {
         const auto to_neighbor_distance{
-            array_helper::ComputeNorm(sample_position, neighbor_position)
+            array_helper::ComputeNorm(sample_position, neighbor.position)
         };
-        if (to_local_distance > to_neighbor_distance) is_bad_point = true;
+        if (to_local_distance > to_neighbor_distance) return true;
     }
-    return is_bad_point;
+    return false;
 }
 
 bool IsInsideNeighborCone(
     const std::array<double, 3> & sample_position,
     const std::array<double, 3> & local_position,
-    const std::vector<std::array<double, 3>> & valid_neighbor_list,
-    double angle)
+    const std::vector<Neighbor> & valid_neighbor_list,
+    double cos_threshold)
 {
-    const auto cos_threshold{ std::cos(angle * Constants::pi / 180.0) };
     const auto sampling_unit_vector{
         array_helper::ComputeVector(local_position, sample_position, true)
     };
 
-    for (const auto & neighbor_position : valid_neighbor_list)
+    for (const auto & neighbor : valid_neighbor_list)
     {
-        const auto neighbor_unit_vector{
-            array_helper::ComputeVector(local_position, neighbor_position, true)
-        };
         const auto cos_theta{
-            array_helper::ComputeDotProduct(sampling_unit_vector, neighbor_unit_vector)
+            array_helper::ComputeDotProduct(sampling_unit_vector, neighbor.direction)
         };
         if (cos_theta > cos_threshold) return true;
     }
@@ -72,20 +73,23 @@ void FilterSamplingPointList(
         return;
     }
 
-    std::vector<std::array<double, 3>> valid_neighbor_list;
+    std::vector<Neighbor> valid_neighbor_list;
     valid_neighbor_list.reserve(reject_position_list.size());
     for (const auto & reject_position : reject_position_list)
     {
         numeric_validation::RequireAllFinite(reject_position, "reject positions");
         if (!numeric_validation::IsNonEqual(local_position, reject_position)) continue;
-        valid_neighbor_list.emplace_back(reject_position);
+        valid_neighbor_list.push_back({
+            reject_position, array_helper::ComputeVector(local_position, reject_position, true)
+        });
     }
 
+    const auto cos_threshold{ std::cos(angle * Constants::pi / 180.0) };
     for (auto & sample_point : sample_point_list)
     {
         const auto & sample_position{ sample_point.position };
         if (IsOwnedByNeighbor(sample_position, local_position, valid_neighbor_list) ||
-            IsInsideNeighborCone(sample_position, local_position, valid_neighbor_list, angle))
+            IsInsideNeighborCone(sample_position, local_position, valid_neighbor_list, cos_threshold))
         {
             sample_point.is_selected = false;
         }
