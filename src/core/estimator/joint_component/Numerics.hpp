@@ -114,7 +114,6 @@ struct WidthBoundKkt
     std::size_t active{}, active_lower{}, active_upper{};
 };
 WidthBoundKkt CalculateWidthBoundKkt(const Vector &,const Vector &,const WidthBounds &);
-Spectrum ComputeSpectrum(const Sparse &,const RankPolicy &,Eigen::Index,bool);
 Evaluation EvaluateProfile(const Domain &,VectorRef,const Vector &,const EvaluationContext *,
     ConstrainedAcWorkspace * = nullptr);
 Evaluation EvaluateState(const Domain &,VectorRef,const Vector &,const Vector &,const EvaluationContext &);
@@ -155,7 +154,6 @@ struct TrustEvidence
     bool width_bound_feasible{true};
 };
 TrustEvidence CheckReplay(const Domain &,VectorRef,const Evaluation &,const EvaluationContext &);
-TrustEvidence CheckTrust(const Domain &,VectorRef,const Evaluation &,const EvaluationContext &);
 TrustEvidence CheckTrust(const Evaluation &,const IndependentReplayEvidence &);
 struct LmTrial
 {

@@ -10,7 +10,6 @@ struct TiledDifferential
     double scale{};
     bool valid{},reference_order{},projected_only{};
     std::string reason;
-    void Rows(Eigen::Index first,Eigen::Index count,Matrix & projected,Matrix & jacobian) const;
     void Rows(Eigen::Index first,Eigen::Index count,Matrix & raw_tile,Matrix & projected,Matrix & jacobian) const;
 };
 struct ReducedDifferential

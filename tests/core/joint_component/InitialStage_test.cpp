@@ -123,7 +123,7 @@ TEST(InitialStageTest, ExactProductionBaselineAndCertifiedEndpoint)
     EXPECT_EQ(calibration.tau_max4,j::value_to<double>(expected_calibration.at("bound")));
     const auto bounded=n::MakeBoundedInitialization(init,calibration);
     ASSERT_TRUE(bounded.available); EXPECT_EQ(bounded.tau_values,init.tau); EXPECT_EQ(bounded.projection_count,0u);
-    const auto fit=FitJointComponentsInitialized(problem,init);
+    const auto fit=d::FitJointComponentsInitializedWithProgress(problem,init,{});
     ASSERT_TRUE(fit.assembled_state); ASSERT_TRUE(fit.objective);
     const auto & expected=baseline.at("joint").as_object();
     EXPECT_EQ(fit.objective,j::value_to<double>(expected.at("objective")));

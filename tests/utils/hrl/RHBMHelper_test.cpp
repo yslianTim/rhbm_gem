@@ -55,50 +55,6 @@ rg::RHBMMemberDataset MakeDataset(
     return rg::RHBMMemberDataset{ X, y };
 }
 
-using DatasetRow = std::vector<double>;
-
-DatasetRow MakeDatasetRow(std::initializer_list<double> values)
-{
-    return DatasetRow(values);
-}
-
-rg::RHBMMemberDataset MakeDataset(std::initializer_list<DatasetRow> rows)
-{
-    const auto data_size{ static_cast<Eigen::Index>(rows.size()) };
-    const auto basis_size{ static_cast<Eigen::Index>(rows.begin()->size() - 1) };
-    rg::RHBMMemberDataset dataset;
-    dataset.X = rg::RHBMDesignMatrix::Zero(data_size, basis_size);
-    dataset.y = rg::RHBMResponseVector::Zero(data_size);
-
-    Eigen::Index row_index{ 0 };
-    for (const auto & row : rows)
-    {
-        for (Eigen::Index column = 0; column < basis_size; column++)
-        {
-            dataset.X(row_index, column) = row.at(static_cast<std::size_t>(column));
-        }
-        dataset.y(row_index) = row.back();
-        row_index++;
-    }
-    return dataset;
-}
-
-rg::RHBMBetaEstimateResult MakeFitResult(
-    std::initializer_list<double> beta_values,
-    double sigma_square,
-    std::initializer_list<double> weight_values,
-    std::initializer_list<double> covariance_values,
-    rg::RHBMEstimationStatus status = rg::RHBMEstimationStatus::SUCCESS)
-{
-    rg::RHBMBetaEstimateResult fit_result;
-    fit_result.status = status;
-    fit_result.beta_mdpde = MakeVector(beta_values);
-    fit_result.sigma_square = sigma_square;
-    fit_result.data_weight = MakeDiagonal(weight_values);
-    fit_result.data_covariance = MakeDiagonal(covariance_values);
-    return fit_result;
-}
-
 int AlternateThreadCount(int thread_count)
 {
     return (thread_count == 1) ? 2 : 1;
@@ -253,192 +209,6 @@ TEST(RHBMHelperTest, BuildBetaMatrixRejectsInconsistentBasisSize)
     };
 
     EXPECT_THROW(rhbm_gem::rhbm_helper::BuildBetaMatrix(beta_list), std::invalid_argument);
-}
-
-TEST(RHBMHelperTest, BuildGroupInputBuildsStructuredRequest)
-{
-    const auto input{
-        rhbm_gem::rhbm_helper::BuildGroupInput(
-            {
-                MakeDataset({ MakeDatasetRow({ 1.0, 0.0, 1.0 }), MakeDatasetRow({ 1.0, 1.0, 3.0 }) }),
-                MakeDataset({ MakeDatasetRow({ 1.0, 0.0, 2.0 }), MakeDatasetRow({ 1.0, 1.0, 4.0 }) })
-            },
-            {
-                MakeFitResult({ 1.0, 2.0 }, 0.25, { 1.0, 1.0 }, { 0.25, 0.25 }),
-                MakeFitResult({ 2.0, 2.0 }, 0.5, { 1.0, 1.0 }, { 0.5, 0.5 })
-            }
-        )
-    };
-
-    ASSERT_EQ(2u, input.member_datasets.size());
-    ASSERT_EQ(2u, input.member_fit_results.size());
-    EXPECT_EQ(2, input.basis_size);
-    EXPECT_TRUE(input.member_fit_results[0].beta_mdpde.isApprox(MakeVector({ 1.0, 2.0 }), 1e-12));
-}
-
-TEST(RHBMHelperTest, BuildGroupInputRejectsMismatchedMemberCounts)
-{
-    EXPECT_THROW(
-        rhbm_gem::rhbm_helper::BuildGroupInput(
-            { MakeDataset({ MakeDatasetRow({ 1.0, 0.0, 1.0 }) }) },
-            {
-                MakeFitResult({ 1.0, 2.0 }, 0.25, { 1.0 }, { 1.0 }),
-                MakeFitResult({ 3.0, 4.0 }, 0.5, { 1.0 }, { 1.0 })
-            }
-        ),
-        std::invalid_argument
-    );
-}
-
-TEST(RHBMHelperTest, BuildGroupInputRejectsInconsistentWeightSize)
-{
-    EXPECT_THROW(
-        rhbm_gem::rhbm_helper::BuildGroupInput(
-            {
-                MakeDataset({ MakeDatasetRow({ 1.0, 0.0, 1.0 }), MakeDatasetRow({ 1.0, 1.0, 3.0 }) })
-            },
-            {
-                MakeFitResult({ 1.0, 2.0 }, 0.25, { 1.0 }, { 0.25, 0.25 })
-            }
-        ),
-        std::invalid_argument
-    );
-}
-
-TEST(RHBMHelperTest, BuildGroupInputRejectsInconsistentMemberBetaBasisSize)
-{
-    EXPECT_THROW(
-        rhbm_gem::rhbm_helper::BuildGroupInput(
-            {
-                MakeDataset({
-                    MakeDatasetRow({ 1.0, 0.0, 1.0 }),
-                    MakeDatasetRow({ 1.0, 1.0, 3.0 })
-                })
-            },
-            {
-                MakeFitResult({ 1.0 }, 0.25, { 1.0, 1.0 }, { 0.25, 0.25 })
-            }
-        ),
-        std::invalid_argument
-    );
-}
-
-TEST(RHBMHelperTest, EstimateGroupSingleMemberUsesFallbackResult)
-{
-    const auto input{
-        rhbm_gem::rhbm_helper::BuildGroupInput(
-            {
-                MakeDataset({ MakeDatasetRow({ 1.0, 0.0, 1.0 }), MakeDatasetRow({ 1.0, 1.0, 3.0 }) })
-            },
-            {
-                MakeFitResult({ 1.0, 2.0 }, 0.25, { 1.0, 1.0 }, { 0.25, 0.25 })
-            }
-        )
-    };
-
-    const auto result{ rhbm_gem::rhbm_helper::EstimateGroup(0.0, input) };
-
-    EXPECT_EQ(rg::RHBMEstimationStatus::SINGLE_MEMBER, result.status);
-    EXPECT_TRUE(result.mu_mean.isApprox(MakeVector({ 1.0, 2.0 }), 1e-12));
-    EXPECT_TRUE(result.mu_prior.isApprox(MakeVector({ 1.0, 2.0 }), 1e-12));
-    EXPECT_TRUE(result.beta_posterior_matrix.col(0).isApprox(MakeVector({ 1.0, 2.0 }), 1e-12));
-    ASSERT_EQ(1u, result.capital_sigma_posterior_list.size());
-    EXPECT_TRUE(result.capital_sigma_posterior_list[0].isApprox(Eigen::MatrixXd::Zero(2, 2), 1e-12));
-}
-
-TEST(RHBMHelperTest, EstimateGroupRejectsMissingMemberFitResults)
-{
-    rg::RHBMGroupEstimationInput input;
-    input.basis_size = 2;
-    input.member_datasets.push_back(
-        { Eigen::MatrixXd::Identity(2, 2), MakeVector({ 1.0, 2.0 }) });
-
-    EXPECT_THROW(rhbm_gem::rhbm_helper::EstimateGroup(0.0, input), std::invalid_argument);
-}
-
-TEST(RHBMHelperTest, EstimateGroupRejectsMismatchedWeightSize)
-{
-    rg::RHBMGroupEstimationInput input;
-    input.basis_size = 2;
-    input.member_datasets.push_back({
-        Eigen::MatrixXd::Identity(2, 2),
-        MakeVector({ 1.0, 2.0 })
-    });
-
-    auto fit_result{ MakeFitResult({ 1.0, 2.0 }, 0.25, { 1.0 }, { 0.25, 0.25 }) };
-    input.member_fit_results.push_back(fit_result);
-
-    EXPECT_THROW(rhbm_gem::rhbm_helper::EstimateGroup(0.0, input), std::invalid_argument);
-}
-
-TEST(RHBMHelperTest, EstimateGroupRejectsBasisSizeMismatchWithMemberDatasets)
-{
-    rg::RHBMGroupEstimationInput input;
-    input.basis_size = 3;
-    input.member_datasets.push_back({
-        Eigen::MatrixXd::Identity(2, 2),
-        MakeVector({ 1.0, 2.0 })
-    });
-    input.member_fit_results.push_back(
-        MakeFitResult({ 1.0, 2.0 }, 0.25, { 1.0, 1.0 }, { 0.25, 0.25 }));
-
-    EXPECT_THROW(rhbm_gem::rhbm_helper::EstimateGroup(0.0, input), std::invalid_argument);
-}
-
-TEST(RHBMHelperTest, EstimateGroupTwoMembersPinsMuPriorToMuMDPDE)
-{
-    const auto input{
-        rhbm_gem::rhbm_helper::BuildGroupInput(
-            {
-                MakeDataset({ MakeDatasetRow({ 1.0, 0.0, 1.0 }), MakeDatasetRow({ 1.0, 1.0, 3.0 }) }),
-                MakeDataset({ MakeDatasetRow({ 1.0, 0.0, 2.0 }), MakeDatasetRow({ 1.0, 1.0, 4.0 }) })
-            },
-            {
-                MakeFitResult({ 1.0, 2.0 }, 0.25, { 1.0, 1.0 }, { 0.25, 0.25 }),
-                MakeFitResult({ 2.0, 2.0 }, 0.5, { 1.0, 1.0 }, { 0.5, 0.5 })
-            }
-        )
-    };
-
-    const auto result{ rhbm_gem::rhbm_helper::EstimateGroup(0.0, input) };
-
-    EXPECT_EQ(rg::RHBMEstimationStatus::SUCCESS, result.status);
-    EXPECT_TRUE(result.mu_prior.isApprox(result.mu_mdpde, 1e-12));
-    EXPECT_EQ(2, result.beta_posterior_matrix.cols());
-    ASSERT_EQ(2u, result.capital_sigma_posterior_list.size());
-    EXPECT_EQ(2, result.statistical_distance_array.size());
-    EXPECT_EQ(2, result.outlier_flag_array.size());
-}
-
-TEST(RHBMHelperTest, EstimateGroupAllowsConvergenceFallbackStatuses)
-{
-    const auto input{
-        rhbm_gem::rhbm_helper::BuildGroupInput(
-            {
-                MakeDataset({ MakeDatasetRow({ 1.0, 0.0, 1.0 }), MakeDatasetRow({ 1.0, 1.0, 3.0 }) }),
-                MakeDataset({ MakeDatasetRow({ 1.0, 0.0, 2.0 }), MakeDatasetRow({ 1.0, 1.0, 4.0 }) })
-            },
-            {
-                MakeFitResult(
-                    { 1.0, 2.0 },
-                    0.25,
-                    { 1.0, 1.0 },
-                    { 0.25, 0.25 },
-                    rg::RHBMEstimationStatus::MAX_ITERATIONS_REACHED),
-                MakeFitResult(
-                    { 2.0, 2.0 },
-                    0.5,
-                    { 1.0, 1.0 },
-                    { 0.5, 0.5 },
-                    rg::RHBMEstimationStatus::NUMERICAL_FALLBACK)
-            }
-        )
-    };
-
-    const auto result{ rhbm_gem::rhbm_helper::EstimateGroup(0.0, input) };
-
-    EXPECT_EQ(rg::RHBMEstimationStatus::SUCCESS, result.status);
-    EXPECT_EQ(2, result.beta_posterior_matrix.cols());
 }
 
 TEST(RHBMHelperTest, EstimateBetaMDPDEAlphaZeroMatchesOLS)
@@ -608,9 +378,24 @@ TEST(RHBMHelperTest, EstimateMuMDPDERejectsInvalidParameters)
     EXPECT_THROW(rhbm_gem::rhbm_helper::EstimateMuMDPDE(0.0, beta_array, options), std::invalid_argument);
 }
 
-TEST(RHBMHelperTest, EstimateWEBRejectsInvalidMemberCovarianceShapeWithHelperMessage)
+TEST(RHBMHelperTest, SingularAndUnavailableGroupCovariancesRemainDistinct)
 {
-    const std::vector<rg::RHBMMemberDataset> member_datasets{
+    const auto singular = rg::rhbm_helper::EstimateMuMDPDE(0.0, Eigen::MatrixXd::Ones(2, 3));
+    ASSERT_EQ(singular.status, rg::RHBMEstimationStatus::SUCCESS);
+    EXPECT_TRUE(singular.covariance_available);
+    EXPECT_TRUE(singular.capital_lambda.isZero());
+
+    Eigen::MatrixXd separated(2, 4);
+    separated << -1000, -1000, 1000, 1000,
+                     0,     0,    0,    0;
+    const auto fallback = rg::rhbm_helper::EstimateMuMDPDE(0.2, separated);
+    EXPECT_FALSE(fallback.covariance_available);
+    EXPECT_TRUE(fallback.capital_lambda.isIdentity());
+}
+
+TEST(RHBMHelperTest, EstimateWEBFromInformationRejectsInvalidMemberCovarianceShapeWithHelperMessage)
+{
+    const std::vector<rg::RHBMInformation> information{
         { Eigen::MatrixXd::Identity(2, 2), MakeVector({ 1.0, 2.0 }) },
         { Eigen::MatrixXd::Identity(2, 2), MakeVector({ 3.0, 4.0 }) }
     };
@@ -618,9 +403,8 @@ TEST(RHBMHelperTest, EstimateWEBRejectsInvalidMemberCovarianceShapeWithHelperMes
     ExpectInvalidArgumentMessage(
         [&]()
         {
-            rhbm_gem::rhbm_helper::EstimateWEB(
-                member_datasets,
-                { MakeDiagonal({ 1.0, 1.0 }), MakeDiagonal({ 1.0, 1.0 }) },
+            rhbm_gem::rhbm_helper::EstimateWEBFromInformation(
+                information,
                 MakeVector({ 1.0, 2.0 }),
                 { Eigen::MatrixXd::Identity(1, 1), Eigen::MatrixXd::Identity(2, 2) }
             );
@@ -629,16 +413,15 @@ TEST(RHBMHelperTest, EstimateWEBRejectsInvalidMemberCovarianceShapeWithHelperMes
     );
 }
 
-TEST(RHBMHelperTest, EstimateWEBReturnsSingleMemberStatus)
+TEST(RHBMHelperTest, EstimateWEBFromInformationReturnsSingleMemberStatus)
 {
-    const std::vector<rg::RHBMMemberDataset> member_datasets{
+    const std::vector<rg::RHBMInformation> information{
         { Eigen::MatrixXd::Identity(2, 2), MakeVector({ 1.0, 2.0 }) }
     };
 
     const auto result{
-        rhbm_gem::rhbm_helper::EstimateWEB(
-            member_datasets,
-            { MakeDiagonal({ 1.0, 1.0 }) },
+        rhbm_gem::rhbm_helper::EstimateWEBFromInformation(
+            information,
             MakeVector({ 3.0, 4.0 }),
             { Eigen::MatrixXd::Identity(2, 2) }
         )
@@ -647,11 +430,11 @@ TEST(RHBMHelperTest, EstimateWEBReturnsSingleMemberStatus)
     EXPECT_EQ(rg::RHBMEstimationStatus::SINGLE_MEMBER, result.status);
 }
 
-TEST(RHBMHelperTest, EstimateWEBRestoresEigenThreadCountAfterValidationException)
+TEST(RHBMHelperTest, EstimateWEBFromInformationRestoresEigenThreadCountAfterValidationException)
 {
     const int original_thread_count{ Eigen::nbThreads() };
     const int requested_thread_count{ AlternateThreadCount(original_thread_count) };
-    const std::vector<rg::RHBMMemberDataset> member_datasets{
+    const std::vector<rg::RHBMInformation> information{
         { Eigen::MatrixXd::Identity(2, 2), MakeVector({ 1.0, 2.0 }) },
         { Eigen::MatrixXd::Identity(2, 2), MakeVector({ 3.0, 4.0 }) }
     };
@@ -659,9 +442,8 @@ TEST(RHBMHelperTest, EstimateWEBRestoresEigenThreadCountAfterValidationException
     options.thread_size = requested_thread_count;
 
     EXPECT_THROW(
-        rhbm_gem::rhbm_helper::EstimateWEB(
-            member_datasets,
-            { MakeDiagonal({ 1.0, 1.0 }), MakeDiagonal({ 1.0, 1.0 }) },
+        rhbm_gem::rhbm_helper::EstimateWEBFromInformation(
+            information,
             MakeVector({ 1.0, 2.0 }),
             { Eigen::MatrixXd::Identity(1, 1), Eigen::MatrixXd::Identity(2, 2) },
             options
@@ -672,18 +454,17 @@ TEST(RHBMHelperTest, EstimateWEBRestoresEigenThreadCountAfterValidationException
     Eigen::setNbThreads(original_thread_count);
 }
 
-TEST(RHBMHelperTest, EstimateWEBForTwoMembersPinsMuPriorToMuMDPDE)
+TEST(RHBMHelperTest, EstimateWEBFromInformationForTwoMembersPinsMuPriorToMuMDPDE)
 {
-    const std::vector<rg::RHBMMemberDataset> member_datasets{
+    const std::vector<rg::RHBMInformation> information{
         { Eigen::MatrixXd::Identity(2, 2), MakeVector({ 1.0, 3.0 }) },
         { Eigen::MatrixXd::Identity(2, 2), MakeVector({ 5.0, 7.0 }) }
     };
     const Eigen::VectorXd mu_mdpde{ MakeVector({ 10.0, 20.0 }) };
 
     const auto result{
-        rhbm_gem::rhbm_helper::EstimateWEB(
-            member_datasets,
-            { MakeDiagonal({ 1.0, 1.0 }), MakeDiagonal({ 1.0, 1.0 }) },
+        rhbm_gem::rhbm_helper::EstimateWEBFromInformation(
+            information,
             mu_mdpde,
             { Eigen::MatrixXd::Identity(2, 2), Eigen::MatrixXd::Identity(2, 2) }
         )
@@ -693,19 +474,18 @@ TEST(RHBMHelperTest, EstimateWEBForTwoMembersPinsMuPriorToMuMDPDE)
     EXPECT_TRUE(result.mu_prior.isApprox(mu_mdpde, 1e-12));
 }
 
-TEST(RHBMHelperTest, EstimateWEBRejectsMismatchedMemberCounts)
+TEST(RHBMHelperTest, EstimateWEBFromInformationRejectsMismatchedMemberCounts)
 {
-    const std::vector<rg::RHBMMemberDataset> member_datasets{
+    const std::vector<rg::RHBMInformation> information{
         { Eigen::MatrixXd::Identity(2, 2), MakeVector({ 1.0, 2.0 }) },
         { Eigen::MatrixXd::Identity(2, 2), MakeVector({ 3.0, 4.0 }) }
     };
 
     EXPECT_THROW(
-        rhbm_gem::rhbm_helper::EstimateWEB(
-            member_datasets,
-            { MakeDiagonal({ 1.0, 1.0 }) },
+        rhbm_gem::rhbm_helper::EstimateWEBFromInformation(
+            information,
             MakeVector({ 1.0, 2.0 }),
-            { Eigen::MatrixXd::Identity(2, 2), Eigen::MatrixXd::Identity(2, 2) }
+            { Eigen::MatrixXd::Identity(2, 2) }
         ),
         std::invalid_argument
     );
@@ -738,10 +518,8 @@ TEST(RHBMHelperTest, CalculateOutlierMemberFlagMatchesThresholdRule)
     EXPECT_TRUE(flags(2));
 }
 
-TEST(RHBMHelperTest, InformationFormMatchesSampleDomainWEB)
+TEST(RHBMHelperTest, InformationFormMatchesSampleDomainBaseline)
 {
-    std::vector<rg::RHBMMemberDataset> datasets;
-    std::vector<rg::RHBMDiagonalMatrix> noise;
     std::vector<rg::RHBMInformation> information;
     std::vector<rg::RHBMMemberCovarianceMatrix> priors;
     for (int i = 0; i < 4; ++i)
@@ -749,27 +527,31 @@ TEST(RHBMHelperTest, InformationFormMatchesSampleDomainWEB)
         Eigen::MatrixXd x(3, 2); x << 1, i + 1, 1, 2, 1, -1;
         const auto y = MakeVector({1.0 + i, 3.0, 2.0 - i});
         const auto variance = MakeDiagonal({0.5, 2.0, 1.0});
-        datasets.push_back({x, y}); noise.push_back(variance);
         information.push_back({x.transpose() * variance.inverse() * x, x.transpose() * variance.inverse() * y});
         priors.push_back(Eigen::Matrix2d::Identity() * (i + 1));
     }
     const auto center = MakeVector({2.0, 1.0});
-    const auto sample = rg::rhbm_helper::EstimateWEB(datasets, noise, center, priors);
-    const auto parameter = rg::rhbm_helper::EstimateWEBFromInformation(information, center, priors);
-    EXPECT_TRUE(sample.mu_prior.isApprox(parameter.mu_prior, 1e-12));
-    EXPECT_TRUE(sample.beta_posterior_matrix.isApprox(parameter.beta_posterior_matrix, 1e-12));
+    const auto web = rg::rhbm_helper::EstimateWEBFromInformation(information, center, priors);
+    ASSERT_EQ(web.status, rg::RHBMEstimationStatus::SUCCESS);
+    // Reference output of the sample-domain solver before its removal.
+    EXPECT_TRUE(web.mu_prior.isApprox(MakeVector({1.2122997780980032, 0.36587549433938121}), 1e-12));
+    Eigen::Matrix<double, 2, 4> posterior;
+    posterior << 1.6086956521739131, 1.475, 1.009708737864077, 0.39963336388634307,
+                 0.13043478260869557, 0.4, 0.71601941747572828, 0.93767186067827668;
+    EXPECT_TRUE(web.beta_posterior_matrix.isApprox(posterior, 1e-12));
+    ASSERT_EQ(web.capital_sigma_posterior_list.size(), priors.size());
     for (std::size_t i = 0; i < priors.size(); ++i)
-        EXPECT_TRUE(sample.capital_sigma_posterior_list[i].isApprox(parameter.capital_sigma_posterior_list[i], 1e-12));
+    {
+        const Eigen::Matrix2d precision = information[i].precision + priors[i].inverse();
+        EXPECT_TRUE((precision * web.capital_sigma_posterior_list[i]).isIdentity(1e-12));
+    }
 }
 
-TEST(RHBMHelperTest, PrecomputedInformationGroupPathMatchesDatasetPath)
+TEST(RHBMHelperTest, PrecomputedInformationMatchesDatasetGroupBaseline)
 {
-    const std::vector<Eigen::Vector2d> beta_values{
+    const std::vector<rg::RHBMParameterVector> beta_values{
         Eigen::Vector2d(-2.00, 2.00), Eigen::Vector2d(-2.05, 1.92),
         Eigen::Vector2d(-1.95, 2.10), Eigen::Vector2d(-2.10, 1.97)};
-    std::vector<rg::RHBMMemberDataset> datasets;
-    std::vector<rg::RHBMBetaEstimateResult> fits;
-    std::vector<rg::RHBMParameterVector> beta;
     std::vector<rg::RHBMInformation> information;
     for (std::size_t member = 0; member < beta_values.size(); ++member)
     {
@@ -784,37 +566,40 @@ TEST(RHBMHelperTest, PrecomputedInformationGroupPathMatchesDatasetPath)
                 0.015 * std::sin(static_cast<double>((member + 1) * (row + 2)));
             variance(row) = 0.25 + 0.08 * static_cast<double>(row + member);
         }
-        datasets.push_back({x, y});
-        auto fit = MakeFitResult({beta_values[member](0), beta_values[member](1)}, 0.4,
-            {1, 1, 1, 1, 1}, {variance(0), variance(1), variance(2), variance(3), variance(4)});
-        fits.push_back(fit);
-        beta.push_back(fit.beta_mdpde);
         const Eigen::VectorXd inverse = variance.cwiseInverse();
         information.push_back({x.transpose() * inverse.asDiagonal() * x,
             x.transpose() * (inverse.array() * y.array()).matrix()});
     }
-    const auto group_input = rg::rhbm_helper::BuildGroupInput(datasets, fits);
     const rg::RHBMExecutionOptions options{};
     const double alpha_g = 0.2;
-    const auto dataset_path = rg::rhbm_helper::EstimateGroup(alpha_g, group_input, options);
     const auto mu = rg::rhbm_helper::EstimateMuMDPDE(alpha_g,
-        rg::rhbm_helper::BuildBetaMatrix(beta), options);
+        rg::rhbm_helper::BuildBetaMatrix(beta_values), options);
     ASSERT_EQ(mu.status, rg::RHBMEstimationStatus::SUCCESS);
     const auto web = rg::rhbm_helper::EstimateWEBFromInformation(
         information, mu.mu_mdpde, mu.member_capital_lambda_list, options);
     ASSERT_EQ(web.status, rg::RHBMEstimationStatus::SUCCESS);
 
-    EXPECT_TRUE(dataset_path.mu_mean.isApprox(mu.mu_mean, 1e-12));
-    EXPECT_TRUE(dataset_path.mu_mdpde.isApprox(mu.mu_mdpde, 1e-12));
-    EXPECT_TRUE(dataset_path.mu_prior.isApprox(web.mu_prior, 1e-12));
-    EXPECT_TRUE(dataset_path.capital_lambda.isApprox(mu.capital_lambda, 1e-12));
-    EXPECT_TRUE(dataset_path.beta_posterior_matrix.isApprox(web.beta_posterior_matrix, 1e-12));
-    ASSERT_EQ(dataset_path.capital_sigma_posterior_list.size(), web.capital_sigma_posterior_list.size());
-    for (std::size_t i = 0; i < web.capital_sigma_posterior_list.size(); ++i)
-        EXPECT_TRUE(dataset_path.capital_sigma_posterior_list[i].isApprox(web.capital_sigma_posterior_list[i], 1e-12));
-    EXPECT_TRUE((dataset_path.statistical_distance_array ==
-        rg::rhbm_helper::CalculateMemberStatisticalDistance(web.mu_prior, mu.capital_lambda,
-            web.beta_posterior_matrix)).all());
-    EXPECT_TRUE((dataset_path.outlier_flag_array == rg::rhbm_helper::CalculateOutlierMemberFlag(
-        2, dataset_path.statistical_distance_array)).all());
+    // Fixed reference from the original dataset-based group fit.
+    EXPECT_TRUE(mu.mu_mean.isApprox(MakeVector({-2.025, 1.9975}), 1e-12));
+    EXPECT_TRUE(mu.mu_mdpde.isApprox(MakeVector({-2.0232974586822317, 1.9972701356957052}), 1e-12));
+    EXPECT_TRUE(web.mu_prior.isApprox(MakeVector({-2.0192175146783895, 2.0026898341659729}), 1e-12));
+    Eigen::Matrix2d covariance;
+    covariance << 0.003547421752238168, 0.003364483459882108,
+                  0.003364483459882108, 0.005000926698104351;
+    EXPECT_TRUE(mu.capital_lambda.isApprox(covariance, 1e-12));
+    Eigen::Matrix<double, 2, 4> posterior;
+    posterior << -2.022628326370208, -2.024181132265282, -2.021643219003443, -2.024475344463586,
+                  1.997791259499283,  1.995825590478615,  1.999354916073995,  1.996515821871608;
+    EXPECT_TRUE(web.beta_posterior_matrix.isApprox(posterior, 1e-12));
+    ASSERT_EQ(web.capital_sigma_posterior_list.size(), beta_values.size());
+    for (std::size_t i = 0; i < beta_values.size(); ++i)
+    {
+        const Eigen::Matrix2d precision = information[i].precision + mu.member_capital_lambda_list[i].inverse();
+        EXPECT_TRUE((precision * web.capital_sigma_posterior_list[i]).isIdentity(1e-12));
+    }
+    const auto distances = rg::rhbm_helper::CalculateMemberStatisticalDistance(
+        web.mu_prior, mu.capital_lambda, web.beta_posterior_matrix);
+    EXPECT_TRUE(distances.matrix().isApprox(MakeVector({
+        0.004808651822299065, 0.009514822482501831, 0.002249741620376733, 0.008571805464604478}), 1e-12));
+    EXPECT_FALSE(rg::rhbm_helper::CalculateOutlierMemberFlag(2, distances).any());
 }

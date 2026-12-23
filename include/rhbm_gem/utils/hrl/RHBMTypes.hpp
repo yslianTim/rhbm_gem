@@ -130,13 +130,6 @@ struct RHBMBetaEstimateResult
     }
 };
 
-struct RHBMGroupEstimationInput
-{
-    int basis_size{ 0 };
-    std::vector<RHBMMemberDataset> member_datasets;
-    std::vector<RHBMBetaEstimateResult> member_fit_results;
-};
-
 struct RHBMMuEstimateResult
 {
     bool covariance_available{ true };
@@ -155,20 +148,6 @@ struct RHBMWebEstimateResult
     RHBMParameterVector mu_prior;
     RHBMBetaPosteriorMatrix beta_posterior_matrix;
     std::vector<RHBMPosteriorCovarianceMatrix> capital_sigma_posterior_list;
-};
-
-struct RHBMGroupEstimationResult
-{
-    RHBMEstimationStatus status{ RHBMEstimationStatus::SUCCESS };
-    RHBMParameterVector mu_mean;
-    RHBMParameterVector mu_mdpde;
-    RHBMParameterVector mu_prior;
-    RHBMGroupCovarianceMatrix capital_lambda;
-    RHBMBetaPosteriorMatrix beta_posterior_matrix;
-    std::vector<RHBMPosteriorCovarianceMatrix> capital_sigma_posterior_list;
-    Eigen::ArrayXd omega_array;
-    Eigen::ArrayXd statistical_distance_array;
-    Eigen::Array<bool, Eigen::Dynamic, 1> outlier_flag_array;
 };
 
 } // namespace rhbm_gem

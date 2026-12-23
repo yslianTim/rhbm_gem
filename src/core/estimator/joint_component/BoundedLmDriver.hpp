@@ -51,8 +51,10 @@ public:
         :problem_(problem),options_(options) {}
 
     Eigen::Index AcceptedIterations() const {return state_.accepted_iterations;}
+#ifdef RHBM_GEM_TEST_INSTRUMENTATION
     // Includes the initial evaluation and evaluated trials, excluding failed trials.
     Eigen::Index FunctionEvaluations() const {return state_.function_evaluations;}
+#endif
 
     BoundedLmStatus Initialize(Eigen::VectorXd & eta)
     {

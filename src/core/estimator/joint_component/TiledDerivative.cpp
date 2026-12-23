@@ -187,11 +187,6 @@ void TiledDifferential::Rows(Eigen::Index first,Eigen::Index count,Matrix & raw_
     if(projected_only) {jacobian.resize(count,0); return;}
     jacobian=projected-free_design.middleRows(first,count)*correction/scale;
 }
-void TiledDifferential::Rows(Eigen::Index first,Eigen::Index count,Matrix & projected,Matrix & jacobian) const
-{
-    Matrix raw_tile;
-    Rows(first,count,raw_tile,projected,jacobian);
-}
 namespace {
 ReducedDifferential ReduceDerivativeImpl(const TiledDifferential & d,VectorRef residual,Eigen::Index tile)
 {

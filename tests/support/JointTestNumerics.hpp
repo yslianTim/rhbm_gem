@@ -23,6 +23,7 @@ Evaluation Evaluate(const Domain &, const Eigen::VectorXd & y,
     const Eigen::VectorXd & eta, const EvaluationContext * = nullptr);
 Evaluation AtState(const Domain &, const Eigen::VectorXd &, const Eigen::VectorXd & eta,
     const Eigen::VectorXd & beta, const EvaluationContext &);
+runtime::Spectrum SparseSpectrum(Sparse, const RankPolicy &, Eigen::Index columns, bool normalize);
 boost::json::object MatrixSpectrum(const Sparse &, const RankPolicy &, Eigen::Index columns, bool normalize);
 boost::json::object MatrixSpectrum(const Eigen::MatrixXd &, const RankPolicy &, Eigen::Index columns, bool normalize);
 Eigen::VectorXd LocalCorrection(const Evaluation &, const Differential &, const EvaluationContext &,

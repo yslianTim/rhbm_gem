@@ -1,7 +1,5 @@
 #include "Numerics.hpp"
 #include "ResourceWork.hpp"
-#include "TiledQR.hpp"
-#include "CompactSvd.hpp"
 #include "ConstrainedAcLeastSquares.hpp"
 
 #include <algorithm>
@@ -140,19 +138,6 @@ double StableColumnDot(const Sparse & x,Eigen::Index column,VectorRef values)
     for(Sparse::InnerIterator entry(x,column);entry;++entry)
         AddCompensatedProduct(entry.value(),values(entry.row()),sum,compensation);
     return sum+compensation;
-}
-// Full-column TSQR from original rows. RHS columns undergo the same orthogonal
-// transformations. Only the small R and transformed RHS survive each tile.
-template<class Design>
-std::pair<Matrix,Matrix> Reduce(const Design & x,const Matrix & rhs)
-{
-    TiledQR reduced(x.cols(),rhs.cols());
-    for(Eigen::Index first=0;first<x.rows();first+=derivative_tile_rows)
-    {
-        const auto count=std::min(derivative_tile_rows,x.rows()-first);
-        reduced.Append(Matrix(x.middleRows(first,count)),rhs.middleRows(first,count));
-    }
-    return {std::move(reduced.r),std::move(reduced.target)};
 }
 }
 double RankPolicy::Relative(Eigen::Index columns) const
@@ -449,10 +434,6 @@ Evaluation EvaluateStateStreaming(const Domain & domain,VectorRef y,const Vector
     out.valid=out.residual.allFinite() && out.gradient.allFinite();
     out.reason=out.valid ? "raw-state" : "nonfinite-state";
     return out;
-}
-TrustEvidence CheckTrust(const Domain & domain,VectorRef y,const Evaluation & e,const EvaluationContext & policy)
-{
-    return CheckTrust(e,CheckIndependentReplay(domain,y,e,policy));
 }
 TrustEvidence CheckTrust(const Evaluation & e,const IndependentReplayEvidence & replay)
 {
@@ -759,24 +740,6 @@ IndependentReplayEvidence CheckIndependentReplay(const Domain & domain,VectorRef
     return out;
 }
 
-namespace {
-template<class Design> Spectrum SpectrumRecord(const Design & input,const RankPolicy & policy,Eigen::Index columns,bool normalize)
-{
-    Spectrum out; out.rows=policy.rows; out.columns=columns; out.full_design_columns=columns;
-    if(input.cols()==0) {out.available=false; out.reason="empty-matrix"; return out;}
-    if(input.rows()==0) {out.reason="unobserved-columns"; return out;}
-    Design x=input; Vector norms(input.cols());
-    for(Eigen::Index k=0;k<x.cols();++k) {norms(k)=x.col(k).norm(); if(normalize && norms(k)>0) x.col(k)/=norms(k);}
-    const auto reduced=Reduce(x,Matrix(x.rows(),0));
-    const auto svd=EvaluateRank(reduced.first,{policy,columns,-1,RankBoundary::StrictGreater}); const auto & values=svd.singular_values;
-    if(!svd.valid) {out.available=false; out.reason="spectrum-factorization-failed"; return out;}
-    const double threshold=svd.threshold;
-    out.singular_values=values; out.rank=svd.rank; out.threshold=threshold;
-    out.column_norms=norms; out.minimum=values(values.size()-1); out.condition=values(0)/values(values.size()-1); return out;
-}
-}
-Spectrum ComputeSpectrum(const Sparse & x,const RankPolicy & p,Eigen::Index columns,bool normalize)
-{return SpectrumRecord(x,p,columns,normalize);}
 Assessment VerifyJointEndpoint(const Domain & domain,VectorRef y,const Evaluation & endpoint,
     const IndependentReplayEvidence & replay,const EvaluationContext & context,
     const JointConvergenceCriteria & criteria)

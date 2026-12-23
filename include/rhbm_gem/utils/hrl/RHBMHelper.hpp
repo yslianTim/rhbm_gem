@@ -17,11 +17,6 @@ RHBMMemberDataset BuildMemberDataset(
 
 RHBMBetaMatrix BuildBetaMatrix(const std::vector<RHBMParameterVector> & beta_list);
 
-RHBMGroupEstimationInput BuildGroupInput(
-    const std::vector<RHBMMemberDataset> & member_datasets,
-    const std::vector<RHBMBetaEstimateResult> & member_fit_results
-);
-
 RHBMBetaEstimateResult EstimateBetaMDPDE(
     double alpha_r,
     const RHBMMemberDataset & dataset,
@@ -34,24 +29,10 @@ RHBMMuEstimateResult EstimateMuMDPDE(
     const RHBMExecutionOptions & options = {}
 );
 
-RHBMWebEstimateResult EstimateWEB(
-    const std::vector<RHBMMemberDataset> & member_datasets,
-    const std::vector<RHBMDiagonalMatrix> & capital_sigma_list,
-    const RHBMParameterVector & mu_mdpde,
-    const std::vector<RHBMMemberCovarianceMatrix> & member_capital_lambda_list,
-    const RHBMExecutionOptions & options = {}
-);
-
 RHBMWebEstimateResult EstimateWEBFromInformation(
     const std::vector<RHBMInformation> & information,
     const RHBMParameterVector & mu_mdpde,
     const std::vector<RHBMMemberCovarianceMatrix> & member_capital_lambda_list,
-    const RHBMExecutionOptions & options = {}
-);
-
-RHBMGroupEstimationResult EstimateGroup(
-    double alpha_g,
-    const RHBMGroupEstimationInput & input,
     const RHBMExecutionOptions & options = {}
 );
 

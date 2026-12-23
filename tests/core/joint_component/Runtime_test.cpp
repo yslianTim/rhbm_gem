@@ -349,7 +349,7 @@ TEST(JointComponentRuntimeTest, MedianWidthBoundProjectsAndCertifiesAllComponent
         input.observations.size(),input.observations.size(),0,0,0,0};
     const core::JointProblem problem(std::move(input));
 
-    const auto fit=core::FitJointComponentsInitialized(problem,init);
+    const auto fit=core::detail::FitJointComponentsInitializedWithProgress(problem,init,{});
     const auto evidence=[&](const std::vector<JointCheck> & checks,std::string_view name) {
         return std::find_if(checks.begin(),checks.end(),[&](const auto & check) {return check.name==name;});
     };

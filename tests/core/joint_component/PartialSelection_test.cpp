@@ -335,7 +335,7 @@ TEST(JointComponentPartialSelectionTest, CopyAndMoveCapturePreserveComponentPers
         initialization.tau.push_back(.5);
     }
 
-    auto fit=core::FitJointComponentsInitialized(problem,initialization);
+    auto fit=core::detail::FitJointComponentsInitializedWithProgress(problem,initialization,{});
     ASSERT_TRUE(fit.assembled_state);
     ASSERT_FALSE(fit.components.empty());
     ASSERT_TRUE(fit.components.front().state);
@@ -585,7 +585,7 @@ TEST(JointComponentPartialSelectionTest, SharedWorkflowFitsSelectedTargetsWithou
     EXPECT_THROW(postprocessing_test::BuildPostJointLocalSamples(
         *f.map,*f.model,problem,21,*first_target_view.GetPostFitPeeling(),result),std::invalid_argument);
 
-    const auto direct = core::FitJointComponentsInitialized(problem, result.initialization);
+    const auto direct = core::detail::FitJointComponentsInitializedWithProgress(problem, result.initialization,{});
     EXPECT_EQ(result.objective, direct.objective);
     ASSERT_EQ(result.components.size(), direct.components.size());
     for (std::size_t c = 0; c < direct.components.size(); ++c)

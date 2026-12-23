@@ -511,7 +511,7 @@ TEST(PureHaloSupportExclusionTest, RejectsEmptyFitAndTargetWithoutRetainedSuppor
 TEST(PureHaloSupportExclusionTest, ProductionInitializedEntryRejectsUnavailableCalibrationWithoutFallback)
 {
     const JointProblem problem(PureInput());
-    const auto fit=FitJointComponentsInitialized(problem,TargetInitialization());
+    const auto fit=core::detail::FitJointComponentsInitializedWithProgress(problem,TargetInitialization(),{});
     EXPECT_FALSE(fit.assembled_state);
     EXPECT_FALSE(fit.search_completed);
     EXPECT_NE(fit.RuntimeConvergence(),JointCheckStatus::Passed);

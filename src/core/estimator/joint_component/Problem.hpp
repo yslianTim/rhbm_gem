@@ -7,7 +7,6 @@
 #include "core/estimator/joint_component/JointComponentEstimator.hpp"
 #include <numeric>
 namespace rhbm_gem::core::joint_component {
-JointInitialization InitializeContributors(MapObject &,ModelObject &,const JointProblem &);
 struct ProblemData
 {
     std::shared_ptr<const JointProblemInput> input;

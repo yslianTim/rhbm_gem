@@ -16,7 +16,7 @@ TEST(ActiveSetBoundedLMTest, InteriorSolutionSatisfiesTrustRegionDampedKkt)
     Eigen::Matrix2d j=Eigen::Matrix2d::Identity();
     Eigen::Vector2d r(-1.0,2.0),d(1.0,2.0),upper(10.0,10.0);
     const double radius=std::hypot(2.0/3.0,4.0/3.0);
-    const auto result=joint::SolveBoundedTrustRegionStep(j,r,d,upper,radius,0.5);
+    const auto result=joint::SolveBoundedTrustRegionStep(j,r,d,{},upper,radius,0.5);
     ASSERT_TRUE(result.valid)<<result.status;
     EXPECT_NEAR(result.damping,0.5,1e-12);
     EXPECT_FALSE(result.working_bound_mask[0]);
@@ -32,7 +32,7 @@ TEST(ActiveSetBoundedLMTest, UpperBoundarySolutionHasCorrectMultiplierSign)
     Eigen::VectorXd r(1); r<<-2.0;
     Eigen::VectorXd d(1); d<<1.0;
     Eigen::VectorXd upper(1); upper<<0.5;
-    const auto result=joint::SolveBoundedTrustRegionStep(j,r,d,upper,10.0,0.0);
+    const auto result=joint::SolveBoundedTrustRegionStep(j,r,d,{},upper,10.0,0.0);
     ASSERT_TRUE(result.valid)<<result.status;
     EXPECT_TRUE(result.working_bound_mask[0]);
     EXPECT_DOUBLE_EQ(result.step(0),0.5);
@@ -46,7 +46,7 @@ TEST(ActiveSetBoundedLMTest, ReleasesAnUpperWorkingSetCoordinateWhenKktRequiresA
     Eigen::VectorXd r(1); r<<1.0;
     Eigen::VectorXd d(1); d<<1.0;
     Eigen::VectorXd upper(1); upper<<0.0;
-    const auto result=joint::SolveBoundedTrustRegionStep(j,r,d,upper,10.0,0.0);
+    const auto result=joint::SolveBoundedTrustRegionStep(j,r,d,{},upper,10.0,0.0);
     ASSERT_TRUE(result.valid)<<result.status;
     EXPECT_FALSE(result.working_bound_mask[0]);
     EXPECT_NEAR(result.step(0),-1.0,1e-14);
@@ -91,7 +91,7 @@ TEST(ActiveSetBoundedLMTest, EnforcesSeveralUpperBoundsAndChecksTheirMultipliers
 {
     Eigen::Matrix3d j=Eigen::Matrix3d::Identity();
     Eigen::Vector3d r(-2.0,-3.0,1.0),d=Eigen::Vector3d::Ones(),upper(0.25,0.5,0.0);
-    const auto result=joint::SolveBoundedTrustRegionStep(j,r,d,upper,10.0,0.0);
+    const auto result=joint::SolveBoundedTrustRegionStep(j,r,d,{},upper,10.0,0.0);
     ASSERT_TRUE(result.valid)<<result.status;
     EXPECT_TRUE(result.working_bound_mask[0]);
     EXPECT_TRUE(result.working_bound_mask[1]);
@@ -108,7 +108,7 @@ TEST(ActiveSetBoundedLMTest, PreservesANearBoundaryStepAndVerifiesItsMultiplier)
     Eigen::MatrixXd j=Eigen::MatrixXd::Identity(1,1);
     Eigen::VectorXd r(1),d(1),upper(1);
     r<<-1.0; d<<1.0; upper<<1e-15;
-    const auto result=joint::SolveBoundedTrustRegionStep(j,r,d,upper,1e-14,0.25);
+    const auto result=joint::SolveBoundedTrustRegionStep(j,r,d,{},upper,1e-14,0.25);
     ASSERT_TRUE(result.valid)<<result.status;
     EXPECT_TRUE(result.working_bound_mask[0]);
     EXPECT_DOUBLE_EQ(result.step(0),upper(0));
@@ -121,7 +121,7 @@ TEST(ActiveSetBoundedLMTest, SolvesConstrainedTrustRegionWithTheReturnedDamping)
 {
     Eigen::Matrix2d j=Eigen::Matrix2d::Identity();
     Eigen::Vector2d r(-4.0,1.0),d(1.0,2.0),upper(0.5,0.25);
-    const auto result=joint::SolveBoundedTrustRegionStep(j,r,d,upper,0.4,0.0);
+    const auto result=joint::SolveBoundedTrustRegionStep(j,r,d,{},upper,0.4,0.0);
     ASSERT_TRUE(result.valid)<<result.status;
     EXPECT_LE(result.scaled_step_norm,0.4+1e-13);
     EXPECT_LE(result.step(0),upper(0));
@@ -137,7 +137,7 @@ TEST(ActiveSetBoundedLMTest, TrustRegionDampingRecoversRankDeficiencyAndRejectsI
     Eigen::MatrixXd j(1,2); j<<1.0,1.0;
     Eigen::VectorXd r(1); r<<-1.0;
     Eigen::VectorXd d=Eigen::VectorXd::Ones(2),upper=Eigen::VectorXd::Constant(2,10.0);
-    const auto rank=joint::SolveBoundedTrustRegionStep(j,r,d,upper,0.5,0.0);
+    const auto rank=joint::SolveBoundedTrustRegionStep(j,r,d,{},upper,0.5,0.0);
     ASSERT_TRUE(rank.valid)<<rank.status;
     EXPECT_GT(rank.damping,0.0);
     EXPECT_LE(rank.scaled_step_norm,0.5+1e-13);
@@ -150,7 +150,7 @@ TEST(ActiveSetBoundedLMTest, TrustRegionDampingRecoversRankDeficiencyAndRejectsI
 
     upper(0)=-1.0;
     const auto infeasible=joint::SolveBoundedTrustRegionStep(Eigen::Matrix2d::Identity(),
-        Eigen::Vector2d::Zero(),Eigen::Vector2d::Ones(),upper,1.0,1.0);
+        Eigen::Vector2d::Zero(),Eigen::Vector2d::Ones(),{},upper,1.0,1.0);
     EXPECT_FALSE(infeasible.valid);
     EXPECT_EQ(infeasible.status,"invalid-subproblem-input");
 }
@@ -160,7 +160,7 @@ TEST(ActiveSetBoundedLMTest, BoundaryEarlyStopPreservesTheDampedStepAndKkt)
     Eigen::Matrix2d j=Eigen::Matrix2d::Identity();
     Eigen::Vector2d r(-1.0,2.0),d(1.0,2.0),upper(10.0,10.0);
     const double radius=std::hypot(2.0/3.0,4.0/3.0);
-    const auto result=joint::SolveBoundedTrustRegionStep(j,r,d,upper,radius,0.5);
+    const auto result=joint::SolveBoundedTrustRegionStep(j,r,d,{},upper,radius,0.5);
 
     ASSERT_TRUE(result.valid)<<result.status;
     EXPECT_NEAR(result.damping,.5,1e-12);
@@ -184,11 +184,11 @@ TEST(ActiveSetBoundedLMTest, CallWorkspaceResetsAcrossFullBoundaryFailureAndReco
     const Eigen::Vector2d d=Eigen::Vector2d::Ones();
     const Eigen::Vector2d full_upper=Eigen::Vector2d::Constant(10.0);
     const Eigen::Vector2d full_residual(-1.0,2.0);
-    const auto full=joint::SolveBoundedTrustRegionStep(j,full_residual,d,full_upper,10.0,0.0);
+    const auto full=joint::SolveBoundedTrustRegionStep(j,full_residual,d,{},full_upper,10.0,0.0);
     ASSERT_TRUE(full.valid)<<full.status;
 
     const Eigen::Vector2d boundary_residual(-2.0,-3.0),boundary_upper(.25,.5);
-    const auto boundary=joint::SolveBoundedTrustRegionStep(j,boundary_residual,d,
+    const auto boundary=joint::SolveBoundedTrustRegionStep(j,boundary_residual,d,{},
         boundary_upper,10.0,0.0);
     ASSERT_TRUE(boundary.valid)<<boundary.status;
     EXPECT_TRUE(boundary.working_bound_mask[0]);
@@ -197,12 +197,12 @@ TEST(ActiveSetBoundedLMTest, CallWorkspaceResetsAcrossFullBoundaryFailureAndReco
     EXPECT_EQ(Bits(boundary.step(1)),Bits(.5));
 
     auto invalid_residual=Eigen::VectorXd::Zero(1);
-    const auto invalid=joint::SolveBoundedTrustRegionStep(j,invalid_residual,d,
+    const auto invalid=joint::SolveBoundedTrustRegionStep(j,invalid_residual,d,{},
         full_upper,10.0,0.0);
     EXPECT_FALSE(invalid.valid);
     EXPECT_EQ(invalid.status,"invalid-subproblem-input");
 
-    const auto recovered=joint::SolveBoundedTrustRegionStep(j,full_residual,d,full_upper,10.0,0.0);
+    const auto recovered=joint::SolveBoundedTrustRegionStep(j,full_residual,d,{},full_upper,10.0,0.0);
     ASSERT_TRUE(recovered.valid)<<recovered.status;
     EXPECT_EQ(Bits(recovered.damping),Bits(full.damping));
     EXPECT_EQ(Bits(recovered.step(0)),Bits(full.step(0)));
@@ -219,15 +219,15 @@ TEST(ActiveSetBoundedLMTest, InvalidDimensionsKeepTheSubproblemFailureReason)
     Eigen::MatrixXd j=Eigen::MatrixXd::Identity(2,2);
     Eigen::VectorXd r=Eigen::VectorXd::Zero(1),d=Eigen::VectorXd::Ones(2),
         upper=Eigen::VectorXd::Ones(2);
-    auto result=joint::SolveBoundedTrustRegionStep(j,r,d,upper,0.0,0.0);
+    auto result=joint::SolveBoundedTrustRegionStep(j,r,d,{},upper,0.0,0.0);
     EXPECT_FALSE(result.valid);
     EXPECT_EQ(result.status,"invalid-trust-region-input");
-    result=joint::SolveBoundedTrustRegionStep(j,r,d,upper,1.0,0.0);
+    result=joint::SolveBoundedTrustRegionStep(j,r,d,{},upper,1.0,0.0);
     EXPECT_FALSE(result.valid);
     EXPECT_EQ(result.status,"invalid-subproblem-input");
 
     j.resize(2,0); r=Eigen::VectorXd::Zero(2); d.resize(0); upper.resize(0);
-    result=joint::SolveBoundedTrustRegionStep(j,r,d,upper,1.0,0.0);
+    result=joint::SolveBoundedTrustRegionStep(j,r,d,{},upper,1.0,0.0);
     EXPECT_FALSE(result.valid);
     EXPECT_EQ(result.status,"invalid-subproblem-input");
 }
@@ -238,7 +238,7 @@ TEST(ActiveSetBoundedLMTest, RejectsNonfiniteSubproblemCoefficients)
     j(0,0)=std::numeric_limits<double>::quiet_NaN();
     Eigen::VectorXd r=Eigen::VectorXd::Zero(1),d=Eigen::VectorXd::Ones(1),
         upper=Eigen::VectorXd::Ones(1);
-    const auto result=joint::SolveBoundedTrustRegionStep(j,r,d,upper,1.0,0.5);
+    const auto result=joint::SolveBoundedTrustRegionStep(j,r,d,{},upper,1.0,0.5);
     EXPECT_FALSE(result.valid);
     EXPECT_EQ(result.status,"invalid-subproblem-input");
 }
@@ -247,7 +247,7 @@ TEST(ActiveSetBoundedLMTest, StationaryNullAtUpperBoundRemainsOutsideTheWorkingS
 {
     const Eigen::Matrix2d j=Eigen::Vector2d(1.0,1e-161).asDiagonal();
     const Eigen::Vector2d r(-2.0,0.0),d(1.0,1e-161),upper(.5,0.0);
-    const auto result=joint::SolveBoundedTrustRegionStep(j,r,d,upper,1.0,0.0);
+    const auto result=joint::SolveBoundedTrustRegionStep(j,r,d,{},upper,1.0,0.0);
     ASSERT_TRUE(result.valid)<<result.status;
     ASSERT_EQ(result.working_bound_mask.size(),2u);
     EXPECT_DOUBLE_EQ(result.step(0),upper(0)); EXPECT_TRUE(result.working_bound_mask[0]);
@@ -267,7 +267,7 @@ TEST(ActiveSetBoundedLMTest, DegenerateFifthWidthDoesNotBlockInformativeUpdates)
     const Eigen::VectorXd d=j.colwise().blueNorm();
     const Eigen::VectorXd upper=Eigen::VectorXd::Constant(5,.5);
     ASSERT_GT((j.transpose()*r).head(4).cwiseAbs().maxCoeff(),1e-9);
-    const auto result=joint::SolveBoundedTrustRegionStep(j,r,d,upper,.1,0.0);
+    const auto result=joint::SolveBoundedTrustRegionStep(j,r,d,{},upper,.1,0.0);
     ASSERT_TRUE(result.valid)<<result.status;
     EXPECT_TRUE(result.step.allFinite());
     EXPECT_TRUE((result.step.array()<=upper.array()).all());
@@ -281,7 +281,7 @@ TEST(ActiveSetBoundedLMTest, DegenerateFifthWidthDoesNotBlockInformativeUpdates)
     // A later profile can make the formerly null direction informative again.
     j(4,4)=.01; r(4)=-.002;
     const Eigen::VectorXd updated_d=j.colwise().blueNorm();
-    const auto updated=joint::SolveBoundedTrustRegionStep(j,r,updated_d,upper,.1,0.0);
+    const auto updated=joint::SolveBoundedTrustRegionStep(j,r,updated_d,{},upper,.1,0.0);
     ASSERT_TRUE(updated.valid)<<updated.status;
     EXPECT_GT(updated.step(4),.1);
 }
@@ -292,7 +292,7 @@ TEST(ActiveSetBoundedLMTest, SmallJacobianWithNonstationaryGradientIsNotFrozen)
 {
     Eigen::Matrix2d j=Eigen::Vector2d(1.0,1e-16).asDiagonal();
     const Eigen::Vector2d r(0.0,-1e10),d(1.0,1e-16),upper(1.0,.2);
-    const auto result=joint::SolveBoundedTrustRegionStep(j,r,d,upper,1.0,0.0);
+    const auto result=joint::SolveBoundedTrustRegionStep(j,r,d,{},upper,1.0,0.0);
     ASSERT_TRUE(result.valid)<<result.status;
     EXPECT_DOUBLE_EQ(result.step(1),upper(1));
     EXPECT_TRUE(result.working_bound_mask[1]);
@@ -306,7 +306,7 @@ TEST(ActiveSetBoundedLMTest, SmallDiagonalDoesNotPermitAnAbsoluteToleranceRadius
     const Eigen::VectorXd r=Eigen::VectorXd::Constant(1,-1e-16);
     const Eigen::VectorXd d=Eigen::VectorXd::Constant(1,1e-16);
     const double radius=1e-17;
-    const auto step=joint::SolveBoundedTrustRegionStep(j,r,d,Eigen::VectorXd::Constant(1,10.0),radius,0.0);
+    const auto step=joint::SolveBoundedTrustRegionStep(j,r,d,{},Eigen::VectorXd::Constant(1,10.0),radius,0.0);
     ASSERT_TRUE(step.valid)<<step.status;
     EXPECT_TRUE(step.step.allFinite());
     EXPECT_GT(step.step(0),.09);

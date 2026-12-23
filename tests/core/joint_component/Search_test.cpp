@@ -56,7 +56,7 @@ struct RejectOnce
         const Vector & x,const Vector & diagonal,double radius,double damping)
     {
         solve_radii.push_back(radius); solve_eta.push_back(x(0)); solve_response.push_back(response(0));
-        return joint::SolveBoundedTrustRegionStep(j,response,diagonal,Vector::Constant(x.size(),2.0)-x,radius,damping);
+        return joint::SolveBoundedTrustRegionStep(j,response,diagonal,{},Vector::Constant(x.size(),2.0)-x,radius,damping);
     }
     bool AssessTrial(const Vector &,const Vector &,const Vector &,double,double,double,double,double ratio,bool proposed)
     {
@@ -289,7 +289,7 @@ struct LinearResidual
     }
     joint::ActiveSetStep SolveBoundedStep(const Eigen::MatrixXd & j,const Vector & response,
         const Vector & x,const Vector & diagonal,double radius,double damping)
-    {return joint::SolveBoundedTrustRegionStep(j,response,diagonal,Vector::Constant(x.size(),2.)-x,radius,damping);}
+    {return joint::SolveBoundedTrustRegionStep(j,response,diagonal,{},Vector::Constant(x.size(),2.)-x,radius,damping);}
     bool IsStationary(const Vector &) const {return false;}
     bool AssessTrial(const Vector &,const Vector & s,const Vector &,double,double,double a,double p0,double r,bool)
     {step=s; actual=a; predicted=p0; ratio=r; return true;}
@@ -311,7 +311,7 @@ struct BoundedLinearResidual
     {factor=design; response=design*x-target; norms=design.colwise().blueNorm(); return true;}
     joint::ActiveSetStep SolveBoundedStep(const Eigen::MatrixXd & j,const Vector & response,
         const Vector & x,const Vector & diagonal,double trust_radius,double lambda)
-    {return joint::SolveBoundedTrustRegionStep(j,response,diagonal,upper_eta-x,trust_radius,lambda);}
+    {return joint::SolveBoundedTrustRegionStep(j,response,diagonal,{},upper_eta-x,trust_radius,lambda);}
     bool IsStationary(const Vector & eta) const
     {
         Vector gradient=design.transpose()*(design*eta-target);
@@ -468,7 +468,7 @@ struct ShiftedWidthResidual
     }
     joint::ActiveSetStep SolveBoundedStep(const Eigen::MatrixXd & j,const Vector & r,
         const Vector & x,const Vector & diagonal,double radius,double damping)
-    {initial_radius=radius; return joint::SolveBoundedTrustRegionStep(j,r,diagonal,
+    {initial_radius=radius; return joint::SolveBoundedTrustRegionStep(j,r,diagonal,{},
         Vector::Constant(1,std::log(3.0660309206)-reference)-x,radius,damping);}
     bool IsStationary(const Vector & eta) const
     {return eta(0)+reference>=std::log(3.0660309206) || eta(0)+reference==target;}

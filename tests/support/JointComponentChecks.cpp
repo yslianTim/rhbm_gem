@@ -165,7 +165,7 @@ Differential DifferentiatePartitioned(const Evaluation & e,const ComponentPartit
     for(const auto & view:partition.components)
     {
         local.push_back(ComponentEvaluation(e,view)); const auto free=Free(local.back()); columns+=free.cols();
-        const auto spectrum=runtime::ComputeSpectrum(free,context.rank,free.cols(),true);
+        const auto spectrum=SparseSpectrum(free,context.rank,free.cols(),true);
         if(spectrum.available && spectrum.singular_values.size())
             maximum=std::max(maximum,spectrum.singular_values(0));
     }

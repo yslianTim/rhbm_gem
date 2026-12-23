@@ -4,18 +4,19 @@
 #include "core/estimator/joint_component/Problem.hpp"
 #include "core/estimator/joint_component/BufferExpansion.hpp"
 #include "core/estimator/joint_component/WidthCalibration.hpp"
-#include "core/estimator/InitialStage.hpp"
 #include "core/command/detail/SimulationGeometry.hpp"
 #include "SimulationBuildInfo.hpp"
 
-#include "core/estimator/GaussianEstimator.hpp"
 #include <rhbm_gem/utils/math/EigenHelper.hpp>
 #include <rhbm_gem/utils/domain/Logger.hpp>
 #include <rhbm_gem/data/object/AtomObject.hpp>
-#include <rhbm_gem/data/object/AtomLocalPotentialView.hpp>
 #include <rhbm_gem/data/object/MapObject.hpp>
 #include <rhbm_gem/data/object/ModelObject.hpp>
+#ifdef RHBM_GEM_TEST_INSTRUMENTATION
+#include "core/estimator/InitialStage.hpp"
+#include <rhbm_gem/data/object/AtomLocalPotentialView.hpp>
 #include <rhbm_gem/data/object/ModelAnalysisEditor.hpp>
+#endif
 
 #include <algorithm>
 #include <cmath>
@@ -673,10 +674,6 @@ JointProblem BuildJointProblem(const JointAnalysisResult & snapshot,const ModelO
     return BuildFittingProblem(BuildSelectedObservationClosure(snapshot,JointGeometryView(model)));
 }
 
-JointFitResult FitJointComponentsInitialized(const JointProblem & problem,const JointInitialization & initialization)
-{
-    return detail::FitJointComponentsInitializedWithProgress(problem,initialization,{});
-}
 JointFitResult detail::FitJointComponentsInitializedWithProgress(
     const JointProblem & problem,const JointInitialization & initialization,
     const joint_component::JointProgressObserver & observer,joint_component::WidthGridSpacing width_grid)
@@ -927,11 +924,14 @@ JointAnalysisResult CaptureJointAnalysisResultImpl(Fit && fit,JointAnalysisMetad
     return out;
 }
 }
-JointAnalysisResult CaptureJointAnalysisResult(const JointFitResult & fit,JointAnalysisMetadata metadata)
-{return CaptureJointAnalysisResultImpl(fit,std::move(metadata));}
 JointAnalysisResult CaptureJointAnalysisResult(JointFitResult && fit,JointAnalysisMetadata metadata)
 {return CaptureJointAnalysisResultImpl(std::move(fit),std::move(metadata));}
-JointInitialization joint_component::InitializeContributors(MapObject & map,ModelObject & model,const JointProblem & problem)
+
+#ifdef RHBM_GEM_TEST_INSTRUMENTATION
+JointAnalysisResult CaptureJointAnalysisResult(const JointFitResult & fit,JointAnalysisMetadata metadata)
+{return CaptureJointAnalysisResultImpl(fit,std::move(metadata));}
+namespace {
+JointInitialization InitializeContributors(MapObject & map,ModelObject & model,const JointProblem & problem)
 {
     ModelObject initializer(model);
     const auto workset = detail::BuildInitialStageWorkset(initializer, problem);
@@ -950,13 +950,14 @@ JointInitialization joint_component::InitializeContributors(MapObject & map,Mode
     }
     return initialization;
 }
+}
 JointFitResult EstimateJointComponents(MapObject & map,ModelObject & model)
 {
     const auto construction_start=Clock::now();
     const auto problem=BuildJointProblem(map,model);
     const double construction_seconds=Seconds(construction_start);
     const auto initialization_start=Clock::now();
-    auto initialization=n::InitializeContributors(map,model,problem);
+    auto initialization=InitializeContributors(map,model,problem);
     const double initialization_seconds=Seconds(initialization_start);
     auto out=detail::FitJointComponentsInitializedWithProgress(problem,initialization,{},
         joint_component::AssessWidthGridSpacing(map));
@@ -965,4 +966,5 @@ JointFitResult EstimateJointComponents(MapObject & map,ModelObject & model)
     out.initialization=std::move(initialization);
     return out;
 }
+#endif
 }

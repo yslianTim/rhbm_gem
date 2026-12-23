@@ -57,8 +57,8 @@ TEST(JointLocalConditioningTest, FullRankBlockUsesCompleteProfileDerivative)
     const auto projected=n::PrepareProjectedWidthDerivative(state,context.scale,&context);
     ASSERT_TRUE(complete.valid); ASSERT_TRUE(projected.valid);
     EXPECT_GT(complete.correction.norm(),1e-12);
-    n::Matrix width_component,profile_jacobian;
-    complete.Rows(0,domain.rows,width_component,profile_jacobian);
+    n::Matrix raw_tile,width_component,profile_jacobian;
+    complete.Rows(0,domain.rows,raw_tile,width_component,profile_jacobian);
     EXPECT_GT((width_component-profile_jacobian).norm(),1e-12);
     EXPECT_GT(result.evidence.workspace_peak_memory_estimate_bytes.value_or(0u),0u);
 }

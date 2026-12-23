@@ -366,12 +366,6 @@ ActiveSetStep SolveBoundedTrustRegionStepImpl(const Eigen::MatrixXd & j,const Ei
 }
 
 ActiveSetStep SolveBoundedTrustRegionStep(const Eigen::MatrixXd & j,const Eigen::VectorXd & r,
-    const Eigen::VectorXd & d,const Eigen::VectorXd & upper,double trust_radius,double damping_seed)
-{
-    return SolveBoundedTrustRegionStep(j,r,d,Eigen::VectorXd{},upper,trust_radius,damping_seed);
-}
-
-ActiveSetStep SolveBoundedTrustRegionStep(const Eigen::MatrixXd & j,const Eigen::VectorXd & r,
     const Eigen::VectorXd & d,const Eigen::VectorXd & lower,const Eigen::VectorXd & upper,
     double trust_radius,double damping_seed)
 {

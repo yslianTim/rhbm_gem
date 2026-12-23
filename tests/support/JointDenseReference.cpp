@@ -112,10 +112,10 @@ DenseDifferential MaterializeDerivative(const runtime::Evaluation & e,double sca
     const auto prepared=PrepareDerivative(e,scale,context,absolute,tile); DenseDifferential out;
     out.valid=prepared.valid; out.reason=prepared.reason; if(!out.valid) return out;
     out.projected.resize(e.x.rows(),e.eta.size()); out.jacobian.resize(e.x.rows(),e.eta.size());
-    Matrix projected,jacobian;
+    Matrix raw_tile,projected,jacobian;
     for(Eigen::Index first=0;first<e.x.rows();first+=tile)
     {
-        const auto count=std::min(tile,e.x.rows()-first); prepared.Rows(first,count,projected,jacobian);
+        const auto count=std::min(tile,e.x.rows()-first); prepared.Rows(first,count,raw_tile,projected,jacobian);
         out.projected.middleRows(first,count)=projected; out.jacobian.middleRows(first,count)=jacobian;
     }
     out.valid=out.projected.allFinite() && out.jacobian.allFinite();

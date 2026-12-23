@@ -1,5 +1,7 @@
 #include <rhbm_gem/utils/hrl/RHBMHelper.hpp>
+#ifdef RHBM_GEM_TEST_INSTRUMENTATION
 #include "utils/hrl/MDPDEEquations.hpp"
+#endif
 
 #include <rhbm_gem/utils/domain/Logger.hpp>
 #include <rhbm_gem/utils/hrl/LinearizationService.hpp>
@@ -352,45 +354,9 @@ std::vector<RHBMMemberCovarianceMatrix> CalculateWeightedMemberCovariance(
     return member_capital_lambda_list;
 }
 
-RHBMGroupEstimationResult BuildGroupFallbackResult(
-    const RHBMGroupEstimationInput & input,
-    const RHBMMuEstimateResult & mu_result)
-{
-    std::vector<RHBMParameterVector> beta_list;
-    beta_list.reserve(input.member_fit_results.size());
-    for (const auto & fit_result : input.member_fit_results)
-    {
-        beta_list.emplace_back(fit_result.beta_mdpde);
-    }
-    const auto beta_matrix{ rhbm_helper::BuildBetaMatrix(beta_list) };
-
-    RHBMGroupEstimationResult result;
-    result.status = (mu_result.status == RHBMEstimationStatus::SUCCESS) ?
-        RHBMEstimationStatus::NUMERICAL_FALLBACK : mu_result.status;
-    result.mu_mean = mu_result.mu_mean;
-    result.mu_mdpde = mu_result.mu_mdpde;
-    result.mu_prior = mu_result.mu_mdpde;
-    result.capital_lambda = mu_result.capital_lambda;
-    result.beta_posterior_matrix = beta_matrix;
-    result.omega_array = mu_result.omega_array;
-    result.capital_sigma_posterior_list.assign(
-        input.member_fit_results.size(),
-        RHBMPosteriorCovarianceMatrix::Zero(input.basis_size, input.basis_size)
-    );
-    result.statistical_distance_array =
-        rhbm_helper::CalculateMemberStatisticalDistance(
-            result.mu_prior,
-            result.capital_lambda,
-            result.beta_posterior_matrix
-        );
-    result.outlier_flag_array = rhbm_helper::CalculateOutlierMemberFlag(
-        input.basis_size,
-        result.statistical_distance_array
-    );
-    return result;
-}
 } // namespace
 
+#ifdef RHBM_GEM_TEST_INSTRUMENTATION
 namespace rhbm_gem::mdpde_detail {
 MDPDEEquationEvidence EvaluateMDPDEEquations(const RHBMMemberDataset & data,
     double alpha, const Eigen::VectorXd & beta, double variance, double floor)
@@ -440,6 +406,7 @@ MDPDEEquationEvidence EvaluateMDPDEEquations(const RHBMMemberDataset & data,
     return result;
 }
 } // namespace rhbm_gem::mdpde_detail
+#endif
 
 RHBMMemberDataset rhbm_helper::BuildMemberDataset(
     const LocalPotentialSampleList & sampling_entries,
@@ -508,55 +475,6 @@ RHBMBetaMatrix rhbm_helper::BuildBetaMatrix(const std::vector<RHBMParameterVecto
         beta_matrix.col(i) = beta_vector;
     }
     return beta_matrix;
-}
-
-RHBMGroupEstimationInput rhbm_helper::BuildGroupInput(
-    const std::vector<RHBMMemberDataset> & member_datasets,
-    const std::vector<RHBMBetaEstimateResult> & member_fit_results)
-{
-    const auto member_size{ member_datasets.size() };
-    if (member_size == 0)
-    {
-        throw std::invalid_argument("member_datasets must not be empty.");
-    }
-    if (member_fit_results.size() != member_size)
-    {
-        throw std::invalid_argument("Group estimation inputs must have consistent member counts.");
-    }
-
-    const auto basis_size{ static_cast<int>(member_datasets.front().X.cols()) };
-    numeric_validation::RequirePositive(basis_size, "basis_size");
-
-    RHBMGroupEstimationInput input;
-    input.basis_size = basis_size;
-    input.member_datasets.reserve(member_size);
-    input.member_fit_results.reserve(member_size);
-
-    for (std::size_t i = 0; i < member_size; i++)
-    {
-        const auto & dataset{ member_datasets.at(i) };
-        const auto & fit_result{ member_fit_results.at(i) };
-
-        if (dataset.X.cols() != basis_size)
-        {
-            throw std::invalid_argument("Member dataset basis size is inconsistent.");
-        }
-        eigen_validation::RequireVectorSize(dataset.y, dataset.X.rows(), "Member dataset response",
-            "Member dataset shape is inconsistent.");
-        eigen_validation::RequireVectorSize(fit_result.beta_mdpde, basis_size, "Member fit beta",
-            "Member beta basis size is inconsistent.");
-        eigen_validation::RequireSameSize(fit_result.data_weight.diagonal(), dataset.y,
-            "Member fit data weight",
-            "Member covariance or weight size is inconsistent.");
-        eigen_validation::RequireSameSize(fit_result.data_covariance.diagonal(), dataset.y,
-            "Member fit data covariance",
-            "Member covariance or weight size is inconsistent.");
-
-        input.member_datasets.emplace_back(dataset);
-        input.member_fit_results.emplace_back(fit_result);
-    }
-
-    return input;
 }
 
 RHBMBetaEstimateResult rhbm_helper::EstimateBetaMDPDE(
@@ -740,36 +658,6 @@ RHBMMuEstimateResult rhbm_helper::EstimateMuMDPDE(
     });
 }
 
-RHBMWebEstimateResult rhbm_helper::EstimateWEB(
-    const std::vector<RHBMMemberDataset> & member_datasets,
-    const std::vector<RHBMDiagonalMatrix> & capital_sigma_list,
-    const RHBMParameterVector & mu_mdpde,
-    const std::vector<RHBMMemberCovarianceMatrix> & member_capital_lambda_list,
-    const RHBMExecutionOptions & options)
-{
-    if (member_datasets.empty() || capital_sigma_list.size() != member_datasets.size() ||
-        member_capital_lambda_list.size() != member_datasets.size())
-        throw std::invalid_argument("WEB inputs must have consistent nonempty member counts.");
-    eigen_validation::RequireNonEmpty(mu_mdpde, "mu_mdpde");
-    // Preserve the legacy single-member behavior without reading its datasets.
-    if (member_datasets.size() == 1)
-        return EstimateWEBFromInformation(std::vector<RHBMInformation>(1), mu_mdpde, member_capital_lambda_list, options);
-    return RunWithTemporaryEigenThreadCount(options.thread_size, [&]() {
-        std::vector<RHBMInformation> information;
-        for (std::size_t i = 0; i < member_datasets.size(); ++i)
-        {
-            const auto & dataset = member_datasets[i];
-            const auto & covariance = capital_sigma_list[i];
-            ValidateDatasetShape(dataset.X, dataset.y, "EstimateWEB dataset is invalid.");
-            ValidateDiagonalAgainstSize(covariance, dataset.y.size(), "capital_sigma", "EstimateWEB covariance input is invalid.");
-            const auto inverse = eigen_helper::GetInverseDiagonalMatrix(covariance);
-            information.push_back({dataset.X.transpose() * inverse * dataset.X,
-                dataset.X.transpose() * inverse * dataset.y});
-        }
-        return EstimateWEBFromInformation(information, mu_mdpde, member_capital_lambda_list, options);
-    });
-}
-
 RHBMWebEstimateResult rhbm_helper::EstimateWEBFromInformation(
     const std::vector<RHBMInformation> & information,
     const RHBMParameterVector & mu_mdpde,
@@ -834,88 +722,6 @@ RHBMWebEstimateResult rhbm_helper::EstimateWEBFromInformation(
         }
         return result;
     });
-}
-
-RHBMGroupEstimationResult rhbm_helper::EstimateGroup(
-    double alpha_g,
-    const RHBMGroupEstimationInput & input,
-    const RHBMExecutionOptions & options)
-{
-    numeric_validation::RequirePositive(input.basis_size, "basis_size");
-    const auto validated_input{ BuildGroupInput(input.member_datasets, input.member_fit_results)};
-    if (validated_input.basis_size != input.basis_size)
-    {
-        throw std::invalid_argument("basis_size is inconsistent with member datasets.");
-    }
-
-    std::vector<RHBMParameterVector> beta_list;
-    beta_list.reserve(validated_input.member_fit_results.size());
-    for (const auto & fit_result : validated_input.member_fit_results)
-    {
-        beta_list.emplace_back(fit_result.beta_mdpde);
-    }
-
-    const auto beta_matrix{ BuildBetaMatrix(beta_list) };
-    auto mu_result{ EstimateMuMDPDE(alpha_g, beta_matrix, options) };
-    if (mu_result.status == RHBMEstimationStatus::SINGLE_MEMBER)
-    {
-        if (!options.quiet_mode)
-        {
-            Logger::Log(LogLevel::Debug,
-                "RHBMHelper::EstimateGroup : single-member group, using fallback result.");
-        }
-        return BuildGroupFallbackResult(validated_input, mu_result);
-    }
-
-    std::vector<RHBMDiagonalMatrix> capital_sigma_list;
-    capital_sigma_list.reserve(validated_input.member_fit_results.size());
-    for (const auto & fit_result : validated_input.member_fit_results)
-    {
-        capital_sigma_list.emplace_back(fit_result.data_covariance);
-    }
-    auto web_result{
-        EstimateWEB(
-            validated_input.member_datasets,
-            capital_sigma_list,
-            mu_result.mu_mdpde,
-            mu_result.member_capital_lambda_list,
-            options
-        )
-    };
-    if (web_result.status != RHBMEstimationStatus::SUCCESS)
-    {
-        if (!options.quiet_mode)
-        {
-            Logger::Log(LogLevel::Debug,
-                "RHBMHelper::EstimateGroup : WEB estimation skipped, using fallback result.");
-        }
-        return BuildGroupFallbackResult(validated_input, mu_result);
-    }
-
-    RHBMGroupEstimationResult result;
-    result.status = mu_result.status;
-    result.mu_mean = mu_result.mu_mean;
-    result.mu_mdpde = mu_result.mu_mdpde;
-    result.mu_prior = web_result.mu_prior;
-    result.capital_lambda = mu_result.capital_lambda;
-    result.beta_posterior_matrix = web_result.beta_posterior_matrix;
-    result.capital_sigma_posterior_list = web_result.capital_sigma_posterior_list;
-    result.omega_array = mu_result.omega_array;
-    result.statistical_distance_array = CalculateMemberStatisticalDistance(
-        result.mu_prior,
-        result.capital_lambda,
-        result.beta_posterior_matrix
-    );
-    result.outlier_flag_array = CalculateOutlierMemberFlag(
-        validated_input.basis_size,
-        result.statistical_distance_array
-    );
-    if (mu_result.status == RHBMEstimationStatus::MAX_ITERATIONS_REACHED ||
-        web_result.status == RHBMEstimationStatus::MAX_ITERATIONS_REACHED)
-    {
-        result.status = RHBMEstimationStatus::MAX_ITERATIONS_REACHED;
-    }
-    return result;
 }
 
 Eigen::ArrayXd rhbm_helper::CalculateMemberStatisticalDistance(

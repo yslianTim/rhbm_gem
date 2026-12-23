@@ -74,22 +74,24 @@ struct JointFitResult
     std::optional<JointTargetEvidence> target_evidence;
 };
 // Captures results without retaining the problem snapshot or running numerical checks.
-JointAnalysisResult CaptureJointAnalysisResult(const JointFitResult &, JointAnalysisMetadata = {});
 JointAnalysisResult CaptureJointAnalysisResult(JointFitResult &&, JointAnalysisMetadata = {});
 // Builds the fixed Output observation domain, selects a Buffer, then excludes
 // External Halo support. OriginalInput() keeps the reconstruction geometry.
 JointProblem BuildJointProblem(const MapObject &,const ModelObject &);
 JointProblem BuildJointProblem(const JointAnalysisResult &,const ModelObject &);
-// Validates target InitialStage initialization, calibrates the global width bound,
-// and runs the bounded production fit.
-JointFitResult FitJointComponentsInitialized(const JointProblem &,const JointInitialization &);
+
+#ifdef RHBM_GEM_TEST_INSTRUMENTATION
+JointAnalysisResult CaptureJointAnalysisResult(const JointFitResult &, JointAnalysisMetadata = {});
 // Builds the production problem, runs InitialStage and fits all Fitting Targets.
 // Updates successful Targets' InitialStage analysis only. Joint estimates are returned, not written
 // into the existing JointStage or group-fitting result fields. Replacing raw samples
 // invalidates sample-derived peeling, while published JointStage and group results are retained.
 JointFitResult EstimateJointComponents(MapObject &,ModelObject &);
+#endif
 
 namespace detail {
+// Validates target InitialStage initialization, calibrates the global width bound,
+// and runs the bounded production fit.
 JointFitResult FitJointComponentsInitializedWithProgress(
     const JointProblem &, const JointInitialization &,
     const joint_component::JointProgressObserver &, joint_component::WidthGridSpacing width_grid = {});

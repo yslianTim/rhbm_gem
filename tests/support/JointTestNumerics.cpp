@@ -1,5 +1,7 @@
 #include "support/JointTestNumerics.hpp"
 #include "support/JointRuntimeJson.hpp"
+#include "core/estimator/joint_component/CompactSvd.hpp"
+#include "core/estimator/joint_component/TiledQR.hpp"
 #include <algorithm>
 #include <cmath>
 #include <chrono>
@@ -55,8 +57,32 @@ Evaluation Evaluate(const Domain & d,const Vector & y,const Vector & eta,const E
 {return Evaluation(runtime::EvaluateProfile(d,y,eta,c));}
 Evaluation AtState(const Domain & d,const Vector & y,const Vector & eta,const Vector & beta,const EvaluationContext & c)
 {return Evaluation(runtime::EvaluateState(d,y,eta,beta,c));}
+runtime::Spectrum SparseSpectrum(Sparse x,const RankPolicy & policy,Eigen::Index columns,bool normalize)
+{
+    runtime::Spectrum out; out.rows=policy.rows; out.columns=columns; out.full_design_columns=columns;
+    if(x.cols()==0) {out.available=false; out.reason="empty-matrix"; return out;}
+    if(x.rows()==0) {out.reason="unobserved-columns"; return out;}
+    out.column_norms.resize(x.cols());
+    for(Eigen::Index k=0;k<x.cols();++k)
+    {
+        out.column_norms(k)=x.col(k).norm();
+        if(normalize && out.column_norms(k)>0) x.col(k)/=out.column_norms(k);
+    }
+    runtime::TiledQR reduced(x.cols(),0);
+    for(Eigen::Index first=0;first<x.rows();first+=runtime::derivative_tile_rows)
+    {
+        const auto count=std::min(runtime::derivative_tile_rows,x.rows()-first);
+        reduced.Append(Matrix(x.middleRows(first,count)),Matrix(count,0));
+    }
+    const auto svd=runtime::EvaluateRank(reduced.r,{policy,columns,-1,runtime::RankBoundary::StrictGreater});
+    if(!svd.valid) {out.available=false; out.reason="spectrum-factorization-failed"; return out;}
+    out.singular_values=svd.singular_values; out.rank=svd.rank; out.threshold=svd.threshold;
+    out.minimum=out.singular_values(out.singular_values.size()-1);
+    out.condition=out.singular_values(0)/out.minimum;
+    return out;
+}
 j::object MatrixSpectrum(const Sparse & x,const RankPolicy & p,Eigen::Index columns,bool normalize)
-{return runtime_json::MatrixSpectrum(runtime::ComputeSpectrum(x,p,columns,normalize));}
+{return runtime_json::MatrixSpectrum(SparseSpectrum(x,p,columns,normalize));}
 j::object MatrixSpectrum(const Matrix & x,const RankPolicy & p,Eigen::Index columns,bool normalize)
 {return runtime_json::MatrixSpectrum(DenseSpectrum(x,p,columns,normalize));}
 Vector LocalCorrection(const Evaluation & e,const Differential & d,const EvaluationContext & c,double threshold)
@@ -66,7 +92,8 @@ Differential Differentiate(const Evaluation & e,double scale,const EvaluationCon
 j::object Trust(const Domain & d,const Vector & y,const Evaluation & e,const EvaluationContext * c)
 {
     const auto fallback=c ? EvaluationContext{} : MakeContext(y,static_cast<Eigen::Index>(d.atoms.size()));
-    return runtime_json::Trust(runtime::CheckTrust(d,y,e,c ? *c : fallback));
+    const auto replay=runtime::CheckIndependentReplay(d,y,e,c ? *c : fallback);
+    return runtime_json::Trust(runtime::CheckTrust(e,replay));
 }
 j::object Fit(const Domain & domain,const Vector & y,const Vector & initial_tau,const EvaluationContext * provided)
 {
