@@ -43,7 +43,7 @@ class ModelImportState {
     std::unique_ptr<BondKeySystem> m_bond_key_system;
 
     std::unordered_map<int, std::vector<std::unique_ptr<AtomObject>>> m_atom_object_list_map;                                                  // key: model number
-    std::unordered_map<int, std::map<std::tuple<std::string, std::string, std::string, std::string>, AtomObject*>> m_atom_object_in_tuple_map; // key1: model number ; key2: (chain_id, comp_id, seq_id, atom_id)
+    std::map<int, std::map<std::tuple<std::string, std::string, std::string, std::string>, AtomObject*>> m_atom_object_in_tuple_map; // search models in ascending order
     std::vector<std::unique_ptr<BondObject>> m_bond_object_list;
 
     std::unordered_map<std::string, Entity> m_entity_type_map;                     // key: entity_id
@@ -94,8 +94,6 @@ class ModelImportState {
     const std::unordered_map<std::string, std::vector<std::string>>& GetChainIDListMap() const;
     const std::unordered_map<int, std::vector<std::unique_ptr<AtomObject>>>& GetAtomObjectMap() const;
     const std::vector<std::unique_ptr<BondObject>>& GetBondObjectList() const;
-    std::vector<int> GetModelNumberList() const;
-    bool HasModelNumber(int model_number) const;
     ChemicalComponentEntry* GetChemicalComponentEntryPtr(ComponentKey key) const;
     const ComponentBondEntry* GetComponentBondEntryPtr(ComponentKey comp_key, BondKey bond_key) const;
     bool HasChemicalComponentEntry(ComponentKey comp_key) const;

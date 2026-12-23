@@ -3,8 +3,10 @@
 #include <filesystem>
 #include <fstream>
 #include <functional>
+#include <memory>
 #include <sstream>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
@@ -26,6 +28,21 @@ struct ImportRegressionCase
     std::filesystem::path path;
     std::function<void(rg::ModelObject &)> verify;
 };
+
+std::unique_ptr<rg::ModelObject> ReadConnectionModels(
+    std::string_view atoms, std::string_view extra_connection)
+{
+    std::ifstream fixture{command_test::TestDataPath("test_model_auth_seq_alnum_struct_conn.cif")};
+    std::stringstream input;
+    for (std::string line; std::getline(fixture, line);)
+    {
+        if (line.starts_with("HETATM 1 ")) input << atoms;
+        if (line.starts_with("HETATM ")) continue;
+        input << line << '\n';
+        if (line.starts_with("L1 covale ")) input << extra_connection;
+    }
+    return rg::CifFormat{}.ReadModel(input, "two_models.cif");
+}
 
 } // namespace
 
@@ -175,22 +192,26 @@ TEST(DataObjectImportRegressionTest, CifScalarItemsKeepFirstValueAndDoNotLeakBet
     EXPECT_EQ(fresh->GetResolutionMethod(), "FSC");
 }
 
+TEST(DataObjectImportRegressionTest, CifFallsBackToLowestModelForAtomsAndConnections)
+{
+    const auto model{ReadConnectionModels(
+        "HETATM 1 C X1 . LIG A 10A 0.0 0.0 0.0 1.0 0.0 7\n"
+        "HETATM 2 C X2 . LIG A 10A 1.2 0.0 0.0 1.0 0.0 7\n"
+        "HETATM 3 C X1 . LIG A 10A 0.0 0.0 0.0 1.0 0.0 2\n"
+        "HETATM 4 C X2 . LIG A 10A 1.2 0.0 0.0 1.0 0.0 2\n", "")};
+    ASSERT_EQ(model->GetNumberOfAtom(), 2u);
+    EXPECT_NE(model->FindAtomPtr(3), nullptr);
+    EXPECT_NE(model->FindAtomPtr(4), nullptr);
+    EXPECT_EQ(model->GetNumberOfBond(), 1u);
+}
+
 TEST(DataObjectImportRegressionTest, CifDropsCrossModelBondsAndBondsInTheUnselectedModel)
 {
-    std::ifstream fixture{command_test::TestDataPath("test_model_auth_seq_alnum_struct_conn.cif")};
-    std::stringstream input;
-    for (std::string line; std::getline(fixture, line);)
-    {
-        if (line.starts_with("HETATM 2 "))
-        {
-            input << "HETATM 2 C X2 . LIG A 10A 1.2 0.0 0.0 1.0 0.0 2\n"
-                  << "HETATM 3 C X3 . LIG A 10A 2.4 0.0 0.0 1.0 0.0 2\n";
-            continue;
-        }
-        input << line << '\n';
-        if (line.starts_with("L1 covale ")) input << "L2 covale A LIG 10A X2 A LIG 10A X3 sing\n";
-    }
-    const auto model{rg::CifFormat{}.ReadModel(input, "two_models.cif")};
+    const auto model{ReadConnectionModels(
+        "HETATM 1 C X1 . LIG A 10A 0.0 0.0 0.0 1.0 0.0 1\n"
+        "HETATM 2 C X2 . LIG A 10A 1.2 0.0 0.0 1.0 0.0 2\n"
+        "HETATM 3 C X3 . LIG A 10A 2.4 0.0 0.0 1.0 0.0 2\n",
+        "L2 covale A LIG 10A X2 A LIG 10A X3 sing\n")};
     ASSERT_EQ(model->GetNumberOfAtom(), 1u);
     EXPECT_EQ(model->GetAtomList().front()->GetSerialID(), 1);
     EXPECT_EQ(model->GetNumberOfBond(), 0u);

@@ -71,26 +71,18 @@ void ModelImportState::AddComponentAtomEntry(
     ComponentKey comp_key,
     AtomKey atom_key,
     const ComponentAtomEntry& atom_entry) {
-    if (HasChemicalComponentEntry(comp_key) == false) {
-        Logger::Log(LogLevel::Warning,
-                    "Chemical component key " + std::to_string(comp_key) +
-                        " not found in chemical component map.");
-        return;
+    if (auto* entry = GetChemicalComponentEntryPtr(comp_key)) {
+        entry->AddComponentAtomEntry(atom_key, atom_entry);
     }
-    m_chemical_component_entry_map.at(comp_key)->AddComponentAtomEntry(atom_key, atom_entry);
 }
 
 void ModelImportState::AddComponentBondEntry(
     ComponentKey comp_key,
     BondKey bond_key,
     const ComponentBondEntry& bond_entry) {
-    if (HasChemicalComponentEntry(comp_key) == false) {
-        Logger::Log(LogLevel::Warning,
-                    "Chemical component key " + std::to_string(comp_key) +
-                        " not found in chemical component map.");
-        return;
+    if (auto* entry = GetChemicalComponentEntryPtr(comp_key)) {
+        entry->AddComponentBondEntry(bond_key, bond_entry);
     }
-    m_chemical_component_entry_map.at(comp_key)->AddComponentBondEntry(bond_key, bond_entry);
 }
 
 void ModelImportState::SetStructureInfo(AtomObject* atom_object) {
@@ -123,25 +115,24 @@ void ModelImportState::SetStructureInfo(AtomObject* atom_object) {
 
 std::unique_ptr<ModelObject> ModelImportState::TakeModelObject() {
     constexpr int preferred_model_number = 1;
-    auto model_number_list{GetModelNumberList()};
-    if (model_number_list.empty()
+    if (m_atom_object_list_map.empty()
         && GetPdbID().empty()
         && GetChainIDListMap().empty()
         && GetElementTypeList().empty()) {
         throw std::runtime_error("No atom model found in the input model file.");
     }
 
-    int selected_model_number{preferred_model_number};
-    if (!model_number_list.empty() && HasModelNumber(selected_model_number) == false) {
-        selected_model_number = model_number_list.front();
-        Logger::Log(
-            LogLevel::Warning,
-            "Model " + std::to_string(preferred_model_number) + " not found. Fallback to model " + std::to_string(selected_model_number) + ".");
-    }
-
     std::vector<std::unique_ptr<AtomObject>> atom_list;
-    if (!model_number_list.empty()) {
-        atom_list = std::move(m_atom_object_list_map.at(selected_model_number));
+    if (!m_atom_object_list_map.empty()) {
+        auto selected{m_atom_object_list_map.find(preferred_model_number)};
+        if (selected == m_atom_object_list_map.end()) {
+            selected = std::min_element(m_atom_object_list_map.begin(), m_atom_object_list_map.end(),
+                                        [](const auto& a, const auto& b) { return a.first < b.first; });
+            Logger::Log(
+                LogLevel::Warning,
+                "Model " + std::to_string(preferred_model_number) + " not found. Fallback to model " + std::to_string(selected->first) + ".");
+        }
+        atom_list = std::move(selected->second);
     }
 
     if (!m_bond_object_list.empty()) {
@@ -219,21 +210,6 @@ const std::vector<std::unique_ptr<BondObject>>& ModelImportState::GetBondObjectL
     return m_bond_object_list;
 }
 
-std::vector<int> ModelImportState::GetModelNumberList() const {
-    std::vector<int> model_number_list;
-    model_number_list.reserve(m_atom_object_list_map.size());
-    for (const auto& [model_number, _] : m_atom_object_list_map) {
-        (void)_;
-        model_number_list.emplace_back(model_number);
-    }
-    std::sort(model_number_list.begin(), model_number_list.end());
-    return model_number_list;
-}
-
-bool ModelImportState::HasModelNumber(int model_number) const {
-    return m_atom_object_list_map.find(model_number) != m_atom_object_list_map.end();
-}
-
 AtomObject* ModelImportState::GetAtomObjectPtrInTuple(
     int model_number,
     const std::string& chain_id,
@@ -264,13 +240,9 @@ AtomObject* ModelImportState::GetAtomObjectPtrInAnyModel(
     const std::string& atom_id,
     int& model_number) const {
     auto atom_tuple_key{std::make_tuple(chain_id, comp_id, seq_id, atom_id)};
-    auto model_number_list{GetModelNumberList()};
-    for (const auto current_model_number : model_number_list) {
-        auto model_iter{m_atom_object_in_tuple_map.find(current_model_number)};
-        if (model_iter == m_atom_object_in_tuple_map.end())
-            continue;
-        auto atom_iter{model_iter->second.find(atom_tuple_key)};
-        if (atom_iter == model_iter->second.end())
+    for (const auto& [current_model_number, atoms] : m_atom_object_in_tuple_map) {
+        const auto atom_iter{atoms.find(atom_tuple_key)};
+        if (atom_iter == atoms.end())
             continue;
         model_number = current_model_number;
         return atom_iter->second;
@@ -279,13 +251,14 @@ AtomObject* ModelImportState::GetAtomObjectPtrInAnyModel(
 }
 
 ChemicalComponentEntry* ModelImportState::GetChemicalComponentEntryPtr(ComponentKey key) const {
-    if (HasChemicalComponentEntry(key) == false) {
+    const auto entry{m_chemical_component_entry_map.find(key)};
+    if (entry == m_chemical_component_entry_map.end()) {
         Logger::Log(LogLevel::Warning,
                     "Chemical component key " + std::to_string(key) +
                         " not found in chemical component map.");
         return nullptr;
     }
-    return m_chemical_component_entry_map.at(key).get();
+    return entry->second.get();
 }
 
 const ComponentBondEntry* ModelImportState::GetComponentBondEntryPtr(
@@ -305,10 +278,8 @@ bool ModelImportState::HasChemicalComponentEntry(ComponentKey comp_key) const {
 
 bool ModelImportState::HasComponentBondEntry(
     ComponentKey comp_key, BondKey bond_key) const {
-    if (HasChemicalComponentEntry(comp_key) == false) {
-        return false;
-    }
-    return m_chemical_component_entry_map.at(comp_key)->HasComponentBondEntry(bond_key);
+    const auto entry{m_chemical_component_entry_map.find(comp_key)};
+    return entry != m_chemical_component_entry_map.end() && entry->second->HasComponentBondEntry(bond_key);
 }
 
 } // namespace rhbm_gem
