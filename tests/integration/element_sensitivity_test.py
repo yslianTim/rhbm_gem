@@ -97,14 +97,16 @@ O 1 2 3 . B
         with summary.open("w", newline="") as stream:
             writer = csv.writer(stream)
             writer.writerow(["scope", "chain", "sigma", "planned", "available", "kea_mean", "kea_sd",
-                             "closed_accuracy_mean", "closed_accuracy_sd", "n_recall_mean", "n_recall_sd",
+                             "known_false_rejection_mean", "known_false_rejection_sd",
+                             "other_unknown_recall_mean", "other_unknown_recall_sd",
                              "kea_loss_pp_mean", "kea_loss_pp_sd"])
             for scope in ("conditional", "end_to_end"):
                 for i in range(11):
                     gap = i == 5 and scope == "conditional"
                     value = None if gap else 0 if i == 5 else .90 if i else .95
                     writer.writerow([scope, "All", i / 100, 5 if i else 1, 0 if i == 5 else 5 if i else 1,
-                                     value, "", value, "", "", "", None if gap else 95 - 100 * value, ""])
+                                     value, "", None if gap else .03, "", "", "",
+                                     None if gap else 95 - 100 * value, ""])
         config = self.root / "plot.json"
         config.write_text(json.dumps(dict(key="key", selection="A", classifier="v14",
                                           source="builtin", k=15, warnings=[])))
@@ -112,16 +114,19 @@ O 1 2 3 . B
         with patch("matplotlib.pyplot.close") as close:
             helper.main("plot", summary, config, output)
         self.assertTrue(output.read_bytes().startswith(b"\x89PNG"))
-        kea, _, recall, loss = close.call_args.args[0].axes
+        kea, rejection, recall, loss = close.call_args.args[0].axes
         self.assertTrue(np.isnan(kea.lines[0].get_ydata()[5]))
         self.assertEqual(kea.lines[1].get_ydata()[5], 0)
-        self.assertIn("N/A", recall.texts[0].get_text())
+        self.assertEqual(rejection.get_title(loc="left"), "Known False Rejection Rate (%)")
+        self.assertEqual(rejection.lines[0].get_ydata()[1], 3)
+        self.assertEqual(recall.get_title(loc="left"), "Unknown Recall (%)")
+        self.assertIn("N/A · no Other labels", recall.texts[0].get_text())
         self.assertEqual(loss.lines[0].get_ydata()[1], 5)
 
         with summary.open("w", newline="") as stream:
             writer = csv.writer(stream)
             writer.writerow(["scope", "chain", "sigma", "planned", "available", "kea_mean", "kea_sd",
-                             "closed_accuracy_mean", "closed_accuracy_sd", "other_unknown_recall_mean",
+                             "known_false_rejection_mean", "known_false_rejection_sd", "other_unknown_recall_mean",
                              "other_unknown_recall_sd", "false_acceptance_mean", "false_acceptance_sd"])
             for scope in ("conditional", "end_to_end"):
                 for i in range(11):

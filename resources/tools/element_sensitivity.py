@@ -76,11 +76,10 @@ def plot(summary, description, output):
                 if row["chain"] == "All"}
     sigma = [step / 100 for step in range(11)]
     rows = [data["conditional", s] for s in sigma]
-    metrics = [("kea", "Known effective accuracy (%)"), ("closed_accuracy", "Closed-set accuracy (%)"),
-               ("n_recall", "Nitrogen recall (%)"), ("kea_loss_pp", "KEA loss from baseline (pp)")]
+    metrics = [("kea", "Known effective accuracy (%)"), ("known_false_rejection", "Known False Rejection Rate (%)"),
+               ("other_unknown_recall", "Unknown Recall (%)"), ("kea_loss_pp", "KEA loss from baseline (pp)")]
     if not rows[0]["kea_mean"]:
-        metrics[2:] = [("other_unknown_recall", "Other · Unknown recall (%)"),
-                       ("false_acceptance", "Other · False acceptance (%)")]
+        metrics[3] = ("false_acceptance", "Other · False acceptance (%)")
 
     fig, axes = plt.subplots(2, 2, figsize=(12, 8), sharex=True)
     fig.subplots_adjust(top=.76, bottom=.17, hspace=.34, wspace=.20, left=.08, right=.97)
@@ -93,7 +92,7 @@ def plot(summary, description, output):
         mean, sd = series("conditional", "mean"), series("conditional", "sd")
         end = series("end_to_end", "mean")
         if not np.isfinite(mean).any():
-            ax.text(.5, .5, "N/A · no N labels" if metric == "n_recall" else "N/A · no C/N/O labels",
+            ax.text(.5, .5, "N/A · no Other labels" if metric == "other_unknown_recall" else "N/A · no C/N/O labels",
                     transform=ax.transAxes, ha="center", color="#45596d")
             ax.set_yticks([])
         ax.plot(sigma, mean, "o-", ms=5, color="#005c80", lw=2, label="Conditional mean")

@@ -49,13 +49,19 @@ def check(directory):
             run = predictions[sigma, seed]
             digest = expected["csv_sha256"][seed][step - 1] if step else expected["baseline_csv_sha256"]
             assert run["qualified"] == run["available"] == "1" and run["csv_sha256"] == digest, (sigma, seed)
-            assert (int(run["known_support"]), int(run["n_support"])) == (1251, 229)
+            assert (int(run["known_support"]), int(run["n_support"]), int(run["other_support"])) == (1251, 229, 6)
             correct, closed, nitrogen = (int(run[key]) for key in ("known_correct", "closed_correct", "n_correct"))
+            key, index = seed or "baseline", step - 1 if step else 0
+            unknown = expected["other_unknown"][key][index]
+            assert int(run["other_unknown"]) == unknown
             assert 0 <= nitrogen <= 229 and nitrogen <= correct <= closed <= 1251
             if (step, seed) in pilot_counts:
                 assert (correct, closed, nitrogen) == pilot_counts[step, seed]
             rates = dict(kea=correct / 1251, closed_accuracy=closed / 1251, n_recall=nitrogen / 229,
-                         kea_loss_pp=100 * (curve[0] - correct / 1251))
+                         other_unknown_recall=unknown / 6, kea_loss_pp=100 * (curve[0] - correct / 1251))
+            # Earlier v14 reports did not retain per-run false rejections.
+            if "known_false_rejection" in run:
+                rates["known_false_rejection"] = expected["known_rejected"][key][index] / 1251
             for name, value in rates.items():
                 assert close(run[name], value), (sigma, seed, name)
             sample.append(rates)

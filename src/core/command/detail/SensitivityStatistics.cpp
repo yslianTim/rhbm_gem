@@ -12,7 +12,8 @@ namespace {
 using namespace classifier;
 namespace json = boost::json;
 using Rate = std::optional<double>;
-constexpr std::array metrics{"kea", "closed_accuracy", "n_recall", "kea_loss_pp", "other_unknown_recall", "false_acceptance"};
+constexpr std::array metrics{"kea", "closed_accuracy", "n_recall", "kea_loss_pp", "other_unknown_recall",
+    "false_acceptance", "known_false_rejection"};
 constexpr std::array chains{"All", "Main-chain", "Side-chain"};
 constexpr std::array strata{&StratifiedClassificationEvaluation::all, &StratifiedClassificationEvaluation::main_chain,
     &StratifiedClassificationEvaluation::side_chain};
@@ -23,7 +24,7 @@ std::array<Rate, metrics.size()> Rates(const ClassificationEvaluationResult & ro
     if (base.known_effective_accuracy && row.known_effective_accuracy)
         loss = 100. * (*base.known_effective_accuracy - *row.known_effective_accuracy);
     return {row.known_effective_accuracy, row.closed_accuracy, row.per_element[1].recall,
-        loss, row.unknown_recall, row.unknown_false_acceptance};
+        loss, row.unknown_recall, row.unknown_false_acceptance, row.known_false_rejection};
 }
 
 struct Moments

@@ -106,6 +106,7 @@ The full Output selection stays fixed. Each run recomputes Q-scores, neighborhoo
 | Metric | Per-run definition |
 |---|---|
 | `kea` | Correctly accepted CNO predictions divided by valid CNO labels. |
+| `known_false_rejection` | CNO targets classified as Unknown divided by valid CNO labels. Ambiguous and Unavailable decisions stay in the denominator only. |
 | `closed_accuracy` | Correct candidates before rejection divided by valid CNO labels. Missing candidates receive no credit. |
 | `n_recall` | Correctly accepted N predictions divided by valid N labels. |
 | `kea_loss_pp` | 100 × (baseline KEA − run KEA), with both KEAs on the 0–1 scale. |
@@ -144,21 +145,21 @@ RHBM-GEM element_prediction -d joint.sqlite -k 9KAY \
 
 The reference run perturbs 30,168 rows and scores label chain A (auth Aa), with 789 C, 229 N, 233 O and 6 S. The CNO denominator is 1,251. All 51 runs were usable and their per-atom prediction digests matched the historical v14 records. Both scopes yielded R ≈ 0.920631495.
 
-The table gives the single baseline and the five-seed means from the full run. The historical records provide the KEA curve and prediction digests. The other columns come from the new run, with independent checks against the original classifier at baseline and at σ = 0.01 and 0.10 Å for seed 188.
+The table gives the single baseline and the five-seed means. Known False Rejection Rate counts Unknown decisions among 1,251 CNO targets. Unknown Recall counts Unknown decisions among the six sulfur targets. The reference fixture stores both counts for the baseline and for each seed in ascending σ order.
 
-| σ (Å) | KEA (%) | Closed-set accuracy (%) | N recall (%) | KEA loss (pp) |
+| σ (Å) | KEA (%) | Known False Rejection Rate (%) | Unknown Recall (%) | KEA loss (pp) |
 |---:|---:|---:|---:|---:|
-| 0.00 | 97.122302 | 97.841727 | 94.323144 | 0.000000 |
-| 0.01 | 96.754596 | 97.458034 | 93.886463 | 0.367706 |
-| 0.02 | 96.003197 | 96.770584 | 92.139738 | 1.119105 |
-| 0.03 | 95.411671 | 96.163070 | 90.829694 | 1.710631 |
-| 0.04 | 94.308553 | 94.996003 | 88.733624 | 2.813749 |
-| 0.05 | 93.045564 | 93.860911 | 85.065502 | 4.076739 |
-| 0.06 | 91.318945 | 92.358114 | 80.436681 | 5.803357 |
-| 0.07 | 89.848122 | 91.031175 | 76.157205 | 7.274181 |
-| 0.08 | 88.169464 | 89.944045 | 73.013100 | 8.952838 |
-| 0.09 | 85.467626 | 88.473221 | 67.685590 | 11.654676 |
-| 0.10 | 83.485212 | 87.705835 | 65.414847 | 13.637090 |
+| 0.00 | 97.122302 | 0.559552 | 83.333333 | 0.000000 |
+| 0.01 | 96.754596 | 0.575540 | 83.333333 | 0.367706 |
+| 0.02 | 96.003197 | 0.719424 | 83.333333 | 1.119105 |
+| 0.03 | 95.411671 | 0.703437 | 83.333333 | 1.710631 |
+| 0.04 | 94.308553 | 0.655476 | 83.333333 | 2.813749 |
+| 0.05 | 93.045564 | 0.687450 | 83.333333 | 4.076739 |
+| 0.06 | 91.318945 | 0.895284 | 86.666667 | 5.803357 |
+| 0.07 | 89.848122 | 1.119105 | 86.666667 | 7.274181 |
+| 0.08 | 88.169464 | 1.630695 | 80.000000 | 8.952838 |
+| 0.09 | 85.467626 | 2.861711 | 80.000000 | 11.654676 |
+| 0.10 | 83.485212 | 4.236611 | 80.000000 | 13.637090 |
 
 From the repository root, run `python3 tests/integration/validate_sensitivity_9kay.py <output-dir>` with the absolute path to `results`. The [release validator](../../tests/integration/validate_sensitivity_9kay.py) checks the [reference fingerprints](../../tests/fixtures/element_prediction/9kay_v14.json), all 51 prediction digests, the 66 summary records and both values of R.
 

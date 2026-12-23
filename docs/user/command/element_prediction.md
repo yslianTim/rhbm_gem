@@ -80,7 +80,9 @@ The saved prediction is the single σ = 0 baseline. Five paired seeds are used a
 
 The plot shows All targets. The solid line and band show the mean among usable runs and one sample standard deviation. A dashed line shows the end-to-end mean wherever the two curves differ. An unusable run counts every selected labeled target as Unavailable in the end-to-end calculation. An unavailable atom within a usable run stays in both denominators. For example, four usable runs at 90% accuracy and one failed fit give 90% conditional accuracy and 72% end-to-end accuracy.
 
-KEA loss is baseline Known Effective Accuracy minus the run's accuracy, in percentage points. Negative loss means improvement. No N labels gives `N/A` for N recall. With only Other labels, the plot marks the missing CNO denominators and shows Unknown recall and false acceptance for Other. The [statistical definitions](../../developer/element-prediction.md#coordinate-sensitivity) also cover the two normalized areas under the KEA curves.
+The top row shows Known Effective Accuracy (KEA) and Known False Rejection Rate. The latter is the fraction of valid CNO targets classified as Unknown. The bottom row shows Unknown Recall, the fraction of valid Other targets classified as Unknown, and KEA loss from baseline in percentage points. Negative loss means improvement.
+
+A missing denominator appears as `N/A`. With only Other labels, the lower-right panel shows false acceptance. Closed-set accuracy and N recall remain in the CSV files. The [statistical definitions](../../developer/element-prediction.md#coordinate-sensitivity) also cover the two normalized areas under the KEA curves.
 
 ## Outputs
 
