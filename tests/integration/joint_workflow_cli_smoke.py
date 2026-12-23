@@ -84,14 +84,44 @@ def main() -> int:
             else:
                 assert result.returncode == expected_exit, result.stdout + result.stderr
 
+        width = 0.5012345678901234  # The map filename rounds this to 0.50.
         run("map_simulation", "-a", model, "-o", root, "--potential-model", "single",
-            "--blurring-width", ".5", "-g", ".5", "-v", "0")
+            "--blurring-width", width, "-g", ".5", "-v", "0")
         map_path = next(root.glob("*.map"))
         check_pdb(run, root, map_path, positions)
-        generator = json.loads(Path(str(map_path) + ".simulation.json").read_text())["generator"]
+        manifest = Path(str(map_path) + ".simulation.json")
+        original_manifest = manifest.read_bytes()
+        generator = json.loads(original_manifest)["generator"]
+        simulated = root / "simulated.sqlite"
+        args = ("potential_joint", "-a", model, "-m", map_path, "-d", simulated, "--simulation", "true", "-v", 0)
+        run(*args)
+        with sqlite3.connect(simulated) as db:
+            assert db.execute("SELECT map_resolution FROM model_object").fetchone() == (width,)
+        simulated_hash = hashlib.sha256(simulated.read_bytes()).digest()
+        for section, field, value in (
+            ("output", "map_sha256", "0" * 64),
+            ("source", "model_sha256", "0" * 64),
+            ("settings", "blurring_width", None),
+            ("settings", "blurring_width", .9),
+            ("settings", "coordinate_unit", "nm"),
+            ("settings", "normalization_applied", True),
+        ):
+            record = json.loads(original_manifest)
+            record[section][field] = value
+            manifest.write_text(json.dumps(record))
+            run(*args, expected_exit=1)
+        invalid_width = json.loads(original_manifest)
+        invalid_width["settings"].update(blurring_width=0, blurring_width_list=[0])
+        legacy = dict(json.loads(original_manifest), schema_version=1)
+        for invalid in ('{broken', '{"schema_version":2}', json.dumps(legacy), json.dumps(invalid_width)):
+            manifest.write_text(invalid)
+            run(*args, expected_exit=1)
+        assert hashlib.sha256(simulated.read_bytes()).digest() == simulated_hash
+        # An experimental fit ignores the adjacent simulation record.
         database = root / "joint.sqlite"
         run("potential_joint", "--select-chain", "A", "-a", model,
             "-m", map_path, "-d", database, "-k", "example", "-v", "0", expected_exit=0)
+        manifest.write_bytes(original_manifest)
         model_hash = hashlib.sha256(model.read_bytes()).hexdigest()
         map_hash = hashlib.sha256(map_path.read_bytes()).hexdigest()
         source_hash = hashlib.sha256(database.read_bytes()).hexdigest()

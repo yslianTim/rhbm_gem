@@ -16,8 +16,22 @@ Supply a PDB or mmCIF model and a map in the same coordinate frame.
 Omit `--select-chain` to include every non-hydrogen atom or use a
 case-sensitive comma-separated list such as `A,B`. Other chains remain
 available to the estimator as neighbors. Initial sampling uses up to four
-workers. Use `--simulation true -r 0.5` for a simulated map with a blurring
-width of 0.5 Å. Simulated values bypass experimental map normalization.
+workers.
+
+## Simulated maps
+
+Use `--simulation true` with the original model and the map produced by
+`map_simulation`. Keep the matching `input.map.simulation.json` beside
+`input.map`.
+
+```sh
+RHBM-GEM potential_joint -a model.cif -m input.map --simulation true -d joint.sqlite -k sample
+```
+
+Joint checks the v2 record against the model and map SHA-256 digests, then
+stores the full blurring width in Å and skips experimental normalization.
+A missing, invalid or mismatched record stops the command with exit code 1
+before fitting. Experimental runs ignore the record.
 
 ## Alternate conformations
 

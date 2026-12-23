@@ -135,6 +135,7 @@ def assert_request_objects_are_usable() -> None:
     assert simulation.only_backbone is True
 
     analysis = m.PotentialJointRequest()
+    assert analysis.simulation_flag is False
     assert not hasattr(analysis, "estimator")
     assert not hasattr(m, "PotentialEstimator")
     assert analysis.selected_chain_ids == []
@@ -143,6 +144,7 @@ def assert_request_objects_are_usable() -> None:
     analysis.selected_chain_ids = []
     assert analysis.selected_chain_ids == []
     for removed_field_name in (
+        "simulated_map_resolution",
         "map_normalization_flag",
         "exclude_hydrogen",
         "only_backbone",

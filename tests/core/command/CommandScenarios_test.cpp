@@ -185,18 +185,17 @@ TEST(CommandScenariosTest, MapSimulationRejectsAllInvalidBlurringWidthsAtPrepare
     EXPECT_TRUE(HasDiagnosticForOption(result.issues, "request"));
 }
 
-TEST(CommandScenariosTest, PotentialJointRequiresPositiveResolutionWhenSimulationEnabled)
+TEST(CommandScenariosTest, PotentialJointRequiresManifestWhenSimulationEnabled)
 {
-    PotentialJointRequest request{};
-    request.model_file_path = command_test::TestDataPath("test_model.cif");
-    request.map_file_path = command_test::TestDataPath("test_model.cif");
+    command_test::ScopedTempDir temp_dir{ "potential_joint_missing_manifest" };
+    auto request{ MakeNormalizationScenarioRequest(temp_dir.path(), WriteConstantMapFixture(temp_dir.path())) };
     request.simulation_flag = true;
-    request.simulated_map_resolution = 0.0;
 
     const auto result{ RunCommand(request) };
 
     EXPECT_FALSE(result.succeeded);
-    EXPECT_TRUE(HasDiagnosticForOption(result.issues, "request"));
+    EXPECT_TRUE(HasDiagnosticForOption(result.issues, "-m,--map"));
+    EXPECT_FALSE(std::filesystem::exists(request.database_path));
 }
 
 TEST(CommandScenariosTest, PotentialJointDefaultsToAllChains)
@@ -507,14 +506,17 @@ TEST(CommandScenariosTest, PotentialJointNoLongerAcceptsRemovedOptions)
         + testing::internal::GetCapturedStderr() };
     ASSERT_EQ(help_result, 0);
     EXPECT_NE(help_output.find("--select-chain"), std::string::npos);
+    EXPECT_NE(help_output.find("--simulation"), std::string::npos);
     for (const auto * option : {
-        "--estimator", "--map-normalization", "--exclude-hydrogen", "--only-backbone", "--asymmetry",
+        "--sim-resolution", "--estimator", "--map-normalization", "--exclude-hydrogen", "--only-backbone", "--asymmetry",
         "--sampling-method", "--second-stage-failed-only-refinement" })
     {
         EXPECT_EQ(help_output.find(option), std::string::npos) << option;
     }
 
     const std::vector<std::pair<std::string, std::string>> removed_options{
+        { "--sim-resolution", "0.5" },
+        { "-r", "0.5" },
         { "--estimator", "two-stage" },
         { "--estimator", "joint-components" },
         { "--map-normalization", "false" },

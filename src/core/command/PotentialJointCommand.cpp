@@ -1,6 +1,7 @@
 #include "detail/CommandRunner.hpp"
 #include "detail/PotentialAnalysisDiagnostics.hpp"
 #include "detail/PotentialAnalysis.hpp"
+#include "detail/SimulationManifest.hpp"
 #include "core/estimator/PotentialFittingWorkflow.hpp"
 #include "core/estimator/joint_component/WidthCalibration.hpp"
 #include "utils/domain/FileFingerprint.hpp"
@@ -106,8 +107,6 @@ void NormalizeAndValidateRequest(
 {
     runner.RequireExistingPath(request, &PotentialJointRequest::model_file_path);
     runner.RequireExistingPath(request, &PotentialJointRequest::map_file_path);
-    runner.RequireFiniteNonNegativeScalar(
-        request, &PotentialJointRequest::simulated_map_resolution);
     runner.RequireNonEmptyList(request, &PotentialJointRequest::saved_key_tag);
     std::vector<std::string> selected_chain_ids;
     std::unordered_set<std::string> unique_chain_ids;
@@ -201,7 +200,6 @@ bool ExecutePreparedRequest(
     metadata.map_path = std::filesystem::absolute(request.map_file_path).string();
     metadata.simulation = request.simulation_flag;
     auto map_object = command_internal::LoadPotentialMap(metadata);
-    if (request.simulation_flag) model_object->ApplySimulationMetadata(request.simulated_map_resolution);
     const auto fit_outcome = command_internal::FitPotentialModel(*model_object, *map_object, std::move(metadata), request.job_count, false);
     map_object.reset();
 
@@ -245,17 +243,8 @@ void ValidatePreparedRequest(
     const PotentialJointRequest & request,
     PreparedPotentialAnalysisInputs & inputs)
 {
-    runner.RequirePrepareCondition(
-        !request.simulation_flag || request.simulated_map_resolution > 0.0,
-        "Expected a positive simulated-map resolution when '--simulation true' is selected.");
-    if (request.simulation_flag && request.simulated_map_resolution <= 0.0)
-    {
-        return;
-    }
-
     try
     {
-        inputs.metadata.map_sha256 = FileSha256(request.map_file_path);
         inputs.model_object = ReadJointGeometry(request.model_file_path, &inputs.metadata);
     }
     catch (const std::exception & error)
@@ -268,6 +257,24 @@ void ValidatePreparedRequest(
     {
         runner.AddFieldValidationError(&PotentialJointRequest::model_file_path,
             "Unable to load model for target validation.");
+        return;
+    }
+
+    const auto manifest = request.map_file_path.string() + ".simulation.json";
+    try
+    {
+        inputs.metadata.map_sha256 = FileSha256(request.map_file_path);
+        if (request.simulation_flag)
+        {
+            const auto width = simulation::ReadVerifiedBlurringWidth(
+                manifest, *inputs.metadata.map_sha256, *inputs.metadata.model_sha256);
+            inputs.model_object->ApplySimulationMetadata(width);
+        }
+    }
+    catch (const std::exception & error)
+    {
+        runner.AddFieldValidationError(&PotentialJointRequest::map_file_path,
+            (request.simulation_flag ? manifest : request.map_file_path.string()) + ": " + error.what());
         return;
     }
 

@@ -60,11 +60,8 @@ struct RequestFieldCatalog<PotentialJointRequest>
                 "Select target chains (comma-separated; default: all chains)",
                 &Self::selected_chain_ids },
             RequestField{ "simulation_flag", "--simulation",
-                "Simulation flag",
+                "Skip normalization and read the verified <map>.simulation.json blurring width",
                 &Self::simulation_flag },
-            RequestField{ "simulated_map_resolution", "-r,--sim-resolution",
-                "Set simulated map's resolution (blurring width)",
-                &Self::simulated_map_resolution },
             RequestField{ "saved_key_tag", "-k,--save-key",
                 "New key tag for saving ModelObject results into database",
                 &Self::saved_key_tag });

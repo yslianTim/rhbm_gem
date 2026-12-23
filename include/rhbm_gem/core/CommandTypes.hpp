@@ -92,7 +92,6 @@ struct PotentialJointRequest : public CommandRequestBase
     std::filesystem::path map_file_path{};
     std::vector<std::string> selected_chain_ids{};
     bool simulation_flag{ false };
-    double simulated_map_resolution{ 0.0 };
     std::string saved_key_tag{ "model" };
 };
 

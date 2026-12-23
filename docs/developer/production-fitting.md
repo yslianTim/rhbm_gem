@@ -1,9 +1,10 @@
 # Production fitting
 
 `potential_joint` runs the Joint Component Estimator. It consumes stored voxel
-Map Values and atomic geometry. Simulation metadata supplies the model resolution, and a
-simulation request skips map normalization. The fit uses neither simulation
-manifests nor truth parameters.
+Map Values and atomic geometry. With `--simulation true`, the command verifies
+the [simulation record](commands/potential_joint.md#joint-component-workflow),
+stores the blurring width as model metadata and skips map normalization.
+The solver uses neither this width nor per-atom simulation truth.
 
 1. Prepare the selected non-hydrogen Output Targets, check the model and map
    fingerprints, and build the fixed Original Domain. Select up to one

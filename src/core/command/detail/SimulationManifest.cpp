@@ -7,7 +7,9 @@
 #include <rhbm_gem/data/io/ModelMapFileIO.hpp>
 #include <rhbm_gem/data/object/MapObject.hpp>
 #include <rhbm_gem/utils/math/ElectricPotential.hpp>
+#include <rhbm_gem/utils/math/NumericValidation.hpp>
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <exception>
@@ -18,6 +20,7 @@
 namespace rhbm_gem::core::simulation {
 namespace {
 namespace json = boost::json;
+constexpr int ManifestVersion = 2;
 
 json::value OptionalNumber(const std::optional<double> & value)
 {
@@ -99,7 +102,7 @@ json::object MakeManifest(const std::filesystem::path & output, const std::strin
     constexpr bool openmp_enabled{ false };
 #endif
     return {
-        { "schema_version", 2 },
+        { "schema_version", ManifestVersion },
         { "generator", json::object{
             { "version", RHBM_GEM_SIMULATION_VERSION },
             { "source_sha256", RHBM_GEM_SIMULATION_SOURCE_SHA256 },
@@ -180,6 +183,28 @@ public:
 
 } // namespace
 
+double ReadVerifiedBlurringWidth(const std::filesystem::path & manifest,
+    const std::string & map_sha256, const std::string & model_sha256)
+{
+    std::ifstream input(manifest, std::ios::binary);
+    if (!input) throw std::invalid_argument("Cannot open simulation manifest.");
+    const auto record = json::parse(input, {}, {.numbers = json::number_precision::precise});
+    if (record.at("schema_version").as_int64() != ManifestVersion)
+        throw std::invalid_argument("Unsupported simulation manifest version.");
+    if (record.at("output").at("map_sha256").as_string() != map_sha256)
+        throw std::invalid_argument("Simulation map SHA-256 mismatch.");
+    if (record.at("source").at("model_sha256").as_string() != model_sha256)
+        throw std::invalid_argument("Simulation model SHA-256 mismatch.");
+
+    const auto & settings = record.at("settings");
+    if (settings.at("coordinate_unit").as_string() != "angstrom" || settings.at("normalization_applied").as_bool())
+        throw std::invalid_argument("Expected an unnormalized simulation in angstroms.");
+    const double width = settings.at("blurring_width").to_number<double>();
+    const auto widths = json::value_to<std::vector<double>>(settings.at("blurring_width_list"));
+    if (!numeric_validation::IsFinitePositive(width) || std::ranges::find(widths, width) == widths.end())
+        throw std::invalid_argument("Invalid or inconsistent simulation blurring width.");
+    return width;
+}
 
 void WriteSimulationArtifacts(const std::filesystem::path & output, const MapObject & map,
     const SimulationAtomPreparationResult & atoms, const MapSimulationRequest & request,

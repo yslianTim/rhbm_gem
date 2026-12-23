@@ -1,5 +1,6 @@
 #include "utils/domain/FileFingerprint.hpp"
 #include <gtest/gtest.h>
+#include <boost/json.hpp>
 
 #include <algorithm>
 #include <cmath>
@@ -134,7 +135,7 @@ void ExpectSelectedAtomsHaveFiniteNonNegativeAlphaR(const rg::ModelObject & mode
 
 } // namespace
 
-TEST(CommandApiPipelineTest, FittingIgnoresSimulationTruthAndResolutionMetadata)
+TEST(CommandApiPipelineTest, FittingIgnoresPerAtomSimulationTruth)
 {
     command_test::ScopedTempDir directory{"production_truth_isolation"};
     rgc::MapSimulationRequest simulation;
@@ -149,17 +150,25 @@ TEST(CommandApiPipelineTest, FittingIgnoresSimulationTruthAndResolutionMetadata)
     const auto manifest{std::filesystem::path(map.string()+".simulation.json")};
     std::vector<double> reference;
     std::optional<rg::JointAnalysisResult> reference_joint;
-    for (int variant = 0; variant < 4; ++variant)
+    for (int variant = 0; variant < 2; ++variant)
     {
-        if (variant == 1) std::filesystem::remove(manifest);
-        if (variant == 2) { std::ofstream out(manifest); out << "{broken"; }
-        if (variant == 3) { std::ofstream out(manifest); out << R"({"charge_used":99999,"blurring_width":123.456})"; }
+        if (variant == 1)
+        {
+            std::ifstream input(manifest);
+            auto record = boost::json::parse(input);
+            input.close();
+            for (auto & atom : record.at("atoms").as_array())
+            {
+                atom.at("charge_used") = 99999;
+                atom.at("effective_gaussian_width") = 123.456;
+            }
+            std::ofstream(manifest) << record;
+        }
         rgc::PotentialJointRequest request;
         request.database_path = directory.path() / (std::to_string(variant)+".sqlite");
         request.model_file_path = simulation.model_file_path;
         request.map_file_path = map;
         request.simulation_flag = true;
-        request.simulated_map_resolution = variant == 3 ? 123.456 : 0.5;
         request.saved_key_tag = "isolation";
         request.verbosity = 3;
         testing::internal::CaptureStdout();
@@ -169,6 +178,7 @@ TEST(CommandApiPipelineTest, FittingIgnoresSimulationTruthAndResolutionMetadata)
         rg::DataRepository repository{request.database_path};
         auto model{repository.LoadModel("isolation")};
         ASSERT_NE(model, nullptr);
+        EXPECT_DOUBLE_EQ(model->GetResolution(), simulation.blurring_width_list.front());
         ASSERT_EQ(result.outcome, rgc::CommandOutcome::JointNotConverged);
         const auto & joint = model->GetAnalysisView().GetJointResult();
         ASSERT_TRUE(joint);
@@ -404,7 +414,7 @@ TEST(CommandApiPipelineTest, JointPersistsSmallSelectionCalibrationFailureAndExp
         EXPECT_EQ(sparse_cli_status,2);
     }
     {
-        auto simulated=request; simulated.simulation_flag=true; simulated.simulated_map_resolution=.5;
+        auto simulated=request; simulated.simulation_flag=true;
         simulated.saved_key_tag="simulation";
         ASSERT_TRUE(rgc::RunCommand(simulated).succeeded);
         const auto simulation_model=repository.LoadModel("simulation");

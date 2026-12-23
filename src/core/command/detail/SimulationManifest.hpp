@@ -13,6 +13,9 @@ struct SimulationSource
     std::string model_sha256;
 };
 
+double ReadVerifiedBlurringWidth(const std::filesystem::path & manifest,
+    const std::string & map_sha256, const std::string & model_sha256);
+
 void WriteSimulationArtifacts(const std::filesystem::path & output, const MapObject & map,
     const SimulationAtomPreparationResult & atoms, const MapSimulationRequest & request,
     double blurring_width, int actual_job_count, const SimulationSource & source);

@@ -65,8 +65,15 @@ geometry. Supply the derivative through the usual map input for
 | `model_file_path` | `-a, --model` | PDB, mmCIF or validated geometry manifest |
 | `map_file_path` | `-m, --map` | Original map |
 | `selected_chain_ids` | `--select-chain` | Case-sensitive Output chains in a comma-separated list |
-| `simulation_flag` | `--simulation` | Skip experimental normalization |
-| `simulated_map_resolution` | `-r, --sim-resolution` | Positive simulation blurring width in Å |
+| `simulation_flag` | `--simulation` | Verify the simulation record and skip experimental normalization |
+
+Simulation mode requires the adjacent [v2 generation record](map_simulation.md#generation-record-schema-version-2)
+at `<map>.simulation.json`. Joint verifies `output.map_sha256` and
+`source.model_sha256` against the input map and original model. For a geometry
+manifest, the model digest identifies its original mmCIF. The settings must
+specify angstroms and no normalization. The finite, positive
+`settings.blurring_width` must occur in `settings.blurring_width_list`.
+Joint saves it in `model_object.map_resolution` for downstream use.
 
 The command trims and deduplicates chain IDs and rejects unknown or empty
 tokens. Empty API lists select every non-hydrogen atom. Source order determines
