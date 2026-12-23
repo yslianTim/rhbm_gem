@@ -230,7 +230,7 @@ TEST(JointComponentChecksTest, FailureIsolationDoesNotFillMissingRowsWithZero)
 {
     TwoBlocks f(2,0); auto support=jd::CopySupport(f.domain); support.push_back(support[1]); f.domain=p::Domain(f.domain.rows,std::move(support));
     const auto input=p::MakeSyntheticJointProblemInput(f.domain,f.y); f.domain=p::Domain(input);
-    auto c=p::MakeContext(input); const auto part=p::BuildPartition(f.domain,c.atom_ids);
+    auto c=p::runtime::CreateContext(input); const auto part=p::BuildPartition(f.domain,c.atom_ids);
     const Vector initial=Vector::Constant(3,.55);
     const auto result=p::FitComponents(input,initial,part,c);
     ASSERT_EQ(result.at("components").as_array().size(),2);
@@ -248,7 +248,7 @@ TEST(JointComponentChecksTest, FailureIsolationDoesNotFillMissingRowsWithZero)
 TEST(JointComponentChecksTest, UnobservedAtomsKeepRawPredictionButDisableProfileClaims)
 {
     TwoBlocks f(2,0); auto support=jd::CopySupport(f.domain); support[1].clear(); f.domain=p::Domain(f.domain.rows,std::move(support));
-    const auto input=p::MakeSyntheticJointProblemInput(f.domain,f.y); f.domain=p::Domain(input); const auto c=p::MakeContext(input);
+    const auto input=p::MakeSyntheticJointProblemInput(f.domain,f.y); f.domain=p::Domain(input); const auto c=p::runtime::CreateContext(input);
     const auto part=p::BuildPartition(f.domain,c.atom_ids);
     const auto state=p::SameState(f.domain,f.y,f.eta,f.beta,part,c);
     EXPECT_TRUE(state.at("raw").at("passed").as_bool()); EXPECT_TRUE(state.at("passed").as_bool());
