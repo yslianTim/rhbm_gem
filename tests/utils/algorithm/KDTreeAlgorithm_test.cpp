@@ -62,6 +62,32 @@ TEST(KDTreeAlgorithmTest, BuildsTwoDimensionalTreeAndMatchesBruteForce)
     EXPECT_EQ(Tree::RangeSearch(root.get(), &origin, 0.0).size(), 3u);
 }
 
+TEST(KDTreeAlgorithmTest, ThreadedQueriesMatchSerialAcrossBuildThreshold)
+{
+    using Tree = KDTreeAlgorithm<TestNode2D>;
+    const TestNode2D query{ { 512.125, 0.0 } };
+    for (const auto count : { 1023, 1024, 1025, 4097 })
+    {
+        SCOPED_TRACE(count);
+        std::vector<TestNode2D> points;
+        for (int i = 0; i < count; ++i)
+            points.push_back({ { static_cast<double>(i), 0.0 } });
+        const auto serial{ Tree::BuildKDTree(points) };
+        const auto nearest{ Tree::KNearestNeighbors(serial.get(), &query, 9) };
+        auto range{ Tree::RangeSearch(serial.get(), &query, 7.0) };
+        std::sort(range.begin(), range.end());
+        for (const auto threads : { 2, 3, 4 })
+        {
+            SCOPED_TRACE(threads);
+            const auto root{ Tree::BuildKDTree(points, 0, threads) };
+            EXPECT_EQ(Tree::KNearestNeighbors(root.get(), &query, 9), nearest);
+            auto actual{ Tree::RangeSearch(root.get(), &query, 7.0) };
+            std::sort(actual.begin(), actual.end());
+            EXPECT_EQ(actual, range);
+        }
+    }
+}
+
 TEST(KDTreeAlgorithmTest, TwoDimensionalRangeHandlesExtremeScales)
 {
     using Tree = KDTreeAlgorithm<TestNode2D>;

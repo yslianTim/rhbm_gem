@@ -157,10 +157,10 @@ private:
     static std::unique_ptr<KDNode<NodeType>> BuildKDTree(
         typename std::vector<NodeType *>::iterator begin,
         typename std::vector<NodeType *>::iterator end,
-        int depth = 0,
-        int thread_size = 1,
-        std::atomic<size_t> * progress = nullptr,
-        size_t total = 0)
+        int depth,
+        int thread_size,
+        std::atomic<size_t> * progress,
+        size_t total)
     {
         if (begin == end)
         {
@@ -204,11 +204,11 @@ private:
                 {
                     #pragma omp taskgroup
                     {
-                        #pragma omp task shared(kd_node, progress, total) if(left_threads > 0)
+                        #pragma omp task shared(kd_node, progress, total)
                         kd_node->m_left = BuildKDTree(
                             begin, mid_iter, depth + 1, left_threads, progress, total);
 
-                        #pragma omp task shared(kd_node, progress, total) if(right_threads > 0)
+                        #pragma omp task shared(kd_node, progress, total)
                         kd_node->m_right = BuildKDTree(
                             mid_iter + 1, end, depth + 1, right_threads, progress, total);
                     }
@@ -218,11 +218,11 @@ private:
             {
                 #pragma omp taskgroup
                 {
-                    #pragma omp task shared(kd_node, progress, total) if(left_threads > 0)
+                    #pragma omp task shared(kd_node, progress, total)
                     kd_node->m_left = BuildKDTree(
                         begin, mid_iter, depth + 1, left_threads, progress, total);
 
-                    #pragma omp task shared(kd_node, progress, total) if(right_threads > 0)
+                    #pragma omp task shared(kd_node, progress, total)
                     kd_node->m_right = BuildKDTree(
                         mid_iter + 1, end, depth + 1, right_threads, progress, total);
                 }
