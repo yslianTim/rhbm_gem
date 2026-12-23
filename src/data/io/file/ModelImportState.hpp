@@ -62,7 +62,7 @@ class ModelImportState {
     void AddAtomObject(
         int model_number,
         std::unique_ptr<AtomObject> atom_object,
-        const std::string& raw_sequence_id_token = "");
+        std::string connection_sequence_id = {});
     void AddBondObject(std::unique_ptr<BondObject> bond_object);
     void AddEntityTypeInEntityMap(const std::string& entity_id, Entity entity);
     void AddChainIDInEntityMap(const std::string& entity_id, const std::string& chain_id);

@@ -3,6 +3,7 @@
 #include <rhbm_gem/utils/domain/Logger.hpp>
 
 #include <algorithm>
+#include <unordered_set>
 
 const std::vector<Residue> ChemicalDataHelper::m_standard_amino_acid_list
 {
@@ -513,232 +514,131 @@ bool ChemicalDataHelper::IsStandardAminoAcid(Residue residue)
             != m_standard_amino_acid_list.end();
 }
 
+namespace {
+template<typename Enum>
+Enum LookupName(const std::unordered_map<std::string_view, Enum> & values,
+    const std::string & name, const char * caller, bool verbose)
+{
+    const auto found{ values.find(name) };
+    if (found != values.end()) return found->second;
+
+    // Remember even a silent first lookup, separately for each enum and thread.
+    thread_local std::unordered_set<std::string> unknown_names;
+    if (unknown_names.insert(name).second && verbose)
+    {
+        Logger::Log(LogLevel::Warning,
+            std::string("ChemicalDataHelper::") + caller + " - Unknown string: " + name);
+    }
+    return Enum::UNK;
+}
+} // namespace
+
 Residue ChemicalDataHelper::GetResidueFromString(const std::string & name, bool verbose)
 {
-    thread_local static std::unordered_map<std::string, int> unknown_name_count_list;
-    if (m_residue_map.find(name) == m_residue_map.end())
-    {
-        if (unknown_name_count_list.find(name) == unknown_name_count_list.end())
-        {
-            if (verbose)
-            {
-                Logger::Log(LogLevel::Warning, 
-                    "ChemicalDataHelper::GetResidueFromString - Unknown string: " + name);
-            }
-            unknown_name_count_list[name] = 1;
-        }
-        else
-        {
-            unknown_name_count_list[name]++;
-        }
-        return Residue::UNK;
-    }
-    return m_residue_map.at(name);
+    return LookupName(m_residue_map, name, __func__, verbose);
 }
 
 Element ChemicalDataHelper::GetElementFromString(const std::string & name)
 {
-    thread_local static std::unordered_map<std::string, int> unknown_name_count_list;
-    if (m_element_map.find(name) == m_element_map.end())
-    {
-        if (unknown_name_count_list.find(name) == unknown_name_count_list.end())
-        {
-            Logger::Log(LogLevel::Warning, 
-                        "ChemicalDataHelper::GetElementFromString - Unknown string: " + name);
-            unknown_name_count_list[name] = 1;
-        }
-        else
-        {
-            unknown_name_count_list[name]++;
-        }
-        return Element::UNK;
-    }
-    return m_element_map.at(name);
+    return LookupName(m_element_map, name, __func__, true);
 }
 
 Spot ChemicalDataHelper::GetSpotFromString(const std::string & name, bool verbose)
 {
-    thread_local static std::unordered_map<std::string, int> unknown_name_count_list;
-    if (m_spot_map.find(name) == m_spot_map.end())
-    {
-        if (unknown_name_count_list.find(name) == unknown_name_count_list.end())
-        {
-            if (verbose)
-            {
-                Logger::Log(LogLevel::Warning, 
-                    "ChemicalDataHelper::GetSpotFromString - Unknown string: " + name);
-            }
-            unknown_name_count_list[name] = 1;
-        }
-        else
-        {
-            unknown_name_count_list[name]++;
-        }
-        return Spot::UNK;
-    }
-    return m_spot_map.at(name);
+    return LookupName(m_spot_map, name, __func__, verbose);
 }
 
 Structure ChemicalDataHelper::GetStructureFromString(const std::string & name)
 {
-    thread_local static std::unordered_map<std::string, int> unknown_name_count_list;
-    if (m_structure_map.find(name) == m_structure_map.end())
-    {
-        if (unknown_name_count_list.find(name) == unknown_name_count_list.end())
-        {
-            Logger::Log(LogLevel::Warning, 
-                        "ChemicalDataHelper::GetStructureFromString - Unknown string: " + name);
-            unknown_name_count_list[name] = 1;
-        }
-        else
-        {
-            unknown_name_count_list[name]++;
-        }
-        return Structure::UNK;
-    }
-    return m_structure_map.at(name);
+    return LookupName(m_structure_map, name, __func__, true);
 }
 
 Entity ChemicalDataHelper::GetEntityFromString(const std::string & name)
 {
-    thread_local static std::unordered_map<std::string, int> unknown_name_count_list;
-    if (m_entity_map.find(name) == m_entity_map.end())
-    {
-        if (unknown_name_count_list.find(name) == unknown_name_count_list.end())
-        {
-            Logger::Log(LogLevel::Warning, 
-                "ChemicalDataHelper::GetEntityFromString - Unknown string: " + name);
-            unknown_name_count_list[name] = 1;
-        }
-        else
-        {
-            unknown_name_count_list[name]++;
-        }
-        return Entity::UNK;
-    }
-    return m_entity_map.at(name);
+    return LookupName(m_entity_map, name, __func__, true);
 }
 
 BondType ChemicalDataHelper::GetBondTypeFromString(const std::string & name)
 {
-    thread_local static std::unordered_map<std::string, int> unknown_name_count_list;
-    if (m_bond_type_map.find(name) == m_bond_type_map.end())
-    {
-        if (unknown_name_count_list.find(name) == unknown_name_count_list.end())
-        {
-            Logger::Log(LogLevel::Warning, 
-                "ChemicalDataHelper::GetBondTypeFromString - Unknown string: " + name);
-            unknown_name_count_list[name] = 1;
-        }
-        else
-        {
-            unknown_name_count_list[name]++;
-        }
-        return BondType::UNK;
-    }
-    return m_bond_type_map.at(name);
+    return LookupName(m_bond_type_map, name, __func__, true);
 }
 
 BondOrder ChemicalDataHelper::GetBondOrderFromString(const std::string & name)
 {
-    thread_local static std::unordered_map<std::string, int> unknown_name_count_list;
-    if (m_bond_order_map.find(name) == m_bond_order_map.end())
-    {
-        if (unknown_name_count_list.find(name) == unknown_name_count_list.end())
-        {
-            Logger::Log(LogLevel::Warning, 
-                "ChemicalDataHelper::GetBondOrderFromString - Unknown string: " + name);
-            unknown_name_count_list[name] = 1;
-        }
-        else
-        {
-            unknown_name_count_list[name]++;
-        }
-        return BondOrder::UNK;
-    }
-    return m_bond_order_map.at(name);
+    return LookupName(m_bond_order_map, name, __func__, true);
 }
 
 StereoChemistry ChemicalDataHelper::GetStereoChemistryFromString(const std::string & name)
 {
-    thread_local static std::unordered_map<std::string, int> unknown_name_count_list;
-    if (m_stereo_chemistry_map.find(name) == m_stereo_chemistry_map.end())
-    {
-        if (unknown_name_count_list.find(name) == unknown_name_count_list.end())
-        {
-            Logger::Log(LogLevel::Warning, 
-                "ChemicalDataHelper::GetStereoChemistryFromString - Unknown string: " + name);
-            unknown_name_count_list[name] = 1;
-        }
-        else
-        {
-            unknown_name_count_list[name]++;
-        }
-        return StereoChemistry::UNK;
-    }
-    return m_stereo_chemistry_map.at(name);
+    return LookupName(m_stereo_chemistry_map, name, __func__, true);
 }
 
 const std::string & ChemicalDataHelper::GetLabel(Residue residue)
 {
     static std::string unk_label{"?"};
-    if (m_residue_label_map.find(residue) == m_residue_label_map.end())
+    const auto found{ m_residue_label_map.find(residue) };
+    if (found == m_residue_label_map.end())
     {
         Logger::Log(LogLevel::Warning, 
             "ChemicalDataHelper::GetLabel - Unknown Residue: "
             + std::to_string(static_cast<int>(residue)));
         return unk_label;
     }
-    return m_residue_label_map.at(residue);
+    return found->second;
 }
 
 const std::string & ChemicalDataHelper::GetLabel(Element element)
 {
     static std::string unk_label{"?"};
-    if (m_element_label_map.find(element) == m_element_label_map.end())
+    const auto found{ m_element_label_map.find(element) };
+    if (found == m_element_label_map.end())
     {
         Logger::Log(LogLevel::Warning, 
             "ChemicalDataHelper::GetLabel - Unknown Element: "
             + std::to_string(static_cast<int>(element)));
         return unk_label;
     }
-    return m_element_label_map.at(element);
+    return found->second;
 }
 
 const std::string & ChemicalDataHelper::GetLabel(Spot spot)
 {
     static std::string unk_label{"?"};
-    if (m_spot_label_map.find(spot) == m_spot_label_map.end())
+    const auto found{ m_spot_label_map.find(spot) };
+    if (found == m_spot_label_map.end())
     {
         Logger::Log(LogLevel::Warning, 
             "ChemicalDataHelper::GetLabel - Unknown Spot: "
             + std::to_string(static_cast<int>(spot)));
         return unk_label;
     }
-    return m_spot_label_map.at(spot);
+    return found->second;
 }
 
 const std::string & ChemicalDataHelper::GetLabel(Link link)
 {
     static std::string unk_label{"?"};
-    if (m_link_label_map.find(link) == m_link_label_map.end())
+    const auto found{ m_link_label_map.find(link) };
+    if (found == m_link_label_map.end())
     {
         Logger::Log(LogLevel::Warning, 
             "ChemicalDataHelper::GetLabel - Unknown Link: "
             + std::to_string(static_cast<int>(link)));
         return unk_label;
     }
-    return m_link_label_map.at(link);
+    return found->second;
 }
 
 short ChemicalDataHelper::GetDisplayColor(Element element)
 {
-    if (m_element_color_map.find(element) == m_element_color_map.end()) return 1;
-    return static_cast<short>(m_element_color_map.at(element));
+    const auto found{ m_element_color_map.find(element) };
+    if (found == m_element_color_map.end()) return 1;
+    return static_cast<short>(found->second);
 }
 
 short ChemicalDataHelper::GetDisplayMarker(Element element)
 {
-    if (m_element_marker_map.find(element) == m_element_marker_map.end()) return 121;
-    return static_cast<short>(m_element_marker_map.at(element));
+    const auto found{ m_element_marker_map.find(element) };
+    if (found == m_element_marker_map.end()) return 121;
+    return static_cast<short>(found->second);
 }

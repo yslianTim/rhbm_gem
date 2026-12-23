@@ -48,11 +48,12 @@ void ComponentKeySystem::RegisterComponent(const std::string & component_id)
 ComponentKey ComponentKeySystem::GetComponentKey(const std::string & component_id)
 {
     std::lock_guard<std::mutex> lock(m_mutex);
-    if (m_id_to_key_map.find(component_id) == m_id_to_key_map.end())
+    const auto found{ m_id_to_key_map.find(component_id) };
+    if (found == m_id_to_key_map.end())
     {
         Logger::Log(LogLevel::Warning, 
             "ComponentKeySystem::GetComponentKey() - Unknown component id: " + component_id);
         return static_cast<ComponentKey>(Residue::UNK);
     }
-    return m_id_to_key_map.at(component_id);
+    return found->second;
 }

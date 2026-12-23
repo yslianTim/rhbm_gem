@@ -48,6 +48,12 @@ struct TableColumnInfo
     int primary_key_index;
 };
 
+struct TableInfo
+{
+    std::string_view name;
+    std::vector<TableColumnInfo> columns;
+};
+
 struct ForeignKeyInfo
 {
     std::string referenced_table;
@@ -103,7 +109,7 @@ std::vector<std::string> QueryTableNames(rhbm_gem::SQLiteWrapper & database)
     return table_names;
 }
 
-std::vector<TableColumnInfo> QueryTableInfo(
+TableInfo QueryTableInfo(
     rhbm_gem::SQLiteWrapper & database,
     std::string_view table_name)
 {
@@ -127,7 +133,7 @@ std::vector<TableColumnInfo> QueryTableInfo(
             database.GetColumn<int>(5)
         });
     }
-    return columns;
+    return {table_name, std::move(columns)};
 }
 
 std::vector<ForeignKeyInfo> QueryForeignKeyList(
@@ -159,36 +165,23 @@ std::vector<ForeignKeyInfo> QueryForeignKeyList(
 }
 
 void ValidateColumns(
-    rhbm_gem::SQLiteWrapper & database,
-    std::string_view table_name,
+    const TableInfo & table,
     std::initializer_list<std::string_view> expected_names)
 {
-    const auto columns{ QueryTableInfo(database, table_name) };
-    if (columns.size() != expected_names.size())
+    if (!std::ranges::equal(table.columns, expected_names, {}, &TableColumnInfo::name))
     {
         throw std::runtime_error(
-            "Current SQLite schema column mismatch for table: " + std::string(table_name));
-    }
-
-    auto column_iter{ columns.begin() };
-    for (const auto expected_name : expected_names)
-    {
-        if (column_iter->name != expected_name)
-        {
-            throw std::runtime_error(
-                "Current SQLite schema column mismatch for table: " + std::string(table_name));
-        }
-        ++column_iter;
+            "Current SQLite schema column mismatch for table: " + std::string(table.name));
     }
 }
 
 void ValidatePrimaryKey(
-    rhbm_gem::SQLiteWrapper & database,
-    std::string_view table_name,
+    const TableInfo & table,
     std::initializer_list<std::string_view> expected_names)
 {
-    std::vector<std::pair<int, std::string>> primary_key_columns;
-    for (const auto & column : QueryTableInfo(database, table_name))
+    using KeyColumn = std::pair<int, std::string_view>;
+    std::vector<KeyColumn> primary_key_columns;
+    for (const auto & column : table.columns)
     {
         if (column.primary_key_index > 0)
         {
@@ -196,29 +189,16 @@ void ValidatePrimaryKey(
         }
     }
     std::sort(primary_key_columns.begin(), primary_key_columns.end());
-    if (primary_key_columns.size() != expected_names.size())
+    if (!std::ranges::equal(primary_key_columns, expected_names, {}, &KeyColumn::second))
     {
         throw std::runtime_error(
-            "Current SQLite schema primary key mismatch for table: " + std::string(table_name));
-    }
-
-    auto primary_key_iter{ primary_key_columns.begin() };
-    for (const auto expected_name : expected_names)
-    {
-        if (primary_key_iter->second != expected_name)
-        {
-            throw std::runtime_error(
-                "Current SQLite schema primary key mismatch for table: " + std::string(table_name));
-        }
-        ++primary_key_iter;
+            "Current SQLite schema primary key mismatch for table: " + std::string(table.name));
     }
 }
 
-void ValidateSelectionColumn(
-    rhbm_gem::SQLiteWrapper & database,
-    std::string_view table_name)
+void ValidateSelectionColumn(const TableInfo & table)
 {
-    for (const auto & column : QueryTableInfo(database, table_name))
+    for (const auto & column : table.columns)
     {
         if (column.name == "is_selected" && column.not_null != 0)
         {
@@ -227,7 +207,7 @@ void ValidateSelectionColumn(
     }
     throw std::runtime_error(
         "Current SQLite schema requires a NOT NULL is_selected column on table: "
-        + std::string(table_name));
+        + std::string(table.name));
 }
 
 void ValidateModelRootForeignKey(
@@ -276,18 +256,21 @@ void ValidateCurrentSchema(rhbm_gem::SQLiteWrapper & database, int version)
         throw std::runtime_error("Current SQLite schema contains an unexpected table set.");
     }
 
-    ValidateColumns(database, "model_stage_result", {"key_tag", "result_json"});
-    ValidatePrimaryKey(database, "model_stage_result", {"key_tag"});
-    if (QueryTableInfo(database, "model_stage_result").at(1).not_null != 1)
+    const auto model_stage_result{ QueryTableInfo(database, "model_stage_result") };
+    ValidateColumns(model_stage_result, {"key_tag", "result_json"});
+    ValidatePrimaryKey(model_stage_result, {"key_tag"});
+    if (model_stage_result.columns.at(1).not_null != 1)
         throw std::runtime_error("Current SQLite schema requires NOT NULL stage result JSON.");
-    ValidateColumns(database, "model_object", {
+    const auto model_object{ QueryTableInfo(database, "model_object") };
+    ValidateColumns(model_object, {
         "key_tag", "pdb_id", "emd_id", "map_resolution", "resolution_method",
         "standard_average_qscore", "reference_height", "reference_offset",
         "record_kind", "rhbm_run_id", "payload_sha256" });
-    ValidatePrimaryKey(database, "model_rhbm_run", {"rhbm_run_id"});
+    const auto model_rhbm_run{ QueryTableInfo(database, "model_rhbm_run") };
+    ValidatePrimaryKey(model_rhbm_run, {"rhbm_run_id"});
     if (linked)
     {
-        ValidateColumns(database, "model_rhbm_run", {"rhbm_run_id", "key_tag", "parent_joint_run_id",
+        ValidateColumns(model_rhbm_run, {"rhbm_run_id", "key_tag", "parent_joint_run_id",
             "source_sha256", "version", "status", "reason", "reconstruction_json", "parent_payload_sha256"});
         if (QuerySingleInt(database, "SELECT EXISTS(SELECT 1 FROM model_rhbm_run WHERE version IS NOT "
                 + std::to_string(rhbm_gem::persistence_schema::RhbmRun) + ")"))
@@ -295,60 +278,69 @@ void ValidateCurrentSchema(rhbm_gem::SQLiteWrapper & database, int version)
     }
     else
     {
-        ValidateColumns(database, "model_rhbm_run", {"rhbm_run_id", "key_tag", "parent_joint_run_id",
+        ValidateColumns(model_rhbm_run, {"rhbm_run_id", "key_tag", "parent_joint_run_id",
             "source_sha256", "version", "status", "reason", "reconstruction_json"});
         // The v29 Model/Joint schema reserves this table but never publishes runs.
         if (QuerySingleInt(database, "SELECT EXISTS(SELECT 1 FROM model_rhbm_run) OR "
                 "EXISTS(SELECT 1 FROM model_object WHERE record_kind='rhbm' OR rhbm_run_id IS NOT NULL)"))
             throw std::runtime_error("Standalone RHBM databases are unsupported. Use paired RHBM v30.");
-        ValidateColumns(database, "model_joint_result", { "key_tag", "result_json" });
-        ValidatePrimaryKey(database, "model_joint_result", { "key_tag" });
-        if (QueryTableInfo(database, "model_joint_result").at(1).not_null != 1)
+        const auto model_joint_result{ QueryTableInfo(database, "model_joint_result") };
+        ValidateColumns(model_joint_result, { "key_tag", "result_json" });
+        ValidatePrimaryKey(model_joint_result, { "key_tag" });
+        if (model_joint_result.columns.at(1).not_null != 1)
             throw std::runtime_error("Current SQLite schema requires NOT NULL model_joint_result.result_json.");
         ValidateModelRootForeignKey(database, "model_joint_result");
-        ValidateColumns(database, "model_joint_geometry", {
+        const auto model_joint_geometry{ QueryTableInfo(database, "model_joint_geometry") };
+        ValidateColumns(model_joint_geometry, {
             "key_tag", "ordinal", "serial_id", "position_x", "position_y", "position_z",
             "is_hydrogen", "is_selected" });
-        ValidatePrimaryKey(database, "model_joint_geometry", {"key_tag", "ordinal"});
-        ValidateSelectionColumn(database, "model_joint_geometry");
+        ValidatePrimaryKey(model_joint_geometry, {"key_tag", "ordinal"});
+        ValidateSelectionColumn(model_joint_geometry);
         ValidateModelRootForeignKey(database, "model_joint_geometry");
-        ValidateColumns(database, "model_joint_observation", {"key_tag", "first_row", "values_f64le"});
-        ValidatePrimaryKey(database, "model_joint_observation", {"key_tag", "first_row"});
+        const auto model_joint_observation{ QueryTableInfo(database, "model_joint_observation") };
+        ValidateColumns(model_joint_observation, {"key_tag", "first_row", "values_f64le"});
+        ValidatePrimaryKey(model_joint_observation, {"key_tag", "first_row"});
         ValidateModelRootForeignKey(database, "model_joint_observation");
     }
-    ValidateColumns(database, "model_chain_map", {
+    const auto model_chain_map{ QueryTableInfo(database, "model_chain_map") };
+    ValidateColumns(model_chain_map, {
         "key_tag", "entity_id", "chain_ordinal", "chain_id" });
-    ValidateColumns(database, "model_component", {
+    const auto model_component{ QueryTableInfo(database, "model_component") };
+    ValidateColumns(model_component, {
         "key_tag", "component_key", "id", "name", "type", "formula",
         "molecular_weight", "is_standard_monomer" });
-    ValidateColumns(database, "model_component_atom", {
+    const auto model_component_atom{ QueryTableInfo(database, "model_component_atom") };
+    ValidateColumns(model_component_atom, {
         "key_tag", "component_key", "atom_key", "atom_id", "element_type",
         "aromatic_atom_flag", "stereo_config" });
-    ValidateColumns(database, "model_component_bond", {
+    const auto model_component_bond{ QueryTableInfo(database, "model_component_bond") };
+    ValidateColumns(model_component_bond, {
         "key_tag", "component_key", "bond_key", "bond_id", "bond_type",
         "bond_order", "aromatic_atom_flag", "stereo_config" });
-    ValidateColumns(database, "model_atom", {
+    const auto model_atom{ QueryTableInfo(database, "model_atom") };
+    ValidateColumns(model_atom, {
         "key_tag", "serial_id", "sequence_id", "component_id", "atom_id",
         "chain_id", "indicator", "occupancy", "temperature", "element",
         "structure", "is_special_atom", "is_selected", "position_x",
         "position_y", "position_z", "component_key", "atom_key",
         "standard_qscore", "source_ordinal", "residue" });
-    ValidateColumns(database, "model_bond", {
+    const auto model_bond{ QueryTableInfo(database, "model_bond") };
+    ValidateColumns(model_bond, {
         "key_tag", "atom_serial_id_1", "atom_serial_id_2", "bond_key",
         "bond_type", "bond_order", "is_special_bond", "is_selected" });
-    ValidatePrimaryKey(database, "model_object", { "key_tag" });
-    ValidatePrimaryKey(database, "model_chain_map", {
+    ValidatePrimaryKey(model_object, { "key_tag" });
+    ValidatePrimaryKey(model_chain_map, {
         "key_tag", "entity_id", "chain_ordinal" });
-    ValidatePrimaryKey(database, "model_component", { "key_tag", "component_key" });
-    ValidatePrimaryKey(database, "model_component_atom", {
+    ValidatePrimaryKey(model_component, { "key_tag", "component_key" });
+    ValidatePrimaryKey(model_component_atom, {
         "key_tag", "component_key", "atom_key" });
-    ValidatePrimaryKey(database, "model_component_bond", {
+    ValidatePrimaryKey(model_component_bond, {
         "key_tag", "component_key", "bond_key" });
-    ValidatePrimaryKey(database, "model_atom", { "key_tag", "serial_id" });
-    ValidatePrimaryKey(database, "model_bond", {
+    ValidatePrimaryKey(model_atom, { "key_tag", "serial_id" });
+    ValidatePrimaryKey(model_bond, {
         "key_tag", "atom_serial_id_1", "atom_serial_id_2" });
-    ValidateSelectionColumn(database, "model_atom");
-    ValidateSelectionColumn(database, "model_bond");
+    ValidateSelectionColumn(model_atom);
+    ValidateSelectionColumn(model_bond);
     for (const auto table_name : kModelChildTableNames)
     {
         ValidateModelRootForeignKey(database, table_name);

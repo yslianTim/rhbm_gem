@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <memory>
 #include <stdexcept>
@@ -133,6 +134,17 @@ TEST(DataObjectAssemblySpatialQueryTest, AssemblyInitializesOwnersSelectionAndDe
     const auto x_range{ model.GetModelPositionRange(0) };
     EXPECT_DOUBLE_EQ(std::get<0>(x_range), 0.0);
     EXPECT_DOUBLE_EQ(std::get<1>(x_range), 1.0);
+}
+
+TEST(DataObjectAssemblySpatialQueryTest, CenterOfMassHandlesEmptyModelsAndCoordinateChanges)
+{
+    rg::ModelObject empty;
+    EXPECT_EQ(empty.GetCenterOfMassPosition(), (std::array<double, 3>{}));
+
+    auto model{ data_test::MakeModelWithBond() };
+    EXPECT_EQ(model->GetCenterOfMassPosition(), (std::array<double, 3>{0.5, 0.0, 0.0}));
+    model->FindAtomPtr(2)->SetPosition(3.0, -1.0, 7.0);
+    EXPECT_EQ(model->GetCenterOfMassPosition(), (std::array<double, 3>{1.5, -0.5, 3.5}));
 }
 
 TEST(DataObjectAssemblySpatialQueryTest, DerivedStateCachesGeometryQueriesAcrossRepeatedReads)

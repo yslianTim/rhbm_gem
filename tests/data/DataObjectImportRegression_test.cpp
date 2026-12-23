@@ -3,6 +3,7 @@
 #include <filesystem>
 #include <fstream>
 #include <functional>
+#include <sstream>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
@@ -11,6 +12,7 @@
 #include <rhbm_gem/data/object/ModelAnalysisEditor.hpp>
 #include <rhbm_gem/data/object/ModelObject.hpp>
 #include "data/io/JointGeometry.hpp"
+#include "data/io/file/CifFormat.hpp"
 #include "support/CommandTestHelpers.hpp"
 #include "support/DataObjectTestSupport.hpp"
 
@@ -148,6 +150,52 @@ TEST(DataObjectImportRegressionTest, CifEdgeCaseMatrix)
     }
 }
 
+TEST(DataObjectImportRegressionTest, CifScalarItemsKeepFirstValueAndDoNotLeakBetweenReads)
+{
+    rg::CifFormat reader;
+    std::ifstream fixture{command_test::TestDataPath("test_model.cif")};
+    std::string header;
+    ASSERT_TRUE(std::getline(fixture, header));
+    std::stringstream duplicate;
+    duplicate << header << '\n'
+              << "_em_3d_reconstruction.resolution\n;\n;\n"
+              << "_refine.ls_d_res_high 1.75\n"
+              << "_em_3d_reconstruction.resolution_method\n;First\nline\n;\n"
+              << fixture.rdbuf();
+    const auto model{reader.ReadModel(duplicate, "duplicate.cif")};
+    EXPECT_DOUBLE_EQ(model->GetResolution(), 1.75);
+    EXPECT_EQ(model->GetResolutionMethod(), "First\nline");
+    EXPECT_EQ(model->GetNumberOfBond(), 0u);
+
+    std::istringstream malformed{"_em_3d_reconstruction.resolution 9.9\n"};
+    EXPECT_THROW(reader.ReadGeometry(malformed, "malformed.cif"), std::runtime_error);
+    fixture.seekg(0);
+    const auto fresh{reader.ReadModel(fixture, "test_model.cif")};
+    EXPECT_DOUBLE_EQ(fresh->GetResolution(), 2.0);
+    EXPECT_EQ(fresh->GetResolutionMethod(), "FSC");
+}
+
+TEST(DataObjectImportRegressionTest, CifDropsCrossModelBondsAndBondsInTheUnselectedModel)
+{
+    std::ifstream fixture{command_test::TestDataPath("test_model_auth_seq_alnum_struct_conn.cif")};
+    std::stringstream input;
+    for (std::string line; std::getline(fixture, line);)
+    {
+        if (line.starts_with("HETATM 2 "))
+        {
+            input << "HETATM 2 C X2 . LIG A 10A 1.2 0.0 0.0 1.0 0.0 2\n"
+                  << "HETATM 3 C X3 . LIG A 10A 2.4 0.0 0.0 1.0 0.0 2\n";
+            continue;
+        }
+        input << line << '\n';
+        if (line.starts_with("L1 covale ")) input << "L2 covale A LIG 10A X2 A LIG 10A X3 sing\n";
+    }
+    const auto model{rg::CifFormat{}.ReadModel(input, "two_models.cif")};
+    ASSERT_EQ(model->GetNumberOfAtom(), 1u);
+    EXPECT_EQ(model->GetAtomList().front()->GetSerialID(), 1);
+    EXPECT_EQ(model->GetNumberOfBond(), 0u);
+}
+
 TEST(DataObjectImportRegressionTest, CifAlternateConformersUseCompleteResidueIdentity)
 {
     const auto model{data_test::LoadFixtureModel(command_test::TestDataPath("test_model_altloc_identity.cif"))};
@@ -239,12 +287,17 @@ TEST(DataObjectImportRegressionTest, JointPdbPreservesSourceOrderAndDoesNotGuess
     const command_test::ScopedTempDir dir{"joint_geometry_pdb"};
     const auto path = dir.path() / "input.pdb";
     std::ofstream(path)
-        << "ATOM      9  H   ALA A   2      17.443  20.335   1.213  1.00 10.00              \n"
-        << "HETATM    4  O   HOH B   9      14.000  10.000   1.213  1.00 10.00           O  \n"
-        << "ATOM      3  H   ALA A   2      17.443  20.335   1.413  1.00 10.00           H  \n"
+        << "HEADER    PDB TEST\nUNKNWN\n"
+        << "ATOM      9  H   ALA A   2      17.443  20.335   1.213  1.00 10.00\n"
+        << "HETATM    4  O   HOH B   9A     14.000  10.000   1.213  1.00 10.00      SEG1 O1-\n"
+        << "ATOM      3  H   ALA A   2      17.443  20.335   1.413  1.00 10.00           H1+\n"
         << "ENDMDL\n"
         << "ATOM      2  CA  ALA A   2      17.443  20.335   1.213  1.00 10.00           C  \nEND\n";
+    testing::internal::CaptureStderr();
     const auto model = rg::ReadModel(path);
+    const auto errors = testing::internal::GetCapturedStderr();
+    EXPECT_NE(errors.find("Failed to map header type: UNKNWN"), std::string::npos);
+    EXPECT_EQ(errors.find("Failed to map header type: HEADER"), std::string::npos);
     const auto geometry = rg::ReadJointGeometry(path);
     ASSERT_EQ(geometry->GetNumberOfAtom(), 3u);
     EXPECT_EQ(geometry->GetAtomList()[0]->GetSerialID(), 9);
@@ -252,6 +305,10 @@ TEST(DataObjectImportRegressionTest, JointPdbPreservesSourceOrderAndDoesNotGuess
     EXPECT_EQ(geometry->FindAtomPtr(9)->GetElement(), Element::UNK);
     EXPECT_EQ(geometry->FindAtomPtr(4)->GetElement(), Element::UNK);
     EXPECT_FALSE(geometry->FindAtomPtr(4)->GetSpecialAtomFlag());
+    EXPECT_TRUE(model->FindAtomPtr(4)->GetSpecialAtomFlag());
+    EXPECT_EQ(model->FindAtomPtr(4)->GetElement(), Element::OXYGEN);
+    EXPECT_EQ(model->FindAtomPtr(4)->GetComponentID(), "SEG1");
+    EXPECT_EQ(model->FindAtomPtr(4)->GetSequenceID(), 9);
     const auto digest = rg::JointGeometrySha256(*geometry);
     EXPECT_EQ(digest, rg::JointGeometrySha256(*model));
     model->FindAtomPtr(4)->SetElement(Element::CARBON);

@@ -16,6 +16,7 @@
 #include "detail/PainterStyle.hpp"
 
 #ifdef HAVE_ROOT
+#include "detail/SamplingComparison.hpp"
 #include <rhbm_gem/utils/domain/ROOTHelper.hpp>
 #include <TStyle.h>
 #include <TCanvas.h>
@@ -304,137 +305,7 @@ void DemoPainter::PaintSamplingValueComparisonSingle(
     (void)ref_model_object;
 
     #ifdef HAVE_ROOT
-    gStyle->SetLineScalePS(1.5);
-    gStyle->SetGridColor(kGray);
-    const int col_size{ 4 };
-    const int row_size{ 1 };
-
-    auto canvas{ root_helper::CreateCanvas("test","", 1500, 600) };
-    root_helper::SetCanvasDefaultStyle(canvas.get());
-    root_helper::SetCanvasPartition(canvas.get(), col_size, row_size, 0.08f, 0.02f, 0.20f, 0.12f, 0.01f, 0.005f);
-    root_helper::PrintCanvasOpen(canvas.get(), file_path);
-
-    std::vector<std::unique_ptr<TGraphErrors>> scatter_graph_list;
-    std::vector<std::unique_ptr<TF1>> fit_function_list;
-
-    TGraphErrors * scatter_graph[col_size];
-    TF1 * fit_function[col_size];
-    double r_square[col_size]{ 0.0 };
-    double slope[col_size]{ 0.0 };
-    double intercept[col_size]{ 0.0 };
-    std::vector<double> x_array, y_array;
-    for (size_t i = 0; i < col_size; i++)
-    {
-        const auto atom_key{ static_cast<AtomKey>(data_internal::GetMainChainSpot(i)) };
-        auto graph{
-            PotentialPlotBuilder::CreateBinnedSamplingValueScatterGraph(
-                atom_key, ref_model_object, model_object, 15, 0.0, 1.5)
-        };
-        r_square[i] = root_helper::PerformLinearRegression(graph.get(), slope[i], intercept[i]);
-        auto function{ root_helper::CreateFunction1D(Form("fit_%d", static_cast<int>(i)), "x*[1]+[0]") };
-        function->SetParameters(intercept[i], slope[i]);
-        scatter_graph[i] = graph.get();
-        fit_function[i] = function.get();
-        scatter_graph_list.emplace_back(std::move(graph));
-        fit_function_list.emplace_back(std::move(function));
-
-        for (int p = 0; p < scatter_graph[i]->GetN(); p++)
-        {
-            x_array.emplace_back(scatter_graph[i]->GetPointX(p));
-            y_array.emplace_back(scatter_graph[i]->GetPointY(p));
-        }
-    }
-
-    auto x_range{ painter_internal::ComputePlotRange(x_array, 0.05) };
-    double x_min{ std::get<0>(x_range) };
-    double x_max{ std::get<1>(x_range) };
-
-    auto y_range{ painter_internal::ComputePlotRange(y_array, 0.2) };
-    double y_min{ std::get<0>(y_range) };
-    double y_max{ std::get<1>(y_range) };
-
-    std::unique_ptr<TH2> frame[col_size][row_size];
-    std::unique_ptr<TPaveText> title_text[col_size];
-    std::unique_ptr<TPaveText> r_square_text[col_size];
-    std::unique_ptr<TPaveText> fit_info_text[col_size];
-    for (size_t i = 0; i < col_size; i++)
-    {
-        auto element_color{ painter_internal::GetMainChainElementColor(i) };
-        auto element_marker{ painter_internal::GetMainChainElementOpenMarker(i) };
-        auto element_label{ painter_internal::GetMainChainElementLabel(i) };
-        for (int j = 0; j < row_size; j++)
-        {
-            root_helper::FindPadInCanvasPartition(canvas.get(), static_cast<int>(i), j);
-            root_helper::SetPadLayout(gPad, 1, 1, 0, 0, 0, 0);
-            root_helper::SetPadFrameAttribute(gPad, 0, 0, 4000, 0, 0, 0);
-            auto x_factor{ root_helper::GetPadXfactorInCanvasPartition(canvas.get(), gPad) };
-            auto y_factor{ root_helper::GetPadYfactorInCanvasPartition(canvas.get(), gPad) };
-            frame[i][j] = root_helper::CreateHist2D(Form("hist_%d_%d", static_cast<int>(i), j),"", 500, x_min, x_max, 500, y_min, y_max);
-            root_helper::SetAxisTitleAttribute(frame[i][j]->GetXaxis(), 0.0f);
-            root_helper::SetAxisLabelAttribute(frame[i][j]->GetXaxis(), 50.0f, 0.005f, 133);
-            root_helper::SetAxisTickAttribute(frame[i][j]->GetXaxis(), static_cast<float>(y_factor*0.05/x_factor), 506);
-            root_helper::SetAxisTitleAttribute(frame[i][j]->GetYaxis(), 60.0f, 1.0f, 133);
-            root_helper::SetAxisLabelAttribute(frame[i][j]->GetYaxis(), 50.0f, 0.01f, 133);
-            root_helper::SetAxisTickAttribute(frame[i][j]->GetYaxis(), static_cast<float>(x_factor*0.08/y_factor), 506);
-            root_helper::SetLineAttribute(frame[i][j].get(), 1, 0);
-            frame[i][j]->GetXaxis()->SetTitle("");
-            frame[i][j]->GetYaxis()->SetTitle("Real Sampling Value");
-            frame[i][j]->GetYaxis()->CenterTitle();
-            frame[i][j]->SetStats(0);
-            frame[i][j]->Draw();
-            root_helper::SetMarkerAttribute(scatter_graph[i], element_marker, 1.0f, element_color);
-            root_helper::SetLineAttribute(scatter_graph[i], 1, 2, element_color);
-            scatter_graph[i]->Draw("P");
-            root_helper::SetLineAttribute(fit_function[i], 2, 2, kRed);
-            fit_function[i]->SetRange(x_min, x_max);
-            fit_function[i]->Draw("SAME");
-        }
-        title_text[i] = root_helper::CreatePaveText(0.30, 1.01, 0.70, 1.16, "nbNDC ARC", true);
-        root_helper::SetPaveTextDefaultStyle(title_text[i].get());
-        root_helper::SetPaveAttribute(title_text[i].get(), 0, 0.2);
-        root_helper::SetTextAttribute(title_text[i].get(), 60.0f, 103, 22);
-        root_helper::SetFillAttribute(title_text[i].get(), 1001, element_color, 0.5f);
-        title_text[i]->AddText(element_label.data());
-        title_text[i]->Draw();
-
-        r_square_text[i] = root_helper::CreatePaveText(0.30, 0.05, 0.95, 0.18, "nbNDC ARC", true);
-        root_helper::SetPaveTextDefaultStyle(r_square_text[i].get());
-        root_helper::SetPaveAttribute(r_square_text[i].get(), 0, 0.5);
-        root_helper::SetLineAttribute(r_square_text[i].get(), 1, 0);
-        root_helper::SetTextAttribute(r_square_text[i].get(), 45.0f, 133, 22);
-        root_helper::SetFillAttribute(r_square_text[i].get(), 1001, kAzure-7, 0.20f);
-        r_square_text[i]->AddText(Form("R^{2} = %.2f", r_square[i]));
-        r_square_text[i]->Draw();
-
-        fit_info_text[i] = root_helper::CreatePaveText(0.05, 0.88, 0.95, 0.99, "nbNDC", true);
-        root_helper::SetPaveTextDefaultStyle(fit_info_text[i].get());
-        root_helper::SetTextAttribute(fit_info_text[i].get(), 45.0f, 133, 22, 0.0, kGray+2);
-        if (intercept[i] > 0.0)
-        {
-            fit_info_text[i]->AddText(Form("#font[1]{y} = %.2f#font[1]{x}+ %.2f", slope[i], intercept[i]));
-        }
-        else
-        {
-            fit_info_text[i]->AddText(Form("#font[1]{y} = %.2f#font[1]{x}#minus %.2f", slope[i], std::fabs(intercept[i])));
-        }
-        fit_info_text[i]->Draw();
-    }
-    canvas->cd();
-    auto pad_extra{ root_helper::CreatePad("pad_extra","", 0.08, 0.00, 0.98, 0.12) };
-    pad_extra->Draw();
-    pad_extra->cd();
-    root_helper::SetPadDefaultStyle(pad_extra.get());
-    root_helper::SetFillAttribute(pad_extra.get(), 4000);
-    auto bottom_title_text{ root_helper::CreatePaveText(0.0, 0.0, 1.0, 1.0, "nbNDC", false) };
-    root_helper::SetPaveTextDefaultStyle(bottom_title_text.get());
-    root_helper::SetFillAttribute(bottom_title_text.get(), 4000);
-    root_helper::SetTextAttribute(bottom_title_text.get(), 50.0f, 133, 22);
-    bottom_title_text->AddText("Simulated Sampling Value");
-    bottom_title_text->Draw();
-    root_helper::PrintCanvasPad(canvas.get(), file_path);
-
-    root_helper::PrintCanvasClose(canvas.get(), file_path);
-    Logger::Log(LogLevel::Info, " Output file: " + file_path);
+    painter_internal::DrawSamplingValueComparison(file_path, model_object, { ref_model_object }, 0);
     #endif
 }
 

@@ -51,8 +51,6 @@ class CCP4Format
     CCP4Header m_header;
 
 public:
-    CCP4Format();
-    ~CCP4Format() = default;
     std::unique_ptr<MapObject> ReadMap(std::istream & stream, const std::string & source_name);
     void WriteMap(const MapObject & map_object, std::ostream & stream);
 
@@ -60,7 +58,6 @@ private:
     std::array<int, 3> GetGridSize() const;
     std::array<double, 3> GetGridSpacing() const;
     std::array<double, 3> GetOrigin() const;
-    void InitHeader();
     void LoadHeader(std::istream & stream);
     void SaveHeader(std::ostream & stream);
     void SetHeader(const std::array<int, 3> & grid_size,

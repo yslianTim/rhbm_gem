@@ -48,11 +48,12 @@ void AtomKeySystem::RegisterAtom(const std::string & atom_id)
 AtomKey AtomKeySystem::GetAtomKey(const std::string & atom_id)
 {
     std::lock_guard<std::mutex> lock(m_mutex);
-    if (m_id_to_key_map.find(atom_id) == m_id_to_key_map.end())
+    const auto found{ m_id_to_key_map.find(atom_id) };
+    if (found == m_id_to_key_map.end())
     {
         Logger::Log(LogLevel::Warning, 
             "AtomKeySystem::GetAtomKey() - Unknown atom id: " + atom_id);
         return static_cast<AtomKey>(0);
     }
-    return m_id_to_key_map.at(atom_id);
+    return found->second;
 }

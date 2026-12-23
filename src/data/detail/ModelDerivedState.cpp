@@ -26,24 +26,24 @@ std::array<double, 3> ModelDerivedState::GetCenterOfMassPosition(ModelObject & m
         return *m_center_of_mass_position;
     }
 
-    std::vector<double> pos_x, pos_y, pos_z;
-    pos_x.reserve(model_object.m_atom_list.size());
-    pos_y.reserve(model_object.m_atom_list.size());
-    pos_z.reserve(model_object.m_atom_list.size());
-    for (auto & atom : model_object.m_atom_list)
+    std::array<double, 3> center{};
+    for (const auto & atom : model_object.m_atom_list)
     {
         const auto & pos{ atom->GetPositionRef() };
-        pos_x.emplace_back(pos.at(0));
-        pos_y.emplace_back(pos.at(1));
-        pos_z.emplace_back(pos.at(2));
+        for (std::size_t axis = 0; axis < center.size(); ++axis)
+        {
+            center[axis] += pos[axis];
+        }
     }
-
-    m_center_of_mass_position = std::array<double, 3>{
-        array_helper::ComputeMean(pos_x.data(), pos_x.size()),
-        array_helper::ComputeMean(pos_y.data(), pos_y.size()),
-        array_helper::ComputeMean(pos_z.data(), pos_z.size())
-    };
-    return *m_center_of_mass_position;
+    if (!model_object.m_atom_list.empty())
+    {
+        for (auto & value : center)
+        {
+            value /= static_cast<double>(model_object.m_atom_list.size());
+        }
+    }
+    m_center_of_mass_position = center;
+    return center;
 }
 
 std::tuple<double, double> ModelDerivedState::GetModelPositionRange(

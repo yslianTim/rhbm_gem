@@ -64,6 +64,41 @@ size_t CountOutlierAtoms(
     return outlier_count;
 }
 
+#ifdef HAVE_ROOT
+void PrintResponseCanvas(TCanvas * canvas, const std::string & file_path, const char * y_title)
+{
+    canvas->cd();
+    auto pad_extra_1{ root_helper::CreatePad("pad_extra_1","", 0.00, 0.10, 0.05, 0.88) };
+    pad_extra_1->Draw();
+    pad_extra_1->cd();
+    root_helper::SetPadDefaultStyle(pad_extra_1.get());
+    root_helper::SetFillAttribute(pad_extra_1.get(), 4000);
+    auto y_title_text{ root_helper::CreatePaveText(0.0, 0.0, 1.0, 1.0, "nbNDC", false) };
+    root_helper::SetPaveTextDefaultStyle(y_title_text.get());
+    root_helper::SetFillAttribute(y_title_text.get(), 4000);
+    root_helper::SetTextAttribute(y_title_text.get(), 70.0f, 133, 22);
+    y_title_text->AddText(y_title);
+    auto y_text{ y_title_text->GetLineWith("normalized") };
+    y_text->SetTextAngle(90.0f);
+    y_title_text->Draw();
+
+    canvas->cd();
+    auto pad_extra_2{ root_helper::CreatePad("pad_extra_2","", 0.10, 0.00, 0.98, 0.05) };
+    pad_extra_2->Draw();
+    pad_extra_2->cd();
+    root_helper::SetPadDefaultStyle(pad_extra_2.get());
+    root_helper::SetFillAttribute(pad_extra_2.get(), 4000);
+    auto x_title_text{ root_helper::CreatePaveText(0.0, 0.0, 1.0, 1.0, "nbNDC", false) };
+    root_helper::SetPaveTextDefaultStyle(x_title_text.get());
+    root_helper::SetFillAttribute(x_title_text.get(), 4000);
+    root_helper::SetTextAttribute(x_title_text.get(), 70.0f, 133, 22);
+    x_title_text->AddText("Radial Distance #[]{#AA}");
+    x_title_text->Draw();
+
+    root_helper::PrintCanvasPad(canvas, file_path);
+}
+#endif
+
 } // namespace
 
 class GausPainter
@@ -1038,35 +1073,7 @@ void GausPainter::PaintGroupSamplingAndPeelingComparison(
         }
         legend->Draw();
 
-        canvas->cd();
-        auto pad_extra_1{ root_helper::CreatePad("pad_extra_1","", 0.00, 0.10, 0.05, 0.88) };
-        pad_extra_1->Draw();
-        pad_extra_1->cd();
-        root_helper::SetPadDefaultStyle(pad_extra_1.get());
-        root_helper::SetFillAttribute(pad_extra_1.get(), 4000);
-        auto y_title_text{ root_helper::CreatePaveText(0.0, 0.0, 1.0, 1.0, "nbNDC", false) };
-        root_helper::SetPaveTextDefaultStyle(y_title_text.get());
-        root_helper::SetFillAttribute(y_title_text.get(), 4000);
-        root_helper::SetTextAttribute(y_title_text.get(), 70.0f, 133, 22);
-        y_title_text->AddText("Response (normalized map)");
-        auto y_text{ y_title_text->GetLineWith("normalized") };
-        y_text->SetTextAngle(90.0f);
-        y_title_text->Draw();
-
-        canvas->cd();
-        auto pad_extra_2{ root_helper::CreatePad("pad_extra_2","", 0.10, 0.00, 0.98, 0.05) };
-        pad_extra_2->Draw();
-        pad_extra_2->cd();
-        root_helper::SetPadDefaultStyle(pad_extra_2.get());
-        root_helper::SetFillAttribute(pad_extra_2.get(), 4000);
-        auto x_title_text{ root_helper::CreatePaveText(0.0, 0.0, 1.0, 1.0, "nbNDC", false) };
-        root_helper::SetPaveTextDefaultStyle(x_title_text.get());
-        root_helper::SetFillAttribute(x_title_text.get(), 4000);
-        root_helper::SetTextAttribute(x_title_text.get(), 70.0f, 133, 22);
-        x_title_text->AddText("Radial Distance #[]{#AA}");
-        x_title_text->Draw();
-
-        root_helper::PrintCanvasPad(canvas.get(), file_path);
+        PrintResponseCanvas(canvas.get(), file_path, "Response (normalized map)");
     }
 
     root_helper::PrintCanvasClose(canvas.get(), file_path);
@@ -1250,35 +1257,7 @@ void GausPainter::PaintGroupPeeledResponseAminoAcidMainChainComponent(
         if (peeled_response_hist_map.contains(Residue::ALA) && peeled_response_hist_map.at(Residue::ALA)) legend->AddEntry(peeled_response_hist_map.at(Residue::ALA).get(),"Peeled responses", "l");
         legend->Draw();
 
-        canvas->cd();
-        auto pad_extra_1{ root_helper::CreatePad("pad_extra_1","", 0.00, 0.10, 0.05, 0.88) };
-        pad_extra_1->Draw();
-        pad_extra_1->cd();
-        root_helper::SetPadDefaultStyle(pad_extra_1.get());
-        root_helper::SetFillAttribute(pad_extra_1.get(), 4000);
-        auto y_title_text{ root_helper::CreatePaveText(0.0, 0.0, 1.0, 1.0, "nbNDC", false) };
-        root_helper::SetPaveTextDefaultStyle(y_title_text.get());
-        root_helper::SetFillAttribute(y_title_text.get(), 4000);
-        root_helper::SetTextAttribute(y_title_text.get(), 70.0f, 133, 22);
-        y_title_text->AddText("Peeled Response (normalized map)");
-        auto y_text{ y_title_text->GetLineWith("normalized") };
-        y_text->SetTextAngle(90.0f);
-        y_title_text->Draw();
-
-        canvas->cd();
-        auto pad_extra_2{ root_helper::CreatePad("pad_extra_2","", 0.10, 0.00, 0.98, 0.05) };
-        pad_extra_2->Draw();
-        pad_extra_2->cd();
-        root_helper::SetPadDefaultStyle(pad_extra_2.get());
-        root_helper::SetFillAttribute(pad_extra_2.get(), 4000);
-        auto x_title_text{ root_helper::CreatePaveText(0.0, 0.0, 1.0, 1.0, "nbNDC", false) };
-        root_helper::SetPaveTextDefaultStyle(x_title_text.get());
-        root_helper::SetFillAttribute(x_title_text.get(), 4000);
-        root_helper::SetTextAttribute(x_title_text.get(), 70.0f, 133, 22);
-        x_title_text->AddText("Radial Distance #[]{#AA}");
-        x_title_text->Draw();
-
-        root_helper::PrintCanvasPad(canvas.get(), file_path);
+        PrintResponseCanvas(canvas.get(), file_path, "Peeled Response (normalized map)");
     }
 
     root_helper::PrintCanvasClose(canvas.get(), file_path);

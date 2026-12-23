@@ -37,77 +37,45 @@ struct MapCodec
 
 const auto & GetModelCodecs()
 {
-    static const std::array<ModelCodec, 4> codecs{
-        ModelCodec{
-            ".pdb",
-            [](std::istream & file, const std::string & filename)
-            {
-                PdbFormat codec;
-                return codec.ReadModel(file, filename);
-            } },
-        ModelCodec{
-            ".cif",
-            [](std::istream & file, const std::string & filename)
-            {
-                CifFormat codec;
-                return codec.ReadModel(file, filename);
-            } },
-        ModelCodec{
-            ".mmcif",
-            [](std::istream & file, const std::string & filename)
-            {
-                CifFormat codec;
-                return codec.ReadModel(file, filename);
-            } },
-        ModelCodec{
-            ".mcif",
-            [](std::istream & file, const std::string & filename)
-            {
-                CifFormat codec;
-                return codec.ReadModel(file, filename);
-            } } };
+    constexpr auto read_cif = [](std::istream & file, const std::string & filename)
+    {
+        return CifFormat{}.ReadModel(file, filename);
+    };
+    static constexpr std::array<ModelCodec, 4> codecs{
+        ModelCodec{ ".pdb", [](std::istream & file, const std::string & filename)
+        {
+            return PdbFormat{}.ReadModel(file, filename);
+        } },
+        ModelCodec{ ".cif", read_cif },
+        ModelCodec{ ".mmcif", read_cif },
+        ModelCodec{ ".mcif", read_cif } };
     return codecs;
+}
+
+template <typename Format>
+constexpr MapCodec MakeMapCodec(std::string_view extension)
+{
+    return {
+        extension,
+        [](std::istream & file, const std::string & filename)
+        {
+            Format codec;
+            return codec.ReadMap(file, filename);
+        },
+        [](std::ostream & file, const MapObject & map)
+        {
+            Format codec;
+            codec.WriteMap(map, file);
+        }
+    };
 }
 
 const auto & GetMapCodecs()
 {
-    static const std::array<MapCodec, 3> codecs{
-        MapCodec{
-            ".mrc",
-            [](std::istream & file, const std::string & filename)
-            {
-                MrcFormat codec;
-                return codec.ReadMap(file, filename);
-            },
-            [](std::ostream & outfile, const MapObject & map_object)
-            {
-                MrcFormat codec;
-                codec.WriteMap(map_object, outfile);
-            } },
-        MapCodec{
-            ".map",
-            [](std::istream & file, const std::string & filename)
-            {
-                CCP4Format codec;
-                return codec.ReadMap(file, filename);
-            },
-            [](std::ostream & outfile, const MapObject & map_object)
-            {
-                CCP4Format codec;
-                codec.WriteMap(map_object, outfile);
-            } },
-        MapCodec{
-            ".ccp4",
-            [](std::istream & file, const std::string & filename)
-            {
-                CCP4Format codec;
-                return codec.ReadMap(file, filename);
-            },
-            [](std::ostream & outfile, const MapObject & map_object)
-            {
-                CCP4Format codec;
-                codec.WriteMap(map_object, outfile);
-            } } };
+    static constexpr std::array<MapCodec, 3> codecs{
+        MakeMapCodec<MrcFormat>(".mrc"),
+        MakeMapCodec<CCP4Format>(".map"),
+        MakeMapCodec<CCP4Format>(".ccp4") };
     return codecs;
 }
 

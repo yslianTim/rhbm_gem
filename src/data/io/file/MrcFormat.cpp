@@ -12,16 +12,10 @@
 
 namespace rhbm_gem {
 
-MrcFormat::MrcFormat()
-{
-    InitHeader();
-}
-
 std::unique_ptr<MapObject> MrcFormat::ReadMap(
     std::istream & stream,
     const std::string & source_name)
 {
-    InitHeader();
     if (!stream)
     {
         throw std::runtime_error("MrcFormat::Read() failed: invalid input stream.");
@@ -78,7 +72,6 @@ void MrcFormat::WriteMap(const MapObject & map_object, std::ostream & stream)
         throw std::runtime_error("MrcFormat::Write() failed: invalid output stream.");
     }
 
-    InitHeader();
     SetHeader(
         map_object.GetGridSize(),
         map_object.GetGridSpacing(),
@@ -91,23 +84,6 @@ void MrcFormat::WriteMap(const MapObject & map_object, std::ostream & stream)
         map_object.GetMapValueArraySize(),
         map_object.GetGridSize(),
         m_header.mode);
-}
-
-void MrcFormat::InitHeader()
-{
-    std::memset(&m_header, 0, sizeof(m_header));
-    std::fill_n(m_header.array_size, 3, 1);
-    m_header.mode = kFloat32Mode;
-    std::fill_n(m_header.location_index, 3, 0);
-    std::fill_n(m_header.grid_size, 3, 1);
-    std::fill_n(m_header.cell_dimension, 3, 1.0f);
-    std::fill_n(m_header.cell_angle, 3, 90.0f);
-    m_header.axis[0] = 1;
-    m_header.axis[1] = 2;
-    m_header.axis[2] = 3;
-    m_header.map_format_id[0] = 'M';
-    m_header.map_format_id[1] = 'A';
-    m_header.map_format_id[2] = 'P';
 }
 
 void MrcFormat::LoadHeader(std::istream & stream)
@@ -167,6 +143,15 @@ void MrcFormat::SetHeader(
     numeric_validation::RequireAllPositive(grid_size, "grid_size");
     numeric_validation::RequireAllFinitePositive(grid_spacing, "grid_spacing");
 
+    std::memset(&m_header, 0, sizeof(m_header));
+    m_header.mode = kFloat32Mode;
+    std::fill_n(m_header.cell_angle, 3, 90.0f);
+    m_header.axis[0] = 1;
+    m_header.axis[1] = 2;
+    m_header.axis[2] = 3;
+    m_header.map_format_id[0] = 'M';
+    m_header.map_format_id[1] = 'A';
+    m_header.map_format_id[2] = 'P';
     std::copy(grid_size.begin(), grid_size.end(), m_header.array_size);
     std::copy(grid_size.begin(), grid_size.end(), m_header.grid_size);
     for (size_t i = 0; i < grid_size.size(); ++i)

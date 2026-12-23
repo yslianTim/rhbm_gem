@@ -15,6 +15,7 @@
 #include "detail/PainterStyle.hpp"
 
 #ifdef HAVE_ROOT
+#include "detail/SamplingComparison.hpp"
 #include <rhbm_gem/utils/domain/ROOTHelper.hpp>
 #include <TStyle.h>
 #include <TCanvas.h>
@@ -669,6 +670,20 @@ void ComparisonPainter::PaintSamplingValueComparison(
     (void)ref_model_object_list;
 
     #ifdef HAVE_ROOT
+    std::vector<ModelObject *> references;
+    for (auto * reference : ref_model_object_list)
+        if (model_object->GetPdbID() == reference->GetPdbID()) references.push_back(reference);
+    painter_internal::DrawSamplingValueComparison(file_path, model_object, references, 2);
+    #endif
+}
+
+} // namespace
+
+#ifdef HAVE_ROOT
+void painter_internal::DrawSamplingValueComparison(
+    const std::string & file_path, ModelObject * model_object,
+    const std::vector<ModelObject *> & references, int minimum_points)
+{
     gStyle->SetLineScalePS(1.5);
     gStyle->SetGridColor(kGray);
     const int col_size{ 4 };
@@ -681,9 +696,8 @@ void ComparisonPainter::PaintSamplingValueComparison(
 
     std::vector<std::unique_ptr<TGraphErrors>> scatter_graph_list;
     std::vector<std::unique_ptr<TF1>> fit_function_list;
-    for (auto & ref_model_object : ref_model_object_list)
+    for (auto * ref_model_object : references)
     {
-        if (model_object->GetPdbID() != ref_model_object->GetPdbID()) continue;
         TGraphErrors * scatter_graph[col_size];
         TF1 * fit_function[col_size];
         double r_square[col_size]{ 0.0 };
@@ -697,7 +711,7 @@ void ComparisonPainter::PaintSamplingValueComparison(
                 PotentialPlotBuilder::CreateBinnedSamplingValueScatterGraph(
                     atom_key, ref_model_object, model_object, 15, 0.0, 1.5)
             };
-            if (graph->GetN() >= 2) r_square[i] = root_helper::PerformLinearRegression(graph.get(), slope[i], intercept[i]);
+            if (graph->GetN() >= minimum_points) r_square[i] = root_helper::PerformLinearRegression(graph.get(), slope[i], intercept[i]);
             auto function{ root_helper::CreateFunction1D(Form("fit_%d", static_cast<int>(i)), "x*[1]+[0]") };
             function->SetParameters(intercept[i], slope[i]);
             scatter_graph[i] = graph.get();
@@ -726,7 +740,7 @@ void ComparisonPainter::PaintSamplingValueComparison(
         std::unique_ptr<TPaveText> fit_info_text[col_size];
         for (size_t i = 0; i < col_size; i++)
         {
-            if (scatter_graph[i]->GetN() < 2) continue;
+            if (scatter_graph[i]->GetN() < minimum_points) continue;
             auto element_color{ painter_internal::GetMainChainElementColor(i) };
             auto element_marker{ painter_internal::GetMainChainElementOpenMarker(i) };
             auto element_label{ painter_internal::GetMainChainElementLabel(i) };
@@ -803,8 +817,10 @@ void ComparisonPainter::PaintSamplingValueComparison(
     }
     root_helper::PrintCanvasClose(canvas.get(), file_path);
     Logger::Log(LogLevel::Info, " Output file: " + file_path);
-    #endif
 }
+#endif
+
+namespace {
 
 #ifdef HAVE_ROOT
 void ComparisonPainter::BuildGausRatioToResolutionGraph(

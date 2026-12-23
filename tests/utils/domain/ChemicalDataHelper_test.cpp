@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 #include <algorithm>
+#include <thread>
 #include <utility>
 
 #include <rhbm_gem/utils/domain/ChemicalDataHelper.hpp>
@@ -132,6 +133,22 @@ TEST_F(ChemicalDataHelperTest, MapsUnknownStringsToUNK) {
     EXPECT_EQ(ChemicalDataHelper::GetElementFromString("Q"), Element::UNK);
     EXPECT_EQ(ChemicalDataHelper::GetStructureFromString("XXX"), Structure::UNK);
     EXPECT_EQ(ChemicalDataHelper::GetEntityFromString("XXX"), Entity::UNK);
+}
+
+TEST_F(ChemicalDataHelperTest, UnknownNamesWarnOncePerTypeAndThreadEvenAfterSilentLookup) {
+    Logger::SetLogLevel(LogLevel::Warning);
+    testing::internal::CaptureStderr();
+    for (int i = 0; i < 2; ++i) {
+        std::thread worker([] {
+            ChemicalDataHelper::GetResidueFromString("UNLISTED", false);
+            ChemicalDataHelper::GetResidueFromString("UNLISTED");
+            ChemicalDataHelper::GetElementFromString("UNLISTED");
+            ChemicalDataHelper::GetElementFromString("UNLISTED");
+        });
+        worker.join();
+    }
+    const std::string warning{ "[Warning] ChemicalDataHelper::GetElementFromString - Unknown string: UNLISTED\n" };
+    EXPECT_EQ(testing::internal::GetCapturedStderr(), warning + warning);
 }
 
 TEST_F(ChemicalDataHelperTest, KnownResidueReturnsLabel) {

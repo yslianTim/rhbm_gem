@@ -70,6 +70,8 @@ TEST(DataObjectFileIOTest, MapReadWriteFormatMatrix)
             ASSERT_TRUE(header);
         }
         EXPECT_FALSE(rg::ReadMap(path)->HasOrthogonalGrid());
+        std::filesystem::resize_file(path, 1023);
+        EXPECT_THROW(rg::ReadMap(path), std::runtime_error);
     }
 }
 
@@ -259,12 +261,13 @@ TEST(DataObjectFileIOTest, UppercaseExtensionsDispatchCorrectly)
 {
     const command_test::ScopedTempDir temp_dir{ "data_runtime_uppercase_ext" };
     const auto source_model_path{ command_test::TestDataPath("test_model.cif") };
-    const auto uppercase_model_path{
-        data_test::CopyFixtureWithNewName(source_model_path, temp_dir.path() / "TEST_MODEL.MMCIF") };
-
-    auto model{ rg::ReadModel(uppercase_model_path) };
-    ASSERT_NE(model, nullptr);
-    EXPECT_EQ(model->GetNumberOfAtom(), 1);
+    for (const auto * name : { "TEST_MODEL.MMCIF", "TEST_MODEL.MCIF" })
+    {
+        const auto path{ data_test::CopyFixtureWithNewName(source_model_path, temp_dir.path() / name) };
+        auto model{ rg::ReadModel(path) };
+        ASSERT_NE(model, nullptr);
+        EXPECT_EQ(model->GetNumberOfAtom(), 1);
+    }
 
     const auto map_object{ data_test::MakeMapObject() };
     const auto uppercase_map_path{ temp_dir.path() / "TEST_MAP.MAP" };

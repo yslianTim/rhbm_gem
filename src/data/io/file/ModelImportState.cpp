@@ -24,18 +24,12 @@ ModelImportState::~ModelImportState() {
 void ModelImportState::AddAtomObject(
     int model_number,
     std::unique_ptr<AtomObject> atom_object,
-    const std::string& raw_sequence_id_token) {
-    std::string sequence_id_str{raw_sequence_id_token};
-    if (sequence_id_str.empty()) {
-        sequence_id_str = std::to_string(atom_object->GetSequenceID());
-        sequence_id_str = (sequence_id_str == "-1") ? "." : sequence_id_str;
+    std::string connection_sequence_id) {
+    if (!connection_sequence_id.empty()) {
+        m_atom_object_in_tuple_map[model_number][{
+            atom_object->GetChainID(), atom_object->GetComponentID(),
+            std::move(connection_sequence_id), atom_object->GetAtomID()}] = atom_object.get();
     }
-    auto atom_tuple_key{std::make_tuple(
-        atom_object->GetChainID(),
-        atom_object->GetComponentID(),
-        sequence_id_str,
-        atom_object->GetAtomID())};
-    m_atom_object_in_tuple_map[model_number][atom_tuple_key] = atom_object.get();
     m_atom_object_list_map[model_number].emplace_back(std::move(atom_object));
 }
 
@@ -150,30 +144,21 @@ std::unique_ptr<ModelObject> ModelImportState::TakeModelObject() {
         atom_list = std::move(m_atom_object_list_map.at(selected_model_number));
     }
 
-    std::unordered_set<const AtomObject*> selected_atom_set;
-    selected_atom_set.reserve(atom_list.size());
-    for (const auto& atom : atom_list) {
-        selected_atom_set.insert(atom.get());
-    }
-
-    auto bond_list{std::move(m_bond_object_list)};
-    std::vector<std::unique_ptr<BondObject>> filtered_bond_list;
-    filtered_bond_list.reserve(bond_list.size());
-    for (auto& bond : bond_list) {
-        if (bond == nullptr)
-            continue;
-        auto atom_1{bond->GetAtomObject1()};
-        auto atom_2{bond->GetAtomObject2()};
-        if (selected_atom_set.find(atom_1) == selected_atom_set.end())
-            continue;
-        if (selected_atom_set.find(atom_2) == selected_atom_set.end())
-            continue;
-        filtered_bond_list.emplace_back(std::move(bond));
+    if (!m_bond_object_list.empty()) {
+        std::unordered_set<const AtomObject*> selected_atom_set;
+        selected_atom_set.reserve(atom_list.size());
+        for (const auto& atom : atom_list) {
+            selected_atom_set.insert(atom.get());
+        }
+        std::erase_if(m_bond_object_list, [&](const auto& bond) {
+            return !bond || !selected_atom_set.contains(bond->GetAtomObject1())
+                         || !selected_atom_set.contains(bond->GetAtomObject2());
+        });
     }
 
     ModelObjectParts parts;
     parts.atom_list = std::move(atom_list);
-    parts.bond_list = std::move(filtered_bond_list);
+    parts.bond_list = std::move(m_bond_object_list);
     parts.chain_id_list_map = std::move(m_chain_id_list_map);
     parts.chemical_component_entry_map = std::move(m_chemical_component_entry_map);
     parts.bond_key_system = std::move(m_bond_key_system);

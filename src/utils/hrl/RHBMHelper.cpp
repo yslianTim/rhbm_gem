@@ -8,6 +8,7 @@
 #include <rhbm_gem/utils/math/EigenHelper.hpp>
 #include <rhbm_gem/utils/math/NumericValidation.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <limits>
 #include <stdexcept>
@@ -51,41 +52,11 @@ void ValidateSquareBasisMatrix(
     eigen_validation::RequireShape(matrix, basis_size, basis_size, name, context);
 }
 
-int NormalizeEigenThreadCount(int requested_thread_count)
-{
-    return (requested_thread_count <= 0) ? 1 : requested_thread_count;
-}
-
-void RestoreEigenThreadCountIfChanged(bool changed, int previous_thread_count)
-{
-    if (changed && Eigen::nbThreads() != previous_thread_count)
-    {
-        Eigen::setNbThreads(previous_thread_count);
-    }
-}
-
 template <typename Callable>
 auto RunWithTemporaryEigenThreadCount(int requested_thread_count, Callable && callable)
 {
-    const int previous_thread_count{ Eigen::nbThreads() };
-    const int active_thread_count{ NormalizeEigenThreadCount(requested_thread_count) };
-    const bool changed{ active_thread_count != previous_thread_count };
-    if (changed)
-    {
-        Eigen::setNbThreads(active_thread_count);
-    }
-
-    try
-    {
-        auto result{ std::forward<Callable>(callable)() };
-        RestoreEigenThreadCountIfChanged(changed, previous_thread_count);
-        return result;
-    }
-    catch (...)
-    {
-        RestoreEigenThreadCountIfChanged(changed, previous_thread_count);
-        throw;
-    }
+    const eigen_helper::ScopedEigenThreadCount threads{ std::max(1, requested_thread_count) };
+    return std::forward<Callable>(callable)();
 }
 
 double CalculateChiSquareQuantile(int df)

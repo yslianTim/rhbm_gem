@@ -33,12 +33,14 @@
 
 namespace rhbm_gem {
 
+namespace {
+
 struct CifFormatState {
     std::unique_ptr<ModelImportState> data_block;
     bool find_chemical_component_entry{false};
     bool find_component_atom_entry{false};
     bool find_component_bond_entry{false};
-    std::unordered_map<std::string, std::vector<std::string>> data_item_map;
+    std::unordered_map<std::string, std::string> data_item_map;
     std::unordered_map<std::string, std::unordered_set<std::string>>
         observed_component_atom_id_set_map;
 
@@ -54,8 +56,6 @@ struct CifFormatState {
 
     std::unordered_map<std::string, std::vector<ParsedLoopCategory>> loop_category_map;
 };
-
-namespace {
 
 using CifColumnIndexMap = std::map<std::string, size_t, std::less<>>;
 using CifLoopRowHandler = std::function<void(
@@ -239,16 +239,6 @@ std::string BuildMmCifTokenPreview(
     return oss.str();
 }
 
-void ResetReadState(CifFormatState& state) {
-    state.data_block.reset();
-    state.find_chemical_component_entry = false;
-    state.find_component_atom_entry = false;
-    state.find_component_bond_entry = false;
-    state.loop_category_map.clear();
-    state.data_item_map.clear();
-    state.observed_component_atom_id_set_map.clear();
-}
-
 std::string ToLowerCopy(std::string value) {
     std::transform(
         value.begin(),
@@ -345,9 +335,7 @@ std::optional<std::string> GetFirstDataItemValue(
     auto iter{state.data_item_map.find(std::string{key})};
     if (iter == state.data_item_map.end())
         return std::nullopt;
-    if (iter->second.empty())
-        return std::nullopt;
-    return iter->second.front();
+    return iter->second;
 }
 
 void ParseMmCifDocument(std::istream& stream, const std::string& source_name, CifFormatState& state) {
@@ -362,8 +350,6 @@ void ParseMmCifDocument(std::istream& stream, const std::string& source_name, Ci
         string_helper::StripCarriageReturn(line);
         line_list.emplace_back(std::move(line));
     }
-
-    ResetReadState(state);
 
     size_t line_idx{0};
     while (line_idx < line_list.size()) {
@@ -482,11 +468,9 @@ void ParseMmCifDocument(std::istream& stream, const std::string& source_name, Ci
                 continue;
             }
 
-            std::string key{token_list.front()};
             std::string value;
             if (token_list.size() >= 2) {
-                value = token_list[1];
-                state.data_item_map[key].emplace_back(std::move(value));
+                state.data_item_map.try_emplace(std::move(token_list[0]), std::move(token_list[1]));
                 ++line_idx;
                 continue;
             }
@@ -519,7 +503,7 @@ void ParseMmCifDocument(std::istream& stream, const std::string& source_name, Ci
                 value = value_token_list.empty() ? std::string{} : value_token_list.front();
                 break;
             }
-            state.data_item_map[key].emplace_back(std::move(value));
+            state.data_item_map.try_emplace(std::move(token_list[0]), std::move(value));
             ++line_idx;
             continue;
         }
@@ -654,34 +638,13 @@ void BuildDefaultComponentBondEntry(CifFormatState& state) {
     }
 }
 
-void BuildPepetideBondEntry(CifFormatState& state) {
-    for (auto& residue : ChemicalDataHelper::GetStandardAminoAcidList()) {
+void BuildPolymerBondEntries(CifFormatState& state, const std::vector<Residue>& residues, Link link) {
+    const auto& bond_id{ChemicalDataHelper::GetLabel(link)};
+    for (auto residue : residues) {
         auto comp_id{ChemicalDataHelper::GetLabel(residue)};
         auto component_key{state.data_block->GetComponentKeySystemPtr()->GetComponentKey(comp_id)};
         if (!state.data_block->HasChemicalComponentEntry(component_key))
             continue;
-        auto bond_id{ChemicalDataHelper::GetLabel(Link::C_N)};
-        state.data_block->GetBondKeySystemPtr()->RegisterBond(bond_id);
-        auto bond_key{state.data_block->GetBondKeySystemPtr()->GetBondKey(bond_id)};
-
-        ComponentBondEntry bond_entry;
-        bond_entry.bond_id = bond_id;
-        bond_entry.bond_type = BondType::COVALENT;
-        bond_entry.bond_order = BondOrder::SINGLE;
-        bond_entry.aromatic_atom_flag = false;
-        bond_entry.stereo_config = StereoChemistry::NONE;
-
-        state.data_block->AddComponentBondEntry(component_key, bond_key, bond_entry);
-    }
-}
-
-void BuildPhosphodiesterBondEntry(CifFormatState& state) {
-    for (auto& residue : ChemicalDataHelper::GetStandardNucleotideList()) {
-        auto comp_id{ChemicalDataHelper::GetLabel(residue)};
-        auto component_key{state.data_block->GetComponentKeySystemPtr()->GetComponentKey(comp_id)};
-        if (!state.data_block->HasChemicalComponentEntry(component_key))
-            continue;
-        auto bond_id{ChemicalDataHelper::GetLabel(Link::P_O3p)};
         state.data_block->GetBondKeySystemPtr()->RegisterBond(bond_id);
         auto bond_key{state.data_block->GetBondKeySystemPtr()->GetBondKey(bond_id)};
 
@@ -1375,11 +1338,13 @@ void LoadAtomSiteBlock(CifFormatState& state, CifGeometryRows* rows) {
             row.atom.reset();
         }
     }
+    const bool index_connections{state.loop_category_map.contains("_struct_conn.")};
     std::map<int, std::vector<size_t>> source_rows;
     for (auto& row : sites) {
         if (row.atom) {
             if (rows) source_rows[row.model_number].push_back(row.source_row);
-            state.data_block->AddAtomObject(row.model_number, std::move(row.atom), row.sequence_id_token);
+            state.data_block->AddAtomObject(row.model_number, std::move(row.atom),
+                index_connections ? std::move(row.sequence_id_token) : std::string{});
         }
     }
     if (rows && !source_rows.empty()) {
@@ -1415,8 +1380,8 @@ CanonicalAtomPair BuildCanonicalAtomPair(const AtomObject* atom_1, const AtomObj
 }
 
 void ConstructBondList(CifFormatState& state) {
-    BuildPepetideBondEntry(state);
-    BuildPhosphodiesterBondEntry(state);
+    BuildPolymerBondEntries(state, ChemicalDataHelper::GetStandardAminoAcidList(), Link::C_N);
+    BuildPolymerBondEntries(state, ChemicalDataHelper::GetStandardNucleotideList(), Link::P_O3p);
     BuildObservedPolymerComponentBondEntry(state);
     const auto bond_count_before{state.data_block->GetBondObjectList().size()};
     const auto& atom_object_map{state.data_block->GetAtomObjectMap()};
@@ -1445,11 +1410,8 @@ void ConstructBondList(CifFormatState& state) {
             for (auto neighbor_atom : neighbor_atom_list) {
                 if (neighbor_atom == atom.get())
                     continue;
-                auto canonical_pair{BuildCanonicalAtomPair(atom.get(), neighbor_atom)};
-                if (processed_bond_pair_set.find(canonical_pair) != processed_bond_pair_set.end()) {
+                if (!processed_bond_pair_set.insert(BuildCanonicalAtomPair(atom.get(), neighbor_atom)).second)
                     continue;
-                }
-                processed_bond_pair_set.insert(canonical_pair);
 
                 auto component_id_2{neighbor_atom->GetComponentID()};
                 auto atom_id_2{neighbor_atom->GetAtomID()};
@@ -1505,46 +1467,43 @@ void ConstructBondList(CifFormatState& state) {
 
 } // namespace
 
-CifFormat::CifFormat() : m_read_state{std::make_unique<CifFormatState>()} {
-}
-
-CifFormat::~CifFormat() = default;
-
 std::unique_ptr<ModelObject> CifFormat::ReadModel(
     std::istream& stream,
     const std::string& source_name,
     CifGeometryRows* rows) {
-    ParseMmCifDocument(stream, source_name, *m_read_state);
-    m_read_state->data_block = std::make_unique<ModelImportState>();
-    LoadChemicalComponentBlock(*m_read_state);
-    LoadDatabaseBlock(*m_read_state);
-    LoadEntityBlock(*m_read_state);
-    LoadPdbxData(*m_read_state);
-    LoadAtomTypeBlock(*m_read_state);
-    LoadStructureConformationBlock(*m_read_state);
-    LoadStructureSheetBlock(*m_read_state);
+    CifFormatState state;
+    ParseMmCifDocument(stream, source_name, state);
+    state.data_block = std::make_unique<ModelImportState>();
+    LoadChemicalComponentBlock(state);
+    LoadDatabaseBlock(state);
+    LoadEntityBlock(state);
+    LoadPdbxData(state);
+    LoadAtomTypeBlock(state);
+    LoadStructureConformationBlock(state);
+    LoadStructureSheetBlock(state);
 
-    if (!m_read_state->find_component_bond_entry) {
+    if (!state.find_component_bond_entry) {
         Logger::Log(
             LogLevel::Info,
             "No component bond entry found in the CIF file. Build default component bond entries.");
-        BuildDefaultComponentBondEntry(*m_read_state);
+        BuildDefaultComponentBondEntry(state);
     }
-    LoadAtomSiteBlock(*m_read_state, rows);
-    ConstructBondList(*m_read_state);
-    LoadStructureConnectionBlock(*m_read_state);
-    LogHeaderSummary(*m_read_state->data_block);
-    return m_read_state->data_block->TakeModelObject();
+    LoadAtomSiteBlock(state, rows);
+    ConstructBondList(state);
+    LoadStructureConnectionBlock(state);
+    LogHeaderSummary(*state.data_block);
+    return state.data_block->TakeModelObject();
 }
 
 std::unique_ptr<ModelObject> CifFormat::ReadGeometry(
     std::istream& stream, const std::string& source_name) {
-    ParseMmCifDocument(stream, source_name, *m_read_state);
+    CifFormatState state;
+    ParseMmCifDocument(stream, source_name, state);
     std::map<int, std::vector<std::unique_ptr<AtomObject>>> models;
     std::unordered_set<int> alternate_models;
     size_t row{};
-    ParseLoopBlock(*m_read_state, "_atom_site.", [&](const CifColumnIndexMap& columns,
-                                                     const std::vector<std::string>& tokens) {
+    ParseLoopBlock(state, "_atom_site.", [&](const CifColumnIndexMap& columns,
+                                             const std::vector<std::string>& tokens) {
         ++row;
         // The full importer skips loops without an atom ID column. Never read its values.
         if (!columns.contains("label_atom_id") && !columns.contains("auth_atom_id")) return;
