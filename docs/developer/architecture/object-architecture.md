@@ -155,9 +155,9 @@ unmodified MRC/CCP4 bytes. Sampling Value means the output of Trilinear or
 Tricubic interpolation at a spatial position, even at a voxel center.
 
 `BuildInterpolatedSamplingEntries()` evaluates Tricubic interpolation for the
-given sampling points. `BuildInterpolatedMapSamples()` builds planar samples;
-`BuildAtomInterpolatedMapSamples()` builds atom-local samples with the existing
-selection mask. InitialStage consumes these interpolated sampling entries.
+given sampling points. `BuildAtomInterpolatedMapSamples()` builds atom-local
+samples with the existing selection mask. InitialStage consumes these
+interpolated sampling entries.
 JointStage instead constructs its observations directly from Original-grid
 `GetMapValue(index)` reads.
 

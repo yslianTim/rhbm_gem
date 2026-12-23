@@ -2,7 +2,7 @@
 
 ## Source of Truth
 
-Top-level command membership is defined in the internal command catalog in
+All builds use the same `kCommands` tuple in
 [`src/core/command/detail/CommandCatalog.hpp`](/src/core/command/detail/CommandCatalog.hpp).
 
 Each entry uses:
@@ -16,12 +16,6 @@ That typed list is visited by:
 
 The catalog stores typed executor functions, so C++, CLI, and Python converge on the same
 `CommandRunner` lifecycle without exposing per-command implementation headers.
-
-Stable entries live in `kStableCommands`. Experimental entries live in
-`kExperimentalCommands` and are visible only when `RHBM_GEM_ENABLE_EXPERIMENTAL_FEATURE` is
-enabled; that option is off by default. The same feature guard covers experimental request DTOs,
-request fields, executor declarations, command sources, and catalog entries, so catalog visitors
-only see commands compiled into the current build.
 
 ## Public Surface
 

@@ -63,17 +63,6 @@ rhbm_gem::LinePlotRequest BuildValidLinePlotRequest(const std::filesystem::path 
     return request;
 }
 
-rhbm_gem::HeatmapRequest BuildValidHeatmapRequest(const std::filesystem::path & output_path)
-{
-    rhbm_gem::HeatmapRequest request;
-    request.output_path = output_path;
-    request.values = (Eigen::MatrixXd(2, 2) << 1.0, 2.0, 3.0, 4.0).finished();
-    request.x_axis.title = "X";
-    request.y_axis.title = "Y";
-    request.z_axis.title = "Z";
-    return request;
-}
-
 } // namespace
 
 TEST(LocalPainterTest, SaveLinePlotRejectsMissingPanels)
@@ -99,33 +88,12 @@ TEST(LocalPainterTest, SaveLinePlotRejectsMismatchedSeriesLength)
     EXPECT_FALSE(result.Succeeded());
 }
 
-TEST(LocalPainterTest, SaveHeatmapRejectsEmptyMatrix)
-{
-    rhbm_gem::HeatmapRequest request;
-    request.output_path = "heatmap.pdf";
-
-    const auto result{ rhbm_gem::local_painter::SaveHeatmap(request) };
-
-    EXPECT_EQ(rhbm_gem::PlotStatus::INVALID_INPUT, result.status);
-    EXPECT_FALSE(result.Succeeded());
-}
-
 #ifndef HAVE_ROOT
 
 TEST(LocalPainterTest, SaveLinePlotReportsRootUnavailableWithoutRoot)
 {
     const auto result{
         rhbm_gem::local_painter::SaveLinePlot(BuildValidLinePlotRequest("line.pdf"))
-    };
-
-    EXPECT_EQ(rhbm_gem::PlotStatus::ROOT_UNAVAILABLE, result.status);
-    EXPECT_FALSE(result.Succeeded());
-}
-
-TEST(LocalPainterTest, SaveHeatmapReportsRootUnavailableWithoutRoot)
-{
-    const auto result{
-        rhbm_gem::local_painter::SaveHeatmap(BuildValidHeatmapRequest("heatmap.pdf"))
     };
 
     EXPECT_EQ(rhbm_gem::PlotStatus::ROOT_UNAVAILABLE, result.status);
@@ -142,20 +110,6 @@ TEST(LocalPainterTest, SaveLinePlotWritesOutputFile)
 
     const auto result{
         rhbm_gem::local_painter::SaveLinePlot(BuildValidLinePlotRequest(output_path))
-    };
-
-    EXPECT_TRUE(result.Succeeded());
-    EXPECT_TRUE(std::filesystem::exists(output_path));
-}
-
-TEST(LocalPainterTest, SaveHeatmapWritesOutputFile)
-{
-    gROOT->SetBatch(kTRUE);
-    ScopedTempDir temp_dir;
-    const auto output_path{ temp_dir.path() / "heatmap.pdf" };
-
-    const auto result{
-        rhbm_gem::local_painter::SaveHeatmap(BuildValidHeatmapRequest(output_path))
     };
 
     EXPECT_TRUE(result.Succeeded());

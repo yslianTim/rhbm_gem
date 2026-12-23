@@ -134,14 +134,12 @@ set(UTILS_MATH_TEST_SOURCES
     utils/math/ElectricPotential_test.cpp
     utils/math/GaussianModel3D_test.cpp
     utils/math/NumericValidation_test.cpp
-    utils/math/GridSampler_test.cpp
     utils/math/SphereSampler_test.cpp
 )
 
 set(UTILS_DOMAIN_TEST_SOURCES
     utils/domain/AtomSelector_test.cpp
     utils/domain/ChemicalDataHelper_test.cpp
-    utils/domain/ChimeraXHelper_test.cpp
     utils/domain/ComponentHelper_test.cpp
     utils/domain/FilePathHelper_test.cpp
     utils/domain/LoggerLevelBehavior_test.cpp
@@ -516,7 +514,6 @@ if(BUILD_PYTHON_BINDINGS AND TARGET rhbm_gem_module AND DEFINED Python_EXECUTABL
         NAME ${test_name}
         COMMAND ${CMAKE_COMMAND} -E env
                 "PYTHONPATH=$<TARGET_FILE_DIR:rhbm_gem_module>"
-                "RHBM_GEM_ENABLE_EXPERIMENTAL_FEATURE=${RHBM_GEM_ENABLE_EXPERIMENTAL_FEATURE}"
                 ${Python_EXECUTABLE}
                 ${PROJECT_SOURCE_DIR}/tests/integration/${script_name}
         )

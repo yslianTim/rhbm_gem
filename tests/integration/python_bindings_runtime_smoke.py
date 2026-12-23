@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import os
 import sqlite3
 import tempfile
 from contextlib import closing
@@ -12,9 +11,6 @@ import rhbm_gem_module as m
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
-EXPERIMENTAL_FEATURE_ENABLED = (
-    os.environ.get("RHBM_GEM_ENABLE_EXPERIMENTAL_FEATURE", "OFF").upper() == "ON"
-)
 
 EXPECTED_COMMON_FIELDS = {
     "job_count",
@@ -53,19 +49,10 @@ def assert_module_surface() -> None:
     assert int(m.SphereSamplingMethod.FIBONACCI_DETERMINISTIC) == 2
     assert int(m.SphereSamplingMethod.SPIRAL_DETERMINISTIC) == 3
 
-    if EXPERIMENTAL_FEATURE_ENABLED:
-        assert hasattr(m, "MapVisualizationRequest")
-        assert hasattr(m, "PositionEstimationRequest")
-    else:
-        assert not hasattr(m, "MapVisualizationRequest")
-        assert not hasattr(m, "PositionEstimationRequest")
-
     for old_run_name in (
         "RunPotentialAnalysis",
         "RunPotentialDisplay",
         "RunMapSimulation",
-        "RunMapVisualization",
-        "RunPositionEstimation",
     ):
         assert not hasattr(m, old_run_name)
 
@@ -80,13 +67,6 @@ def assert_request_objects_are_usable() -> None:
         m.PotentialDisplayRequest,
         m.MapSimulationRequest,
     ]
-    if EXPERIMENTAL_FEATURE_ENABLED:
-        request_types.extend(
-            [
-                m.MapVisualizationRequest,
-                m.PositionEstimationRequest,
-            ]
-        )
 
     assert {name for name in dir(m) if name.endswith("Request")} == {t.__name__ for t in request_types}
     for request_type in request_types:

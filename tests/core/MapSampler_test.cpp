@@ -17,7 +17,6 @@
 #include <rhbm_gem/data/object/ModelObject.hpp>
 #include <rhbm_gem/utils/domain/Logger.hpp>
 #include <rhbm_gem/utils/domain/SamplingTypes.hpp>
-#include <rhbm_gem/utils/math/GridSampler.hpp>
 #include <rhbm_gem/utils/math/SphereSampler.hpp>
 
 using namespace rhbm_gem;
@@ -88,29 +87,6 @@ std::size_t CountSelectedSamples(const LocalPotentialSampleList & sampling_data)
 }
 
 } // namespace
-
-TEST(MapSamplerTest, GridSamplerProducesMapSamples)
-{
-    auto map{ MakeMapObject() };
-    GridSampler sampler;
-    sampler.SetGridResolution(2);
-    sampler.SetWindowSize(1.0);
-    sampler.SetReferenceUVector({ 1.0, 0.0, 0.0 });
-
-    const auto sampling_data{
-        BuildInterpolatedMapSamples(
-            map,
-            sampler,
-            { 0.5, 0.5, 0.5 },
-            { 0.0, 0.0, 1.0 })
-    };
-
-    ASSERT_EQ(4u, sampling_data.size());
-    EXPECT_NEAR(0.70710677, sampling_data.front().point.distance, 1.0e-6);
-    EXPECT_DOUBLE_EQ(0.0, sampling_data.front().point.position.at(0));
-    EXPECT_DOUBLE_EQ(0.0, sampling_data.front().point.position.at(1));
-    EXPECT_DOUBLE_EQ(0.5, sampling_data.front().point.position.at(2));
-}
 
 TEST(MapSamplerTest, CubicInterpolationPreservesLinearRampRounding)
 {

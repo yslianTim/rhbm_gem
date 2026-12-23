@@ -17,13 +17,6 @@ option(ENABLE_COVERAGE "Enable gcov coverage instrumentation" OFF)
 option(COVERAGE_INCLUDE_TESTS "Include tests in coverage summary" OFF)
 option(BUILD_PYTHON_BINDINGS "Build pybind11 Python extension module" ON)
 option(BUILD_SHARED_LIBS "Build using shared libraries" ON)
-option(RHBM_GEM_ENABLE_EXPERIMENTAL_FEATURE
-    "Enable experimental features across the project" OFF)
-foreach(retired_option IN ITEMS RHBM_GEM_ENABLE_TRUST_MODEL_EXPERIMENT)
-    if(DEFINED ${retired_option})
-        message(FATAL_ERROR "${retired_option} is retired. Remove this option from your command and cache.")
-    endif()
-endforeach()
 
 set(RHBM_GEM_DEP_PROVIDER "SYSTEM" CACHE STRING
     "Dependency provider mode: SYSTEM or FETCH")

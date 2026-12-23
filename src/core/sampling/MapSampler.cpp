@@ -2,7 +2,6 @@
 #include "core/sampling/MapInterpolation.hpp"
 #include "core/estimator/joint_component/JointGeometryView.hpp"
 
-#include <array>
 #include <cstddef>
 #include <exception>
 #include <optional>
@@ -17,7 +16,6 @@
 #include <rhbm_gem/utils/domain/Logger.hpp>
 #include <rhbm_gem/utils/domain/SampleFilter.hpp>
 #include <rhbm_gem/utils/domain/ScopeTimer.hpp>
-#include <rhbm_gem/utils/math/GridSampler.hpp>
 #include <rhbm_gem/utils/math/SphereSampler.hpp>
 
 namespace rhbm_gem::core {
@@ -35,16 +33,6 @@ LocalPotentialSampleList BuildAtomInterpolatedSamplesFromPoints(
 }
 
 } // namespace
-
-LocalPotentialSampleList BuildInterpolatedMapSamples(
-    const MapObject & map_object,
-    const GridSampler & sampler,
-    const std::array<double, 3> & position,
-    const std::array<double, 3> & direction)
-{
-    const auto sampling_points{ sampler.GenerateSamplingPoints(position, direction) };
-    return detail::BuildInterpolatedSamplingEntries(map_object, sampling_points);
-}
 
 LocalPotentialSampleList BuildAtomInterpolatedMapSamples(
     const MapObject & map_object,

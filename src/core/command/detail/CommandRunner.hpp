@@ -169,28 +169,6 @@ public:
             [](const auto candidate) { return numeric_validation::IsFinitePositive(candidate); },
             fallback_value, message);
     }
-    template <typename Owner, typename FieldType, typename LowerType, typename UpperType>
-    void NormalizeFiniteExclusiveInclusiveRangeScalar(
-        Request & request,
-        FieldType Owner::* member,
-        LowerType lower,
-        UpperType upper,
-        FieldType fallback_value)
-    {
-        const auto metadata{ ResolveFieldMetadata(member) };
-        std::string message{
-            metadata.field_name + " must be a finite value within ("
-                + string_helper::ToStringWithPrecision(lower) + ", "
-                + string_helper::ToStringWithPrecision(upper) + "]. Using "
-                + string_helper::ToStringWithPrecision(fallback_value) + " instead."
-        };
-        NormalizeScalar(request.*member, metadata,
-            [lower, upper](const auto candidate)
-            {
-                return numeric_validation::IsFiniteExclusiveInclusiveRange(candidate, lower, upper);
-            },
-            fallback_value, message);
-    }
     template <typename Owner, typename FieldType>
     void RequirePositiveScalar(const Request & request, FieldType Owner::* member)
     {

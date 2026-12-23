@@ -13,7 +13,6 @@
       "cacheVariables": {
         "BUILD_TESTING": "OFF",
         "BUILD_PYTHON_BINDINGS": "OFF",
-        "RHBM_GEM_ENABLE_EXPERIMENTAL_FEATURE": "ON",
         "RHBM_GEM_DEP_PROVIDER": "SYSTEM",
         "RHBM_GEM_OPENMP_MODE": "AUTO",
         "RHBM_GEM_ROOT_MODE": "AUTO",

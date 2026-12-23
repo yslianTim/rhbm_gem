@@ -1,8 +1,7 @@
 #include <gtest/gtest.h>
 
-#include <algorithm>
 #include <array>
-#include <cstddef>
+#include <iterator>
 #include <map>
 #include <set>
 #include <string>
@@ -139,9 +138,11 @@ using CommandEnumTypes = testing::Types<
 
 TYPED_TEST_SUITE(CommandEnumMappingTest, CommandEnumTypes, );
 
-std::vector<std::string> BuildExpectedCommandNames()
+} // namespace
+
+TEST(CommandCatalogTest, CommandCatalogKeepsExpectedOrder)
 {
-    std::vector<std::string> expected{
+    const std::vector<std::string> expected{
         "potential_joint",
         "potential_rhbm",
         "qscore",
@@ -150,28 +151,12 @@ std::vector<std::string> BuildExpectedCommandNames()
         "element_prediction",
         "element_model_training",
     };
-#ifdef RHBM_GEM_ENABLE_EXPERIMENTAL_FEATURE
-    expected.emplace_back("map_visualization");
-    expected.emplace_back("position_estimation");
-#endif
-    return expected;
-}
-
-std::vector<std::string> BuildCommandNames()
-{
     std::vector<std::string> names;
     command_internal::VisitCommandCatalog([&](const auto & entry)
     {
         names.emplace_back(entry.cli_name);
     });
-    return names;
-}
-
-} // namespace
-
-TEST(CommandCatalogTest, CommandCatalogKeepsExpectedOrder)
-{
-    EXPECT_EQ(BuildExpectedCommandNames(), BuildCommandNames());
+    EXPECT_EQ(expected, names);
 }
 
 TEST(CommandCatalogTest, PainterTypeDoesNotExposeRemovedModelAliases)
@@ -233,31 +218,6 @@ TEST(CommandCatalogTest, RhbmConsumersExposeJointDatabaseOptions)
 TYPED_TEST(CommandEnumMappingTest, CliAndBindingMappingsStayInSync)
 {
     AssertEnumMappingsStayInSync<TypeParam>();
-}
-
-TEST(CommandCatalogTest, ExperimentalCommandVisibilityFollowsFeatureGuard)
-{
-    const std::vector<std::string> expected_experimental_names{
-        "map_visualization",
-        "position_estimation",
-    };
-    const auto command_names{ BuildCommandNames() };
-
-#ifdef RHBM_GEM_ENABLE_EXPERIMENTAL_FEATURE
-    ASSERT_GE(command_names.size(), expected_experimental_names.size());
-    const std::vector<std::string> trailing_names{
-        command_names.end() - static_cast<std::ptrdiff_t>(expected_experimental_names.size()),
-        command_names.end()
-    };
-    EXPECT_EQ(trailing_names, expected_experimental_names);
-#else
-    for (const auto & experimental_name : expected_experimental_names)
-    {
-        EXPECT_EQ(
-            std::find(command_names.begin(), command_names.end(), experimental_name),
-            command_names.end());
-    }
-#endif
 }
 
 TEST(CommandCatalogTest, RenamedCommandsAppearUnderTheirCurrentCliNames)

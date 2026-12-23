@@ -223,63 +223,6 @@ struct RequestFieldCatalog<ElementModelTrainingRequest>
     }
 };
 
-#ifdef RHBM_GEM_ENABLE_EXPERIMENTAL_FEATURE
-template <>
-struct RequestFieldCatalog<MapVisualizationRequest>
-{
-    template <typename Visitor>
-    static void Visit(Visitor && visitor)
-    {
-        using Self = MapVisualizationRequest;
-        VisitFieldList(visitor,
-            RequestField{ "model_file_path", "-a,--model",
-                "Model file path",
-                &Self::model_file_path },
-            RequestField{ "map_file_path", "-m,--map",
-                "Map file path",
-                &Self::map_file_path },
-            RequestField{ "atom_serial_id", "-i,--atom-id",
-                "Atom serial ID for visualization",
-                &Self::atom_serial_id },
-            RequestField{ "sampling_size", "-s,--sampling",
-                "Number of sampling points per atom",
-                &Self::sampling_size },
-            RequestField{ "window_size", "--window-size",
-                "Window size for sampling",
-                &Self::window_size });
-    }
-};
-
-template <>
-struct RequestFieldCatalog<PositionEstimationRequest>
-{
-    template <typename Visitor>
-    static void Visit(Visitor && visitor)
-    {
-        using Self = PositionEstimationRequest;
-        VisitFieldList(visitor,
-            RequestField{ "map_file_path", "-m,--map",
-                "Map file path",
-                &Self::map_file_path },
-            RequestField{ "iteration_count", "--iter",
-                "Iteration count for estimation",
-                &Self::iteration_count },
-            RequestField{ "knn_size", "--knn",
-                "KNN size for estimation",
-                &Self::knn_size },
-            RequestField{ "alpha", "--alpha",
-                "Alpha value for robust regression",
-                &Self::alpha },
-            RequestField{ "threshold_ratio", "--threshold",
-                "Ratio of threshold of map values",
-                &Self::threshold_ratio },
-            RequestField{ "dedup_tolerance", "--dedup-tolerance",
-                "Tolerance for deduplicating points",
-                &Self::dedup_tolerance });
-    }
-};
-#endif
-
 CommandResult ExecutePotentialJointCommand(const PotentialJointRequest & request);
 CommandResult ExecutePotentialRhbmCommand(const PotentialRhbmRequest & request);
 CommandResult ExecuteQScoreCommand(const QScoreRequest & request);
@@ -287,10 +230,6 @@ CommandResult ExecutePotentialDisplayCommand(const PotentialDisplayRequest & req
 CommandResult ExecuteMapSimulationCommand(const MapSimulationRequest & request);
 CommandResult ExecuteElementPredictionCommand(const ElementPredictionRequest & request);
 CommandResult ExecuteElementModelTrainingCommand(const ElementModelTrainingRequest & request);
-#ifdef RHBM_GEM_ENABLE_EXPERIMENTAL_FEATURE
-CommandResult ExecuteMapVisualizationCommand(const MapVisualizationRequest & request);
-CommandResult ExecutePositionEstimationCommand(const PositionEstimationRequest & request);
-#endif
 
 template <typename RequestType>
 struct CommandEntry
@@ -304,7 +243,7 @@ struct CommandEntry
     ExecuteFunction execute;
 };
 
-inline constexpr auto kStableCommands = std::tuple{
+inline constexpr auto kCommands = std::tuple{
     CommandEntry<PotentialJointRequest>{
         "potential_joint",
         "Fit and certify Joint targets from geometry and map observations",
@@ -349,36 +288,13 @@ inline constexpr auto kStableCommands = std::tuple{
     },
 };
 
-#ifdef RHBM_GEM_ENABLE_EXPERIMENTAL_FEATURE
-inline constexpr auto kExperimentalCommands = std::tuple{
-    CommandEntry<MapVisualizationRequest>{
-        "map_visualization",
-        "Run map visualization",
-        "MapVisualizationRequest",
-        ExecuteMapVisualizationCommand
-    },
-    CommandEntry<PositionEstimationRequest>{
-        "position_estimation",
-        "Run atom position estimation",
-        "PositionEstimationRequest",
-        ExecutePositionEstimationCommand
-    },
-};
-#endif
-
 template <typename Visitor>
 void VisitCommandCatalog(Visitor && visitor)
 {
     std::apply([&visitor](const auto &... entries)
     {
         (static_cast<void>(visitor(entries)), ...);
-    }, kStableCommands);
-#ifdef RHBM_GEM_ENABLE_EXPERIMENTAL_FEATURE
-    std::apply([&visitor](const auto &... entries)
-    {
-        (static_cast<void>(visitor(entries)), ...);
-    }, kExperimentalCommands);
-#endif
+    }, kCommands);
 }
 
 } // namespace rhbm_gem::core::command_internal

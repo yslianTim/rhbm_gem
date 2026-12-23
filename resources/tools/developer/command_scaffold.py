@@ -57,10 +57,6 @@ def _write_text(path: Path, content: str, dry_run: bool) -> None:
     print(f"[wire] {path}")
 
 
-def _is_experimental_command(spec: ScaffoldSpec) -> bool:
-    return spec.command_type in {"MapVisualizationCommand", "PositionEstimationCommand"}
-
-
 def _append_command_registry_entry(text: str, spec: ScaffoldSpec) -> tuple[str, bool]:
     if f"CommandEntry<{spec.command_id}Request>" in text:
         return text, False
@@ -74,23 +70,15 @@ def _append_command_registry_entry(text: str, spec: ScaffoldSpec) -> tuple[str, 
         f"    }},\n"
     )
 
-    if _is_experimental_command(spec):
-        list_pattern = re.compile(
-            r"(inline constexpr auto kExperimentalCommands = std::tuple\{\n)(.*?)(\};)",
-            re.DOTALL,
-        )
-    else:
-        list_pattern = re.compile(
-            r"(inline constexpr auto kStableCommands = std::tuple\{\n)(.*?)(\};)",
-            re.DOTALL,
-        )
-
-    list_match = list_pattern.search(text)
-    if not list_match:
-        command_group = "experimental" if _is_experimental_command(spec) else "stable"
-        raise RuntimeError(f"could not find {command_group} command catalog in CommandCatalog.hpp")
-    updated = text[:list_match.start(3)] + entry + text[list_match.start(3):]
-    return updated, True
+    match = re.search(
+        r"inline constexpr auto kCommands = std::tuple\{\n.*?(^\};)",
+        text,
+        re.MULTILINE | re.DOTALL,
+    )
+    if not match:
+        raise RuntimeError("could not find kCommands in CommandCatalog.hpp")
+    position = match.start(1)
+    return text[:position] + entry + text[position:], True
 
 
 def _append_command_executor_declaration(text: str, spec: ScaffoldSpec) -> tuple[str, bool]:
@@ -101,26 +89,10 @@ def _append_command_executor_declaration(text: str, spec: ScaffoldSpec) -> tuple
     if declaration in text:
         return text, False
 
-    if _is_experimental_command(spec):
-        pattern = re.compile(
-            r"(#ifdef RHBM_GEM_ENABLE_EXPERIMENTAL_FEATURE\n"
-            r"CommandResult ExecuteMapVisualizationCommand.*?\n"
-            r"CommandResult ExecutePositionEstimationCommand.*?\n)"
-            r"(#endif)",
-            re.DOTALL,
-        )
-    else:
-        pattern = re.compile(
-            r"(CommandResult Execute\w+Command\([^\n]+\);\n)"
-            r"(#ifdef RHBM_GEM_ENABLE_EXPERIMENTAL_FEATURE)",
-        )
-
-    match = pattern.search(text)
-    if not match:
-        command_group = "experimental" if _is_experimental_command(spec) else "stable"
-        raise RuntimeError(f"could not find {command_group} executor declarations")
-    updated = text[:match.start(2)] + declaration + "\n" + text[match.start(2):]
-    return updated, True
+    position = text.find("\ntemplate <typename RequestType>\nstruct CommandEntry\n")
+    if position < 0:
+        raise RuntimeError("could not find CommandEntry in CommandCatalog.hpp")
+    return text[:position] + declaration + "\n" + text[position:], True
 
 
 def _append_cmake_list_entry(text: str, variable_name: str, entry: str) -> tuple[str, bool]:
@@ -204,10 +176,9 @@ Scaffold generated for CLI command `{spec.cli_name}`.
 ## Registration Checklist
 
 1. Add the `{spec.command_id}Request` struct in `include/rhbm_gem/core/CommandTypes.hpp`.
-   If it is experimental, keep it inside the `RHBM_GEM_ENABLE_EXPERIMENTAL_FEATURE` block.
 2. Add the internal request field catalog specialization in `src/core/command/detail/CommandCatalog.hpp`.
-3. Add `Execute{spec.command_type}` declaration and `CommandEntry<{spec.command_id}Request>` to `src/core/command/detail/CommandCatalog.hpp`.
-4. Add `core/command/{spec.command_type}.cpp` to the command source list in `src/CMakeLists.txt`.
+3. Declare `Execute{spec.command_type}` and add `CommandEntry<{spec.command_id}Request>` to `kCommands` in `src/core/command/detail/CommandCatalog.hpp`.
+4. Add `core/command/{spec.command_type}.cpp` to `RHBM_GEM_COMMAND_SOURCES` in `src/CMakeLists.txt`.
 5. Extend the grouped command tests under `tests/core/command/`.
    Command-specific validation, workflow, and output coverage usually belongs in
    `CommandScenarios_test.cpp`.

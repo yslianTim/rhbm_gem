@@ -11,8 +11,8 @@
 #ifdef HAVE_ROOT
 #include <rhbm_gem/utils/domain/ROOTHelper.hpp>
 
+#include <Rtypes.h>
 #include <TCanvas.h>
-#include <TColor.h>
 #include <TGraphErrors.h>
 #include <TH2.h>
 #include <TLegend.h>
@@ -62,16 +62,6 @@ double ExpandSpanWithFallback(double min_value, double max_value, double padding
         std::max({ std::abs(min_value), std::abs(max_value), kMinimumAxisSpan })
     };
     return anchor * std::max(padding_ratio, 0.05);
-}
-
-std::pair<double, double> ExpandDegenerateRange(double min_value, double max_value)
-{
-    if (min_value < max_value)
-    {
-        return { min_value, max_value };
-    }
-    const double padding{ ExpandSpanWithFallback(min_value, max_value, 0.05) };
-    return { min_value - padding, max_value + padding };
 }
 
 std::optional<std::pair<double, double>> ResolveAutoRange(
@@ -248,57 +238,6 @@ PlotResult ValidateLinePlotRequest(const LinePlotRequest & request)
                         " has mismatched x/y lengths.");
             }
         }
-    }
-
-    return BuildPlotResult(PlotStatus::SUCCESS, request.output_path, "");
-}
-
-PlotResult ValidateHeatmapRequest(const HeatmapRequest & request)
-{
-    const auto directory_result{ EnsureParentDirectory(request.output_path) };
-    if (!directory_result.Succeeded())
-    {
-        return directory_result;
-    }
-
-    if (request.values.rows() <= 0 || request.values.cols() <= 0)
-    {
-        return FailPlot(
-            PlotStatus::INVALID_INPUT,
-            request.output_path,
-            LogLevel::Error,
-            "local_painter::SaveHeatmap() requires a non-empty matrix.");
-    }
-    if (request.canvas_width <= 0 || request.canvas_height <= 0)
-    {
-        return FailPlot(
-            PlotStatus::INVALID_INPUT,
-            request.output_path,
-            LogLevel::Error,
-            "local_painter::SaveHeatmap() requires positive canvas dimensions.");
-    }
-
-    for (const auto & item : {
-             std::make_pair(&request.x_axis, std::string("x-axis")),
-             std::make_pair(&request.y_axis, std::string("y-axis")),
-             std::make_pair(&request.z_axis, std::string("z-axis")) })
-    {
-        if (item.first->range.has_value() && !IsFiniteRange(*item.first->range))
-        {
-            return FailPlot(
-                PlotStatus::INVALID_INPUT,
-                request.output_path,
-                LogLevel::Error,
-                "local_painter::SaveHeatmap() received an invalid " + item.second + " range.");
-        }
-    }
-    if (!request.z_axis.auto_range && !request.z_axis.range.has_value())
-    {
-        return FailPlot(
-            PlotStatus::INVALID_INPUT,
-            request.output_path,
-            LogLevel::Error,
-            "local_painter::SaveHeatmap() requires an explicit z-axis range when auto_range is false.");
     }
 
     return BuildPlotResult(PlotStatus::SUCCESS, request.output_path, "");
@@ -502,100 +441,6 @@ PlotResult RenderLinePlotWithRoot(const LinePlotRequest & request)
     return BuildPlotResult(PlotStatus::SUCCESS, request.output_path, "");
 }
 
-PlotResult RenderHeatmapWithRoot(const HeatmapRequest & request)
-{
-    gStyle->SetLineScalePS(2);
-    gStyle->SetGridColor(kGray);
-    gStyle->SetPalette(kLightTemperature);
-    gStyle->SetNumberContours(50);
-
-    auto canvas{
-        root_helper::CreateCanvas("local_heatmap", "", request.canvas_width, request.canvas_height)
-    };
-    root_helper::SetCanvasDefaultStyle(canvas.get());
-    root_helper::PrintCanvasOpen(canvas.get(), request.output_path.string());
-
-    const std::pair<double, double> x_range{
-        request.x_axis.range.value_or(std::make_pair(0.0, static_cast<double>(request.values.cols())))
-    };
-    const std::pair<double, double> y_range{
-        request.y_axis.range.value_or(std::make_pair(0.0, static_cast<double>(request.values.rows())))
-    };
-
-    std::vector<double> flat_values;
-    flat_values.reserve(static_cast<std::size_t>(request.values.size()));
-    for (Eigen::Index row = 0; row < request.values.rows(); ++row)
-    {
-        for (Eigen::Index col = 0; col < request.values.cols(); ++col)
-        {
-            flat_values.emplace_back(request.values(row, col));
-        }
-    }
-
-    const auto z_range_spec{
-        request.z_axis.range.value_or(
-            ResolveAutoRange(flat_values, 0.0).value_or(std::make_pair(0.0, 1.0)))
-    };
-    const auto z_range{ ExpandDegenerateRange(z_range_spec.first, z_range_spec.second) };
-
-    auto hist_data{ root_helper::CreateHist2D(
-        "local_heatmap_data",
-        request.title,
-        static_cast<int>(request.values.cols()), x_range.first, x_range.second,
-        static_cast<int>(request.values.rows()), y_range.first, y_range.second) };
-
-    for (Eigen::Index row = 0; row < request.values.rows(); ++row)
-    {
-        for (Eigen::Index col = 0; col < request.values.cols(); ++col)
-        {
-            hist_data->SetBinContent(
-                static_cast<int>(col) + 1,
-                static_cast<int>(row) + 1,
-                request.values(row, col));
-        }
-    }
-
-    canvas->cd();
-    root_helper::SetPadLayout(gPad, 1, 1, 0, 0, 0, 0);
-    root_helper::SetPadFrameAttribute(gPad, 0, 0, 4000, 0, 0, 0);
-    root_helper::SetPadMarginInCanvas(gPad, 0.15, 0.20, 0.15, 0.10);
-    root_helper::SetAxisTitleAttribute(hist_data->GetXaxis(), 60.0f, 1.0f, 133);
-    root_helper::SetAxisLabelAttribute(hist_data->GetXaxis(), 60.0f, 0.01f, 133);
-    root_helper::SetAxisTickAttribute(hist_data->GetXaxis(), 0.04f, 505);
-    root_helper::SetAxisTitleAttribute(hist_data->GetYaxis(), 60.0f, 1.5f, 133);
-    root_helper::SetAxisLabelAttribute(hist_data->GetYaxis(), 60.0f, 0.01f, 133);
-    root_helper::SetAxisTickAttribute(hist_data->GetYaxis(), 0.04f, 505);
-    root_helper::SetAxisTitleAttribute(hist_data->GetZaxis(), 60.0f, 1.3f, 133);
-    root_helper::SetAxisLabelAttribute(hist_data->GetZaxis(), 60.0f, 0.005f, 133);
-    root_helper::SetAxisTickAttribute(hist_data->GetZaxis(), 0.02f, 505);
-    root_helper::SetLineAttribute(hist_data.get(), 1, 0);
-    hist_data->GetXaxis()->SetTitle(request.x_axis.title.c_str());
-    hist_data->GetYaxis()->SetTitle(request.y_axis.title.c_str());
-    hist_data->GetZaxis()->SetTitle(request.z_axis.title.c_str());
-    hist_data->GetXaxis()->CenterTitle();
-    hist_data->GetYaxis()->CenterTitle();
-    hist_data->GetZaxis()->CenterTitle();
-    hist_data->GetZaxis()->SetRangeUser(z_range.first, z_range.second);
-    hist_data->SetStats(0);
-    hist_data->Draw("COLZ");
-
-    root_helper::PrintCanvasPad(canvas.get(), request.output_path.string());
-    root_helper::PrintCanvasClose(canvas.get(), request.output_path.string());
-
-    if (!std::filesystem::exists(request.output_path))
-    {
-        return FailPlot(
-            PlotStatus::OUTPUT_ERROR,
-            request.output_path,
-            LogLevel::Error,
-            "local_painter::SaveHeatmap() completed without producing '" +
-                request.output_path.string() + "'.");
-    }
-
-    Logger::Log(LogLevel::Info, " Output file: " + request.output_path.string());
-    return BuildPlotResult(PlotStatus::SUCCESS, request.output_path, "");
-}
-
 #endif
 
 } // namespace
@@ -628,36 +473,6 @@ PlotResult SaveLinePlot(const LinePlotRequest & request)
         request.output_path,
         LogLevel::Warning,
         "local_painter::SaveLinePlot() requires ROOT support, but this build was compiled without HAVE_ROOT.");
-#endif
-}
-
-PlotResult SaveHeatmap(const HeatmapRequest & request)
-{
-    const auto validation_result{ ValidateHeatmapRequest(request) };
-    if (!validation_result.Succeeded())
-    {
-        return validation_result;
-    }
-
-#ifdef HAVE_ROOT
-    try
-    {
-        return RenderHeatmapWithRoot(request);
-    }
-    catch (const std::exception & ex)
-    {
-        return FailPlot(
-            PlotStatus::RENDER_ERROR,
-            request.output_path,
-            LogLevel::Error,
-            "local_painter::SaveHeatmap() failed: " + std::string(ex.what()));
-    }
-#else
-    return FailPlot(
-        PlotStatus::ROOT_UNAVAILABLE,
-        request.output_path,
-        LogLevel::Warning,
-        "local_painter::SaveHeatmap() requires ROOT support, but this build was compiled without HAVE_ROOT.");
 #endif
 }
 

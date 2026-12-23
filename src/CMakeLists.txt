@@ -17,11 +17,6 @@ set(RHBM_GEM_COMMAND_SOURCES
     core/command/PotentialDisplayCommand.cpp
 )
 
-set(RHBM_GEM_EXPERIMENTAL_SOURCES
-    core/command/MapVisualizationCommand.cpp
-    core/command/PositionEstimationCommand.cpp
-)
-
 target_sources(rhbm_gem PRIVATE
     # core
     core/estimator/joint_component/Numerics.cpp
@@ -124,19 +119,12 @@ target_sources(rhbm_gem PRIVATE
     utils/domain/SampleFilter.cpp
     utils/math/ElectricPotential.cpp
     utils/math/GaussianModel3D.cpp
-    utils/math/GridSampler.cpp
     utils/math/SphereSampler.cpp
     utils/hrl/LocalPotentialSeries.cpp
     utils/hrl/RHBMTrainer.cpp
     utils/hrl/RHBMHelper.cpp
     utils/hrl/LinearizationService.cpp
 )
-
-if(RHBM_GEM_ENABLE_EXPERIMENTAL_FEATURE)
-    target_sources(rhbm_gem PRIVATE
-        ${RHBM_GEM_EXPERIMENTAL_SOURCES}
-    )
-endif()
 
 if(RHBM_GEM_DEP_PROVIDER STREQUAL "FETCH")
     target_sources(rhbm_gem PRIVATE
@@ -174,9 +162,6 @@ if(WIN32 AND BUILD_SHARED_LIBS)
 endif()
 rhbm_gem_apply_library_install_rpath(rhbm_gem)
 
-if(RHBM_GEM_ENABLE_EXPERIMENTAL_FEATURE)
-    target_compile_definitions(rhbm_gem PUBLIC RHBM_GEM_ENABLE_EXPERIMENTAL_FEATURE)
-endif()
 install(
     TARGETS rhbm_gem rhbm_gem_dependencies
     EXPORT RHBM_GEMTargets

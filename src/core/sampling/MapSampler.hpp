@@ -1,12 +1,9 @@
 #pragma once
 
-#include <array>
 #include <string_view>
 #include <vector>
 
 #include <rhbm_gem/utils/domain/SamplingTypes.hpp>
-
-class GridSampler;
 
 namespace rhbm_gem {
 
@@ -15,12 +12,6 @@ class MapObject;
 class ModelObject;
 
 namespace core {
-
-LocalPotentialSampleList BuildInterpolatedMapSamples(
-    const MapObject & map_object,
-    const GridSampler & sampler,
-    const std::array<double, 3> & position,
-    const std::array<double, 3> & direction);
 
 LocalPotentialSampleList BuildAtomInterpolatedMapSamples(
     const MapObject & map_object,

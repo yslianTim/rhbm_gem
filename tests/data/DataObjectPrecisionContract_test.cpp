@@ -6,7 +6,6 @@
 #include <utility>
 #include <vector>
 
-#include "core/sampling/MapSampler.hpp"
 #include <rhbm_gem/data/object/AtomObject.hpp>
 #include <rhbm_gem/data/object/BondObject.hpp>
 #include <rhbm_gem/data/object/ChemicalComponentEntry.hpp>
@@ -15,7 +14,6 @@
 #include <rhbm_gem/utils/domain/SampleFilter.hpp>
 #include <rhbm_gem/utils/domain/SamplingTypes.hpp>
 #include <rhbm_gem/utils/hrl/LocalPotentialSeries.hpp>
-#include <rhbm_gem/utils/math/GridSampler.hpp>
 #include <rhbm_gem/utils/math/SphereSampler.hpp>
 
 namespace rg = rhbm_gem;
@@ -83,20 +81,6 @@ static_assert(std::is_same_v<
     decltype(SamplingPoint{}.position), std::array<double, 3>>);
 static_assert(std::is_same_v<decltype(LocalPotentialSample{}.response), double>);
 static_assert(std::is_same_v<
-    decltype(static_cast<void (GridSampler::*)(double)>(
-        &GridSampler::SetWindowSize)),
-    void (GridSampler::*)(double)>);
-static_assert(std::is_same_v<
-    decltype(static_cast<void (GridSampler::*)(
-        const std::array<double, 3> &)>(
-            &GridSampler::SetReferenceUVector)),
-    void (GridSampler::*)(const std::array<double, 3> &)>);
-static_assert(std::is_same_v<
-    decltype(&GridSampler::GenerateSamplingPoints),
-    SamplingPointList (GridSampler::*)(
-        const std::array<double, 3> &,
-        const std::array<double, 3> &) const>);
-static_assert(std::is_same_v<
     decltype(&rg::sphere_sampler::GenerateSamplingPointList),
     SamplingPointList (*)(
         const std::array<double, 3> &,
@@ -108,13 +92,6 @@ static_assert(std::is_same_v<
         const std::array<double, 3> &,
         const std::vector<std::array<double, 3>> &,
         double)>);
-static_assert(std::is_same_v<
-    decltype(&rg::core::BuildInterpolatedMapSamples),
-    LocalPotentialSampleList (*)(
-        const rg::MapObject &,
-        const GridSampler &,
-        const std::array<double, 3> &,
-        const std::array<double, 3> &)>);
 static_assert(std::is_same_v<
     decltype(rg::local_potential_series::ComputeDistanceRange(
         std::declval<const LocalPotentialSampleList &>())),

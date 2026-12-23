@@ -6,8 +6,6 @@
 #include <utility>
 #include <vector>
 
-#include <Eigen/Dense>
-
 namespace rhbm_gem {
 
 enum class PlotStatus
@@ -54,18 +52,6 @@ struct LinePlotRequest
     double y_auto_padding_ratio{ 0.10 };
 };
 
-struct HeatmapRequest
-{
-    std::filesystem::path output_path{};
-    Eigen::MatrixXd values;
-    AxisSpec x_axis{};
-    AxisSpec y_axis{};
-    AxisSpec z_axis{};
-    std::string title{};
-    int canvas_width{ 1200 };
-    int canvas_height{ 1000 };
-};
-
 struct PlotResult
 {
     PlotStatus status{ PlotStatus::SUCCESS };
@@ -80,8 +66,6 @@ struct PlotResult
 namespace local_painter {
 
 PlotResult SaveLinePlot(const LinePlotRequest & request);
-
-PlotResult SaveHeatmap(const HeatmapRequest & request);
 
 } // namespace local_painter
 

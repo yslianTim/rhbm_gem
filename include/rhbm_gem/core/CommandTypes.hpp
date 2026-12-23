@@ -1,6 +1,5 @@
 #pragma once
 
-#include <cstddef>
 #include <filesystem>
 #include <string>
 #include <unordered_map>
@@ -143,26 +142,5 @@ struct ElementModelTrainingRequest : public CommandRequestBase
 {
     std::filesystem::path training_manifest{};
 };
-
-#ifdef RHBM_GEM_ENABLE_EXPERIMENTAL_FEATURE
-struct MapVisualizationRequest : public CommandRequestBase
-{
-    std::filesystem::path model_file_path{};
-    std::filesystem::path map_file_path{};
-    int atom_serial_id{ 1 };
-    int sampling_size{ 100 };
-    double window_size{ 5.0 };
-};
-
-struct PositionEstimationRequest : public CommandRequestBase
-{
-    std::filesystem::path map_file_path{};
-    int iteration_count{ 15 };
-    std::size_t knn_size{ 20 };
-    double alpha{ 2.0 };
-    double threshold_ratio{ 0.01 };
-    double dedup_tolerance{ 1.0e-2 };
-};
-#endif
 
 } // namespace rhbm_gem::core

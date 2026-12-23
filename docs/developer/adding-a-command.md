@@ -22,8 +22,7 @@ Concrete implementation:
 
 ## Command List
 
-Top-level command membership is defined in
-the internal command catalog in
+Register each top-level command in the `kCommands` tuple in
 [`src/core/command/detail/CommandCatalog.hpp`](/src/core/command/detail/CommandCatalog.hpp).
 
 Each entry uses:
@@ -36,9 +35,6 @@ CommandEntry<ExampleRequest>{
     ExecuteExampleCommand
 },
 ```
-
-Stable commands live in the main list. Experimental commands stay inside the
-`RHBM_GEM_ENABLE_EXPERIMENTAL_FEATURE` command catalog block.
 
 The command catalog drives:
 
@@ -150,9 +146,9 @@ Before merge, verify:
 1. the command source exists under `src/core/command/`
 2. `CommandTypes.hpp` contains the new request DTO
 3. `CommandCatalog.hpp` contains the internal request field catalog specialization
-4. `CommandCatalog.hpp` contains the executor declaration and typed request entry in the correct stable or experimental section
+4. `CommandCatalog.hpp` declares the executor and includes its typed entry in `kCommands`
 5. the command implementation composes `CommandRunner<XxxRequest>` with only its required phases
-6. `src/CMakeLists.txt` includes the source in the correct stable or experimental list
+6. `src/CMakeLists.txt` includes the source in `RHBM_GEM_COMMAND_SOURCES`
 7. grouped command tests cover validation and workflow behavior
 
 Recommended checks:
