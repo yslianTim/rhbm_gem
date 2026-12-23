@@ -74,10 +74,7 @@ public:
     static std::unique_ptr<::TGraphErrors> CreateBinnedSamplingValueScatterGraph(
         AtomKey atom_key,
         ModelObject * model1,
-        ModelObject * model2,
-        int bin_size,
-        double x_min,
-        double x_max);
+        ModelObject * model2);
     static std::vector<AtomObject *> CollectComponentAtomMembers(
         const ModelAnalysisView & model_view,
         AtomKey atom_key);

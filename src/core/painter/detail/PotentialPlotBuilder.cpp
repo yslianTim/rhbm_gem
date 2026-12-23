@@ -587,11 +587,10 @@ std::unique_ptr<TGraphErrors> PotentialPlotBuilder::CreateAtomXYPositionTomograp
 std::unique_ptr<TGraphErrors> PotentialPlotBuilder::CreateBinnedSamplingValueScatterGraph(
     AtomKey atom_key,
     ModelObject * model1,
-    ModelObject * model2,
-    int bin_size,
-    double x_min,
-    double x_max)
+    ModelObject * model2)
 {
+    constexpr int bin_size{ 15 };
+    constexpr double x_min{ 0.0 }, x_max{ 1.5 };
     auto graph{ root_helper::CreateGraphErrors() };
     const auto entry1_view{ model1->GetAnalysisView() };
     const auto entry2_view{ model2->GetAnalysisView() };
@@ -619,11 +618,12 @@ std::unique_ptr<TGraphErrors> PotentialPlotBuilder::CreateBinnedSamplingValueSca
     auto count{ 0 };
     for (auto & [atom_id, atom_object1] : model1_atom_map)
     {
-        if (model2_atom_map.find(atom_id) == model2_atom_map.end())
+        const auto match{ model2_atom_map.find(atom_id) };
+        if (match == model2_atom_map.end())
         {
             continue;
         }
-        auto * atom_object2{ model2_atom_map.at(atom_id) };
+        auto * atom_object2{ match->second };
         auto data1_array{
             local_potential_series::BuildBinnedDistanceResponseSeries(
                 AtomLocalPotentialView::For(*atom_object1).GetSelectedSamplingEntries(),

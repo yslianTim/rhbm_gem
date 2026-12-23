@@ -65,8 +65,6 @@ private:
 #ifdef HAVE_ROOT
     void BuildGausRatioToResolutionGraph(
         int par_id,
-        size_t target_id,
-        size_t reference_id,
         ::TGraphErrors * graph,
         const std::vector<ModelObject *> & model_list);
     void BuildAmplitudeRatioToWidthGraph(
@@ -218,8 +216,6 @@ void ComparisonPainter::PaintGroupGausEstimateComparison(const std::string & nam
     }
 
     // Simulation plots
-    size_t target_id{ 0 };
-    size_t reference_id{ 1 };
     const int par_id[2]{ 1, 0 };
     std::unique_ptr<TGraphErrors> simulation1_graph[2];
     std::unique_ptr<TGraphErrors> simulation2_graph[2];
@@ -230,9 +226,9 @@ void ComparisonPainter::PaintGroupGausEstimateComparison(const std::string & nam
         simulation1_graph[i] = root_helper::CreateGraphErrors();
         simulation2_graph[i] = root_helper::CreateGraphErrors();
         simulation3_graph[i] = root_helper::CreateGraphErrors();
-        BuildGausRatioToResolutionGraph(par_id[i], target_id, reference_id, simulation1_graph[i].get(), sim_with_charge_model_object_list);
-        BuildGausRatioToResolutionGraph(par_id[i], target_id, reference_id, simulation2_graph[i].get(), sim_amber95_model_object_list);
-        BuildGausRatioToResolutionGraph(par_id[i], target_id, reference_id, simulation3_graph[i].get(), sim_no_charge_model_object_list);
+        BuildGausRatioToResolutionGraph(par_id[i], simulation1_graph[i].get(), sim_with_charge_model_object_list);
+        BuildGausRatioToResolutionGraph(par_id[i], simulation2_graph[i].get(), sim_amber95_model_object_list);
+        BuildGausRatioToResolutionGraph(par_id[i], simulation3_graph[i].get(), sim_no_charge_model_object_list);
         for (int p = 0; p < simulation1_graph[i]->GetN(); p++)
         {
             x_array_sim.push_back(simulation1_graph[i]->GetPointX(p));
@@ -709,7 +705,7 @@ void painter_internal::DrawSamplingValueComparison(
             const auto atom_key{ static_cast<AtomKey>(data_internal::GetMainChainSpot(i)) };
             auto graph{
                 PotentialPlotBuilder::CreateBinnedSamplingValueScatterGraph(
-                    atom_key, ref_model_object, model_object, 15, 0.0, 1.5)
+                    atom_key, ref_model_object, model_object)
             };
             if (graph->GetN() >= minimum_points) r_square[i] = root_helper::PerformLinearRegression(graph.get(), slope[i], intercept[i]);
             auto function{ root_helper::CreateFunction1D(Form("fit_%d", static_cast<int>(i)), "x*[1]+[0]") };
@@ -824,9 +820,10 @@ namespace {
 
 #ifdef HAVE_ROOT
 void ComparisonPainter::BuildGausRatioToResolutionGraph(
-    int par_id, size_t target_id, size_t reference_id, TGraphErrors * graph,
+    int par_id, TGraphErrors * graph,
     const std::vector<ModelObject *> & model_list)
 {
+    constexpr size_t target_id{ 0 }, reference_id{ 1 };
     const auto atom_key{ static_cast<AtomKey>(data_internal::GetMainChainSpot(target_id)) };
     const auto ref_atom_key{ static_cast<AtomKey>(data_internal::GetMainChainSpot(reference_id)) };
     auto count{ 0 };
