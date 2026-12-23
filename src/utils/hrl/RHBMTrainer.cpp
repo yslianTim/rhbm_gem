@@ -17,12 +17,6 @@ namespace rhbm_gem::rhbm_trainer
 namespace
 {
 
-void ValidateSubsetSize(std::size_t data_size, std::size_t subset_size)
-{
-    numeric_validation::RequirePositive(data_size, "data_size");
-    numeric_validation::RequireAtMost(subset_size, data_size, "subset_size");
-}
-
 void ValidateTrainingBatch(
     std::size_t batch_size,
     std::size_t subset_size,
@@ -33,11 +27,13 @@ void ValidateTrainingBatch(
     numeric_validation::RequirePositive(alpha_list.size(), "alpha_list");
 }
 
-void ValidateMemberDataset(const RHBMMemberDataset & dataset)
+void ValidateMemberDataset(const RHBMMemberDataset & dataset, std::size_t subset_size)
 {
     eigen_validation::RequireVectorSize(
         dataset.y, dataset.X.rows(), "dataset.y", "dataset shape is inconsistent.");
     eigen_validation::RequireNonEmpty(dataset.X, "dataset.X");
+    numeric_validation::RequireAtMost(
+        subset_size, static_cast<std::size_t>(dataset.y.size()), "subset_size");
 }
 
 RHBMMemberDataset BuildDatasetSlice(
@@ -232,8 +228,7 @@ RHBMTrainingResult CrossValidationAlphaR(
     ValidateTrainingBatch(dataset_list.size(), options.subset_size, alpha_grid);
     for (const auto & dataset : dataset_list)
     {
-        ValidateMemberDataset(dataset);
-        ValidateSubsetSize(static_cast<std::size_t>(dataset.y.size()), options.subset_size);
+        ValidateMemberDataset(dataset, options.subset_size);
     }
 
     const auto dataset_size{ dataset_list.size() };
@@ -268,7 +263,8 @@ RHBMTrainingResult CrossValidationAlphaG(
     ValidateTrainingBatch(beta_group_list.size(), options.subset_size, alpha_grid);
     for (const auto & beta_list : beta_group_list)
     {
-        ValidateSubsetSize(beta_list.size(), options.subset_size);
+        numeric_validation::RequirePositive(beta_list.size(), "data_size");
+        numeric_validation::RequireAtMost(options.subset_size, beta_list.size(), "subset_size");
     }
 
     const auto group_size{ beta_group_list.size() };
