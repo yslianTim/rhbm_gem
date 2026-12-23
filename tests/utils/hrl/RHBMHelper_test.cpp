@@ -473,6 +473,14 @@ TEST(RHBMHelperTest, EstimateWEBFromInformationForTwoMembersPinsMuPriorToMuMDPDE
 
     EXPECT_EQ(rg::RHBMEstimationStatus::SUCCESS, result.status);
     EXPECT_TRUE(result.mu_prior.isApprox(mu_mdpde, 1e-12));
+    ASSERT_EQ(result.capital_sigma_posterior_list.size(), 2u);
+    ASSERT_EQ(result.beta_posterior_matrix.cols(), 2);
+    for (std::size_t i = 0; i < information.size(); ++i)
+    {
+        EXPECT_TRUE(result.capital_sigma_posterior_list[i].isApprox(0.5 * Eigen::Matrix2d::Identity()));
+        EXPECT_TRUE(result.beta_posterior_matrix.col(static_cast<Eigen::Index>(i)).isApprox(
+            0.5 * (information[i].moment + mu_mdpde)));
+    }
 }
 
 TEST(RHBMHelperTest, EstimateWEBFromInformationRejectsMismatchedMemberCounts)

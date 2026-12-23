@@ -680,14 +680,20 @@ RHBMWebEstimateResult rhbm_helper::EstimateWEBFromInformation(
             result.capital_sigma_posterior_list.emplace_back(capital_sigma_posterior);
             result.beta_posterior_matrix.col(static_cast<Eigen::Index>(i)) =
                 capital_sigma_posterior * (moment_matrix + inv_member_capital_lambda * mu_mdpde);
-            numerator += inv_member_capital_lambda * capital_sigma_posterior * moment_matrix;
-            denominator += inv_member_capital_lambda * capital_sigma_posterior * gram_matrix;
+            if (member_size > 2)
+            {
+                numerator += inv_member_capital_lambda * capital_sigma_posterior * moment_matrix;
+                denominator += inv_member_capital_lambda * capital_sigma_posterior * gram_matrix;
+            }
         }
 
-        result.mu_prior = eigen_helper::GetInverseMatrix(denominator) * numerator;
         if (member_size == 2)
         {
             result.mu_prior = mu_mdpde;
+        }
+        else
+        {
+            result.mu_prior = eigen_helper::GetInverseMatrix(denominator) * numerator;
         }
         return result;
     });
