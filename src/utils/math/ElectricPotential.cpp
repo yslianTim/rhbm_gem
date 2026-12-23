@@ -313,20 +313,15 @@ double ElectricPotential::CalculateSingleGausUserModel(
 double ElectricPotential::CalculateFiveGausChargeModel(
     Element element, double distance, double charge) const
 {
-    auto potential_0{ CalculateFiveGausChargeIntrinsicTerm(element, distance, 0) };
-    auto potential_p{ CalculateFiveGausChargeIntrinsicTerm(element, distance, 1) };
-    auto potential_n{ CalculateFiveGausChargeIntrinsicTerm(element, distance,-1) };
-    auto potential_delta{ CalculateFiveGausChargeDeltaTerm(distance, 1.0) };
-    potential_p += potential_delta;
-    potential_n -= potential_delta;
-    if (charge >= 0.0)
+    const auto potential_0{ CalculateFiveGausChargeIntrinsicTerm(element, distance, 0) };
+    const bool nonnegative{ charge >= 0.0 };
+    const auto ion{ CalculateFiveGausChargeIntrinsicTerm(element, distance, nonnegative ? 1 : -1) };
+    const auto delta{ CalculateFiveGausChargeDeltaTerm(distance) };
+    if (nonnegative)
     {
-        return potential_0 + charge * (potential_p - potential_0);
+        return potential_0 + charge * ((ion + delta) - potential_0);
     }
-    else
-    {
-        return potential_0 + charge * (potential_0 - potential_n);
-    }
+    return potential_0 + charge * (potential_0 - (ion - delta));
 }
 
 double ElectricPotential::CalculateFiveGausChargeIntrinsicTerm(
@@ -347,12 +342,12 @@ double ElectricPotential::CalculateFiveGausChargeIntrinsicTerm(
     return potential_total;
 }
 
-double ElectricPotential::CalculateFiveGausChargeDeltaTerm(double distance, double charge) const
+double ElectricPotential::CalculateFiveGausChargeDeltaTerm(double distance) const
 {
     auto blurring_width{ m_blurring_width };
-    if (blurring_width == 0.00) return F_1 * charge/distance;
+    if (blurring_width == 0.00) return F_1 / distance;
     if (blurring_width <= kMinimumChargeWidth) blurring_width = kMinimumChargeWidth;
     if (distance > kFiveChargeCutoff) return 0.0;
-    if (distance < kNearZeroDistance) return F_1 * charge * std::sqrt(2.0/M_PI) / blurring_width;
-    return F_1 * charge/distance * std::erf(distance/blurring_width/std::sqrt(2.0));
+    if (distance < kNearZeroDistance) return F_1 * std::sqrt(2.0/M_PI) / blurring_width;
+    return F_1 / distance * std::erf(distance/blurring_width/std::sqrt(2.0));
 }

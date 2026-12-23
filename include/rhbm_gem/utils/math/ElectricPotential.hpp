@@ -62,6 +62,6 @@ private:
     double CalculateSingleGausUserModel(double distance, double amplitude, double width) const;
     double CalculateFiveGausChargeModel(Element element, double distance, double charge) const;
     double CalculateFiveGausChargeIntrinsicTerm(Element element, double distance, int delta_z) const;
-    double CalculateFiveGausChargeDeltaTerm(double distance, double charge) const;
+    double CalculateFiveGausChargeDeltaTerm(double distance) const;
 
 };
