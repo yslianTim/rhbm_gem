@@ -25,7 +25,8 @@ The solver uses neither this width nor per-atom simulation truth.
    and fits Post-Joint Local MDPDE for Output Targets.
 5. **GroupingStage** uses eligible Post-Joint Local results for group alpha
    training, group MDPDE, and WEB posterior inference.
-6. Publish RHBM and its parent snapshot to a separate database.
+6. Publish annotations and derived RHBM results in a separate database.
+   Read them with the [matching Joint run](architecture/dataobject-io-architecture.md#paired-read).
 
 After step 3, [qscore](commands/qscore.md) can independently compute Standard
 and Joint-Peeled QScores from the certified snapshot and original map.

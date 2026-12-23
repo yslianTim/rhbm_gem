@@ -97,8 +97,8 @@ std::vector<AtomObject *> CollectAtomsWithLocalPotentialEntries(ModelObject & mo
 Typical command flow:
 
 1. for file-backed input, use `ReadJointGeometry(...)` for Joint, `ReadModel(...)` for annotated models and `ReadMap(...)` for maps
-2. open input databases with `DataRepository::Access::ReadOnly`, check `RecordKind(key)` for required capabilities and call `LoadModel(key)`
-3. use `SaveModel` for general models, `SaveJoint` for geometry and solver evidence, and `SaveRhbm` for derived results in a separate output database
+2. open input databases with `DataRepository::Access::ReadOnly`, check `RecordKind(key)` for required capabilities and call `LoadModel(key, joint_path)` for v30 or `LoadModel(key)` for earlier formats
+3. use `SaveModel` for general models, `SaveJoint` for geometry and solver evidence, and `SaveRhbm` for derived results in a separate `Access::RhbmOutput` database
 4. keep loaded `shared_ptr` objects in typed command-owned members
 5. wrap failures with command-specific context near the orchestration boundary
 6. keep `ExecutePreparedRequest()` and local workflow helpers focused on typed orchestration
@@ -106,7 +106,8 @@ Typical command flow:
 Repository-backed command request structs default `database_path` through `GetDefaultDatabasePath()` in `/include/rhbm_gem/core/CommandTypes.hpp`, so command changes should preserve that behavior unless the command contract is intentionally changing.
 
 The [persistence contract](architecture/dataobject-io-architecture.md#persistence-contract)
-uses SQLite v29, Joint JSON v29, Stage JSON v13 and RHBM v1. For a verified
+uses SQLite v29 for Joint JSON v29 and Stage JSON v13. Paired RHBM uses
+SQLite v30, derived Stage JSON v1 and RHBM run v2. For a verified
 v28 endpoint, call `rhbm_gem::core::ImportLegacyJoint(v28_path, key, new_path,
 optional_model, optional_map)` to publish a new Joint file. Keep the archive
 read-only and compute the digest of the new file for any training manifest.
@@ -123,7 +124,7 @@ Add or update tests for:
 - database round-trip for model structure, selection, and analysis
 - renamed persisted key semantics
 - missing database key behavior
-- empty-database bootstrap to v29, read-only v28 access, verified import and unchanged rejection of unsupported schemas
+- empty-database bootstrap to v29 and v30, standalone v29 reads, read-only v28 access, verified import and unchanged rejection of unsupported schemas
 - exact component points, Initial samples, Original row identities, source ordinals and record-specific payloads
 - unchanged Joint digest after RHBM, separate run identities and rollback of a failed publication
 - command-cache type mismatch behavior when command-local routing changes

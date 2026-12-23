@@ -4,8 +4,9 @@
 
 This historical comparison predates the [standalone QScore command](commands/qscore.md).
 Its RHBM timings and file sizes include map verification and scoring.
-See [standalone QScore verification](#standalone-qscore-verification) for the
-current workflow and the costs of running either or both downstream commands.
+See [standalone QScore verification](#standalone-qscore-verification) for
+the command split and [paired RHBM verification](#paired-rhbm-verification)
+for the current storage format.
 
 The reference was a separate checkout of `f4481daf` with a test hook immediately
 after `CaptureJointAnalysisResult`. The split build retained the sensitivity
@@ -193,3 +194,65 @@ Call tracing on 9KAY and the simulated case recorded zero map hashes, map
 loads, normalization calls, simulation manifest reads and score computations
 during RHBM. QScore normalized the experimental map once and skipped
 normalization for the simulated map.
+
+## Paired RHBM verification
+
+The reference was `c0e02d35`, which stored the Joint document, observations
+and upstream Stage data in each v29 RHBM database. The v30 comparison reused
+the five v29 Joint files from the standalone QScore checks above. It used
+one worker on Apple arm64 in Release mode. Only the comparison binaries fixed
+the group training seed to 314159. Each output contained one successful run.
+
+| Case | Joint (MiB) | v29 RHBM (MiB) | v30 RHBM (MiB) |
+| --- | ---: | ---: | ---: |
+| 9KAY | 45.70 | 112.35 | 35.25 |
+| 7UUR | 121.44 | 177.95 | 33.14 |
+| 8DQV | 144.39 | 354.12 | 121.05 |
+| 9EVX | 96.85 | 212.46 | 67.68 |
+| Simulated | 1.42 | 2.49 | 0.67 |
+| **Total** | **409.79** | **859.37** | **257.79** |
+
+The measured RHBM files used 70.0% less space. Keeping both databases
+reduced total storage from 1,269.16 to 667.58 MiB (47.4%). The matching Joint
+version must remain available for each published key. All five Joint file
+SHA-256 values remained unchanged.
+
+The [comparison script](../../tests/integration/compare_joint_split.py)
+checked the exact Joint JSON and Original observation bytes, including rows
+outside Fitting. It restored each Output by serial and recovered the grid
+index, value and coordinates for all 2,082,525 Peeling samples. All upstream
+samples, certified points, reconstruction, Local fits, 692 groups and
+posteriors matched at binary64 precision, excluding timings and new run IDs.
+An independent C++ readback serialized the complete Stage of each loaded
+model using the v13 writer. The old and new readbacks matched byte for byte
+in all five cases. The annotation tables matched as well.
+
+For 9KAY, the Joint JSON and atom CSV exports, Local and group Gaussian
+CSVs, outlier CSV and CMM file and v14 prediction CSV were byte-identical
+to their references. The integration tests also cover archive reads, external
+QScores, missing and replaced parents, added keys, multiple source files,
+unavailable donors and rollback after an interrupted publication.
+
+### 9KAY persistence and readback
+
+The medians below come from three interleaved single-worker trials per
+version, each with a fresh output path and the same Joint input. Production
+commands used the normal group sampling policy. The filesystem cache was
+warm. For each trial a fresh C++ process opened the repository and timed
+two consecutive `LoadModel` calls, releasing the first model before the next
+call. Both v30 calls include opening and verifying the Joint parent. Peak
+resident sizes are process measurements from `wait4`.
+
+| Measurement | v29 | v30 |
+| --- | ---: | ---: |
+| `potential_rhbm` wall time (s) | 6.435 | 5.314 |
+| Publication and readback within that command (s) | 2.616 | 1.527 |
+| `potential_rhbm` peak RSS (MiB) | 1,327.30 | 707.98 |
+| First load in a fresh process (s) | 1.010 | 0.873 |
+| Repeat load (s) | 0.988 | 0.846 |
+| Load process peak RSS (MiB) | 609.55 | 358.86 |
+| `result_dump --printer gaus` wall time (s) | 1.044 | 0.874 |
+| Export peak RSS (MiB) | 599.03 | 326.23 |
+
+These timings describe one local input. Storage latency and the cost of
+opening the second file can change the result on other systems.

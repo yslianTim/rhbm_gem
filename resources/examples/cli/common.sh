@@ -222,7 +222,7 @@ rhbm_gem_run_examples() {
         for key in "${qualified[@]}"; do
             "$executable" qscore -d "$joint" -k "$key" --output-database "$scores"
             "$executable" potential_rhbm -d "$joint" -k "$key" --output-database "$rhbm"
-            "$executable" result_dump -d "$rhbm" -k "$key" -o "$work_dir" --printer gaus
+            "$executable" result_dump -d "$rhbm" --joint-database "$joint" -k "$key" -o "$work_dir" --printer gaus
         done
     fi
     return "$result"

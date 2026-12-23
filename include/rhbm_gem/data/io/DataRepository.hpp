@@ -14,10 +14,10 @@ class DataRepository
 {
     std::unique_ptr<SQLiteWrapper> m_database;
     mutable std::mutex m_db_mutex;
-    bool m_legacy{};
+    int m_schema{};
 
 public:
-    enum class Access { ReadWrite, ReadOnly };
+    enum class Access { ReadWrite, ReadOnly, RhbmOutput };
     enum class Kind { Model, Joint, Rhbm, Legacy };
 
     explicit DataRepository(const std::filesystem::path & database_path);
@@ -28,6 +28,8 @@ public:
 
     Kind RecordKind(const std::string & key_tag) const;
     std::unique_ptr<ModelObject> LoadModel(const std::string & key_tag) const;
+    std::unique_ptr<ModelObject> LoadModel(const std::string & key_tag,
+        const std::filesystem::path & joint_database) const;
     void SaveModel(const ModelObject & model_object, const std::string & key_tag) const;
     void SaveJoint(const ModelObject & model, const std::string & key_tag) const;
     void SaveRhbm(const ModelObject & model, const std::string & key_tag,

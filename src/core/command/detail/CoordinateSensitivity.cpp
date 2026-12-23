@@ -232,6 +232,7 @@ void RunCoordinateSensitivity(const ElementPredictionRequest & request, const Cl
     const auto & source = request.model_file_path;
     const auto & work = publication.Folder();
     const auto database_time = fs::last_write_time(request.database_path);
+    const auto joint_time = request.joint_database.empty() ? fs::file_time_type{} : fs::last_write_time(request.joint_database);
     const auto ids_sha = request.atom_ids_path.empty() ? std::string{} : FileSha256(request.atom_ids_path);
     const auto verify_sources = [&] {
         if (FileSha256(source) != saved.model_sha256)
@@ -375,7 +376,8 @@ void RunCoordinateSensitivity(const ElementPredictionRequest & request, const Cl
     const auto artifact = request.element_model_file.empty() ? FittedClassificationModel::BundledPath() : request.element_model_file;
     if (FileSha256(artifact) != classifier.Model().ArtifactSha256() ||
         (!ids_sha.empty() && FileSha256(request.atom_ids_path) != ids_sha) ||
-        fs::last_write_time(request.database_path) != database_time)
+        fs::last_write_time(request.database_path) != database_time ||
+        (!request.joint_database.empty() && fs::last_write_time(request.joint_database) != joint_time))
         throw std::runtime_error("Classifier, target list or database changed during coordinate sensitivity.");
     WriteJson(publication.Staged(PredictionFile::SensitivityMetadata), metadata);
 }

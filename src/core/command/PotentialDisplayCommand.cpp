@@ -1,5 +1,6 @@
 #include "detail/CommandRunner.hpp"
 #include "detail/JointAnnotations.hpp"
+#include "detail/JointDatabase.hpp"
 #include "data/io/QScoreStorage.hpp"
 #include <rhbm_gem/data/io/DataRepository.hpp>
 #include <rhbm_gem/data/object/AtomLocalPotentialView.hpp>
@@ -43,7 +44,7 @@ std::optional<PotentialDisplayInputs> LoadPotentialDisplayInputs(
             !request.pick_residue.empty() || !request.veto_residue.empty() ||
             !request.pick_element.empty() || !request.veto_element.empty();
         const auto load = [&](const std::string & key) {
-            auto model = repository.LoadModel(key);
+            auto model = repository.LoadModel(key, command_internal::JointDatabaseFor(request, key));
             if (request.painter_choice != PainterType::ATOM && request.painter_choice != PainterType::SIGNAL)
             {
                 if (!model->GetAnalysisView().HasGroupedAnalysisData())
@@ -177,6 +178,7 @@ void NormalizeAndValidateRequest(
     PotentialDisplayRequest & request)
 {
     runner.RequireEnum(request, &PotentialDisplayRequest::painter_choice);
+    command_internal::ValidateJointDatabases(runner, request);
     runner.RequireOptionalExistingPath(request, &PotentialDisplayRequest::qscore_database);
     if (!request.qscore_database.empty() && request.painter_choice != PainterType::SIGNAL)
         runner.AddFieldValidationError(&PotentialDisplayRequest::qscore_database,

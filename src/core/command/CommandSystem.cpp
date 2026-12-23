@@ -79,6 +79,9 @@ void BindPathCliField(
             {
                 if constexpr (std::is_same_v<Request, QScoreRequest> || std::is_same_v<Request, PotentialDisplayRequest>)
                     if (value.empty()) throw CLI::ValidationError(field.cli_flags, "Expected a nonempty file path.");
+                if constexpr (std::is_same_v<Request, ResultDumpRequest> || std::is_same_v<Request, ElementPredictionRequest>)
+                    if (value.empty() && field.member == &Request::joint_database)
+                        throw CLI::ValidationError(field.cli_flags, "Expected a nonempty file path.");
                 if constexpr (std::is_same_v<Request, ElementPredictionRequest>)
                     if (value.empty() && (field.member == &ElementPredictionRequest::element_model_file ||
                         field.member == &ElementPredictionRequest::model_file_path || field.member == &ElementPredictionRequest::map_file_path))
@@ -308,6 +311,25 @@ void BindCliField(
         std::unordered_map<std::string, std::vector<std::string>>>)
     {
         BindReferenceGroupCliField(command, request, field);
+    }
+    else if constexpr (std::is_same_v<FieldType, std::unordered_map<std::string, std::filesystem::path>>)
+    {
+        command.add_option_function<std::vector<std::string>>(
+            field.cli_flags,
+            [request, field](const std::vector<std::string> & values)
+            {
+                auto & paths{ request->*(field.member) };
+                for (const auto & value : values)
+                {
+                    const auto split = value.find('=');
+                    if (split == std::string::npos || split == 0 || split + 1 == value.size())
+                        throw CLI::ValidationError(field.cli_flags, "Expected KEY=PATH.");
+                    const auto key = value.substr(0, split);
+                    if (!paths.emplace(key, value.substr(split + 1)).second)
+                        throw CLI::ValidationError(field.cli_flags, "Duplicate Joint database for key '" + key + "'.");
+                }
+            },
+            field.help)->multi_option_policy(CLI::MultiOptionPolicy::TakeAll);
     }
     else if constexpr (VectorTraits<FieldType>::kIsVector)
     {

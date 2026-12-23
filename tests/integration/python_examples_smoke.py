@@ -118,6 +118,7 @@ def assert_end_to_end_smoke() -> None:
         assert (data_dir / "joint.sqlite").is_file(), output
         assert (data_dir / "qscore.sqlite").is_file(), output
         assert (data_dir / "rhbm.sqlite").is_file(), output
+        assert list(workdir.glob("group_gaus_list_*.csv")), output
         for key_tag in ("6z6u", "6drv", "9gxm"):
             assert (workdir / f"joint_result_{key_tag}.json").is_file(), output
 

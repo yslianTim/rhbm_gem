@@ -122,7 +122,7 @@ struct SQLiteColumnReader<std::string>
         {
             return {};
         }
-        return std::string(reinterpret_cast<const char*>(text));
+        return std::string(reinterpret_cast<const char*>(text), static_cast<std::size_t>(sqlite3_column_bytes(stmt,index)));
     }
 };
 

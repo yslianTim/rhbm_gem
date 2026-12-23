@@ -18,6 +18,8 @@ def main(executable):
         # Keep one non-hydrogen target with an unknown original label.
         model.write_text(model.read_text().replace("ATOM 1 C CA", "ATOM 1 X CA"))
         run(executable, "potential_joint", "-a", model, "-m", density, "-d", database, "-k", "query", "-v", 0)
+        rhbm = root / "derived.sqlite"
+        run(executable, "potential_rhbm", "-d", database, "-k", "query", "--output-database", rhbm)
         model = model.rename(root / "moved.mmcif")
         density = density.rename(root / "moved.map")
         ids = root / "ids.txt"
@@ -35,8 +37,11 @@ def main(executable):
                                                 "-m", density, success=False)
         assert not list(result.iterdir())
 
-        inputs = {p: digest(p) for p in (model, density, ids, database)}
-        log = run(*sensitivity, "--evaluate-labels", "-j", 2)
+        paired = [executable, "element_prediction", "-d", rhbm, "--joint-database", database,
+                  "-k", "query", "-o", result, "--atom-ids", ids, "--coordinate-sensitivity", "-a", model]
+        assert "Supply --map" in run(*paired, success=False)
+        inputs = {p: digest(p) for p in (model, density, ids, database, rhbm)}
+        log = run(*paired, "-m", density, "--evaluate-labels", "-j", 2)
         assert log.count("Element Prediction Performance") == 1
         prefix = "query_element_prediction"
         meta = json.loads((result / f"{prefix}_sensitivity_metadata.json").read_text())

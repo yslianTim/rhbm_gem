@@ -251,8 +251,10 @@ postprocessing contexts borrow their immutable inputs.
 [DataObject I/O](architecture/dataobject-io-architecture.md) owns version
 acceptance and the database lifecycle. SQLite v29 stores Joint Result JSON schema 29 and Stage
 Result JSON version 13. Joint-only records carry a root run ID, an ordered
-geometry and selection, and one normalized value per Original row. RHBM v1
-stores a separate reconstruction and a verbatim copy of the Joint document.
+geometry and selection, and one normalized value per Original row. SQLite v30
+stores RHBM run v2, reconstruction and derived Stage JSON v1. It references
+the parent Joint key, run and payload digest. Standalone v29 RHBM files
+retain their embedded Joint documents and Original observations.
 The Joint source stays read-only. Joint JSON requires
 `fixed-output-domain-buffer-expansion-v1`, the current point validation
 contract, and `strict-v2` or `practical-v2` convergence criteria. Its state
@@ -291,12 +293,15 @@ threshold and checks each saved endpoint and candidate against that bound.
 }
 ```
 
-Stage JSON stores InitialStage estimates in `initial`, native OLS/MDPDE
+Joint Stage JSON stores InitialStage estimates in `initial`, native OLS/MDPDE
 diagnostics in `initial_native`, and samples and coordinates in `raw` and
 `geometry`. The `joint` record stores JointStage points, convergence and
 source identity. The optional source flag is `fixed_from_initial_stage`.
 The readers require the current versions and field names.
-`peeling` stores the paired observations and neighbor count under `original-grid-v3`.
+RHBM `peeling` stores the neighbor count and ordered `original-grid-v3`
+samples. Derived v1 keeps `original_row`, `squared_distance`, `response` and
+`reason`. The [paired read](architecture/dataobject-io-architecture.md#paired-read)
+restores the grid identity, original response and position from Joint.
 `post_joint_local` stores charge-corrected fit evidence, and `posterior` stores
 Group member inference. Grid peeling requires
 its snapshot. Available responses require usable contributor reconstruction.

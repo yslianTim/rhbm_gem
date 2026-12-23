@@ -569,6 +569,48 @@ TEST(CommandScenariosTest, PotentialDisplayAllowsWellFormedReferenceGroupsPastPr
     EXPECT_FALSE(HasDiagnosticForOption(result.issues, "--ref-group"));
 }
 
+TEST(CommandScenariosTest, JointDatabaseAssignmentsCoverDisplayReferencesAndRejectUnusedKeys)
+{
+    command_test::ScopedTempDir dir{ "display_joint_parent_keys" };
+    const auto path = dir.path() / "joint source=one.sqlite";
+    command_test::SeedSavedModel(path, command_test::TestDataPath("test_model.cif"), "model", "MODEL");
+    PotentialDisplayRequest request{};
+    request.database_path = path;
+    request.output_dir = dir.path();
+    request.model_key_tag_list = { "model" };
+    request.reference_model_groups = { { "group", { "ref", "model" } } };
+    request.joint_databases = { { "model", path } };
+    const auto rejected = [&] {
+        return HasDiagnosticForOption(RunCommand(request).issues, "--joint-database-for");
+    };
+    EXPECT_TRUE(rejected());
+    request.joint_databases["ref"] = path;
+    EXPECT_FALSE(rejected());
+    request.joint_databases["extra"] = path;
+    EXPECT_TRUE(rejected());
+    request.joint_databases.erase("extra");
+    request.joint_database = path;
+    EXPECT_TRUE(rejected());
+    request.joint_database.clear();
+    request.joint_databases["ref"].clear();
+    EXPECT_TRUE(rejected());
+}
+
+TEST(CommandScenariosTest, ResultDumpCliRejectsMalformedAndDuplicateJointDatabaseAssignments)
+{
+    for (const auto * assignment : { "model", "=path", "model=", "model=another.sqlite" })
+    {
+        testing::internal::CaptureStderr();
+        const int result = RunCli({ "RHBM-GEM", "result_dump", "-k", "model",
+            "--joint-database-for", "model=source one=1.sqlite", "--joint-database-for", assignment });
+        const auto diagnostic = testing::internal::GetCapturedStderr();
+        EXPECT_NE(result, 0);
+        EXPECT_NE(diagnostic.find("--joint-database-for"), std::string::npos) << diagnostic;
+        EXPECT_NE(diagnostic.find(std::string_view(assignment) == "model=another.sqlite" ?
+            "Duplicate Joint database" : "Expected KEY=PATH"), std::string::npos) << diagnostic;
+    }
+}
+
 TEST(CommandScenariosTest, PotentialDisplayGausDoesNotRequireMapAtPrepare)
 {
     PotentialDisplayRequest request{};

@@ -135,7 +135,9 @@ public:
     SQLiteWrapper(const SQLiteWrapper &) = delete;
     SQLiteWrapper & operator=(const SQLiteWrapper &) = delete;
 
-    bool IsNull(int index) const { return sqlite3_column_type(m_statement_ptr,index)==SQLITE_NULL; }
+    int ColumnCount() const { return sqlite3_column_count(m_statement_ptr); }
+    int ColumnType(int index) const { return sqlite3_column_type(m_statement_ptr,index); }
+    bool IsNull(int index) const { return ColumnType(index)==SQLITE_NULL; }
     std::filesystem::path Filename() const { return sqlite3_db_filename(m_database_ptr,"main"); }
 
     static int StepDone() { return SQLITE_DONE; }

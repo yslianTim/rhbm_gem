@@ -23,15 +23,16 @@ selection. Consumers verify the original annotated file before using labels.
 
 ## Persistence contract
 
-| Layer | Current version | Read-only archive |
-| --- | --- | --- |
-| SQLite | 29 | 28 |
-| Stage Result JSON | 13 | 12 |
-| Joint Result JSON | 29 | 28 |
-| RHBM run | 1 | Embedded reconstruction |
+| SQLite | Purpose | Stage JSON | Joint JSON | RHBM run |
+| --- | --- | --- | --- | --- |
+| 30 | Paired RHBM | Derived v1 | Read from Joint v29 | 2 |
+| 29 | Model, Joint, earlier standalone RHBM | 13 | 29 | 1 for existing RHBM |
+| 28 | Read-only archive | 12 | 28 | Embedded reconstruction |
 
 An empty database with `PRAGMA user_version=0` and no user schema objects
-initializes as v29. Opening a database checks the table set, ordered columns,
+initializes as v29 by default. `DataRepository::Access::RhbmOutput` creates
+v30 or opens an existing v30 output. Older databases stay in their original
+formats. Opening a database checks the table set, ordered columns,
 primary keys, selection flags and child references. Extra schema objects and
 unsupported versions fail validation. The solver contract is versioned
 separately from the storage formats.
@@ -42,11 +43,12 @@ separately from the storage formats.
 | --- | --- | --- |
 | `model` | `SaveModel` | General annotated model, selections, Stage data and optional in-memory analysis |
 | `joint` | `SaveJoint` | Geometry, Original observations, Initial evidence, Joint result and atom views |
-| `rhbm` | `SaveRhbm` | Annotated structure, copy of the parent Joint document, Original observations, run-specific reconstruction, Peeling, Local and group results |
+| `rhbm` | `SaveRhbm` | Annotated structure, parent identity, run-specific reconstruction, compact Peeling, Local and group results |
 
-All kinds use `LoadModel(key)`. Query `RecordKind(key)` before requesting data
-specific to one kind. A general model with an analysis attachment does not
-qualify as an independent Joint source. `SaveModel` rejects published Joint
+Use `LoadModel(key, joint_path)` for v30 and `LoadModel(key)` for earlier
+formats. Query `RecordKind(key)` before requesting data specific to one kind.
+A general model with an analysis attachment does not qualify as an independent
+Joint source. `SaveModel` rejects published Joint
 and RHBM snapshots, even under a new key. A save can replace only a key of
 the same kind.
 
@@ -75,8 +77,9 @@ ranges, row identity and payload SHA-256.
 
 `model_stage_result` stores all interpolated Initial samples in `raw`, including
 unselected samples. Each record preserves `y`, `distance`, `selected` and
-`position`. RHBM Peeling records separately retain the voxel value as
-`raw_response` and the derived peeled value as `response`.
+`position`. Interpolation can sample outside the Original grid union.
+The Joint key's `model_object.payload_sha256` covers the Original observations,
+Joint and Stage documents, and resolution.
 
 ## RHBM publication
 
@@ -88,17 +91,48 @@ from the saved Original grid. Write into a different database, using the same ke
 DataRepository parent(source_path, DataRepository::Access::ReadOnly);
 auto joint = parent.LoadModel(key);
 // After source validation and RHBM processing on an annotated copy
-DataRepository output(output_path);
+DataRepository output(output_path, DataRepository::Access::RhbmOutput);
 output.SaveRhbm(annotated_result, key, rhbm_run_id, source_sha256, source_path);
 ```
 
-`source_sha256` identifies the complete parent database. The writer verifies
-it and copies the parent Joint JSON verbatim. `model_rhbm_run` links a unique
-`rhbm_run_id` to the key, `parent_joint_run_id`, source digest, contract version,
-status, reason and reconstruction JSON. `model_object.rhbm_run_id` identifies
-the published attempt. A reconstruction failure records an `unavailable`
-attempt and preserves a prior successful publication. Query the run ID from
-the current invocation to distinguish that failure from a previous success.
+SQLite v30 omits `model_joint_geometry`, `model_joint_result` and
+`model_joint_observation`. Its `model_stage_result` uses a derived v1 document
+with groups and Output records keyed by atom serial. Each atom has `id`,
+`peeling`, `post_joint_local` and `posterior`. Each Peeling sample stores
+`original_row`, `squared_distance`, `response` and `reason`. The response and
+failure reason belong to that specific Output. The original squared distance
+preserves the support calculation's rounding, which can differ from a
+distance computed from the published coordinates.
+
+`model_rhbm_run` links each `rhbm_run_id` to the key, `parent_joint_run_id`,
+`parent_payload_sha256`, `source_sha256`, version, status, reason and
+reconstruction JSON. The writer verifies the full source file digest
+`source_sha256` at publication. The per-key parent digest pins the exact
+Joint payload. `model_object.rhbm_run_id` identifies the published attempt.
+Its RHBM payload digest protects the link, annotations and derived results.
+An `unavailable` attempt records its own parent and diagnostics while
+preserving any previous success and the parent of that success.
+
+### Paired read
+
+```cpp
+DataRepository results(output_path, DataRepository::Access::ReadOnly);
+auto combined = results.LoadModel(key, source_path);
+```
+
+The reader opens the supplied parent read-only. It checks the Joint key,
+qualification, run and verified payload digest. The recorded whole-file digest
+is provenance, so adding another key or moving the file leaves the pair usable.
+Replacing the same key breaks the link. Archive the matching Joint version
+before rerunning it. For training, a manifest's `snapshot_sha256` still
+applies to the full file referenced by `database`.
+
+The loader checks atomic serials, order, positions, selection and hydrogen
+mask against Joint. It restores the Initial and Joint entries by serial and
+attaches the RHBM reconstruction. For each Peeling row it recovers `grid`
+from `row_ids`, `raw_response` from the Original observations and `position`
+from grid geometry. It validates the combined model without reopening the map
+or model file or rerunning a fit.
 
 Joint and RHBM writes validate the saved record by reading it back inside the
 transaction. A failed write or readback rolls back the publication. On load,
@@ -109,7 +143,7 @@ stored annotations.
 ## QScore publication
 
 New RHBM files store SQL NULL for `standard_qscore`, `standard_average_qscore`,
-`reference_height` and `reference_offset`, and JSON null for `post_joint_qscore`.
+`reference_height` and `reference_offset`. Derived v1 omits `post_joint_qscore`.
 Earlier RHBM files with embedded scores remain readable. The independent
 [QScore database](../commands/qscore.md#database-contract) uses its own
 schema and stores no duplicate geometry, Joint document or grid. To combine

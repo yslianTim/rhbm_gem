@@ -100,6 +100,7 @@ CommandResult ExecuteElementPredictionCommand(const ElementPredictionRequest & r
     CommandRunner<ElementPredictionRequest> runner;
     return runner.Run(request, [](auto & run, auto & options) {
         run.RequireExistingPath(options, &ElementPredictionRequest::database_path);
+        run.RequireOptionalExistingPath(options, &ElementPredictionRequest::joint_database);
         run.RequireNonEmptyList(options, &ElementPredictionRequest::model_key_tag);
         run.RequireOptionalExistingPath(options, &ElementPredictionRequest::atom_ids_path);
         run.RequireOptionalExistingPath(options, &ElementPredictionRequest::element_model_file);
@@ -117,7 +118,7 @@ CommandResult ExecuteElementPredictionCommand(const ElementPredictionRequest & r
             if (!fs::is_regular_file(options.database_path))
                 throw std::invalid_argument("Analysis database must be a regular file.");
             const DataRepository repository(options.database_path, DataRepository::Access::ReadOnly);
-            auto model = repository.LoadModel(options.model_key_tag);
+            auto model = repository.LoadModel(options.model_key_tag, options.joint_database);
             if (model->GetKeyTag() != options.model_key_tag)
                 throw std::invalid_argument("Saved Model key does not match the requested identity.");
             if (options.coordinate_sensitivity) ResolveSensitivityInputs(options, *model);
@@ -133,7 +134,7 @@ CommandResult ExecuteElementPredictionCommand(const ElementPredictionRequest & r
             }
             else if (!options.coordinate_sensitivity && !options.model_file_path.empty())
                 throw std::invalid_argument("--model relocation requires a Joint-only snapshot.");
-            ClassificationPublication publication(options, {options.database_path, options.atom_ids_path,
+            ClassificationPublication publication(options, {options.database_path, options.joint_database, options.atom_ids_path,
                 options.element_model_file.empty() ? FittedClassificationModel::BundledPath() : options.element_model_file,
                 options.model_file_path, options.map_file_path});
             const auto serials = ReadTargetSerials(options.atom_ids_path);

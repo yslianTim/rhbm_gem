@@ -99,6 +99,7 @@ int main()
     DataRepository repository("consumer-analysis.sqlite");
     repository.SaveModel(model, "consumer");
     const auto loaded = repository.LoadModel("consumer");
+    if (!repository.LoadModel("consumer", prediction.joint_database)) return 11;
     const auto & loaded_result = loaded->GetAnalysisView().GetJointResult();
     const auto & loaded_source =
         AtomLocalPotentialView::For(*loaded->FindAtomPtr(1)).GetJointStageEstimate().source;

@@ -58,7 +58,7 @@ CommandOutcome RunRhbm(const PotentialRhbmRequest & request)
     }
 
     const auto run = boost::uuids::to_string(boost::uuids::random_generator()());
-    DataRepository destination(request.output_database);
+    DataRepository destination(request.output_database, DataRepository::Access::RhbmOutput);
     destination.SaveRhbm(*model, key, run, digest, request.database_path);
     Logger::Log(LogLevel::Info, "Saved RHBM run " + run + " for Joint parent " + joint.joint_run_id);
     return HasUnavailableJointContributorReconstruction(joint) ?

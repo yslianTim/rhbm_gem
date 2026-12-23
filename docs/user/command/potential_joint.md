@@ -13,6 +13,10 @@ original map for Standard and Joint-Peeled QScores. Prediction without labels
 can run from the Joint database alone. If annotations are unavailable,
 chain, sequence and atom name fields remain empty.
 
+Keep the Joint database for as long as you need the RHBM results. Replacing
+a key creates a new run, even with identical inputs. Save a copy first or
+choose a different key. Adding unrelated keys preserves existing pairings.
+
 Supply a PDB or mmCIF model and a map in the same coordinate frame.
 Omit `--select-chain` to include every non-hydrogen atom or use a
 case-sensitive comma-separated list such as `A,B`. Other chains remain

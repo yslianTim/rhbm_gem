@@ -53,8 +53,10 @@ validates its readback before commit. A failure preserves the previous key.
 
 The full source file digest `source_sha256` records provenance.
 `parent_sha256` covers the little-endian binary64 Original observations
-in row order followed by the verbatim Joint JSON. Both Joint and RHBM
-preserve these bytes. The signal painter verifies the key, parent run,
+in row order followed by the verbatim Joint JSON. With RHBM v30 the
+[paired reader](../architecture/dataobject-io-architecture.md#paired-read)
+gets these bytes from the verified Joint source. This QScore digest is
+distinct from RHBM's parent digest, which also protects Initial samples. The signal painter verifies the key, parent run,
 snapshot digest, map digest, Output coverage, reconstruction and payload
 before combining results in memory. A failed explicit match stops display.
 

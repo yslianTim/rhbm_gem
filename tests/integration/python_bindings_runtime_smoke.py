@@ -3,7 +3,9 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import shutil
 import sqlite3
+import struct
 import tempfile
 from pathlib import Path
 
@@ -106,6 +108,8 @@ def assert_request_objects_are_usable() -> None:
         )
 
     prediction = m.ElementPredictionRequest()
+    prediction.joint_database = "parent.sqlite"
+    assert Path(prediction.joint_database).name == "parent.sqlite"
     assert not hasattr(prediction, "assume_cnos")
     assert prediction.evaluate_labels is False
     assert prediction.coordinate_sensitivity is False
@@ -179,6 +183,11 @@ def assert_request_objects_are_usable() -> None:
     assert not hasattr(m.PotentialRhbmRequest(), "map_file_path")
     assert not hasattr(m.QScoreRequest(), "model_file_path")
     display = m.PotentialDisplayRequest()
+    for request in (display, m.ResultDumpRequest()):
+        request.joint_database = "parent.sqlite"
+        assert Path(request.joint_database).name == "parent.sqlite"
+        request.joint_databases = {"a": "a.sqlite", "b": Path("b.sqlite")}
+        assert request.joint_databases == {"a": Path("a.sqlite"), "b": Path("b.sqlite")}
     display.qscore_database = "qscore.sqlite"
     assert Path(display.qscore_database).name == "qscore.sqlite"
     assert not hasattr(display, "map_file_path")
@@ -212,26 +221,45 @@ def assert_command_result_runtime_behavior() -> None:
     assert has_issue(report, "-k,--save-key")
 
 
-def assert_legacy_import(archive: Path, key: str) -> None:
+def assert_legacy_import(source: Path, downstream: Path, key: str) -> None:
     # Recreate v28's combined document from this small full-workflow fixture.
-    with sqlite3.connect(archive) as db:
+    archive = shutil.copyfile(downstream, source.with_name("legacy.sqlite"))
+    with sqlite3.connect(source) as db:
         joint = json.loads(db.execute("SELECT result_json FROM model_joint_result").fetchone()[0])
+        stage = json.loads(db.execute("SELECT result_json FROM model_stage_result").fetchone()[0])
+        raw = b"".join(row[0] for row in db.execute(
+            "SELECT values_f64le FROM model_joint_observation ORDER BY first_row"))
+    with sqlite3.connect(archive) as db:
+        derived = json.loads(db.execute("SELECT result_json FROM model_stage_result").fetchone()[0])
+        stage.update(version=12, groups=derived["groups"])
+        atoms = {atom["id"]: atom for atom in stage["atoms"]}
+        geometry = joint["metadata"]
+        for atom in derived["atoms"]:
+            atoms[atom["id"]].update(atom)
+            for sample in atom["peeling"]["samples"]:
+                row = sample["original_row"]
+                grid = int(joint["row_ids"][row])
+                sample.update(grid=grid, raw_response=struct.unpack_from("<d", raw, row * 8)[0], position=[])
+                for size, spacing, origin in zip(geometry["grid_size"], geometry["grid_spacing"],
+                                                 geometry["origin"], strict=True):
+                    grid, index = divmod(grid, size)
+                    sample["position"].append(index * spacing + origin)
+        db.execute("UPDATE model_stage_result SET result_json=?", (json.dumps(stage),))
         parent = joint.pop("joint_run_id")
         joint["schema_version"] = 28
         for field in ("geometry_sha256", "selection_sha256", "support_sha256"):
             del joint["metadata"][field]
         joint["contributor_reconstruction"] = json.loads(
             db.execute("SELECT reconstruction_json FROM model_rhbm_run").fetchone()[0])
-        db.execute("UPDATE model_joint_result SET result_json=?", (json.dumps(joint),))
+        db.execute("CREATE TABLE model_joint_result (key_tag TEXT PRIMARY KEY, result_json TEXT NOT NULL, "
+                   "FOREIGN KEY(key_tag) REFERENCES model_object(key_tag) ON DELETE CASCADE)")
+        db.execute("INSERT INTO model_joint_result VALUES (?,?)", (key, json.dumps(joint)))
         db.executescript("""
-            UPDATE model_stage_result SET result_json=replace(result_json,'"version":13','"version":12');
             ALTER TABLE model_object DROP COLUMN record_kind;
             ALTER TABLE model_object DROP COLUMN rhbm_run_id;
             ALTER TABLE model_object DROP COLUMN payload_sha256;
             ALTER TABLE model_atom DROP COLUMN source_ordinal;
             ALTER TABLE model_atom DROP COLUMN residue;
-            DROP TABLE model_joint_geometry;
-            DROP TABLE model_joint_observation;
             DROP TABLE model_rhbm_run;
             PRAGMA user_version=28;
         """)
@@ -290,7 +318,7 @@ def assert_joint_workflow() -> None:
         assert not hasattr(rhbm, "selected_chain_ids")
         downstream = m.RunCommand(rhbm)
         assert downstream.succeeded and downstream.outcome == m.CommandOutcome.RHBM_COMPLETED
-        assert_legacy_import(Path(rhbm.output_database), analysis.saved_key_tag)
+        assert_legacy_import(Path(analysis.database_path), Path(rhbm.output_database), analysis.saved_key_tag)
         local_model.unlink()
         scores = m.QScoreRequest()
         scores.database_path = analysis.database_path
@@ -335,6 +363,13 @@ def assert_joint_workflow() -> None:
         calibration = next(item for item in saved["evidence"] if item["name"] == "global-width-calibration")
         assert calibration["status"] == "passed"
         assert "global-initial-stage-q50-k4" in calibration["reason"]
+        export.database_path = rhbm.output_database
+        assert not m.RunCommand(export).succeeded
+        export.joint_databases = {analysis.saved_key_tag: analysis.database_path}
+        assert m.RunCommand(export).succeeded
+        combined = json.loads((root / "joint_result_model.json").read_text())
+        assert combined["contributor_reconstruction"] is not None
+        assert combined | {"contributor_reconstruction": None} == saved
 
         prediction = m.ElementPredictionRequest()
         prediction.database_path = analysis.database_path
@@ -358,6 +393,11 @@ def assert_joint_workflow() -> None:
             "robust_shell_contrast_1_2a",
             "weighted_angular_cosine_dispersion",
         ]
+        prediction.database_path = rhbm.output_database
+        prediction.joint_database = analysis.database_path
+        prediction.output_dir = root / "paired"
+        prediction.evaluate_labels = True
+        assert m.RunCommand(prediction).succeeded
 
 
 def main() -> int:

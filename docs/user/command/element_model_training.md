@@ -19,6 +19,12 @@
 
 For a Joint database, the trainer reads the original annotated model from the recorded path. Supply the optional `model_file` field in a dataset to relocate the same bytes. The trainer verifies the source digest, geometry, hydrogen mask, atom order and Output selection. A [potential_rhbm](potential_rhbm.md) result or a complete read-only v28 archive supplies its own annotations.
 
+For an [RHBM v30 dataset](potential_rhbm.md#reading-rhbm-results), include the matching `joint_database`. Omit this field for direct Joint input and older standalone files. When supplied, `snapshot_sha256` must match the entire file named by `database`. The RHBM record separately verifies the parent key, run and payload.
+
+```json
+{"database": "rhbm.sqlite", "joint_database": "joint.sqlite", "model_key": "a", "source_id": "A"}
+```
+
 Paths are relative to the manifest. The optional `family` field records provenance only. Each `source_id` defaults to the model key. Optional `atom_ids` and `map_processing` specify the target selection and map provenance. Optional `snapshot_sha256`, `joint_run_id`, and `reference_count` fields verify the saved snapshot and eligible CNO population.
 
 Supply at least two distinct reconstructions, each with qualified C, N and O atoms. Source IDs, Joint run IDs and map fingerprints must be unique, even for disjoint target selections. Multiple reconstructions may belong to one family. To migrate, remove the legacy calibration weighting field and retrain using the manifest above. The loader accepts format 13 only. Retrain format 12 and older models from snapshots containing complete original 2 Å grids for all Output atoms. Each source uses the union of all non-hydrogen Output shells for both the median and median absolute deviation (MAD), including non-CNO atoms regardless of `atom_ids`.

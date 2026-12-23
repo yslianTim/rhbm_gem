@@ -5,7 +5,11 @@
 ```sh
 RHBM-GEM element_prediction -d joint.sqlite -k example \
     --evaluate-labels -o results -j 4
+RHBM-GEM element_prediction -d rhbm.sqlite --joint-database joint.sqlite -k example \
+    --evaluate-labels -o paired-results -j 4
 ```
+
+For [RHBM v30](potential_rhbm.md#reading-rhbm-results), supply the matching Joint database with `--joint-database` or `ElementPredictionRequest.joint_database` in C++ and Python. Omit this option for direct Joint input and older standalone files.
 
 The default target scope is all stored non-hydrogen Output atoms. Pass `--atom-ids FILE` to select targets by canonical atom serial, one per line. Geometry uses the full finite non-hydrogen model. Own-signal normalization uses the accepted Output and Buffer points from the Joint Component Estimator (JCE). Pass `--element-model-file FILE` to load a custom format 13 artifact. [Training command](element_model_training.md)
 

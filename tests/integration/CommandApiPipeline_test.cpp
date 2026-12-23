@@ -27,6 +27,7 @@
 #include "data/io/QScoreStorage.hpp"
 #include "core/command/detail/PotentialAnalysis.hpp"
 #include "core/painter/detail/PotentialPlotBuilder.hpp"
+#include "data/io/sqlite/ModelObjectStorage.hpp"
 #include "data/io/sqlite/SQLiteWrapper.hpp"
 #include <rhbm_gem/data/io/DataRepository.hpp>
 #include <rhbm_gem/data/object/AtomObject.hpp>
@@ -545,7 +546,7 @@ TEST(CommandApiPipelineTest, JointFailureAndUnavailableOutcomesPersistThroughApi
         const auto check_persistence=[&](const std::filesystem::path & database,const std::string & key) {
             SCOPED_TRACE(key);
             rg::DataRepository repository{database};
-            const auto loaded=repository.LoadModel(key);
+            const auto loaded=qualified ? repository.LoadModel(key,request.database_path) : repository.LoadModel(key);
             ASSERT_NE(loaded,nullptr);
             const auto snapshot=loaded->GetAnalysisView().GetJointResult();
             ASSERT_TRUE(snapshot);
@@ -663,7 +664,7 @@ TEST(CommandApiPipelineTest, JointFailureAndUnavailableOutcomesPersistThroughApi
             // A retained success must not bypass provenance checks for an unavailable attempt.
             rg::DataRepository retained(retry.output_database);
             auto attempted=rg::DataRepository(rhbm.output_database,rg::DataRepository::Access::ReadOnly)
-                .LoadModel(request.saved_key_tag);
+                .LoadModel(request.saved_key_tag,request.database_path);
             EXPECT_THROW(retained.SaveRhbm(*attempted,request.saved_key_tag,"mismatched-parent",
                 rg::FileSha256(previous.database_path),previous.database_path),std::invalid_argument);
             auto & observations=rg::ModelAnalysisData::Of(*attempted).joint_result->original_observations;
@@ -675,12 +676,20 @@ TEST(CommandApiPipelineTest, JointFailureAndUnavailableOutcomesPersistThroughApi
             retry.database_path=request.database_path;
             ASSERT_EQ(rgc::RunCommand(retry).outcome,rgc::CommandOutcome::RhbmReconstructionUnavailable);
             EXPECT_EQ(published(),success);
-            database.Prepare("SELECT rhbm_run_id,source_sha256,reason FROM model_rhbm_run WHERE status='unavailable'");
+            EXPECT_NO_THROW(retained.LoadModel(request.saved_key_tag,previous.database_path));
+            EXPECT_THROW(retained.LoadModel(request.saved_key_tag,request.database_path),std::invalid_argument);
+            database.Prepare("SELECT rhbm_run_id,source_sha256,reason,parent_payload_sha256 FROM model_rhbm_run "
+                "WHERE status='unavailable'");
             rg::SQLiteWrapper::StatementGuard guard(database);
             ASSERT_EQ(database.StepNext(),rg::SQLiteWrapper::StepRow());
             EXPECT_NE(database.GetColumn<std::string>(0),success);
             EXPECT_EQ(database.GetColumn<std::string>(1),before);
             EXPECT_EQ(database.GetColumn<std::string>(2),rg::NoQualifiedReconstructionDonors);
+            rg::SQLiteWrapper attempted_source(request.database_path,true);
+            attempted_source.Prepare("SELECT payload_sha256 FROM model_object");
+            rg::SQLiteWrapper::StatementGuard source_guard(attempted_source);
+            ASSERT_EQ(attempted_source.StepNext(),rg::SQLiteWrapper::StepRow());
+            EXPECT_EQ(database.GetColumn<std::string>(3),attempted_source.GetColumn<std::string>(0));
             EXPECT_EQ(database.StepNext(),rg::SQLiteWrapper::StepDone());
             EXPECT_EQ(rg::FileSha256(request.database_path),before);
         }
@@ -777,11 +786,23 @@ TEST(CommandApiPipelineTest, ProductionBoundedJointDefaultPersistsReloadsAndFeed
     EXPECT_EQ(solver_calls,rgc::detail::joint_solver_calls);
     EXPECT_EQ(rg::FileSha256(database_path),digest);
     rg::DataRepository repository{output};
-    const auto loaded=repository.LoadModel(key);
+    EXPECT_THROW(repository.LoadModel(key),std::invalid_argument);
+    const auto loaded=repository.LoadModel(key,database_path);
     ASSERT_NE(loaded,nullptr);
     const auto & stored=*loaded->GetAnalysisView().GetJointResult();
     ASSERT_EQ(stored.joint_run_id,root.joint_run_id);
     EXPECT_EQ(stored.original_observations,root.original_observations);
+    // Inject an interruption after opening the validated repository and replacing the previous root.
+    {
+        rg::SQLiteWrapper writer(output);
+        writer.Execute("CREATE TRIGGER interrupt BEFORE INSERT ON model_stage_result "
+            "BEGIN SELECT RAISE(ABORT,'interrupt'); END");
+        const auto before=rg::FileSha256(output);
+        EXPECT_THROW(repository.SaveRhbm(*loaded,key,"interrupted",digest,database_path),std::runtime_error);
+        EXPECT_EQ(rg::FileSha256(output),before);
+        writer.Execute("DROP TRIGGER interrupt");
+    }
+    EXPECT_NO_THROW(repository.LoadModel(key,database_path));
     auto reference_map=rg::ReadMap(map_path);
     auto reference_model=rg::ReadModel(model_path);
     ASSERT_NE(reference_map,nullptr);
@@ -882,7 +903,7 @@ TEST(CommandApiPipelineTest, ProductionBoundedJointDefaultPersistsReloadsAndFeed
         });
     }));
 
-    const auto reloaded_again = repository.LoadModel(key);
+    const auto reloaded_again = repository.LoadModel(key,database_path);
     ASSERT_NE(reloaded_again, nullptr);
     std::vector<rgc::features::OriginalShell> shells;
     std::size_t target_count{}, sample_count{}, local_result_count{}, local_available_count{}, group_member_count{};
@@ -953,6 +974,7 @@ TEST(CommandApiPipelineTest, ProductionBoundedJointDefaultPersistsReloadsAndFeed
 
     display.qscore_database=scores;
     display.database_path=output;
+    display.joint_database=database_path;
     display.output_dir=directory.path()/"with-scores";
     ASSERT_TRUE(rgc::RunCommand(display).succeeded);
 #ifdef HAVE_ROOT
@@ -965,7 +987,14 @@ TEST(CommandApiPipelineTest, ProductionBoundedJointDefaultPersistsReloadsAndFeed
     display.painter_choice=rgc::PainterType::SIGNAL;
     // A v29 RHBM with embedded QScores still renders without an external database.
     display.database_path=directory.path()/"embedded.sqlite";
-    rg::DataRepository(display.database_path).SaveRhbm(*loaded,key,"embedded",digest,database_path);
+    display.joint_database.clear();
+    {
+        rg::SQLiteWrapper archive(display.database_path),source(database_path,true);
+        rg::model_storage::SaveEmbeddedRhbmFixture(archive,*loaded,key,digest,source);
+    }
+    const auto archive_digest=rg::FileSha256(display.database_path);
+    EXPECT_THROW(rg::DataRepository(display.database_path,rg::DataRepository::Access::RhbmOutput),std::runtime_error);
+    EXPECT_EQ(rg::FileSha256(display.database_path),archive_digest);
     display.output_dir=directory.path()/"embedded";
     display.qscore_database.clear();
     ASSERT_TRUE(rgc::RunCommand(display).succeeded);

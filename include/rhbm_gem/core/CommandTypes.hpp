@@ -127,6 +127,8 @@ struct PotentialDisplayRequest : public CommandRequestBase
     std::string pick_element{};
     std::string veto_element{};
     std::filesystem::path qscore_database{};
+    std::filesystem::path joint_database{};
+    std::unordered_map<std::string, std::filesystem::path> joint_databases{};
 };
 
 struct ResultDumpRequest : public CommandRequestBase
@@ -135,6 +137,8 @@ struct ResultDumpRequest : public CommandRequestBase
     PrinterType printer_choice{ PrinterType::GAUS_ESTIMATES };
     std::vector<std::string> model_key_tag_list{};
     std::filesystem::path map_file_path{};
+    std::filesystem::path joint_database{};
+    std::unordered_map<std::string, std::filesystem::path> joint_databases{};
 };
 
 struct MapSimulationRequest : public CommandRequestBase
@@ -167,6 +171,7 @@ struct ElementPredictionRequest : public CommandRequestBase
     bool coordinate_sensitivity{false};
     std::filesystem::path model_file_path{};
     std::filesystem::path map_file_path{};
+    std::filesystem::path joint_database{};
 };
 
 struct ElementModelTrainingRequest : public CommandRequestBase

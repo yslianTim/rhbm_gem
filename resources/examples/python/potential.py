@@ -68,6 +68,7 @@ def run_examples(workdir: Path, inputs: list[tuple[str, Path, Path]]) -> int:
 
         dump = rgm.ResultDumpRequest()
         dump.database_path = rhbm_db
+        dump.joint_database = joint_db
         dump.output_dir = workdir
         dump.model_key_tag_list = [key]
         dump.printer_choice = rgm.PrinterType.GAUS_ESTIMATES

@@ -45,7 +45,7 @@ For residue plots, use a ROOT-enabled build and [potential_display](potential_di
 with matching Joint or RHBM data and verified annotations.
 
 ```sh
-RHBM-GEM potential_display -d rhbm.sqlite -k sample --painter signal \
+RHBM-GEM potential_display -d rhbm.sqlite --joint-database joint.sqlite -k sample --painter signal \
   --qscore-database qscore.sqlite -o plots
 ```
 

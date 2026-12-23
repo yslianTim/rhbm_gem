@@ -1,5 +1,6 @@
 #include "StageResultJson.hpp"
 #include "PersistenceSchema.hpp"
+#include "core/estimator/joint_component/OriginalJointGrid.hpp"
 #include "data/detail/ModelAnalysisData.hpp"
 #include "data/detail/LocalPotentialEntry.hpp"
 #include "data/detail/JointStageAdapter.hpp"
@@ -372,69 +373,164 @@ PostJointQScoreResult DecodeQScore(const std::string & text)
     j::parse_options options; options.numbers=j::number_precision::precise;
     return QScore(j::parse(text,{},options));
 }
-std::string Encode(const ModelObject & model)
+void ValidateRhbmParent(const ModelObject & derived, const ModelObject & parent)
+{
+    const auto & entries=ModelAnalysisData::Of(derived).AtomLocalEntries();
+    const auto & upstream=ModelAnalysisData::Of(parent).AtomLocalEntries();
+    if(entries.size()!=upstream.size()) throw std::invalid_argument("RHBM and Joint atom inventories differ.");
+    const auto same_sample=[](const LocalPotentialSample & a,const LocalPotentialSample & b) {
+        return a.response==b.response && a.point.distance==b.point.distance &&
+            a.point.is_selected==b.point.is_selected && a.point.position==b.point.position;
+    };
+    for(const auto & [id,e]:entries)
+    {
+        const auto it=upstream.find(id);
+        if(it==upstream.end() || e->SampleGeometryAvailable()!=it->second->SampleGeometryAvailable() ||
+            !std::ranges::equal(e->SamplingEntries(),it->second->SamplingEntries(),same_sample) ||
+            Pack(e->InitialStageEstimate())!=Pack(it->second->InitialStageEstimate()) ||
+            Pack(e->JointStageEstimate())!=Pack(it->second->JointStageEstimate()) ||
+            InitialNative(*e)!=InitialNative(*it->second))
+            throw std::invalid_argument("RHBM stage differs from its Joint parent at atom "+std::to_string(id));
+    }
+}
+namespace {
+std::size_t RhbmOutputCount(const ModelObject & model)
+{
+    const auto & joint=ModelAnalysisData::Of(model).joint_result;
+    if(!joint || !IsQualifiedJointAnalysisResult(*joint) || !joint->contributor_reconstruction)
+        throw std::invalid_argument("RHBM requires a qualified Joint parent and reconstruction.");
+    return HasUnavailableJointContributorReconstruction(*joint) ? 0 : model.GetSelectedAtomCount();
+}
+std::string EncodeStage(const ModelObject & model, bool compact)
 {
     Validate(model);
     const auto & data=ModelAnalysisData::Of(model); A atoms,groups;
+    const auto output_count=compact ? RhbmOutputCount(model) : 0;
+    std::optional<core::detail::JointGridView> geometry;
+    if(compact) geometry.emplace(*data.joint_result);
     for(const auto & atom:model.GetAtomList())
     {
         const auto * e=data.FindAtomLocalEntry(*atom); if(!e) continue;
+        if(compact)
+        {
+            if(e->PostJointQScore()) throw std::invalid_argument("QScore is not part of the RHBM stage.");
+            if(!e->PostFitPeeling() && !e->PostJointLocalResult() && !e->GroupMemberResult()) continue;
+            if(e->JointStageEstimate().source.role!=FittingRole::OutputTarget ||
+                !e->PostFitPeeling() || !e->PostJointLocalResult())
+                throw std::invalid_argument("Invalid RHBM Output stage.");
+        }
         V peeling;
         if(e->PostFitPeeling())
         {
             const auto & p=*e->PostFitPeeling();
-            A samples;
+            A samples; samples.reserve(p.samples.size());
             for(const auto & sample:p.samples)
             {
                 const auto & observation=sample.observation;
-                samples.push_back(O{{"response",sample.response ? V(*sample.response):V{}},{"reason",sample.reason},
-                    {"original_row",observation.original_row_index},{"grid",observation.global_grid_index},
-                    {"squared_distance",observation.squared_distance},{"raw_response",observation.map_value},
-                    {"position",j::value_from(observation.position)}});
+                if(compact)
+                {
+                    if(observation.position!=geometry->GridPosition(observation.global_grid_index))
+                        throw std::invalid_argument("RHBM peeling position differs from the Joint grid.");
+                    samples.push_back(O{{"response",sample.response ? V(*sample.response):V{}},{"reason",sample.reason},
+                        {"original_row",observation.original_row_index},{"squared_distance",observation.squared_distance}});
+                }
+                else
+                    samples.push_back(O{{"response",sample.response ? V(*sample.response):V{}},{"reason",sample.reason},
+                        {"original_row",observation.original_row_index},{"grid",observation.global_grid_index},
+                        {"squared_distance",observation.squared_distance},{"raw_response",observation.map_value},
+                        {"position",j::value_from(observation.position)}});
             }
-            peeling=O{{"source",Pack(p.source)},{"mode",p.mode},{"neighbors",p.neighbor_count},{"samples",samples}};
+            peeling=O{{"source",Pack(p.source)},{"mode",p.mode},{"neighbors",p.neighbor_count},{"samples",std::move(samples)}};
         }
-        atoms.push_back(O{{"id",atom->GetSerialID()},{"initial",Pack(e->InitialStageEstimate())},{"joint",Pack(e->JointStageEstimate())},
-            {"initial_native",InitialNative(*e)},
-            {"geometry",e->SampleGeometryAvailable()},{"raw",Samples(e->SamplingEntries(),e->SampleGeometryAvailable())},
-            {"post_joint_qscore",e->PostJointQScore() ? Pack(*e->PostJointQScore()):V{}},
-            {"peeling",peeling},{"post_joint_local",e->PostJointLocalResult() ? Pack(*e->PostJointLocalResult()):V{}},
-            {"posterior",e->GroupMemberResult() ? Pack(*e->GroupMemberResult()):V{}}});
+        O record; record.reserve(compact ? 4 : 10);
+        record.emplace("id",atom->GetSerialID());
+        if(!compact)
+        {
+            record.emplace("initial",Pack(e->InitialStageEstimate()));
+            record.emplace("joint",Pack(e->JointStageEstimate()));
+            record.emplace("initial_native",InitialNative(*e));
+            record.emplace("geometry",e->SampleGeometryAvailable());
+            record.emplace("raw",Samples(e->SamplingEntries(),e->SampleGeometryAvailable()));
+            record.emplace("post_joint_qscore",e->PostJointQScore() ? Pack(*e->PostJointQScore()):V{});
+        }
+        record.emplace("peeling",std::move(peeling));
+        record.emplace("post_joint_local",e->PostJointLocalResult() ? Pack(*e->PostJointLocalResult()):V{});
+        record.emplace("posterior",e->GroupMemberResult() ? Pack(*e->GroupMemberResult()):V{});
+        atoms.push_back(std::move(record));
     }
     const auto & g=data.AtomGroupEntry();
     for(const auto key:g.CollectGroupKeys()) { A ids; for(const auto * a:g.GetMembers(key)) ids.push_back(a->GetSerialID()); groups.push_back(O{{"key",static_cast<std::uint64_t>(key)},{"members",ids},{"alpha",g.GetParameterSummary(key) && !g.GetParameterSummary(key)->inference ? V(g.GetAlphaG(key)):V{}},{"native",g.GetParameterSummary(key) ? V{}:V(O{{"alpha",g.GetAlphaG(key)},{"mean",Pack(g.GetMean(key))},{"mdpde",Pack(g.GetMDPDE(key))},{"prior",Pack(g.GetPriorWithUncertainty(key))}})},{"summary",g.GetParameterSummary(key) ? Pack(*g.GetParameterSummary(key)):V{}}}); }
-    return j::serialize(O{{"version",persistence_schema::StageResultJson},{"atoms",atoms},{"groups",groups}});
+    if(compact && (atoms.size()!=output_count || atoms.empty()!=groups.empty()))
+        throw std::invalid_argument("Incomplete RHBM Output stage.");
+    const auto version=compact ? persistence_schema::RhbmStageJson : persistence_schema::StageResultJson;
+    return j::serialize(O{{"version",version},{"atoms",std::move(atoms)},{"groups",std::move(groups)}});
 }
-void Decode(ModelObject & model, const std::string & text, bool legacy)
+void DecodeStage(ModelObject & model, const std::string & text, int version)
 {
     j::parse_options parse_options; parse_options.numbers=j::number_precision::precise;
     const auto document=j::parse(text,{},parse_options); const auto & root=document.as_object();
-    if(Read<int>(root,"version")!=(legacy ? 12 : persistence_schema::StageResultJson))
+    if(Read<int>(root,"version")!=version)
         throw std::invalid_argument("Unsupported Stage result schema version.");
     auto & data=ModelAnalysisData::Of(model); std::set<int> seen;
-    for(const auto & value:root.at("atoms").as_array())
+    const auto & atoms=root.at("atoms").as_array();
+    const bool compact=version==persistence_schema::RhbmStageJson;
+    std::optional<core::detail::OriginalJointGrid> rows;
+    std::optional<core::detail::JointGridView> geometry;
+    if(compact)
+    {
+        if(root.size()!=3 || atoms.size()!=RhbmOutputCount(model) || atoms.empty()!=root.at("groups").as_array().empty())
+            throw std::invalid_argument("Invalid RHBM stage fields or Output coverage.");
+        rows.emplace(*data.joint_result);
+        geometry.emplace(*data.joint_result);
+    }
+    for(const auto & value:atoms)
     {
         const auto & o=value.as_object(); const int id=Read<int>(o,"id"); auto * atom=model.FindAtomPtr(id);
         if(!atom || !seen.insert(id).second) throw std::invalid_argument("Invalid stage atom identity.");
-        if(o.size()!=10 || !o.contains("initial") || !o.contains("joint") || !o.contains("initial_native"))
+        if(compact)
+        {
+            const auto * parent=data.FindAtomLocalEntry(*atom);
+            if(o.size()!=4 || !parent || parent->JointStageEstimate().source.role!=FittingRole::OutputTarget ||
+                o.at("peeling").is_null() || o.at("post_joint_local").is_null())
+                throw std::invalid_argument("Invalid RHBM Output atom.");
+        }
+        else if(o.size()!=10 || !o.contains("initial") || !o.contains("joint") || !o.contains("initial_native"))
             throw std::invalid_argument("Invalid Stage atom fields.");
         auto & entry=data.EnsureAtomLocalEntry(*atom);
-        RestoreInitialNative(entry,o.at("initial_native"),Stage(o.at("initial")));
-        entry.SetJointStageEstimate(Stage(o.at("joint")));
-        const bool geometry=Read<bool>(o,"geometry");
-        entry.SetSamplingEntries(Samples(o.at("raw"),geometry),geometry);
+        if(!compact)
+        {
+            RestoreInitialNative(entry,o.at("initial_native"),Stage(o.at("initial")));
+            entry.SetJointStageEstimate(Stage(o.at("joint")));
+            const bool available=Read<bool>(o,"geometry");
+            entry.SetSamplingEntries(Samples(o.at("raw"),available),available);
+        }
         if(!o.at("peeling").is_null())
         {
             const auto & p=o.at("peeling").as_object(); PostFitPeelingResult result;
             result.source=Source(p.at("source")); result.mode=Read<std::string>(p,"mode");
             result.neighbor_count=Read<std::size_t>(p,"neighbors");
-            for(const auto & sample:p.at("samples").as_array())
+            const auto & samples=p.at("samples").as_array();
+            const auto expected=compact ? rows->Collect(atom->GetPosition()) : std::vector<PostJointGridObservation>{};
+            if(compact && (p.size()!=4 || samples.size()!=expected.size()))
+                throw std::invalid_argument("Invalid RHBM peeling fields or Original support coverage.");
+            result.samples.reserve(samples.size());
+            for(const auto & sample:samples)
             {
                 const auto & item=sample.as_object(); PeelingSampleEstimate estimate;
                 estimate.reason=Read<std::string>(item,"reason");
-                estimate.observation={Read<std::size_t>(item,"original_row"),Read<std::size_t>(item,"grid"),
-                    Number(item.at("squared_distance")),Number(item.at("raw_response")),
-                    Read<std::array<double,3>>(item,"position")};
+                const auto row=Read<std::size_t>(item,"original_row");
+                const auto square=Number(item.at("squared_distance"));
+                if(compact)
+                {
+                    const auto & support=expected[result.samples.size()];
+                    if(item.size()!=4 || row!=support.original_row_index || square!=support.squared_distance)
+                        throw std::invalid_argument("RHBM peeling sample differs from Joint Original support.");
+                    // Published coordinates use map arithmetic, while support uses simulation arithmetic.
+                    estimate.observation={row,support.global_grid_index,square,support.map_value,
+                        geometry->GridPosition(support.global_grid_index)};
+                }
+                else estimate.observation={row,Read<std::size_t>(item,"grid"),square,Number(item.at("raw_response")),
+                        Read<std::array<double,3>>(item,"position")};
                 if(!item.at("response").is_null()) estimate.response=Number(item.at("response"));
                 result.samples.push_back(std::move(estimate));
             }
@@ -443,17 +539,18 @@ void Decode(ModelObject & model, const std::string & text, bool legacy)
         if(!o.at("post_joint_local").is_null())
             entry.SetPostJointLocalResult(PostJointLocal(o.at("post_joint_local")));
         entry.ClearPostJointQScore();
-        if(!o.at("post_joint_qscore").is_null()) entry.SetPostJointQScore(QScore(o.at("post_joint_qscore")));
+        if(!compact && !o.at("post_joint_qscore").is_null()) entry.SetPostJointQScore(QScore(o.at("post_joint_qscore")));
         entry.ClearGroupMemberResult();
         if(!o.at("posterior").is_null()) entry.SetGroupMemberResult(Member(o.at("posterior")));
     }
-    if(seen.size()!=data.AtomLocalEntries().size())
+    if(!compact && seen.size()!=data.AtomLocalEntries().size())
         throw std::invalid_argument("Incomplete Stage local records.");
 
     auto & groups=data.AtomGroupEntry(); groups.ClearMembers(); std::set<GroupKey> keys;
     for(const auto & value:root.at("groups").as_array())
     {
         const auto & o=value.as_object(); const auto key=Read<GroupKey>(o,"key");
+        if(compact && o.size()!=5) throw std::invalid_argument("Invalid RHBM group fields.");
         if(!keys.insert(key).second) throw std::invalid_argument("Duplicate Stage group.");
         std::set<int> members;
         for(const int id:Read<std::vector<int>>(o,"members"))
@@ -480,6 +577,17 @@ void Decode(ModelObject & model, const std::string & text, bool legacy)
         }
     }
     Validate(model);
+}
+}
+std::string Encode(const ModelObject & model) { return EncodeStage(model,false); }
+std::string EncodeRhbm(const ModelObject & model) { return EncodeStage(model,true); }
+void Decode(ModelObject & model, const std::string & text, bool legacy)
+{
+    DecodeStage(model,text,legacy ? 12 : persistence_schema::StageResultJson);
+}
+void DecodeRhbm(ModelObject & model, const std::string & text)
+{
+    DecodeStage(model,text,persistence_schema::RhbmStageJson);
 }
 void Validate(const ModelObject & model)
 {

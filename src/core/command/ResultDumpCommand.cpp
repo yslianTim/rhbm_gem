@@ -1,5 +1,6 @@
 #include "detail/CommandRunner.hpp"
 #include "detail/JointAnnotations.hpp"
+#include "detail/JointDatabase.hpp"
 
 #include <rhbm_gem/data/io/DataRepository.hpp>
 #include <rhbm_gem/data/io/JointAnalysisFileIO.hpp>
@@ -78,7 +79,7 @@ std::optional<ResultDumpInputs> LoadResultDumpInputs(const ResultDumpRequest & r
         inputs.model_objects.reserve(request.model_key_tag_list.size());
         for (const auto & key : request.model_key_tag_list)
         {
-            auto model_object{ repository.LoadModel(key) };
+            auto model_object{ repository.LoadModel(key, command_internal::JointDatabaseFor(request, key)) };
             const auto & joint = model_object->GetAnalysisView().GetJointResult();
             if (request.printer_choice == PrinterType::GAUS_ESTIMATES && joint && !IsQualifiedJointAnalysisResult(*joint))
                 throw std::invalid_argument("No qualified Joint points for key '" + key +
@@ -370,6 +371,7 @@ void NormalizeAndValidateRequest(
     ResultDumpRequest & request)
 {
     runner.RequireEnum(request, &ResultDumpRequest::printer_choice);
+    command_internal::ValidateJointDatabases(runner, request);
     runner.RequireOptionalExistingPath(request, &ResultDumpRequest::map_file_path);
     runner.RequireNonEmptyList(request, &ResultDumpRequest::model_key_tag_list);
 }

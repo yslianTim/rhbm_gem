@@ -30,13 +30,24 @@ Group initialization follows Local fitting and uses only Output atoms
 in source order. Buffer points can contribute to peeling and donor estimates.
 A group without eligible inference retains its diagnostics.
 
-`SaveRhbm` stores the source document verbatim and associates the new run
-with the parent ID and source database digest. It verifies the result by
-reading it back before commit. The CLI maps `RhbmCompleted` to exit code 0
+`SaveRhbm` publishes a [paired v30 record](../architecture/dataobject-io-architecture.md#rhbm-publication)
+with the parent key, run ID, Joint payload digest and source file digest.
+It reads the combined model back before commit. The CLI maps `RhbmCompleted` to exit code 0
 and `RhbmReconstructionUnavailable` to exit code 4. An unavailable run
 creates a separate failure record and preserves the last successful result.
 Both outcomes can have `succeeded == true`. Input and storage failures
 give CLI exit code 1.
+
+## Consuming a v30 result
+
+Use `DataRepository::LoadModel(key, joint_path)` or supply `joint_database`
+in `ResultDumpRequest`, `PotentialDisplayRequest` or `ElementPredictionRequest`.
+For export or display across different parents, set `joint_databases` to a
+mapping from each requested key to its file and leave `joint_database` empty.
+These C++ and Python fields correspond to `--joint-database PATH` and
+`--joint-database-for KEY=PATH`. Standalone v29 files use the original
+single-file calls. Preserve each parent Joint run for as long as its
+derived result is needed.
 
 ## v28 import
 

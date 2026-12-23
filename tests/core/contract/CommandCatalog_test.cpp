@@ -239,6 +239,22 @@ TEST(CommandCatalogTest, PotentialJointCatalogExposesOnlyCurrentSelectionAndPoli
     EXPECT_EQ(simulation_options.count("--only-backbone"), 1u);
 }
 
+TEST(CommandCatalogTest, RhbmConsumersExposeJointDatabaseOptions)
+{
+    const auto check = [](auto request, bool multiple_keys)
+    {
+        std::map<std::string, std::string> fields;
+        command_internal::RequestFieldCatalog<decltype(request)>::Visit(
+            [&](const auto & field) { fields.emplace(field.field_name, field.cli_flags); });
+        EXPECT_EQ(fields.at("joint_database"), "--joint-database");
+        EXPECT_EQ(fields.contains("joint_databases"), multiple_keys);
+        if (multiple_keys) EXPECT_EQ(fields.at("joint_databases"), "--joint-database-for");
+    };
+    check(PotentialDisplayRequest{}, true);
+    check(ResultDumpRequest{}, true);
+    check(ElementPredictionRequest{}, false);
+}
+
 TYPED_TEST(CommandEnumMappingTest, CliAndBindingMappingsStayInSync)
 {
     AssertEnumMappingsStayInSync<TypeParam>();

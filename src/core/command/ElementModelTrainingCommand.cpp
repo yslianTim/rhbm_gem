@@ -71,7 +71,9 @@ void TrainElementModel(const ElementModelTrainingRequest & request)
             const auto serials = dataset.contains("atom_ids") ?
                 ReadTargetSerials(base / NonEmptyString(dataset, "atom_ids")) : std::vector<int>{};
             const DataRepository repository(database, DataRepository::Access::ReadOnly);
-            auto model = repository.LoadModel(key);
+            const auto parent = dataset.contains("joint_database") ?
+                base / NonEmptyString(dataset, "joint_database") : fs::path{};
+            auto model = repository.LoadModel(key, parent);
             if (model->GetKeyTag() != key)
                 throw std::invalid_argument("Saved Model key does not match the requested identity.");
             if (repository.RecordKind(key) == DataRepository::Kind::Joint)

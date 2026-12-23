@@ -156,11 +156,19 @@ def main():
             assert error in train("incorrect_manifest_provenance", 1, [datasets[0] | extra, datasets[1]], success=False)
         for extra in ({"alpha": 0.035}, {"weighting": "protein-family-balanced"}, {"method": "leave-one-atom-out"}):
             train("invalid_calibration", 1, datasets, success=False, calibration_inputs=calibrated | extra)
+        train_rhbm = root / "training-rhbm.sqlite"
+        run(executable, "potential_rhbm", "-d", train_a, "-k", "train_a", "--output-database", train_rhbm)
         moved_training = train_a.with_suffix(".cif").rename(root / "relocated_training.cif")
         train("missing_source", 1, datasets, success=False)
         train("wrong_source", 1, [datasets[0], datasets[1] | {"model_file": "train_b.cif"}], success=False)
         log = train("fit", 1, [datasets[0] | {"snapshot_sha256": digest(train_b), "reference_count": 30},
                                datasets[1] | {"model_file": moved_training.name}])
+        linked = datasets[1] | {"database": train_rhbm.name, "joint_database": train_a.name,
+                                "snapshot_sha256": digest(train_rhbm)}
+        train("wrong_parent", 1, [datasets[0], linked | {"joint_database": train_b.name}], success=False)
+        assert "snapshot SHA-256" in train("wrong_hash", 1, [
+            datasets[0], linked | {"snapshot_sha256": digest(train_a)}], success=False)
+        train("linked", 1, [datasets[0], linked])
         moved_training.rename(train_a.with_suffix(".cif"))
         model = root / "fit" / "custom_element_model.json"
         model_digest = digest(model)
@@ -189,6 +197,7 @@ def main():
         assert "must contain at least 15 references" in train("one_short", 1,
             [limited, dict(datasets[1], atom_ids=boundary.name)], success=False)
         artifact = json.loads(model.read_text())
+        assert json.loads((root / "linked" / model.name).read_text())["states"] == artifact["states"]
         assert artifact["format_version"] == 13
         assert artifact["rejection"]["calibration_method"] == calibrated["method"]
         sources = artifact["provenance"]["training_sources"]
@@ -247,10 +256,12 @@ def main():
         center = metadata["joint_population"]["original_map_union_median_1_2a"]
         mad = metadata["joint_population"]["original_map_union_mad_1_2a"]
         assert subset["joint_population"] == metadata["joint_population"]
-        # The independent RHBM run provides a second, per-atom view of the same raw observations.
+        # Compact Peeling rows identify each atom's samples in the parent observations.
         rhbm = root / "downstream.sqlite"
         run(executable, "potential_rhbm", "-d", query, "-k", "query", "--output-database", rhbm)
-        predict("downstream", *custom, "--evaluate-labels", database=rhbm)
+        predict("missing_parent", *custom, database=rhbm, success=False)
+        predict("wrong_parent", *custom, "--joint-database", train_a, database=rhbm, success=False)
+        predict("downstream", *custom, "--joint-database", query, "--evaluate-labels", database=rhbm)
         assert csv_path("downstream").read_bytes() == original
         with sqlite3.connect(query) as database:
             stage = json.loads(database.execute("SELECT result_json FROM model_stage_result").fetchone()[0])
@@ -265,8 +276,8 @@ def main():
             stage = json.loads(database.execute("SELECT result_json FROM model_stage_result").fetchone()[0])
         shell = [sample for atom in stage["atoms"] for sample in atom["peeling"]["samples"]
                  if 1 < sample["squared_distance"] <= 4]
-        union = {sample["grid"]: sample["raw_response"] for sample in shell}
-        assert all(struct.pack(">d", by_grid[index]) == struct.pack(">d", value) for index, value in union.items())
+        grids = {int(joint["row_ids"][sample["original_row"]]) for sample in shell}
+        union = {index: by_grid[index] for index in grids}
         assert math.isclose(center, statistics.median(union.values()), rel_tol=1e-14)
         assert math.isclose(mad, statistics.median(abs(x - center) for x in union.values()), rel_tol=1e-14)
 
@@ -296,7 +307,7 @@ def main():
         predict("wrong_labels", *custom, "--evaluate-labels", "-a", train_b.with_suffix(".cif"), success=False)
         predict("moved", *custom, "--evaluate-labels", "-a", moved)
         assert csv_path("moved").read_bytes() == original
-        predict("detached", *custom, "--evaluate-labels", database=rhbm)
+        predict("detached", *custom, "--joint-database", query, "--evaluate-labels", database=rhbm)
         assert csv_path("detached").read_bytes() == original
         moved.replace(query.with_suffix(".cif"))
 

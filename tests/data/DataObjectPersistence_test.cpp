@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <cmath>
 #include <stdexcept>
 #include <string>
 #include <fstream>
@@ -1488,6 +1489,7 @@ TEST(DataObjectPersistenceTest, JointSelectionMetadataValidationAndCsvRoles)
 }
 
 #include "support/JointPartialSelection.hpp"
+#include "support/JointComponentChecks.hpp"
 #include "data/detail/LocalPotentialEntry.hpp"
 #include "data/detail/ModelAnalysisData.hpp"
 TEST(DataObjectPersistenceTest, JointNeutralRoundTripPreservesCurrentJointAndStageResults)
@@ -1512,6 +1514,52 @@ TEST(DataObjectPersistenceTest, JointNeutralRoundTripPreservesCurrentJointAndSta
     EXPECT_EQ(rg::stage_result_io::Encode(*restored),rg::stage_result_io::Encode(*loaded));
     EXPECT_FALSE(restored->GetAnalysisView().GetJointResult());
     EXPECT_FALSE(data_test::HasTable(dir.path()/"result.sqlite","model_atom_local_potential"));
+}
+
+TEST(DataObjectPersistenceTest, RhbmStageRequiresExactJointSupportAndOnlyDerivedFields)
+{
+    auto f=joint_partial_test::Make("all");
+    auto parent=*f.model;
+    const auto problem=rg::core::BuildJointProblem(*f.map,*f.model);
+    const auto fit=joint_component_test::matched::joint_component::FitBoundedJointComponentsForTesting(problem,f.tau,2.0);
+    rg::core::FitOptions options;
+    options.quiet_mode=true;
+    rg::core::detail::JointPostprocessingMetrics metrics;
+    rg::core::detail::CompletePotentialFittingWorkflow(*f.map,*f.model,problem,
+        rg::core::CaptureJointAnalysisResult(fit),options,metrics);
+    const auto & joint=*f.model->GetAnalysisView().GetJointResult();
+    ASSERT_TRUE(joint.contributor_reconstruction);
+    parent.EditAnalysis().ApplyJointResult(joint,joint.joint_run_id);
+    EXPECT_NO_THROW(rg::stage_result_io::ValidateRhbmParent(*f.model,parent));
+
+    const auto encoded=rg::stage_result_io::EncodeRhbm(*f.model);
+    auto restored=parent;
+    rg::stage_result_io::DecodeRhbm(restored,encoded);
+    EXPECT_EQ(rg::stage_result_io::Encode(restored),rg::stage_result_io::Encode(*f.model));
+
+    boost::json::parse_options parse;
+    parse.numbers=boost::json::number_precision::precise;
+    const auto document=boost::json::parse(encoded,{},parse);
+    for(int variant=0;variant<7;++variant)
+    {
+        auto invalid=document;
+        auto & atoms=invalid.at("atoms").as_array();
+        auto & atom=atoms.front().as_object();
+        auto & samples=atom.at("peeling").at("samples").as_array();
+        ASSERT_GT(samples.size(),1u);
+        if(variant==0) samples.front().as_object()["grid"]=0;
+        if(variant==1) samples.front().at("original_row")=samples.back().at("original_row");
+        if(variant==2) samples.front().at("squared_distance")=std::nextafter(
+            samples.front().at("squared_distance").as_double(),0.);
+        if(variant==3) samples.pop_back();
+        if(variant==4) atom["raw"]=nullptr;
+        if(variant==5) atom["post_joint_qscore"]=nullptr;
+        if(variant==6) atoms.pop_back();
+        auto copy=parent;
+        EXPECT_THROW(rg::stage_result_io::DecodeRhbm(copy,boost::json::serialize(invalid)),std::invalid_argument) << variant;
+    }
+    rg::ModelAnalysisData::Of(parent).AtomLocalEntries().at(1)->SetSamplingEntries({{1.,{}}});
+    EXPECT_THROW(rg::stage_result_io::ValidateRhbmParent(*f.model,parent),std::invalid_argument);
 }
 
 TEST(DataObjectPersistenceTest, StageResultJsonV13OnlyAcceptsCurrentRoundTrip)

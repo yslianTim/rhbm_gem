@@ -122,6 +122,7 @@ scenario_explicit_override_wins() {
     assert_file_contains "$log_path" "--output-database $(cd "$scenario_root/workdir" && pwd -P)/data/qscore.sqlite"
     assert_file_contains "$log_path" "explicit|potential_rhbm"
     assert_file_contains "$log_path" "--output-database $(cd "$scenario_root/workdir" && pwd -P)/data/rhbm.sqlite"
+    assert_file_contains "$log_path" "--joint-database $(cd "$scenario_root/workdir" && pwd -P)/data/joint.sqlite"
     assert_file_contains "$log_path" "explicit|result_dump"
     if grep -Fq "auto|" "$log_path"; then
         echo "Expected --executable to take precedence over auto discovery." >&2

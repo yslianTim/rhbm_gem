@@ -45,7 +45,7 @@ RHBM-GEM result_dump --printer joint -d joint.sqlite -k example -o results &&
 RHBM-GEM element_prediction -d joint.sqlite -k example -o results &&
 RHBM-GEM qscore -d joint.sqlite -k example --output-database qscore.sqlite &&
 RHBM-GEM potential_rhbm -d joint.sqlite -k example --output-database rhbm.sqlite &&
-RHBM-GEM result_dump --printer gaus -d rhbm.sqlite -k example -o results
+RHBM-GEM result_dump --printer gaus -d rhbm.sqlite --joint-database joint.sqlite -k example -o results
 ```
 
 Each command writes a separate database. If inputs move, use `qscore -m` for
@@ -60,7 +60,11 @@ nonconvergence. RHBM returns 0 on completion or 4 when required Halo donors are
 unavailable. QScore returns 0 when it saves the scores and diagnostics, even
 if some or all scores are unavailable. C++ and Python expose both
 `CommandResult.succeeded` and `outcome`.
-Joint and RHBM use SQLite and Joint JSON v29, Stage JSON v13 and RHBM v1.
+
+Keep `joint.sqlite` with `rhbm.sqlite`. RHBM SQLite v30 stores annotations and
+derived results. Reading a result requires its original Joint v29 key and run.
+Back up the Joint database before replacing a key, or use a new key for a new fit.
+Older standalone RHBM v29 files still open without a parent.
 See the [Joint](docs/developer/commands/potential_joint.md),
 [QScore](docs/developer/commands/qscore.md) and
 [RHBM](docs/developer/commands/potential_rhbm.md) contracts for API examples and

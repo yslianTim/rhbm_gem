@@ -7,7 +7,7 @@ Run [qscore](qscore.md) independently if you need QScores.
 ```sh
 RHBM-GEM potential_joint -a model.cif -m input.map -d joint.sqlite -k sample --select-chain A &&
 RHBM-GEM potential_rhbm -d joint.sqlite -k sample --output-database rhbm.sqlite &&
-RHBM-GEM result_dump -d rhbm.sqlite -k sample --printer gaus -o results
+RHBM-GEM result_dump -d rhbm.sqlite --joint-database joint.sqlite -k sample --printer gaus -o results
 ```
 
 Supply a certified Joint source with `-d` and its key with `-k`. The output
@@ -37,7 +37,36 @@ relocate the map.
 | 4 | A required External Halo has no eligible donor. Reconstruction diagnostics were saved. Peeling, Local and groups were skipped. |
 
 When a previous successful result exists, exit 4 leaves it available under
-the key. Inspect the new attempt in `model_rhbm_run` by its run ID.
+the key, paired with the Joint run that produced it. Inspect the new attempt
+in `model_rhbm_run` by its run ID.
+
+## Reading RHBM results
+
+Keep both databases. RHBM SQLite v30 stores annotations, reconstruction,
+Peeling, Local and group results. The matching Joint database supplies
+the fitted points, Initial samples and original voxel values. Together they
+restore the saved analysis without the model file, map or simulation record.
+
+Pass `--joint-database PATH` to [result_dump](result_dump.md),
+[potential_display](potential_display.md) or [element_prediction](element_prediction.md).
+For [training](element_model_training.md), set `joint_database` in each
+RHBM dataset. A moved or copied Joint file works, and you can add other keys
+to it. **Preserve the original run before replacing its key.** A missing,
+damaged or different run stops the read even if its key matches.
+
+For display or export from multiple Joint files, supply one
+`--joint-database-for KEY=PATH` per requested key in place of the common path.
+All pairs must validate before output starts.
+
+```sh
+RHBM-GEM result_dump -d rhbm.sqlite -k sample,other --printer joint -o results \
+  --joint-database-for sample=joint.sqlite --joint-database-for other=second.sqlite
+```
+
+Earlier standalone v29 RHBM files and read-only v28 archives still open
+without a parent. Omit both parent options for these files and for direct
+Joint input. Use a new output file for v30 publication. Existing v29 files
+are never upgraded in place.
 
 ## Python
 
@@ -58,4 +87,12 @@ if result.succeeded and result.outcome == rg.CommandOutcome.JOINT_QUALIFIED:
     rhbm.output_database = "rhbm.sqlite"
     result = rg.RunCommand(rhbm)
     print(result.succeeded, result.outcome)
+    if result.succeeded and result.outcome == rg.CommandOutcome.RHBM_COMPLETED:
+        dump = rg.ResultDumpRequest()
+        dump.database_path = rhbm.output_database
+        dump.joint_database = joint.database_path
+        dump.model_key_tag_list = [joint.saved_key_tag]
+        dump.printer_choice = rg.PrinterType.GAUS_ESTIMATES
+        dump.output_dir = "results"
+        print(rg.RunCommand(dump).succeeded)
 ```
