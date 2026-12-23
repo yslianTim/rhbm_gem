@@ -53,7 +53,7 @@ std::optional<PotentialDisplayInputs> LoadPotentialDisplayInputs(
             else if (const auto & joint = model->GetAnalysisView().GetJointResult();
                      joint && !IsQualifiedJointAnalysisResult(*joint))
                 throw std::invalid_argument("No qualified Joint points for key '" + key +
-                    "'. Use result_dump --printer joint for diagnostics.");
+                    "'. Check the Joint database for diagnostics.");
             else if (repository.RecordKind(key) == DataRepository::Kind::Joint)
             {
                 if (filters) model = command_internal::LoadAnnotatedJoint(*model);

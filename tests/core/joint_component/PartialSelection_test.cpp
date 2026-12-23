@@ -3,7 +3,6 @@
 #include <boost/json.hpp>
 #include "core/estimator/GaussianEstimator.hpp"
 #include "core/sampling/MapSampler.hpp"
-#include <rhbm_gem/data/io/JointAnalysisFileIO.hpp>
 #include <rhbm_gem/data/object/ModelAnalysisView.hpp>
 #include <algorithm>
 #include <cmath>

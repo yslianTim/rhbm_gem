@@ -142,21 +142,19 @@ compiled into the non-installed `rhbm_gem_test` and `rhbm_tests` targets.
 
 The `RHBM_GEM::rhbm_gem` target exposes the command headers and scientific data
 contracts under `include/rhbm_gem/`. The standalone Gaussian fitting and map
-sampling entry points, `FitOptions`, and `EstimatorTester` are private to the
+sampling entry points and `FitOptions` are private to the
 source tree. The install smoke test builds an independent consumer from a
-fresh prefix and exercises command dispatch, result publication, Joint JSON,
+fresh prefix and exercises command dispatch, result publication
 and SQLite round trips.
 
 ## Repository Lint Checks
 
-Repository guard checks (style/structure/hygiene/fixture tracking/absolute-path/install consumer smoke) are executed through `lint_repo`:
+`lint_all` runs the repository checks (`lint_repo`) and builds and runs the
+installed C++ consumer (`lint_install_smoke`).
 
 ```bash
-cmake --build build --target lint_repo --parallel 4
+cmake --build build --target lint_all --parallel 4
 ```
-
-`lint_repo` also exercises the command catalog indirectly through compile-time typed visitors and
-contract tests.
 
 ## Static Quality Checks (Targeted)
 

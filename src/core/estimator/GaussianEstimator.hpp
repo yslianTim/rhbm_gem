@@ -10,13 +10,6 @@ namespace rhbm_gem {
 class ModelObject;
 class AtomObject;
 
-struct GroupGaussianMemberInput
-{
-    LocalPotentialSampleList sample_entries{};
-    double alpha_r{ 0.0 };
-    GaussianModel3D local_model{};
-};
-
 namespace core {
 
 struct FitOptions
@@ -41,16 +34,8 @@ LocalGaussianResult EstimateLocalGaussian(
     const FitOptions & options,
     const GaussianModel3D & offset_model = GaussianModel3D{ 0.0, 1.0, 0.0 });
 
-GroupGaussianResult EstimateGroupGaussian(
-    const std::vector<GroupGaussianMemberInput> & member_list,
-    double alpha_g,
-    const FitOptions & options);
-
 // Reconstructs a Joint group member's posterior signal with its fixed Joint charge profile.
 double EvaluateGroupMemberResponseAtDistance(const GroupGaussianMemberResult &, double distance);
-
-void RunInitialStageLocalAlphaTraining(ModelObject &, const FitOptions &);
-void RunInitialStageLocalFitting(ModelObject &, const FitOptions &);
 
 void RunInitialStageLocalAlphaTraining(ModelObject &, const FitOptions &,
     const std::vector<AtomObject *> & atoms);

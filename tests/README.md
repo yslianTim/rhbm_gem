@@ -161,7 +161,6 @@ output. For each point in component order, write
 `serial role component_id local_index ` in ASCII with a trailing space,
 four native doubles in the order above, and a newline. The role is 1 for
 Output and 2 for Buffer. Capture immediately after `CaptureJointAnalysisResult`.
-See the [historical split verification report](../docs/developer/joint-split-validation.md).
 
 The fixture `potential_analysis_multichain.cif` retains its historical name
 to test multichain selection across the migration.

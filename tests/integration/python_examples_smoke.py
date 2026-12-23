@@ -1,15 +1,22 @@
 from __future__ import annotations
 
-import subprocess
+import json
 import shutil
+import sqlite3
+import subprocess
 import sys
 import tempfile
+from contextlib import closing
 from pathlib import Path
 
 import rhbm_gem_module as rgm
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
+
+
+def read_only(path: Path) -> closing[sqlite3.Connection]:
+    return closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True))
 
 
 def run_script(script_name: str, *args: str) -> subprocess.CompletedProcess[str]:
@@ -65,8 +72,9 @@ def assert_quickstart_smoke() -> None:
         assert result.returncode in (2, 3), output
         assert "Joint diagnostics saved for 6z6u" in result.stdout, output
         assert (workdir / "data" / "6Z6U.geometry.json").is_file(), output
-        assert (workdir / "data" / "joint.sqlite").is_file(), output
-        assert (workdir / "joint_result_6z6u.json").is_file(), output
+        with read_only(workdir / "data" / "joint.sqlite") as db:
+            diagnostic, = db.execute("SELECT result_json FROM model_joint_result WHERE key_tag='6z6u'").fetchone()
+        assert json.loads(diagnostic)["runtime_convergence"] != "passed", output
         assert not (workdir / "data" / "qscore.sqlite").exists(), output
         assert not (workdir / "data" / "rhbm.sqlite").exists(), output
 
@@ -115,12 +123,19 @@ def assert_end_to_end_smoke() -> None:
         assert "RHBM analysis for 6drv" in result.stdout, output
         assert "RHBM analysis for 6z6u" not in result.stdout, output
         assert "RHBM analysis for 9gxm" not in result.stdout, output
-        assert (data_dir / "joint.sqlite").is_file(), output
-        assert (data_dir / "qscore.sqlite").is_file(), output
-        assert (data_dir / "rhbm.sqlite").is_file(), output
-        assert list(workdir.glob("group_gaus_list_*.csv")), output
-        for key_tag in ("6z6u", "6drv", "9gxm"):
-            assert (workdir / f"joint_result_{key_tag}.json").is_file(), output
+        with read_only(data_dir / "joint.sqlite") as db:
+            runs = {
+                key: json.loads(doc)["joint_run_id"]
+                for key, doc in db.execute("SELECT key_tag, result_json FROM model_joint_result")
+            }
+        assert runs.keys() == {"6z6u", "6drv", "9gxm"}, output
+        expected = [("6drv", runs["6drv"])]
+        with read_only(data_dir / "qscore.sqlite") as db:
+            assert db.execute("SELECT key_tag, parent_joint_run_id FROM qscore_run").fetchall() == expected, output
+        with read_only(data_dir / "rhbm.sqlite") as db:
+            assert db.execute("SELECT key_tag, parent_joint_run_id FROM model_rhbm_run").fetchall() == expected, output
+            stage, = db.execute("SELECT result_json FROM model_stage_result WHERE key_tag='6drv'").fetchone()
+        assert json.loads(stage)["groups"], output
 
 
 def main() -> int:

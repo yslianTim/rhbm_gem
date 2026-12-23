@@ -11,20 +11,13 @@ def main() -> int:
     project_root = Path(sys.argv[1]).resolve()
     scaffold_script = project_root / "resources" / "tools" / "developer" / "command_scaffold.py"
 
-    result = subprocess.run(
-        [
-            sys.executable,
-            str(scaffold_script),
-            "--name",
-            "Example",
-            "--dry-run",
-        ],
-        check=True,
-        capture_output=True,
-        text=True,
-    )
+    command = [sys.executable, str(scaffold_script), "--name", "Example", "--dry-run"]
+    stdout = subprocess.check_output(command, text=True)
+    wired = subprocess.check_output([*command, "--wire", "--strict"], text=True)
+    for path in ("src/core/command/detail/CommandCatalog.hpp", "src/CMakeLists.txt"):
+        if str(project_root / path) not in wired:
+            raise AssertionError(f"Expected --wire to update {path}.\n{wired}")
 
-    stdout = result.stdout
     expected_paths = [
         project_root / "src" / "core" / "command" / "ExampleCommand.cpp",
         project_root / "docs" / "developer" / "commands" / "example.md",

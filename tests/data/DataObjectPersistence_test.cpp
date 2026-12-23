@@ -7,7 +7,6 @@
 #include <fstream>
 #include <limits>
 #include <boost/json.hpp>
-#include <rhbm_gem/data/io/JointAnalysisFileIO.hpp>
 #include "data/io/JointGeometry.hpp"
 #include "data/io/detail/JointResultJson.hpp"
 #include "data/io/detail/StageResultJson.hpp"
@@ -1223,19 +1222,11 @@ TEST(DataObjectPersistenceTest, JointCodecRejectsMalformedMappingsAndPreservesMi
     const auto decoded=io::Decode(io::Encode(record));
     EXPECT_FALSE(decoded.objective); EXPECT_FALSE(decoded.components[0].state);
     EXPECT_EQ(decoded.available_row_mask,record.available_row_mask);
-    const command_test::ScopedTempDir dir{"joint_export"};
-    rg::WriteJointAnalysisResult(decoded,dir.path()/"result.json",dir.path()/"atoms.csv");
-    EXPECT_FALSE(std::filesystem::exists(dir.path()/"atoms.contributions.csv"));
-    std::ifstream csv(dir.path()/"atoms.csv"); std::string header,line;
-    std::getline(csv,header); std::getline(csv,line);
-    EXPECT_NE(line.find("\"1\",\"component-0\",,,,0,0,"),std::string::npos);
-    EXPECT_THROW(rg::WriteJointAnalysisResult(decoded,dir.path()/"missing"/"result.json",dir.path()/"atoms.csv"),std::runtime_error);
 }
 
-TEST(DataObjectPersistenceTest, UncertifiedCandidateDiagnosticsRoundTripWithoutEnteringScientificExports)
+TEST(DataObjectPersistenceTest, UncertifiedCandidateDiagnosticsRoundTrip)
 {
     namespace io=rg::joint_result_io;
-    const command_test::ScopedTempDir dir{"joint_candidate_diagnostic"};
     auto record=SavedJointExample();
     auto & component=record.components.front();
     component.state.reset(); record.assembled_state.reset(); record.objective.reset();
@@ -1339,10 +1330,6 @@ TEST(DataObjectPersistenceTest, UncertifiedCandidateDiagnosticsRoundTripWithoutE
             .erase(key);
         EXPECT_ANY_THROW(io::Decode(boost::json::serialize(missing_threshold)));
     }
-
-    rg::WriteJointAnalysisResult(decoded,dir.path()/"result.json",dir.path()/"atoms.csv");
-    std::ifstream csv(dir.path()/"atoms.csv"); std::string line;
-    while(std::getline(csv,line)) EXPECT_EQ(line.find("999.125"),std::string::npos);
 }
 
 TEST(DataObjectPersistenceTest, CandidateDiagnosticsRejectInvalidOrUntrustedCheckpointParameters)
@@ -1418,7 +1405,7 @@ TEST(DataObjectPersistenceTest, JointMetadataRejectsInvalidValuesAndOldDocuments
     EXPECT_THROW(io::Decode(boost::json::serialize(wrong_units)),std::invalid_argument);
 }
 
-TEST(DataObjectPersistenceTest, JointSelectionMetadataValidationAndCsvRoles)
+TEST(DataObjectPersistenceTest, JointSelectionMetadataValidationAndRoles)
 {
     namespace io=rg::joint_result_io;
     const command_test::ScopedTempDir dir{"joint_selection"};
@@ -1439,21 +1426,13 @@ TEST(DataObjectPersistenceTest, JointSelectionMetadataValidationAndCsvRoles)
         EXPECT_THROW(repository.SaveModel(*model,"model"),std::invalid_argument);
         EXPECT_EQ(io::Encode(*repository.LoadModel("model")->GetAnalysisView().GetJointResult()),io::Encode(saved));
     }
-    rg::WriteJointAnalysisResult(saved,dir.path()/"out.json",dir.path()/"out.csv");
-    std::ifstream csv(dir.path()/"out.csv"); std::string line;
-    std::getline(csv,line);
-    EXPECT_EQ(line.find("RegularCertificate"),std::string::npos);
-    const auto column_count=std::count(line.begin(),line.end(),',');
-    EXPECT_TRUE(line.ends_with(",SelectionRole,Parameterization,ContributionGroupID,TargetRuntimeConvergence,PointQuality,ReconstructionSource,ReconstructionA,ReconstructionTau,ReconstructionC"));
-    std::getline(csv,line);
-    EXPECT_EQ(std::count(line.begin(),line.end(),','),column_count);
-    EXPECT_TRUE(line.ends_with(",output-target,FittingTargetUnestimated,\"\",failed,Unavailable,,,,"));
-    EXPECT_NE(line.find(",,,,0,"),std::string::npos);
-    std::getline(csv,line);
-    EXPECT_EQ(std::count(line.begin(),line.end(),','),column_count);
-    EXPECT_TRUE(line.ends_with(",external-halo,HaloReconstructionNotRun,\"\",not-run,NotApplicable,,,,"));
+    const auto loaded=repository.LoadModel("model");
+    const auto & domain=loaded->GetAnalysisView().GetJointResult()->selection_domain;
+    ASSERT_TRUE(domain);
+    EXPECT_EQ(domain->RoleOf(0),rg::FittingRole::OutputTarget);
+    EXPECT_EQ(domain->RoleOf(1),rg::FittingRole::ExternalHalo);
     auto raw=saved; raw.selection_domain.reset();
-    EXPECT_THROW(rg::WriteJointAnalysisResult(raw,dir.path()/"raw.json",dir.path()/"raw.csv"),std::invalid_argument);
+    EXPECT_THROW(io::Encode(raw),std::invalid_argument);
 }
 
 #include "support/JointPartialSelection.hpp"

@@ -25,14 +25,13 @@ struct ValidationHelperRequest : CommandRequestBase
     std::filesystem::path required_path;
     std::filesystem::path optional_path;
     int normalized_count{ 1 };
-    PrinterType printer{ PrinterType::GAUS_ESTIMATES };
+    PainterType painter{ PainterType::GAUS };
     double finite_positive_value{ 2.0 };
     double finite_non_negative_value{ 0.0 };
     int positive_count{ 1 };
     double command_local_value{ 3.5 };
     int problematic_value{ 1 };
     std::vector<std::string> required_list{ "entry" };
-    double alpha_r{ 0.1 };
     int uncataloged_value{ 1 };
 };
 
@@ -51,7 +50,7 @@ struct RequestFieldCatalog<ValidationHelperRequest>
             RequestField{ "required_path", "-i,--input", "Input file", &Self::required_path },
             RequestField{ "optional_path", "--optional", "Optional file", &Self::optional_path },
             RequestField{ "normalized_count", "-c,--count", "Count", &Self::normalized_count },
-            RequestField{ "printer", "--printer", "Printer choice", &Self::printer },
+            RequestField{ "painter", "--painter", "Painter choice", &Self::painter },
             RequestField{ "finite_positive_value", "--finite-positive",
                 "Finite positive value",
                 &Self::finite_positive_value },
@@ -69,8 +68,7 @@ struct RequestFieldCatalog<ValidationHelperRequest>
                 &Self::problematic_value },
             RequestField{ "required_list", "--required-list",
                 "Required list",
-                &Self::required_list },
-            RequestField{ "alpha_r", "--alpha-r", "Alpha R", &Self::alpha_r });
+                &Self::required_list });
     }
 };
 
@@ -83,13 +81,12 @@ struct ValidationHelperCommandOptions
     bool validate_required_path{ false };
     bool validate_optional_path{ false };
     bool validate_count{ false };
-    bool validate_printer{ false };
+    bool validate_painter{ false };
     bool validate_finite_positive{ false };
     bool validate_finite_non_negative{ false };
     bool validate_positive_count{ false };
     bool validate_command_local_value{ false };
     bool validate_required_list{ false };
-    bool validate_alpha_r{ false };
     bool validate_uncataloged_value{ false };
     bool add_problematic_parse_warnings{ false };
     bool add_prepare_error{ false };
@@ -121,13 +118,13 @@ public:
 
     int Count() const { return m_last_request.normalized_count; }
 
-    void SetPrinter(PrinterType value)
+    void SetPainter(PainterType value)
     {
-        m_configured_request.printer = value;
-        m_options.validate_printer = true;
+        m_configured_request.painter = value;
+        m_options.validate_painter = true;
     }
 
-    PrinterType Printer() const { return m_last_request.printer; }
+    PainterType Painter() const { return m_last_request.painter; }
 
     void SetFinitePositiveValue(double value)
     {
@@ -157,12 +154,6 @@ public:
     {
         m_configured_request.required_list = std::move(value);
         m_options.validate_required_list = true;
-    }
-
-    void SetAlphaR(double value)
-    {
-        m_configured_request.alpha_r = value;
-        m_options.validate_alpha_r = true;
     }
 
     void SetUncatalogedValue(int value)
@@ -230,9 +221,9 @@ private:
                 &ValidationHelperRequest::normalized_count,
                 4);
         }
-        if (m_options.validate_printer)
+        if (m_options.validate_painter)
         {
-            runner.RequireEnum(request, &ValidationHelperRequest::printer);
+            runner.RequireEnum(request, &ValidationHelperRequest::painter);
         }
         if (m_options.validate_finite_positive)
         {
@@ -255,12 +246,6 @@ private:
         if (m_options.validate_required_list)
         {
             runner.RequireNonEmptyList(request, &ValidationHelperRequest::required_list);
-        }
-        if (m_options.validate_alpha_r)
-        {
-            runner.RequireFinitePositiveScalar(
-                request,
-                &ValidationHelperRequest::alpha_r);
         }
         if (m_options.validate_uncataloged_value)
         {
@@ -383,14 +368,14 @@ TEST(CommandValidationHelpersTest, RequiredEnumHelperRejectsInvalidValueWithoutF
 {
     ValidationHelperCommand command{};
 
-    command.SetPrinter(static_cast<PrinterType>(999));
+    command.SetPainter(static_cast<PainterType>(999));
 
     const auto result{ command.ExecuteConfiguredRequest() };
 
     EXPECT_FALSE(result.succeeded);
-    EXPECT_EQ(command.Printer(), static_cast<PrinterType>(999));
+    EXPECT_EQ(command.Painter(), static_cast<PainterType>(999));
     ASSERT_EQ(result.issues.size(), 1u);
-    EXPECT_EQ(result.issues.front().option_name, "--printer");
+    EXPECT_EQ(result.issues.front().option_name, "--painter");
 }
 
 TEST(CommandValidationHelpersTest, CommandLocalValidationPatternRejectsInvalidInputWithParseError)
@@ -527,13 +512,13 @@ TEST(CommandValidationHelpersTest, NonEmptyListUsesCatalogMetadata)
 TEST(CommandValidationHelpersTest, FieldMetadataUsesCliFlagsAsOptionName)
 {
     ValidationHelperCommand command{};
-    command.SetAlphaR(0.0);
+    command.SetFinitePositiveValue(0.0);
 
     const auto result{ command.ExecuteConfiguredRequest() };
 
     EXPECT_FALSE(result.succeeded);
     ASSERT_EQ(result.issues.size(), 1u);
-    EXPECT_EQ(result.issues.front().option_name, "--alpha-r");
+    EXPECT_EQ(result.issues.front().option_name, "--finite-positive");
     EXPECT_EQ(result.issues.front().message.find("Using"), std::string::npos);
 }
 

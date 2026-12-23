@@ -111,13 +111,8 @@ def _append_command_executor_declaration(text: str, spec: ScaffoldSpec) -> tuple
         )
     else:
         pattern = re.compile(
-            r"(CommandResult ExecutePotentialJointCommand.*?\n"
-            r"CommandResult ExecutePotentialDisplayCommand.*?\n"
-            r"CommandResult ExecuteResultDumpCommand.*?\n"
-            r"CommandResult ExecuteMapSimulationCommand.*?\n"
-            r"CommandResult ExecuteRHBMTestCommand.*?\n)"
+            r"(CommandResult Execute\w+Command\([^\n]+\);\n)"
             r"(#ifdef RHBM_GEM_ENABLE_EXPERIMENTAL_FEATURE)",
-            re.DOTALL,
         )
 
     match = pattern.search(text)

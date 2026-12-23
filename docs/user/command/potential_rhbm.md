@@ -6,8 +6,7 @@ Run [qscore](qscore.md) independently if you need QScores.
 
 ```sh
 RHBM-GEM potential_joint -a model.cif -m input.map -d joint.sqlite -k sample --select-chain A &&
-RHBM-GEM potential_rhbm -d joint.sqlite -k sample --output-database rhbm.sqlite &&
-RHBM-GEM result_dump -d rhbm.sqlite --joint-database joint.sqlite -k sample --printer gaus -o results
+RHBM-GEM potential_rhbm -d joint.sqlite -k sample --output-database rhbm.sqlite
 ```
 
 Supply a certified Joint source with `-d` and its key with `-k`. The output
@@ -47,19 +46,19 @@ Peeling, Local and group results. The matching Joint database supplies
 the fitted points, Initial samples and original voxel values. Together they
 restore the saved analysis without the model file, map or simulation record.
 
-Pass `--joint-database PATH` to [result_dump](result_dump.md),
-[potential_display](potential_display.md) or [element_prediction](element_prediction.md).
+Pass `--joint-database PATH` to [potential_display](potential_display.md)
+or [element_prediction](element_prediction.md).
 For [training](element_model_training.md), set `joint_database` in each
 RHBM dataset. A moved or copied Joint file works, and you can add other keys
 to it. **Preserve the original run before replacing its key.** A missing,
 damaged or different run stops the read even if its key matches.
 
-For display or export from multiple Joint files, supply one
+To plot results from multiple Joint files with a ROOT-enabled build, supply one
 `--joint-database-for KEY=PATH` per requested key in place of the common path.
 All pairs must validate before output starts.
 
 ```sh
-RHBM-GEM result_dump -d rhbm.sqlite -k sample,other --printer joint -o results \
+RHBM-GEM potential_display -d rhbm.sqlite -k sample other --painter signal -o plots \
   --joint-database-for sample=joint.sqlite --joint-database-for other=second.sqlite
 ```
 
@@ -88,12 +87,4 @@ if result.succeeded and result.outcome == rg.CommandOutcome.JOINT_QUALIFIED:
     rhbm.output_database = "rhbm.sqlite"
     result = rg.RunCommand(rhbm)
     print(result.succeeded, result.outcome)
-    if result.succeeded and result.outcome == rg.CommandOutcome.RHBM_COMPLETED:
-        dump = rg.ResultDumpRequest()
-        dump.database_path = rhbm.output_database
-        dump.joint_database = joint.database_path
-        dump.model_key_tag_list = [joint.saved_key_tag]
-        dump.printer_choice = rg.PrinterType.GAUS_ESTIMATES
-        dump.output_dir = "results"
-        print(rg.RunCommand(dump).succeeded)
 ```

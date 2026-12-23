@@ -32,7 +32,7 @@ Browse runnable examples and helper assets in [`resources/README.md`](/resources
 To migrate from `potential_analysis`, run
 [`potential_joint`](docs/user/command/potential_joint.md) once to certify
 A, τ and C for the selected non-hydrogen Output atoms and any Buffer target.
-Element prediction and Joint export can use the resulting database directly.
+Element prediction can use the resulting database directly.
 Two independent commands read the certified Joint database in read-only mode.
 Run either one or both in any order.
 
@@ -41,14 +41,12 @@ Run either one or both in any order.
 
 ```sh
 RHBM-GEM potential_joint -a model.cif -m map.mrc -d joint.sqlite -k example &&
-RHBM-GEM result_dump --printer joint -d joint.sqlite -k example -o results &&
 RHBM-GEM element_prediction -d joint.sqlite -k example -o results &&
 RHBM-GEM qscore -d joint.sqlite -k example --output-database qscore.sqlite &&
-RHBM-GEM potential_rhbm -d joint.sqlite -k example --output-database rhbm.sqlite &&
-RHBM-GEM result_dump --printer gaus -d rhbm.sqlite --joint-database joint.sqlite -k example -o results
+RHBM-GEM potential_rhbm -d joint.sqlite -k example --output-database rhbm.sqlite
 ```
 
-Each command writes a separate database. If inputs move, use `qscore -m` for
+Joint, QScore and RHBM each write a separate database. If inputs move, use `qscore -m` for
 the original map and `potential_rhbm -a` for the original model.
 For ambiguous mmCIF input, first run
 `RHBM-GEM-geometry model.cif model.geometry.json` and pass the JSON file to
@@ -59,7 +57,8 @@ All three commands return 1 for an input, integrity or storage error. Joint retu
 nonconvergence. RHBM returns 0 on completion or 4 when required Halo donors are
 unavailable. QScore returns 0 when it saves the scores and diagnostics, even
 if some or all scores are unavailable. C++ and Python expose both
-`CommandResult.succeeded` and `outcome`.
+`CommandResult.succeeded` and `outcome`. You can [inspect Joint diagnostics](docs/user/command/potential_joint.md#outcomes)
+in `joint.sqlite` even if certification fails.
 
 Keep `joint.sqlite` with `rhbm.sqlite`. RHBM SQLite v30 stores annotations and
 derived results. Reading a result requires its original Joint v29 key and run.

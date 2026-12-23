@@ -250,8 +250,6 @@ function(rhbm_guard_check_structure)
         "src/core/sampling/MapSampler.hpp"
         "src/core/estimator/GaussianEstimator.cpp"
         "src/core/estimator/GaussianEstimator.hpp"
-        "src/core/estimator/EstimatorTester.cpp"
-        "src/core/estimator/EstimatorTester.hpp"
         "src/core/estimator/joint_component/JointComponentEstimator.cpp"
         "src/core/estimator/joint_component/JointComponentEstimator.hpp"
         "src/core/estimator/PotentialFittingWorkflow.cpp"

@@ -41,8 +41,8 @@ give CLI exit code 1.
 ## Consuming a v30 result
 
 Use `DataRepository::LoadModel(key, joint_path)` or supply `joint_database`
-in `ResultDumpRequest`, `PotentialDisplayRequest` or `ElementPredictionRequest`.
-For export or display across different parents, set `joint_databases` to a
+in `PotentialDisplayRequest` or `ElementPredictionRequest`.
+For display across different parents, set `joint_databases` to a
 mapping from each requested key to its file and leave `joint_database` empty.
 These C++ and Python fields correspond to `--joint-database PATH` and
 `--joint-database-for KEY=PATH`. Preserve each parent Joint run for as long

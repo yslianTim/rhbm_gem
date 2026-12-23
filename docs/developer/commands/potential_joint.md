@@ -95,7 +95,8 @@ fingerprint, and retains all Original rows. Only qualified runs publish points.
 `DataRepository::SaveJoint` writes SQLite v29, Joint JSON v29 and Stage JSON
 v13. The database retains source order, selections, full-precision Original
 observations, native initial estimates, raw samples and published points.
-`result_dump --printer joint` exports the diagnostic JSON and atom CSV.
+Read the [diagnostic JSON](../../user/command/potential_joint.md#outcomes)
+from `model_joint_result.result_json` using the saved key.
 Keep the database to resume processing. The JSON alone lacks the original
 observations and structure.
 

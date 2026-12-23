@@ -30,7 +30,6 @@
 #include "data/io/sqlite/SQLiteWrapper.hpp"
 #include <rhbm_gem/data/io/DataRepository.hpp>
 #include <rhbm_gem/data/object/AtomObject.hpp>
-#include <rhbm_gem/data/object/ModelAnalysisEditor.hpp>
 #include <rhbm_gem/data/object/ModelAnalysisView.hpp>
 #include <rhbm_gem/data/object/ModelObject.hpp>
 
@@ -49,21 +48,6 @@ std::filesystem::path FindGeneratedMap(const std::filesystem::path & directory)
         }
     }
     return {};
-}
-
-std::size_t CountRegularFiles(const std::filesystem::path & directory)
-{
-    if (!std::filesystem::exists(directory)) return 0;
-
-    std::size_t count{ 0 };
-    for (const auto & entry : std::filesystem::directory_iterator(directory))
-    {
-        if (entry.is_regular_file())
-        {
-            ++count;
-        }
-    }
-    return count;
 }
 
 // Calls the instrumented command entry point in-process. The CLI smoke test runs the production executable.
@@ -206,17 +190,15 @@ TEST(CommandApiPipelineTest, FittingIgnoresPerAtomSimulationTruth)
     }
 }
 
-TEST(CommandApiPipelineTest, ExecutesSimulationAnalysisAndDumpPipeline)
+TEST(CommandApiPipelineTest, ExecutesSimulationAndReloadsUnqualifiedJointResult)
 {
     command_test::ScopedTempDir temp_dir{ "command_executor_pipeline" };
     const auto maps_dir{ temp_dir.path() / "maps" };
     const auto analysis_output_dir{ temp_dir.path() / "analysis_output" };
-    const auto dump_output_dir{ temp_dir.path() / "dump_output" };
     const auto database_path{ temp_dir.path() / "pipeline.sqlite" };
 
     std::filesystem::create_directories(maps_dir);
     std::filesystem::create_directories(analysis_output_dir);
-    std::filesystem::create_directories(dump_output_dir);
 
     rgc::MapSimulationRequest simulation_request;
     simulation_request.output_dir = maps_dir;
@@ -255,21 +237,9 @@ TEST(CommandApiPipelineTest, ExecutesSimulationAnalysisAndDumpPipeline)
     EXPECT_TRUE(std::isnan(model->GetAtomList().front()->GetStandardQScore()));
     EXPECT_TRUE(std::isnan(model->GetStandardAverageQScore()));
 
-    rgc::ResultDumpRequest dump_request;
-    dump_request.database_path = database_path;
-    dump_request.output_dir = dump_output_dir;
-    dump_request.printer_choice = rgc::PrinterType::GAUS_ESTIMATES;
-    dump_request.model_key_tag_list = { "pipeline/model test" };
-
     ASSERT_TRUE(model->GetAnalysisView().GetJointResult());
     EXPECT_EQ(analysis_result.outcome, rgc::CommandOutcome::JointNotConverged);
-    EXPECT_FALSE(rgc::RunCommand(dump_request).succeeded);
-    EXPECT_EQ(CountRegularFiles(dump_output_dir), 0u);
-    dump_request.printer_choice = rgc::PrinterType::JOINT_ESTIMATES;
-    ASSERT_TRUE(rgc::RunCommand(dump_request).succeeded);
-    EXPECT_GT(CountRegularFiles(dump_output_dir), 0u);
-    dump_request.printer_choice = rgc::PrinterType::ATOM_OUTLIER;
-    EXPECT_FALSE(rgc::RunCommand(dump_request).succeeded);
+    EXPECT_FALSE(rg::IsQualifiedJointAnalysisResult(*model->GetAnalysisView().GetJointResult()));
 }
 
 TEST(CommandApiPipelineTest, DirectPotentialFittingExcludesHydrogenAndKeepsSelectedSubset)
@@ -315,7 +285,7 @@ TEST(CommandApiPipelineTest, DirectPotentialFittingExcludesHydrogenAndKeepsSelec
     EXPECT_EQ(hydrogen_only_model->GetSelectedAtomCount(), 0u);
 }
 
-TEST(CommandApiPipelineTest, JointPersistsSmallSelectionCalibrationFailureAndExportsWithoutSourceInputs)
+TEST(CommandApiPipelineTest, JointReloadsSmallSelectionCalibrationFailureWithoutSourceInputs)
 {
     command_test::ScopedTempDir directory{"joint_command_pipeline"};
     rgc::MapSimulationRequest simulation;
@@ -443,15 +413,10 @@ TEST(CommandApiPipelineTest, JointPersistsSmallSelectionCalibrationFailureAndExp
     EXPECT_EQ(cli_status,expected_cli_status);
     std::filesystem::remove(map_path);
     std::filesystem::remove(request.model_file_path);
-    rgc::ResultDumpRequest dump; dump.database_path=request.database_path;
-    dump.model_key_tag_list={request.saved_key_tag}; dump.output_dir=directory.path()/"export";
-    dump.printer_choice=rgc::PrinterType::JOINT_ESTIMATES; dump.verbosity=0;
-    ASSERT_TRUE(rgc::RunCommand(dump).succeeded);
-    EXPECT_TRUE(std::filesystem::exists(dump.output_dir/"joint_result_joint_model.json"));
-    EXPECT_TRUE(std::filesystem::exists(dump.output_dir/"joint_atoms_joint_model.csv"));
-    dump.printer_choice=rgc::PrinterType::GAUS_ESTIMATES; EXPECT_FALSE(rgc::RunCommand(dump).succeeded);
-    dump.printer_choice=rgc::PrinterType::ATOM_OUTLIER; EXPECT_FALSE(rgc::RunCommand(dump).succeeded);
-    dump.printer_choice=rgc::PrinterType::ATOM_POSITION; EXPECT_TRUE(rgc::RunCommand(dump).succeeded);
+    const auto reloaded=repository.LoadModel(request.saved_key_tag);
+    ASSERT_TRUE(reloaded->GetAnalysisView().GetJointResult());
+    EXPECT_EQ(rg::joint_result_io::Encode(*reloaded->GetAnalysisView().GetJointResult()),
+              rg::joint_result_io::Encode(saved));
     rgc::PotentialDisplayRequest display; display.database_path=request.database_path;
     display.model_key_tag_list={request.saved_key_tag}; display.verbosity=0;
     display.painter_choice=rgc::PainterType::ATOM;
@@ -474,11 +439,6 @@ TEST(CommandApiPipelineTest, JointPersistsSmallSelectionCalibrationFailureAndExp
     display.model_key_tag_list={request.saved_key_tag,"joint_model"};
     display.reference_model_groups={{"arbitrary",display.model_key_tag_list}};
     EXPECT_FALSE(rgc::RunCommand(display).succeeded);
-    dump.printer_choice=rgc::PrinterType::JOINT_ESTIMATES;
-    dump.model_key_tag_list={request.saved_key_tag,"joint_model"};
-    EXPECT_FALSE(rgc::RunCommand(dump).succeeded);
-    loaded->EditAnalysis().ClearJointResult(); repository.SaveModel(*loaded,"no-joint-result");
-    dump.model_key_tag_list={"no-joint-result"}; EXPECT_FALSE(rgc::RunCommand(dump).succeeded);
 }
 
 TEST(CommandApiPipelineTest, JointFailureAndUnavailableOutcomesPersistThroughApiCliAndReload)
@@ -791,6 +751,9 @@ TEST(CommandApiPipelineTest, ProductionBoundedJointDefaultPersistsReloadsAndFeed
     const auto & stored=*loaded->GetAnalysisView().GetJointResult();
     ASSERT_EQ(stored.joint_run_id,root.joint_run_id);
     EXPECT_EQ(stored.original_observations,root.original_observations);
+    auto restored_parent=stored;
+    restored_parent.contributor_reconstruction.reset();
+    EXPECT_EQ(rg::joint_result_io::Encode(restored_parent),rg::joint_result_io::Encode(root));
     // Inject an interruption after opening the validated repository and replacing the previous root.
     {
         rg::SQLiteWrapper writer(output);
@@ -914,12 +877,14 @@ TEST(CommandApiPipelineTest, ProductionBoundedJointDefaultPersistsReloadsAndFeed
             continue;
         ++target_count;
         EXPECT_TRUE(second.point);
+        EXPECT_EQ(second.convergence,rg::JointCheckStatus::Passed);
         const auto serial = atom->GetSerialID();
         SCOPED_TRACE(serial);
         const auto * reference_atom = reference_model->FindAtomPtr(serial);
         const auto * reloaded_atom = reloaded_again->FindAtomPtr(serial);
         ASSERT_NE(reference_atom, nullptr);
         ASSERT_NE(reloaded_atom, nullptr);
+        EXPECT_EQ(reloaded_atom->GetResidue(),reference_atom->GetResidue());
         const auto & expected = rg::AtomLocalPotentialView::For(*reference_atom).GetPostFitPeeling();
         ASSERT_TRUE(expected);
         shells.push_back({serial, atom->GetPosition()});
@@ -944,21 +909,6 @@ TEST(CommandApiPipelineTest, ProductionBoundedJointDefaultPersistsReloadsAndFeed
     RecordProperty("buffer_contributor_count",static_cast<int>(stored.selection_domain->buffer_indices.size()));
 
     std::filesystem::rename(model_path,directory.path()/"relocated.cif");
-    rgc::ResultDumpRequest dump;
-    dump.database_path=database_path; dump.model_key_tag_list={key};
-    dump.output_dir=directory.path()/"export"; dump.verbosity=0;
-    dump.printer_choice=rgc::PrinterType::GAUS_ESTIMATES;
-    ASSERT_TRUE(rgc::RunCommand(dump).succeeded);
-    std::ifstream estimates(dump.output_dir/"local_gaus_list_bounded-joint.csv");
-    std::string line;
-    ASSERT_TRUE(std::getline(estimates,line));
-    std::size_t rows{};
-    while (std::getline(estimates,line))
-    {
-        EXPECT_NE(line.find(",joint-components,available"),std::string::npos);
-        ++rows;
-    }
-    EXPECT_EQ(rows,target_count);
     rgc::PotentialDisplayRequest display;
     display.database_path=database_path; display.model_key_tag_list={key}; display.verbosity=0;
     for (const auto painter:{rgc::PainterType::ATOM,rgc::PainterType::SIGNAL})

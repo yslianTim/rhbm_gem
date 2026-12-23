@@ -1,8 +1,7 @@
-"""Exercise the real CLI's joint analysis, persistence and export contract."""
+"""Exercise the real CLI's Joint analysis, persistence and paired readback."""
 from __future__ import annotations
 
 import hashlib
-import csv
 import json
 from pathlib import Path
 import sqlite3
@@ -47,10 +46,10 @@ def check_pdb(run, root: Path, map_path: Path, positions: list[tuple]) -> None:
         assert db.execute("SELECT DISTINCT component_key,atom_key FROM model_atom").fetchall() == [(0, 0)]
         groups = json.loads(db.execute("SELECT result_json FROM model_stage_result").fetchone()[0])["groups"]
         assert [(g["key"], g["members"]) for g in groups] == [(0, [i for i, _, _ in reversed(positions)])]
-    run("result_dump", "-d", rhbm, "--joint-database", joint, "-k", "model", "--printer", "atom_pos", "-o", root)
-    with next(root.glob("atom_position_list_*.csv")).open() as stream:
-        residues = {int(row["SerialID"]): row["Residue"] for row in csv.DictReader(stream)}
-    assert residues == {i: "ALA" if i % 2 else "GLY" for i, _, _ in positions}, residues
+        # The PDB segment ID is blank. Residue names are stored separately as Residue enum values.
+        ala, gly = 1, 8
+        residues = dict(db.execute("SELECT serial_id,residue FROM model_atom WHERE key_tag='model'"))
+        assert residues == {i: ala if i % 2 else gly for i, _, _ in positions}, residues
     for changed in (rows[0][:76] + " H  ", rows[0][:30] + "  31.125" + rows[0][38:]):
         model.write_text("\n".join([changed, *rows[1:]]) + "\nEND\n")
         run(*downstream, expected_exit=1)
@@ -189,7 +188,9 @@ def main() -> int:
             db.execute("INSERT INTO model_object(key_tag,record_kind,rhbm_run_id,payload_sha256) "
                        "VALUES ('old','rhbm','old-run',?)", (source_hash,))
         mixed_hash = hashlib.sha256(mixed.read_bytes()).digest()
-        run("result_dump", "-d", mixed, "-k", "example", "--printer", "joint", "-o", root, expected_exit=1)
+        display = ("potential_display", "-k", "example", "--painter", "signal", "-o", root / "signal-example")
+        run(*display, "-d", database)
+        assert "Standalone RHBM" in run(*display, "-d", mixed, expected_exit=1)
         run("potential_joint", "-a", model, "-m", map_path, "-d", mixed, "-k", "new", expected_exit=1)
         run(*rhbm, "--output-database", mixed, expected_exit=1)
         assert hashlib.sha256(mixed.read_bytes()).digest() == mixed_hash
@@ -269,17 +270,18 @@ def main() -> int:
             assert json.loads(db.execute("SELECT result_json FROM model_stage_result").fetchone()[0]) == derived
             db.execute("DROP TRIGGER interrupt")
         assert hashlib.sha256(database.read_bytes()).hexdigest() == source_hash
-        dump = ("result_dump", "-k", "example", "--printer", "joint", "-o", root / "invalid")
-        run(*dump, "-d", destination, expected_exit=1)
-        run(*dump, "-d", database, "--joint-database", database, expected_exit=1)
-        run(*dump, "-d", destination, "--joint-database", simulated, expected_exit=1)
+        run(*display, "-d", destination, "--joint-database", database)
+        assert "requires --joint-database" in run(*display, "-d", destination, expected_exit=1)
+        assert "Only a v30 RHBM" in run(*display, "-d", database, "--joint-database", database, expected_exit=1)
+        assert "key_tag = example" in run(*display, "-d", destination, "--joint-database", simulated, expected_exit=1)
         for update in ("UPDATE model_atom SET occupancy=0.75",
                        "UPDATE model_rhbm_run SET parent_payload_sha256=lower(hex(zeroblob(32)))",
                        "UPDATE model_stage_result SET result_json=result_json || ' '"):
             corrupt = shutil.copyfile(destination, root / "corrupt-rhbm.sqlite")
             with sqlite3.connect(corrupt) as db:
                 db.execute(update)
-            run(*dump, "-d", corrupt, "--joint-database", database, expected_exit=1)
+            message = run(*display, "-d", corrupt, "--joint-database", database, expected_exit=1)
+            assert "RHBM payload fingerprint mismatch" in message or "Invalid RHBM run provenance" in message, message
         for update in ("UPDATE model_joint_geometry SET position_x=position_x+0.01",
                        "UPDATE model_joint_geometry SET ordinal=ordinal+0.5",
                        "UPDATE model_joint_geometry SET serial_id=serial_id+0.5",
@@ -296,14 +298,15 @@ def main() -> int:
                 db.execute(update)
             run("potential_rhbm", "-d", corrupt, "-k", "example", "--output-database", destination, expected_exit=1)
             run("qscore", "-d", corrupt, "-k", "example", "--output-database", scores, expected_exit=1)
-            run(*dump, "-d", destination, "--joint-database", corrupt, expected_exit=1)
+            message = run(*display, "-d", destination, "--joint-database", corrupt, expected_exit=1)
+            assert "Failed to load display inputs" in message and "Joint" in message, message
 
         # Repeating Joint with identical inputs and key creates a distinct parent run.
         replacement = shutil.copyfile(database, root / "replacement.sqlite")
         run("potential_joint", "--select-chain", "A", "-a", model, "-m", map_path,
             "-d", replacement, "-k", "example", "-v", 0)
-        run(*dump, "-d", destination, "--joint-database", replacement, expected_exit=1)
-        assert not list((root / "invalid").glob("joint_*"))
+        message = run(*display, "-d", destination, "--joint-database", replacement, expected_exit=1)
+        assert "Invalid RHBM run provenance" in message, message
         run("potential_rhbm", "-d", simulated, "--output-database", destination, "-v", 0)
 
         # The same path with different bytes must produce a different fingerprint.
@@ -325,41 +328,28 @@ def main() -> int:
             assert len(list(plots.glob("average_qscore_to_sequence_summary_*.pdf"))) == 2
         map_path.unlink()
         model.unlink()
-        run("result_dump", "--printer", "joint", "-d", database, "-k", "example", "-o", root)
-        collision = root / "collision"
-        collision.mkdir()
-        run("result_dump", "--printer", "joint", "-d", database, "-k", "example", "example.contributions",
-            "-o", collision, expected_exit=None)
-        assert not list(collision.glob("joint_*")), "Collision must fail before writing any result"
-        saved = json.loads((root / "joint_result_example.json").read_text())
         # An unrelated key changes the whole file fingerprint. The original key is still valid.
         relocated = shutil.copyfile(database, root / "moved joint=example.sqlite")
         assert hashlib.sha256(relocated.read_bytes()).hexdigest() != source_hash
         paired = root / "paired"
-        export = ("result_dump", "-d", destination, "-k", "example,model", "--printer", "joint", "-o", paired)
+        show_pair = ("potential_display", "-d", destination, "-k", "example,model", "--painter", "signal", "-o", paired)
         first = ("--joint-database-for", f"example={relocated}")
         parents = (*first, "--joint-database-for", f"model={simulated}")
-        for options in (first, (*parents, *first), (*parents, "--joint-database", relocated),
-                        (*parents, "--joint-database-for", f"unused={database}"), ("--joint-database", relocated)):
-            run(*export, *options, expected_exit=None)
-            assert not list(paired.glob("joint_*"))
-        run(*export, *parents)
-        assert (paired / "joint_result_model.json").is_file()
-        combined = json.loads((paired / "joint_result_example.json").read_text())
-        assert combined["contributor_reconstruction"] is not None
-        assert combined | {"contributor_reconstruction": None} == saved
-        run("result_dump", "-d", destination, "--joint-database", relocated, "-k", "example",
-            "--printer", "gaus", "-o", paired)
-        assert len(next(paired.glob("local_gaus_list_*.csv")).read_text().splitlines()) == 26
-        assert list(paired.glob("group_gaus_list_*.csv"))
-        run("result_dump", "-d", destination, "--joint-database", relocated, "-k", "example",
-            "--printer", "atom_out", "-o", paired)
-        assert list(paired.glob("atom_outlier_list_*.csv"))
-        run("potential_display", "-d", destination, "-k", "example", "model", *parents,
-            "--painter", "signal", "--qscore-database", scores, "-o", paired)
-        with sqlite3.connect(database) as connection:
+        for options, reason in (
+            (first, "Missing Joint database"),
+            ((*parents, *first), "Duplicate Joint database"),
+            ((*parents, "--joint-database", relocated), "Supply either"),
+            ((*parents, "--joint-database-for", f"unused={database}"), "Unexpected model key"),
+            (("--joint-database", relocated), "key_tag = model"),
+        ):
+            message = run(*show_pair, *options, expected_exit=None)
+            assert reason in message, message
+            assert not list(paired.glob("*.pdf"))
+        run(*show_pair, *parents, "--qscore-database", scores)
+        with sqlite3.connect(database.as_uri() + "?mode=ro", uri=True) as connection:
             assert connection.execute("PRAGMA user_version").fetchone()[0] == 29
             payload = connection.execute("SELECT result_json FROM model_joint_result WHERE key_tag='example'").fetchone()[0]
+            saved = json.loads(payload)
             changed = json.loads(connection.execute("SELECT result_json FROM model_joint_result WHERE key_tag='changed'").fetchone()[0])
             stages = json.loads(connection.execute("SELECT result_json FROM model_stage_result WHERE key_tag='example'").fetchone()[0])
             assert stages["version"] == 13
@@ -383,7 +373,6 @@ def main() -> int:
             assert all(0 <= sample["original_row"] < len(saved["row_ids"])
                        for atom in derived["atoms"] for sample in atom["peeling"]["samples"])
             assert connection.execute("SELECT COUNT(*) FROM sqlite_master WHERE name IN ('model_atom_local_potential','model_atom_posterior','model_atom_group_potential')").fetchone()[0] == 0
-        assert saved == json.loads(payload)
         assert saved["schema_version"] == 29
         assert saved["metadata"]["units"]["contract"] == "joint-kernel-map-units-v2"
         assert saved["metadata"]["units"]["tau"] == "angstrom"
@@ -415,18 +404,11 @@ def main() -> int:
         assert saved["atom_ids"] == [str(index) for index in range(1, 26)]
         assert "fixed_halos" not in saved
         assert saved["initialization"]["data_scope"] == "contributor-local-sampling-may-read-outside-target-domain"
-        csv_lines = (root / "joint_atoms_example.csv").read_text().splitlines()
-        assert not (root / "joint_atoms_example.contributions.csv").exists()
-        assert csv_lines[0].endswith(",SelectionRole,Parameterization,ContributionGroupID,TargetRuntimeConvergence,PointQuality,ReconstructionSource,ReconstructionA,ReconstructionTau,ReconstructionC")
-        csv_rows = {row["SelectionRole"]: row for row in csv.DictReader(csv_lines)}
-        assert csv_rows["output-target"]["Parameterization"] == "JointEstimated"
-        assert csv_rows["output-target"]["StateAvailable"] == "1"
-        assert csv_rows["output-target"]["TargetRuntimeConvergence"] == "passed"
         calibration = next(item for item in saved["evidence"] if item["name"] == "global-width-calibration")
         assert calibration["status"] == "passed"
         assert "global-initial-stage-q50-k4" in calibration["reason"]
         assert abs(calibration["threshold"] - 4.0 * calibration["value"]) <= 1e-12
-        assert 'target_runtime_convergence' in saved
+        assert saved["target_runtime_convergence"] == "passed"
         metadata = saved["metadata"]
         assert metadata["model_sha256"] == model_hash
         assert metadata["map_sha256"] == map_hash
@@ -445,6 +427,7 @@ def main() -> int:
         for component in saved["components"]:
             assert component["search_completed"]
             assert component["state"] is not None
+            assert component["target_runtime_convergence"] == "passed"
             assert component["stop_reason"] == "block-stationary"
             assert 0 < component["search_sweeps"] <= 1000
             diagnostic = component["candidate_diagnostic"]
@@ -458,8 +441,6 @@ def main() -> int:
             assert all(key not in point for key in ("ranks", "atoms", "column_scales"))
             assert point["point_atoms"]
         assert "prediction" not in saved and "observations" not in saved
-        assert (root / "joint_atoms_example.csv").read_text().startswith("AtomID,ComponentID,A,tau,C,")
-        run("result_dump", "--printer", "gaus", "-d", database, "-k", "example", "-o", root)
     return 0
 
 

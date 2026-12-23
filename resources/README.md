@@ -18,13 +18,13 @@ The build and install rules publish `element_prediction_v14.json` under `share/R
 
 ## User Examples
 
-The examples run [`potential_joint`](/docs/user/command/potential_joint.md) and export Joint results from `data/joint.sqlite`. For qualified runs, [`qscore`](/docs/user/command/qscore.md) saves scores to `data/qscore.sqlite` and [`potential_rhbm`](/docs/user/command/potential_rhbm.md) publishes local and group results to `data/rhbm.sqlite`. Keep both `joint.sqlite` and `rhbm.sqlite` for subsequent exports. Pass `--joint-database data/joint.sqlite` when reading the RHBM results.
+The examples run [`potential_joint`](/docs/user/command/potential_joint.md) and save results and diagnostics in `data/joint.sqlite`. For qualified runs, [`qscore`](/docs/user/command/qscore.md) saves scores to `data/qscore.sqlite` and [`potential_rhbm`](/docs/user/command/potential_rhbm.md) publishes local and group results to `data/rhbm.sqlite`. Keep both `joint.sqlite` and `rhbm.sqlite`. Pass `--joint-database data/joint.sqlite` when reading the RHBM results.
 
 The CLI helper `RHBM-GEM-geometry` and the Python binding `write_joint_geometry_manifest` resolve alternate conformers for 6Z6U and 9GXM before fitting.
 
 - [`resources/examples/cli/00_quickstart.sh`](/resources/examples/cli/00_quickstart.sh): CLI quickstart with executable auto-discovery for macOS/Linux.
 - [`resources/examples/cli/01_end_to_end_from_three_examples.sh`](/resources/examples/cli/01_end_to_end_from_three_examples.sh): CLI end-to-end example for three downloaded structures.
-- [`resources/examples/python/00_quickstart.py`](/resources/examples/python/00_quickstart.py): Python quickstart that downloads one example model/map pair and runs analysis plus result dump through the bindings.
+- [`resources/examples/python/00_quickstart.py`](/resources/examples/python/00_quickstart.py) downloads one example model/map pair and runs the analysis through the Python bindings.
 - [`resources/examples/python/01_end_to_end_from_three_examples.py`](/resources/examples/python/01_end_to_end_from_three_examples.py): Python end-to-end example for three downloaded structures.
 
 ## User Scripts

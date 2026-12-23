@@ -146,33 +146,6 @@ struct RequestFieldCatalog<PotentialDisplayRequest>
 };
 
 template <>
-struct RequestFieldCatalog<ResultDumpRequest>
-{
-    template <typename Visitor>
-    static void Visit(Visitor && visitor)
-    {
-        using Self = ResultDumpRequest;
-        VisitFieldList(visitor,
-            RequestField{ "database_path", "-d,--database",
-                "Database file path",
-                &Self::database_path },
-            RequestField{ "joint_database", "--joint-database",
-                "Matching Joint database for compact RHBM results", &Self::joint_database },
-            RequestField{ "joint_databases", "--joint-database-for",
-                "Joint database for each RHBM key, KEY=PATH (repeatable)", &Self::joint_databases },
-            RequestField{ "printer_choice", "-p,--printer",
-                "Printer choice",
-                &Self::printer_choice },
-            RequestField{ "model_key_tag_list", "-k,--model-keylist",
-                "List of model key tag to be display",
-                &Self::model_key_tag_list },
-            RequestField{ "map_file_path", "-m,--map",
-                "Map file path",
-                &Self::map_file_path });
-    }
-};
-
-template <>
 struct RequestFieldCatalog<MapSimulationRequest>
 {
     template <typename Visitor>
@@ -207,26 +180,6 @@ struct RequestFieldCatalog<MapSimulationRequest>
             RequestField{ "blurring_width_list", "--blurring-width",
                 "Blurring width (list) setting",
                 &Self::blurring_width_list });
-    }
-};
-
-template <>
-struct RequestFieldCatalog<RHBMTestRequest>
-{
-    template <typename Visitor>
-    static void Visit(Visitor && visitor)
-    {
-        using Self = RHBMTestRequest;
-        VisitFieldList(visitor,
-            RequestField{ "tester_choice", "-t,--tester",
-                "Tester option",
-                &Self::tester_choice },
-            RequestField{ "alpha_r", "--alpha-r",
-                "Alpha value for R",
-                &Self::alpha_r },
-            RequestField{ "alpha_g", "--alpha-g",
-                "Alpha value for G",
-                &Self::alpha_g });
     }
 };
 
@@ -331,9 +284,7 @@ CommandResult ExecutePotentialJointCommand(const PotentialJointRequest & request
 CommandResult ExecutePotentialRhbmCommand(const PotentialRhbmRequest & request);
 CommandResult ExecuteQScoreCommand(const QScoreRequest & request);
 CommandResult ExecutePotentialDisplayCommand(const PotentialDisplayRequest & request);
-CommandResult ExecuteResultDumpCommand(const ResultDumpRequest & request);
 CommandResult ExecuteMapSimulationCommand(const MapSimulationRequest & request);
-CommandResult ExecuteRHBMTestCommand(const RHBMTestRequest & request);
 CommandResult ExecuteElementPredictionCommand(const ElementPredictionRequest & request);
 CommandResult ExecuteElementModelTrainingCommand(const ElementModelTrainingRequest & request);
 #ifdef RHBM_GEM_ENABLE_EXPERIMENTAL_FEATURE
@@ -378,23 +329,11 @@ inline constexpr auto kStableCommands = std::tuple{
         "PotentialDisplayRequest",
         ExecutePotentialDisplayCommand
     },
-    CommandEntry<ResultDumpRequest>{
-        "result_dump",
-        "Run result dump",
-        "ResultDumpRequest",
-        ExecuteResultDumpCommand
-    },
     CommandEntry<MapSimulationRequest>{
         "map_simulation",
         "Run map simulation command",
         "MapSimulationRequest",
         ExecuteMapSimulationCommand
-    },
-    CommandEntry<RHBMTestRequest>{
-        "rhbm_test",
-        "Run RHBM simulation test",
-        "RHBMTestRequest",
-        ExecuteRHBMTestCommand
     },
     CommandEntry<ElementPredictionRequest>{
         "element_prediction",

@@ -3,7 +3,9 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import sqlite3
 import tempfile
+from contextlib import closing
 from pathlib import Path
 
 import rhbm_gem_module as m
@@ -26,7 +28,6 @@ DATABASE_REQUEST_TYPES = {
     "PotentialRhbmRequest",
     "QScoreRequest",
     "PotentialDisplayRequest",
-    "ResultDumpRequest",
 }
 
 
@@ -48,11 +49,6 @@ def assert_module_surface() -> None:
     assert not hasattr(m, "AtomFeatureEmbeddingRequest")
     assert hasattr(m, "PainterType")
     assert not hasattr(m.PainterType, "QSCORE")
-    assert hasattr(m, "PrinterType")
-    assert hasattr(m.PrinterType, "JOINT_ESTIMATES")
-    assert hasattr(m.PrinterType, "ATOM_OUTLIER")
-    assert hasattr(m, "TesterType")
-    assert hasattr(m.TesterType, "BENCHMARK")
     assert hasattr(m, "SphereSamplingMethod")
     assert int(m.SphereSamplingMethod.FIBONACCI_DETERMINISTIC) == 2
     assert int(m.SphereSamplingMethod.SPIRAL_DETERMINISTIC) == 3
@@ -67,9 +63,7 @@ def assert_module_surface() -> None:
     for old_run_name in (
         "RunPotentialAnalysis",
         "RunPotentialDisplay",
-        "RunResultDump",
         "RunMapSimulation",
-        "RunRHBMTest",
         "RunMapVisualization",
         "RunPositionEstimation",
     ):
@@ -84,9 +78,7 @@ def assert_request_objects_are_usable() -> None:
         m.PotentialRhbmRequest,
         m.QScoreRequest,
         m.PotentialDisplayRequest,
-        m.ResultDumpRequest,
         m.MapSimulationRequest,
-        m.RHBMTestRequest,
     ]
     if EXPERIMENTAL_FEATURE_ENABLED:
         request_types.extend(
@@ -96,6 +88,7 @@ def assert_request_objects_are_usable() -> None:
             ]
         )
 
+    assert {name for name in dir(m) if name.endswith("Request")} == {t.__name__ for t in request_types}
     for request_type in request_types:
         request = request_type()
         missing = [field for field in EXPECTED_COMMON_FIELDS if not hasattr(request, field)]
@@ -181,11 +174,10 @@ def assert_request_objects_are_usable() -> None:
     assert not hasattr(m.PotentialRhbmRequest(), "map_file_path")
     assert not hasattr(m.QScoreRequest(), "model_file_path")
     display = m.PotentialDisplayRequest()
-    for request in (display, m.ResultDumpRequest()):
-        request.joint_database = "parent.sqlite"
-        assert Path(request.joint_database).name == "parent.sqlite"
-        request.joint_databases = {"a": "a.sqlite", "b": Path("b.sqlite")}
-        assert request.joint_databases == {"a": Path("a.sqlite"), "b": Path("b.sqlite")}
+    display.joint_database = "parent.sqlite"
+    assert Path(display.joint_database).name == "parent.sqlite"
+    display.joint_databases = {"a": "a.sqlite", "b": Path("b.sqlite")}
+    assert display.joint_databases == {"a": Path("a.sqlite"), "b": Path("b.sqlite")}
     display.qscore_database = "qscore.sqlite"
     assert Path(display.qscore_database).name == "qscore.sqlite"
     assert not hasattr(display, "map_file_path")
@@ -273,13 +265,12 @@ def assert_joint_workflow() -> None:
         assert scoring.succeeded and scoring.outcome == m.CommandOutcome.QSCORE_COMPLETED
         assert Path(scores.output_database).is_file()
         Path(scores.map_file_path).unlink()
-        export = m.ResultDumpRequest()
-        export.database_path = analysis.database_path
-        export.model_key_tag_list = [analysis.saved_key_tag]
-        export.printer_choice = m.PrinterType.JOINT_ESTIMATES
-        export.output_dir = root
-        assert m.RunCommand(export).succeeded
-        saved = json.loads((root / "joint_result_model.json").read_text())
+        with closing(sqlite3.connect(Path(analysis.database_path).as_uri() + "?mode=ro", uri=True)) as db:
+            document, payload = db.execute(
+                "SELECT result_json, payload_sha256 FROM model_joint_result JOIN model_object USING (key_tag) "
+                "WHERE key_tag=?", (analysis.saved_key_tag,)
+            ).fetchone()
+        saved = json.loads(document)
         assert saved["schema_version"] == 29
         assert saved["selection_domain"]["output_indices"] == list(range(25))
         assert saved["selection_domain"]["buffer_indices"] == []
@@ -306,13 +297,13 @@ def assert_joint_workflow() -> None:
         calibration = next(item for item in saved["evidence"] if item["name"] == "global-width-calibration")
         assert calibration["status"] == "passed"
         assert "global-initial-stage-q50-k4" in calibration["reason"]
-        export.database_path = rhbm.output_database
-        assert not m.RunCommand(export).succeeded
-        export.joint_databases = {analysis.saved_key_tag: analysis.database_path}
-        assert m.RunCommand(export).succeeded
-        combined = json.loads((root / "joint_result_model.json").read_text())
-        assert combined["contributor_reconstruction"] is not None
-        assert combined | {"contributor_reconstruction": None} == saved
+        with closing(sqlite3.connect(Path(rhbm.output_database).as_uri() + "?mode=ro", uri=True)) as db:
+            parent, digest, reconstruction = db.execute(
+                "SELECT parent_joint_run_id, parent_payload_sha256, reconstruction_json "
+                "FROM model_rhbm_run WHERE key_tag=?", (analysis.saved_key_tag,)
+            ).fetchone()
+        assert (parent, digest) == (saved["joint_run_id"], payload)
+        assert json.loads(reconstruction)["joint_run_id"] == parent
 
         prediction = m.ElementPredictionRequest()
         prediction.database_path = analysis.database_path
@@ -337,9 +328,10 @@ def assert_joint_workflow() -> None:
             "weighted_angular_cosine_dispersion",
         ]
         prediction.database_path = rhbm.output_database
-        prediction.joint_database = analysis.database_path
         prediction.output_dir = root / "paired"
         prediction.evaluate_labels = True
+        assert not m.RunCommand(prediction).succeeded
+        prediction.joint_database = analysis.database_path
         assert m.RunCommand(prediction).succeeded
 
 

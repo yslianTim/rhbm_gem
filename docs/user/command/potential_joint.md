@@ -2,7 +2,6 @@
 
 ```sh
 RHBM-GEM potential_joint -a model.cif -m input.map -d joint.sqlite -k sample --select-chain A -j 4 &&
-RHBM-GEM result_dump --printer joint -d joint.sqlite -k sample -o results &&
 RHBM-GEM element_prediction -d joint.sqlite -k sample -o results
 ```
 
@@ -59,8 +58,15 @@ The manifest carries the original model path and SHA-256 digest. Downstream
 Exit 0 means the Output and Buffer points are certified. Exit 1 reports
 invalid input or a read/write error. Exits 2 and 3 preserve diagnostics for
 failed initialization and a fit that did not qualify, respectively.
-Use `result_dump --printer joint` to inspect the evidence. External Halo
-parameters remain empty in the Joint export.
+To inspect the saved evidence for the key `sample`, open `joint.sqlite`
+read-only and query the Joint record.
+
+```sh
+sqlite3 -readonly joint.sqlite "SELECT result_json FROM model_joint_result WHERE key_tag = 'sample'"
+```
+
+Check `initialization.reason`, `runtime_convergence` and `evidence` in the JSON.
+External Halo reconstruction is recorded separately in the RHBM database.
 
 ## Map selection and optional low-pass filtering
 

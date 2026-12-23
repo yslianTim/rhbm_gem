@@ -2,7 +2,6 @@
 #include <rhbm_gem/core/CommandTypes.hpp>
 #include <rhbm_gem/core/PainterFunctions.hpp>
 #include <rhbm_gem/data/io/DataRepository.hpp>
-#include <rhbm_gem/data/io/JointAnalysisFileIO.hpp>
 #include <rhbm_gem/data/object/AtomLocalPotentialView.hpp>
 #include <rhbm_gem/data/object/AtomObject.hpp>
 #include <rhbm_gem/data/object/JointAnalysisResult.hpp>
@@ -10,8 +9,6 @@
 #include <rhbm_gem/data/object/ModelAnalysisView.hpp>
 #include <rhbm_gem/data/object/ModelObject.hpp>
 
-#include <fstream>
-#include <iterator>
 #include <memory>
 #include <string>
 #include <utility>
@@ -66,15 +63,6 @@ int main()
     solver.bcd_order = "forward";
     solver.bcd_local_search = std::string(BcdBoundedLocalSearchName);
 
-    WriteJointAnalysisResult(result, "consumer-joint.json", "consumer-joint.csv");
-    std::ifstream json("consumer-joint.json");
-    const std::string payload((std::istreambuf_iterator<char>(json)), {});
-    if (payload.find("\"schema_version\":29") == std::string::npos ||
-        payload.find("\"search_method\":\"gauss-seidel-bcd\"") == std::string::npos ||
-        payload.find("joint-solver-provenance-v6") == std::string::npos ||
-        payload.find("fixed-output-domain-buffer-expansion-v1") == std::string::npos)
-        return 3;
-
     std::vector<std::unique_ptr<AtomObject>> atoms;
     auto atom = std::make_unique<AtomObject>();
     atom->SetSerialID(1);
@@ -104,7 +92,10 @@ int main()
     const auto & loaded_source =
         AtomLocalPotentialView::For(*loaded->FindAtomPtr(1)).GetJointStageEstimate().source;
     if (!loaded_result || loaded_result->atom_ids != result.atom_ids ||
+        !loaded_result->selection_domain ||
+        loaded_result->selection_domain->contributor_policy != BufferExpansionContributorPolicy ||
         !loaded_result->metadata.solver ||
+        loaded_result->metadata.solver->search_method != solver.search_method ||
         loaded_result->metadata.solver->contract_version != JointSolverProvenanceContractVersion ||
         loaded_result->metadata.solver->bcd_policy_version != BcdPolicyContractVersion ||
         loaded_source.method != source.method || loaded_source.atom_id != source.atom_id ||

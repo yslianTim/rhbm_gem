@@ -4,12 +4,9 @@
 #include "core/estimator/gaussian_fit/PreparedLocalGaussianFit.hpp"
 
 #include <cstddef>
-#include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
-
-#include <Eigen/Dense>
 
 #include <rhbm_gem/data/object/AtomLocalPotentialView.hpp>
 #include <rhbm_gem/data/object/AtomObject.hpp>
@@ -19,9 +16,6 @@
 #include <rhbm_gem/utils/hrl/LinearizationService.hpp>
 #include <rhbm_gem/utils/hrl/RHBMHelper.hpp>
 #include <rhbm_gem/utils/hrl/RHBMTrainer.hpp>
-#include <rhbm_gem/utils/math/ArrayHelper.hpp>
-#include <rhbm_gem/utils/math/EigenValidation.hpp>
-#include <rhbm_gem/utils/math/NumericValidation.hpp>
 
 namespace rhbm_gem::core {
 namespace {
@@ -48,84 +42,6 @@ std::vector<double> CollectSampleResponses(const LocalPotentialSampleList & samp
     return response_list;
 }
 
-GaussianModel3DWithUncertainty WithPreservedUncertaintyOffset(
-    const GaussianModel3DWithUncertainty & gaussian,
-    double offset)
-{
-    return {
-        gaussian.GetModel().WithOffset(offset),
-        gaussian.GetStandardDeviationModel()
-    };
-}
-
-std::vector<GroupGaussianMemberResult> DecodeMemberGaussianResults(
-    const RHBMGroupEstimationResult & result,
-    const std::vector<double> & member_offset_list)
-{
-    const auto member_count{ static_cast<std::size_t>(result.beta_posterior_matrix.cols()) };
-    if (member_offset_list.size() != member_count ||
-        result.capital_sigma_posterior_list.size() != member_count)
-    {
-        throw std::invalid_argument("Group Gaussian member result count is inconsistent.");
-    }
-    eigen_validation::RequireVectorSize(
-        result.outlier_flag_array, result.beta_posterior_matrix.cols(),
-        "outlier_flag_array", "Group Gaussian member result count is inconsistent.");
-    eigen_validation::RequireVectorSize(
-        result.statistical_distance_array, result.beta_posterior_matrix.cols(),
-        "statistical_distance_array", "Group Gaussian member result count is inconsistent.");
-
-    std::vector<GroupGaussianMemberResult> member_results;
-    member_results.reserve(member_count);
-    for (Eigen::Index i = 0; i < result.beta_posterior_matrix.cols(); i++)
-    {
-        const auto member_index{ static_cast<std::size_t>(i) };
-        const auto offset{ member_offset_list.at(member_index) };
-        const auto gaussian{
-            linearization_service::DecodeParameterVector(
-                result.beta_posterior_matrix.col(i),
-                result.capital_sigma_posterior_list.at(member_index))
-        };
-        const auto gaussian_with_offset{
-            WithPreservedUncertaintyOffset(gaussian, offset)
-        };
-        member_results.emplace_back(GroupGaussianMemberResult{
-            gaussian_with_offset,
-            static_cast<bool>(result.outlier_flag_array(i)),
-            result.statistical_distance_array(i),
-            {},
-            true,
-            std::nullopt,
-            std::nullopt
-        });
-    }
-    return member_results;
-}
-
-GroupGaussianResult DecodeGroupGaussianResult(
-    double alpha_g,
-    const RHBMGroupEstimationResult & result,
-    const std::vector<double> & member_offset_list)
-{
-    const auto group_offset{ array_helper::ComputeMedian(member_offset_list) };
-    const auto prior{
-        linearization_service::DecodeParameterVector(result.mu_prior, result.capital_lambda)
-    };
-    const auto mean{
-        linearization_service::DecodeParameterVector(result.mu_mean).WithOffset(group_offset)
-    };
-    const auto mdpde{
-        linearization_service::DecodeParameterVector(result.mu_mdpde).WithOffset(group_offset)
-    };
-    return GroupGaussianResult{
-        alpha_g,
-        mean,
-        mdpde,
-        WithPreservedUncertaintyOffset(prior, group_offset),
-        DecodeMemberGaussianResults(result, member_offset_list)
-    };
-}
-
 } // namespace
 
 double EvaluateGroupMemberResponseAtDistance(const GroupGaussianMemberResult & member, double distance)
@@ -135,12 +51,6 @@ double EvaluateGroupMemberResponseAtDistance(const GroupGaussianMemberResult & m
     const auto charge = joint_component::EvaluateKernel(
         distance * distance, member.fixed_charge->width, 2.5).charge;
     return gaussian.SignalAtDistance(distance) + member.fixed_charge->coefficient * charge;
-}
-
-void RunInitialStageLocalFitting(ModelObject & model_object, const FitOptions & options)
-{
-    model_object.EditAnalysis().EnsureSelectedAtomLocalPotentials();
-    RunInitialStageLocalFitting(model_object, options, model_object.GetSelectedAtoms());
 }
 
 void RunInitialStageLocalFitting(
@@ -236,53 +146,6 @@ LocalGaussianResult EstimateLocalGaussian(
         alpha_r,
         options.thread_size,
         offset_model);
-}
-
-GroupGaussianResult EstimateGroupGaussian(
-    const std::vector<GroupGaussianMemberInput> & member_list,
-    double alpha_g,
-    const FitOptions & options)
-{
-    numeric_validation::RequireFiniteNonNegative(alpha_g, "alpha_g");
-
-    const RHBMExecutionOptions execution_options{
-        .thread_size = options.thread_size
-    };
-    std::vector<RHBMMemberDataset> dataset_list;
-    dataset_list.reserve(member_list.size());
-    std::vector<RHBMBetaEstimateResult> fit_result_list;
-    fit_result_list.reserve(member_list.size());
-    std::vector<double> member_offset_list;
-    member_offset_list.reserve(member_list.size());
-    for (const auto & member : member_list)
-    {
-        const detail::PreparedLocalGaussianDesign design{
-            member.sample_entries,
-            0.0,
-            kLocalGaussianFittingRadius
-        };
-        auto dataset{
-            design.BuildDataset(
-                CollectSampleResponses(member.sample_entries),
-                member.local_model)
-        };
-        fit_result_list.emplace_back(
-            rhbm_helper::EstimateBetaMDPDE(
-                member.alpha_r,
-                dataset,
-                execution_options));
-        dataset_list.emplace_back(std::move(dataset));
-        member_offset_list.emplace_back(member.local_model.GetOffset());
-    }
-    const auto group_input{ rhbm_helper::BuildGroupInput(dataset_list, fit_result_list) };
-    const auto raw_result{ rhbm_helper::EstimateGroup(alpha_g, group_input, execution_options) };
-    return DecodeGroupGaussianResult(alpha_g, raw_result, member_offset_list);
-}
-
-void RunInitialStageLocalAlphaTraining(ModelObject & model_object, const FitOptions & options)
-{
-    model_object.EditAnalysis().EnsureSelectedAtomLocalPotentials();
-    RunInitialStageLocalAlphaTraining(model_object, options, model_object.GetSelectedAtoms());
 }
 
 double detail::EstimateInitialStageAlpha(

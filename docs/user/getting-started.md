@@ -336,13 +336,12 @@ RHBM-GEM-geometry 6Z6U.cif 6Z6U.geometry.json &&
 RHBM-GEM potential_joint -a 6Z6U.geometry.json -m emd_11103_additional.map \
     -d joint.sqlite -k 6z6u -j 4 &&
 RHBM-GEM qscore -d joint.sqlite -k 6z6u --output-database qscore.sqlite &&
-RHBM-GEM potential_rhbm -d joint.sqlite -k 6z6u --output-database rhbm.sqlite &&
-RHBM-GEM result_dump -d rhbm.sqlite --joint-database joint.sqlite -k 6z6u --printer gaus -o results
+RHBM-GEM potential_rhbm -d joint.sqlite -k 6z6u --output-database rhbm.sqlite
 ```
 
 Keep the original map for `qscore` and the annotated model for `potential_rhbm`. If you move them, pass the new map path to `qscore -m` and the original `.cif` path to `potential_rhbm -a`. Each command checks its input against the digest saved by Joint.
 
-Keep both SQLite files for later RHBM exports. Readers verify the matching Joint key and run before combining the two files. Save a copy of the Joint database before rerunning the same key. See [Reading RHBM results](command/potential_rhbm.md#reading-rhbm-results) for inputs from different Joint files.
+Keep `joint.sqlite` with `rhbm.sqlite`. Readers verify the matching Joint key and run before combining the two files. Save a copy of the Joint database before rerunning the same key. See [Reading RHBM results](command/potential_rhbm.md#reading-rhbm-results) for inputs from different Joint files.
 
 ## Python Bindings
 
@@ -484,11 +483,10 @@ Both example workflows save the following files under `<workdir>`.
 | File | Contents |
 | --- | --- |
 | `data/joint.sqlite` | Joint results and diagnostics for each model key |
-| `joint_result_<key>.json` and `joint_atoms_<key>.csv` | Joint exports, including diagnostics when certification fails |
 | `data/qscore.sqlite` | Standard and Joint-Peeled QScores and availability diagnostics for qualified keys |
 | `data/rhbm.sqlite` | Derived results and reconstruction failure records. Read with the matching `data/joint.sqlite` |
 
-Joint exit 2 indicates initialization failure and exit 3 indicates failed numerical certification. The examples skip QScore and RHBM for these keys. Exit 4 means RHBM could not reconstruct required contributors. Gaussian exports run only after RHBM succeeds.
+Joint exit 2 indicates initialization failure and exit 3 indicates failed numerical certification. The examples skip QScore and RHBM for these keys. You can [inspect the diagnostics](command/potential_joint.md#outcomes) in `data/joint.sqlite`. Exit 4 means RHBM could not reconstruct required contributors.
 
 Compatibility note:
 

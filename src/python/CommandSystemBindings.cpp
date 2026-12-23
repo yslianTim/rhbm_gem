@@ -52,10 +52,6 @@ void BindCommandTypes(py::module_ & module)
     BindEnumEntries(painter_type);
     py::implicitly_convertible<int, PainterType>();
 
-    auto printer_type{ py::enum_<PrinterType>(module, "PrinterType") };
-    BindEnumEntries(printer_type);
-    py::implicitly_convertible<int, PrinterType>();
-
     auto potential_model{ py::enum_<PotentialModel>(module, "PotentialModel") };
     BindEnumEntries(potential_model);
     py::implicitly_convertible<int, PotentialModel>();
@@ -63,10 +59,6 @@ void BindCommandTypes(py::module_ & module)
     auto partial_charge{ py::enum_<PartialCharge>(module, "PartialCharge") };
     BindEnumEntries(partial_charge);
     py::implicitly_convertible<int, PartialCharge>();
-
-    auto tester_type{ py::enum_<TesterType>(module, "TesterType") };
-    BindEnumEntries(tester_type);
-    py::implicitly_convertible<int, TesterType>();
 
     auto sphere_sampling_method{
         py::enum_<SphereSamplingMethod>(module, "SphereSamplingMethod")

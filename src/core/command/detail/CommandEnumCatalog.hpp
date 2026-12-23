@@ -33,18 +33,6 @@ struct CommandEnumTraits<PainterType>
 };
 
 template <>
-struct CommandEnumTraits<PrinterType>
-{
-    inline static constexpr std::array<CommandEnumDefinition<PrinterType, 2>, 5> kOptions{{
-        { PrinterType::ATOM_POSITION, "ATOM_POSITION", { "0", "atom_pos" } },
-        { PrinterType::MAP_VALUE, "MAP_VALUE", { "1", "map" } },
-        { PrinterType::GAUS_ESTIMATES, "GAUS_ESTIMATES", { "2", "gaus" } },
-        { PrinterType::ATOM_OUTLIER, "ATOM_OUTLIER", { "3", "atom_out" } },
-        { PrinterType::JOINT_ESTIMATES, "JOINT_ESTIMATES", { "4", "joint" } }
-    }};
-};
-
-template <>
 struct CommandEnumTraits<PotentialModel>
 {
     inline static constexpr std::array<CommandEnumDefinition<PotentialModel, 2>, 3> kOptions{{
@@ -61,18 +49,6 @@ struct CommandEnumTraits<PartialCharge>
         { PartialCharge::NEUTRAL, "NEUTRAL", { "0", "neutral" } },
         { PartialCharge::PARTIAL, "PARTIAL", { "1", "partial" } },
         { PartialCharge::AMBER, "AMBER", { "2", "amber" } }
-    }};
-};
-
-template <>
-struct CommandEnumTraits<TesterType>
-{
-    inline static constexpr std::array<CommandEnumDefinition<TesterType, 2>, 5> kOptions{{
-        { TesterType::BENCHMARK, "BENCHMARK", { "0", "benchmark" } },
-        { TesterType::DATA_OUTLIER, "DATA_OUTLIER", { "1", "data_outlier" } },
-        { TesterType::MEMBER_OUTLIER, "MEMBER_OUTLIER", { "2", "member_outlier" } },
-        { TesterType::MODEL_ALPHA_DATA, "MODEL_ALPHA_DATA", { "3", "alpha_data" } },
-        { TesterType::MODEL_ALPHA_MEMBER, "MODEL_ALPHA_MEMBER", { "4", "alpha_member" } }
     }};
 };
 

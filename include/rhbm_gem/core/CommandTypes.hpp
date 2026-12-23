@@ -20,15 +20,6 @@ enum class PainterType : int
     COLLECTIVE = 6
 };
 
-enum class PrinterType : int
-{
-    ATOM_POSITION  = 0,
-    MAP_VALUE      = 1,
-    GAUS_ESTIMATES = 2,
-    ATOM_OUTLIER   = 3,
-    JOINT_ESTIMATES = 4
-};
-
 enum class PotentialModel : int
 {
     SINGLE_GAUS      = 0,
@@ -41,15 +32,6 @@ enum class PartialCharge : int
     NEUTRAL = 0,
     PARTIAL = 1,
     AMBER   = 2
-};
-
-enum class TesterType : int
-{
-    BENCHMARK          = 0,
-    DATA_OUTLIER       = 1,
-    MEMBER_OUTLIER     = 2,
-    MODEL_ALPHA_DATA   = 3,
-    MODEL_ALPHA_MEMBER = 4
 };
 
 std::filesystem::path GetDefaultDataRootPath();
@@ -131,16 +113,6 @@ struct PotentialDisplayRequest : public CommandRequestBase
     std::unordered_map<std::string, std::filesystem::path> joint_databases{};
 };
 
-struct ResultDumpRequest : public CommandRequestBase
-{
-    std::filesystem::path database_path{ GetDefaultDatabasePath() };
-    PrinterType printer_choice{ PrinterType::GAUS_ESTIMATES };
-    std::vector<std::string> model_key_tag_list{};
-    std::filesystem::path map_file_path{};
-    std::filesystem::path joint_database{};
-    std::unordered_map<std::string, std::filesystem::path> joint_databases{};
-};
-
 struct MapSimulationRequest : public CommandRequestBase
 {
     std::filesystem::path model_file_path{};
@@ -152,13 +124,6 @@ struct MapSimulationRequest : public CommandRequestBase
     double cutoff_distance{ 5.0 };
     double grid_spacing{ 0.5 };
     std::vector<double> blurring_width_list{ 1.50 };
-};
-
-struct RHBMTestRequest : public CommandRequestBase
-{
-    TesterType tester_choice{ TesterType::BENCHMARK };
-    double alpha_r{ 0.1 };
-    double alpha_g{ 0.2 };
 };
 
 struct ElementPredictionRequest : public CommandRequestBase

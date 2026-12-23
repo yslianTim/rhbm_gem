@@ -79,11 +79,9 @@ void BindPathCliField(
             {
                 if constexpr (std::is_same_v<Request, QScoreRequest> || std::is_same_v<Request, PotentialDisplayRequest>)
                     if (value.empty()) throw CLI::ValidationError(field.cli_flags, "Expected a nonempty file path.");
-                if constexpr (std::is_same_v<Request, ResultDumpRequest> || std::is_same_v<Request, ElementPredictionRequest>)
-                    if (value.empty() && field.member == &Request::joint_database)
-                        throw CLI::ValidationError(field.cli_flags, "Expected a nonempty file path.");
                 if constexpr (std::is_same_v<Request, ElementPredictionRequest>)
-                    if (value.empty() && (field.member == &ElementPredictionRequest::element_model_file ||
+                    if (value.empty() && (field.member == &ElementPredictionRequest::joint_database ||
+                        field.member == &ElementPredictionRequest::element_model_file ||
                         field.member == &ElementPredictionRequest::model_file_path || field.member == &ElementPredictionRequest::map_file_path))
                         throw CLI::ValidationError(field.cli_flags, "Expected a nonempty file path.");
                 request->*(field.member) = std::filesystem::path{ value };

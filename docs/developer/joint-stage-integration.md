@@ -29,11 +29,11 @@ strict Ownership and 30° cone exclusions for non-hydrogen neighbors.
 Tricubic interpolation of stored voxel Map Values produces Sampling Values.
 `GetSelectedSamplingEntries()` supplies only selected interpolated samples to
 alpha training and OLS/MDPDE on positive responses within 1 Å.
-`GetSamplingEntriesView()` exposes all stored samples, including excluded points,
-to EstimatorTester and Joint contributor initialization. The latter copies them
+Joint contributor initialization reads all stored samples, including excluded
+points, through `GetSamplingEntriesView()` and copies them
 through `SetAtomLocalSamplingEntries()` without changing order or selection flags.
 The internal `RunInitialStageLocalAlphaTraining` and
-`RunInitialStageLocalFitting` support the current selection or an explicit atom list.
+`RunInitialStageLocalFitting` take an explicit atom list.
 InitialStage can sample outside the Joint voxel domain. Raw InitialStage records
 retain their sample coordinates and selection independently of grid results.
 
@@ -266,8 +266,8 @@ Stage JSON stores the derived roles with the stage records and checks JointStage
 points against the fitted snapshot. Candidate
 diagnostics use `candidate_eta_gradient_inf_norm` and
 `global_eta_gradient_threshold` (the projected threshold). Units use
-`joint-kernel-map-units-v2` with tau in Å. Joint CSV keeps accepted fitting parameters in `A,tau,C`
-and exports replacement parameters in dedicated reconstruction columns.
+`joint-kernel-map-units-v2` with tau in Å. The RHBM database stores replacement
+parameters in `model_rhbm_run.reconstruction_json`.
 
 Every saved Joint result, including pre-search failures, requires the
 configured solver identity. The reader rejects missing, unknown or mixed

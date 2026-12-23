@@ -2,8 +2,6 @@ add_library(rhbm_gem)
 target_compile_features(rhbm_gem PUBLIC cxx_std_20)
 
 set(RHBM_GEM_COMMAND_SOURCES
-    core/command/RHBMTestCommand.cpp
-    core/command/detail/RHBMTestPlotting.cpp
     core/command/MapSimulationCommand.cpp
     core/command/detail/MapSimulation.cpp
     core/command/detail/SimulationManifest.cpp
@@ -17,7 +15,6 @@ set(RHBM_GEM_COMMAND_SOURCES
     core/command/detail/SensitivityStatistics.cpp
     core/command/ElementModelTrainingCommand.cpp
     core/command/PotentialDisplayCommand.cpp
-    core/command/ResultDumpCommand.cpp
 )
 
 set(RHBM_GEM_EXPERIMENTAL_SOURCES
@@ -27,7 +24,6 @@ set(RHBM_GEM_EXPERIMENTAL_SOURCES
 
 target_sources(rhbm_gem PRIVATE
     # core
-    core/estimator/EstimatorTester.cpp
     core/estimator/joint_component/Numerics.cpp
     core/estimator/joint_component/TiledDerivative.cpp
     core/estimator/joint_component/LocalConditioning.cpp
@@ -69,7 +65,6 @@ target_sources(rhbm_gem PRIVATE
     core/classifier/KnnClassifier.cpp
     core/classifier/OpenSetRejection.cpp
     core/QScoreHelper.cpp
-    core/TestDataFactory.cpp
     core/command/CommandSystem.cpp
     core/painter/AtomPainter.cpp
     core/painter/CollectivePainter.cpp
@@ -90,7 +85,6 @@ target_sources(rhbm_gem PRIVATE
     data/detail/PostJointLocalValidation.cpp
     data/object/AtomLocalPotentialView.cpp
     data/object/AtomObject.cpp
-    data/io/JointAnalysisFileIO.cpp
     data/io/detail/BoostJson.cpp
     data/io/detail/JointResultJson.cpp
     data/io/QScoreStorage.cpp

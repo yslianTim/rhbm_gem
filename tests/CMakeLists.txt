@@ -97,8 +97,7 @@ set(CORE_QSCORE_TEST_SOURCES
 )
 
 set(CORE_ESTIMATOR_TEST_SOURCES
-    core/EstimatorTester_test.cpp
-    core/TestDataFactory_test.cpp
+    core/GaussianEstimator_test.cpp
 )
 
 set(CORE_CONTRACT_TEST_SOURCES
@@ -328,11 +327,11 @@ set(joint_persistence_test_patterns
     DataObjectPersistenceTest.JointContributorSubsetRoundTripsAndRejectsForeignOrHydrogenIds
     DataObjectPersistenceTest.JointCodecRejectsMalformedMappingsAndPreservesMissingValues
     DataObjectPersistenceTest.JointMetadataRejectsInvalidValuesAndOldDocumentsWithoutWrites
-    DataObjectPersistenceTest.JointSelectionMetadataValidationAndCsvRoles
+    DataObjectPersistenceTest.JointSelectionMetadataValidationAndRoles
     DataObjectPersistenceTest.JointNeutralRoundTripPreservesCurrentJointAndStageResults
     DataObjectPersistenceTest.StageResultJsonV12OnlyAcceptsCurrentRoundTrip
     DataObjectPersistenceTest.CanonicalNativeDiagnosticsAndMissingStatesRoundTripExactly
-    DataObjectPersistenceTest.UncertifiedCandidateDiagnosticsRoundTripWithoutEnteringScientificExports
+    DataObjectPersistenceTest.UncertifiedCandidateDiagnosticsRoundTrip
     DataObjectPersistenceTest.CandidateDiagnosticsRejectInvalidOrUntrustedCheckpointParameters
 )
 list(JOIN joint_persistence_test_patterns ":" joint_persistence_test_filter)

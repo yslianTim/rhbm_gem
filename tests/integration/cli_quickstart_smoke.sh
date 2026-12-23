@@ -122,8 +122,7 @@ scenario_explicit_override_wins() {
     assert_file_contains "$log_path" "--output-database $(cd "$scenario_root/workdir" && pwd -P)/data/qscore.sqlite"
     assert_file_contains "$log_path" "explicit|potential_rhbm"
     assert_file_contains "$log_path" "--output-database $(cd "$scenario_root/workdir" && pwd -P)/data/rhbm.sqlite"
-    assert_file_contains "$log_path" "--joint-database $(cd "$scenario_root/workdir" && pwd -P)/data/joint.sqlite"
-    assert_file_contains "$log_path" "explicit|result_dump"
+    assert_file_contains "$log_path" "potential_rhbm -d $(cd "$scenario_root/workdir" && pwd -P)/data/joint.sqlite"
     if grep -Fq "auto|" "$log_path"; then
         echo "Expected --executable to take precedence over auto discovery." >&2
         exit 1
@@ -140,9 +139,11 @@ scenario_unqualified_skips_rhbm() {
     run_quickstart "$script_path" "$root/workdir" "$root/run.log" \
         --executable "$executable" RHBM_GEM_JOINT_EXIT=3 || status=$?
     [[ "$status" == 3 ]]
-    assert_file_contains "$root/run.log" "--printer joint"
-    ! grep -Fq "qscore" "$root/run.log"
-    ! grep -Fq "potential_rhbm" "$root/run.log"
+    assert_file_contains "$root/run.log" "stub|potential_joint"
+    if grep -Eq 'qscore|potential_rhbm' "$root/run.log"; then
+        echo "An unqualified Joint result should skip QScore and RHBM." >&2
+        exit 1
+    fi
 }
 
 scenario_env_override_works() {
@@ -158,7 +159,7 @@ scenario_env_override_works() {
         RHBM_GEM_EXECUTABLE="$env_exec"
 
     assert_file_contains "$log_path" "env|potential_joint"
-    assert_file_contains "$log_path" "env|result_dump"
+    assert_file_contains "$log_path" "env|potential_rhbm"
 }
 
 scenario_installed_tree_lookup_works() {
@@ -173,7 +174,7 @@ scenario_installed_tree_lookup_works() {
     run_quickstart "$script_path" "$scenario_root/workdir" "$log_path"
 
     assert_file_contains "$log_path" "installed|potential_joint"
-    assert_file_contains "$log_path" "installed|result_dump"
+    assert_file_contains "$log_path" "installed|potential_rhbm"
 }
 
 scenario_source_tree_build_local_lookup_works() {
@@ -188,7 +189,7 @@ scenario_source_tree_build_local_lookup_works() {
     run_quickstart "$script_path" "$scenario_root/workdir" "$log_path"
 
     assert_file_contains "$log_path" "build-local|potential_joint"
-    assert_file_contains "$log_path" "build-local|result_dump"
+    assert_file_contains "$log_path" "build-local|potential_rhbm"
 }
 
 scenario_source_tree_build_lookup_works() {
@@ -203,7 +204,7 @@ scenario_source_tree_build_lookup_works() {
     run_quickstart "$script_path" "$scenario_root/workdir" "$log_path"
 
     assert_file_contains "$log_path" "build|potential_joint"
-    assert_file_contains "$log_path" "build|result_dump"
+    assert_file_contains "$log_path" "build|potential_rhbm"
 }
 
 scenario_failure_output_is_actionable() {

@@ -82,16 +82,6 @@ struct EnumMappingTraits<PainterType>
 };
 
 template <>
-struct EnumMappingTraits<PrinterType>
-{
-    static constexpr std::string_view kFirstBindingToken{ "ATOM_POSITION" };
-    static constexpr std::array<EnumMappingExpectation<PrinterType>, 2> kExpectations{{
-        { "atom_out", PrinterType::ATOM_OUTLIER },
-        { "3", PrinterType::ATOM_OUTLIER },
-    }};
-};
-
-template <>
 struct EnumMappingTraits<PotentialModel>
 {
     static constexpr std::string_view kFirstBindingToken{ "SINGLE_GAUS" };
@@ -108,16 +98,6 @@ struct EnumMappingTraits<PartialCharge>
     static constexpr std::array<EnumMappingExpectation<PartialCharge>, 2> kExpectations{{
         { "amber", PartialCharge::AMBER },
         { "2", PartialCharge::AMBER },
-    }};
-};
-
-template <>
-struct EnumMappingTraits<TesterType>
-{
-    static constexpr std::string_view kFirstBindingToken{ "BENCHMARK" };
-    static constexpr std::array<EnumMappingExpectation<TesterType>, 2> kExpectations{{
-        { "benchmark", TesterType::BENCHMARK },
-        { "0", TesterType::BENCHMARK },
     }};
 };
 
@@ -153,10 +133,8 @@ class CommandEnumMappingTest : public testing::Test {};
 
 using CommandEnumTypes = testing::Types<
     PainterType,
-    PrinterType,
     PotentialModel,
     PartialCharge,
-    TesterType,
     SphereSamplingMethod>;
 
 TYPED_TEST_SUITE(CommandEnumMappingTest, CommandEnumTypes, );
@@ -168,9 +146,7 @@ std::vector<std::string> BuildExpectedCommandNames()
         "potential_rhbm",
         "qscore",
         "potential_display",
-        "result_dump",
         "map_simulation",
-        "rhbm_test",
         "element_prediction",
         "element_model_training",
     };
@@ -251,7 +227,6 @@ TEST(CommandCatalogTest, RhbmConsumersExposeJointDatabaseOptions)
         if (multiple_keys) EXPECT_EQ(fields.at("joint_databases"), "--joint-database-for");
     };
     check(PotentialDisplayRequest{}, true);
-    check(ResultDumpRequest{}, true);
     check(ElementPredictionRequest{}, false);
 }
 
@@ -311,7 +286,7 @@ TEST(CommandCatalogTest, RunCommandCLIReturnsSuccessForHelpRequest)
     const int argc{ static_cast<int>(std::size(argv)) };
 
     EXPECT_EQ(RunCommandCLI(argc, argv), 0);
-    for (const auto & name : { "potential_joint", "potential_rhbm", "qscore", "rhbm_test" })
+    for (const auto & name : { "potential_joint", "potential_rhbm", "qscore" })
     {
         std::string command_name{ name };
         char * command_argv[]{ program, command_name.data(), help_flag };

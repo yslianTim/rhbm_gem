@@ -596,12 +596,12 @@ TEST(CommandScenariosTest, JointDatabaseAssignmentsCoverDisplayReferencesAndReje
     EXPECT_TRUE(rejected());
 }
 
-TEST(CommandScenariosTest, ResultDumpCliRejectsMalformedAndDuplicateJointDatabaseAssignments)
+TEST(CommandScenariosTest, PotentialDisplayCliRejectsMalformedAndDuplicateJointDatabaseAssignments)
 {
     for (const auto * assignment : { "model", "=path", "model=", "model=another.sqlite" })
     {
         testing::internal::CaptureStderr();
-        const int result = RunCli({ "RHBM-GEM", "result_dump", "-k", "model",
+        const int result = RunCli({ "RHBM-GEM", "potential_display", "-k", "model",
             "--joint-database-for", "model=source one=1.sqlite", "--joint-database-for", assignment });
         const auto diagnostic = testing::internal::GetCapturedStderr();
         EXPECT_NE(result, 0);
@@ -622,18 +622,6 @@ TEST(CommandScenariosTest, PotentialDisplayGausDoesNotRequireMapAtPrepare)
     EXPECT_FALSE(result.succeeded);
     EXPECT_FALSE(HasDiagnosticForOption(result.issues, "-m,--map"));
     EXPECT_FALSE(HasDiagnosticForOption(result.issues, "request"));
-}
-
-TEST(CommandScenariosTest, ResultDumpRequiresMapFileForMapPrinterAtPrepare)
-{
-    ResultDumpRequest request{};
-    request.printer_choice = PrinterType::MAP_VALUE;
-    request.model_key_tag_list = { "model" };
-
-    const auto result{ RunCommand(request) };
-
-    EXPECT_FALSE(result.succeeded);
-    EXPECT_TRUE(HasDiagnosticForOption(result.issues, "request"));
 }
 
 TEST(CommandScenariosTest, MapSimulationGeneratesMapForEachValidBlurringWidth)
@@ -856,51 +844,19 @@ TEST(CommandScenariosTest, MapSimulationEmptyModelUsesZeroOrigin)
     EXPECT_NE(loaded_map->GetMapValueArray(), nullptr);
 }
 
-TEST(CommandScenariosTest, ResultDumpUsesCurrentRequestPaths)
+TEST(CommandScenariosTest, PotentialDisplayDatabaseLoadFailureReturnsFailedResult)
 {
-    command_test::ScopedTempDir temp_dir{ "result_dump_context_paths" };
-    const auto model_path{ command_test::TestDataPath("test_model.cif") };
-    const auto database_path_a{ temp_dir.path() / "db_a" / "database.sqlite" };
-    const auto database_path_b{ temp_dir.path() / "db_b" / "database.sqlite" };
-    const auto output_dir_a{ temp_dir.path() / "output_a" };
-    const auto output_dir_b{ temp_dir.path() / "output_b" };
-
-    std::filesystem::create_directories(database_path_a.parent_path());
-    std::filesystem::create_directories(database_path_b.parent_path());
-    command_test::SeedSavedModel(database_path_a, model_path, "shared_key", "MODEL_FROM_A");
-    command_test::SeedSavedModel(database_path_b, model_path, "shared_key", "MODEL_FROM_B");
-
-    ResultDumpRequest request{};
-    request.printer_choice = PrinterType::ATOM_POSITION;
-    request.model_key_tag_list = { "shared_key" };
-
-    request.database_path = database_path_a;
-    request.output_dir = output_dir_a;
-    ASSERT_TRUE(RunCommand(request).succeeded);
-    EXPECT_TRUE(std::filesystem::exists(output_dir_a / "atom_position_list_MODEL_FROM_A.csv"));
-    EXPECT_FALSE(std::filesystem::exists(output_dir_a / "atom_position_list_MODEL_FROM_B.csv"));
-
-    request.database_path = database_path_b;
-    request.output_dir = output_dir_b;
-    ASSERT_TRUE(RunCommand(request).succeeded);
-    EXPECT_TRUE(std::filesystem::exists(output_dir_b / "atom_position_list_MODEL_FROM_B.csv"));
-    EXPECT_FALSE(std::filesystem::exists(output_dir_b / "atom_position_list_MODEL_FROM_A.csv"));
-    EXPECT_EQ(command_test::CountFilesWithExtension(output_dir_b, ".csv"), 1);
-}
-
-TEST(CommandScenariosTest, ResultDumpDatabaseLoadFailureReturnsFailedResult)
-{
-    command_test::ScopedTempDir temp_dir{ "result_dump_missing_model" };
+    command_test::ScopedTempDir temp_dir{ "display_missing_model" };
     const auto model_path{ command_test::TestDataPath("test_model.cif") };
     const auto database_path{ temp_dir.path() / "db" / "database.sqlite" };
 
     std::filesystem::create_directories(database_path.parent_path());
     command_test::SeedSavedModel(database_path, model_path, "present_key", "MODEL_PRESENT");
 
-    ResultDumpRequest request{};
+    PotentialDisplayRequest request{};
     request.database_path = database_path;
     request.model_key_tag_list = { "missing_key" };
-    request.printer_choice = PrinterType::ATOM_POSITION;
+    request.painter_choice = PainterType::ATOM;
 
     EXPECT_FALSE(RunCommand(request).succeeded);
 }

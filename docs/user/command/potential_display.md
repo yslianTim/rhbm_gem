@@ -13,7 +13,7 @@ RHBM-GEM potential_display --database rhbm.sqlite --joint-database joint.sqlite 
 
 For [RHBM v30](potential_rhbm.md#reading-rhbm-results), pass a shared `--joint-database PATH` or repeat `--joint-database-for KEY=PATH` for every distinct input and reference key. Use `PotentialDisplayRequest.joint_database` or the `joint_databases` mapping in C++ and Python. Omit both for direct Joint input. The command verifies all pairs before filtering or drawing.
 
-`--painter signal` (also `SIGNAL` or `5`) uses the saved Joint stage. The `atom` painter plots raw samples and Joint curves. Both require a qualified Joint run. For failed runs, use [result_dump](result_dump.md) with `--printer joint` to inspect diagnostics. Peeled grid responses require the corresponding RHBM results.
+`--painter signal` (also `SIGNAL` or `5`) uses the saved Joint stage. The `atom` painter plots raw samples and Joint curves. Both require a qualified Joint run. For failed runs, [inspect the diagnostics in the Joint database](potential_joint.md#outcomes). Peeled grid responses require the corresponding RHBM results.
 
 To include residue QScores in `signal`, supply the [qscore](qscore.md) output with `--qscore-database` (`PotentialDisplayRequest.qscore_database` in C++ and Python). Each selected key must match its parent Joint run and snapshot. A mismatch stops the command. Without scores, the painter skips the QScore plot and keeps the other eligible plots. Each residue average uses the available atoms for that score.
 

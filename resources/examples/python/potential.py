@@ -20,7 +20,7 @@ def run_examples(workdir: Path, inputs: list[tuple[str, Path, Path]]) -> int:
     qualified = []
     status = 0
 
-    print(f"Joint analysis and result dump in {joint_db}")
+    print(f"Joint analysis in {joint_db}")
     for key, model, grid in inputs:
         if key in ("6z6u", "9gxm"):
             # Resolve ambiguous alternate conformers before the numerical command.
@@ -41,13 +41,6 @@ def run_examples(workdir: Path, inputs: list[tuple[str, Path, Path]]) -> int:
             print(f"Joint diagnostics saved for {key} ({outcome.name}). Skipping QScore and RHBM.")
             status = 2 if outcome == rgm.CommandOutcome.JOINT_INITIALIZATION_FAILED else 3
 
-        dump = rgm.ResultDumpRequest()
-        dump.database_path = joint_db
-        dump.output_dir = workdir
-        dump.model_key_tag_list = [key]
-        dump.printer_choice = rgm.PrinterType.JOINT_ESTIMATES
-        execute(dump)
-
     for key in qualified:
         scores = rgm.QScoreRequest()
         scores.database_path = joint_db
@@ -62,17 +55,7 @@ def run_examples(workdir: Path, inputs: list[tuple[str, Path, Path]]) -> int:
         rhbm.model_key_tag = key
         rhbm.output_database = rhbm_db
         if execute(rhbm) == rgm.CommandOutcome.RHBM_RECONSTRUCTION_UNAVAILABLE:
-            print(f"Reconstruction unavailable for {key}. Skipping Gaussian export.")
+            print(f"Reconstruction unavailable for {key}. Diagnostics saved in {rhbm_db}.")
             status = 4
-            continue
 
-        dump = rgm.ResultDumpRequest()
-        dump.database_path = rhbm_db
-        dump.joint_database = joint_db
-        dump.output_dir = workdir
-        dump.model_key_tag_list = [key]
-        dump.printer_choice = rgm.PrinterType.GAUS_ESTIMATES
-        execute(dump)
-
-    print(f"Result dumps in {workdir}")
     return status
