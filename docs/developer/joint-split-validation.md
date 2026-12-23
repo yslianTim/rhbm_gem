@@ -2,6 +2,11 @@
 
 ## Scope
 
+This historical comparison predates the [standalone QScore command](commands/qscore.md).
+Its RHBM timings and file sizes include map verification and scoring.
+See [standalone QScore verification](#standalone-qscore-verification) for the
+current workflow and the costs of running either or both downstream commands.
+
 The reference was a separate checkout of `f4481daf` with a test hook immediately
 after `CaptureJointAnalysisResult`. The split build retained the sensitivity
 report changes in `84525e2c`. Both used Apple arm64, Apple Clang 21.0.0,
@@ -131,3 +136,60 @@ The full `-j 1` coordinate sensitivity command took 4,945.57 s with a
 The last five-second sample of the main process recorded 720.16 MiB read
 and 0.33 MiB written. Those counters exclude child processes, including
 the Python helper that writes temporary coordinate files and the plot.
+
+## Standalone QScore verification
+
+The reference for this change was `0a23ff25`, which stored QScores in RHBM.
+The two new commands read the same v29 Joint files as that reference. Tests
+used Apple arm64 Release builds with one worker per command. The four
+experimental cases used chain A. Only the comparison binaries set the group
+trainer's random seed to 314159. The production trainer still samples randomly.
+
+| Input | Output atoms | Certified points including Buffer | Peeling samples | Groups |
+| --- | ---: | ---: | ---: | ---: |
+| 9KAY | 1,257 | 1,258 | 282,971 | 167 |
+| 7UUR | 4,037 | 4,038 | 245,981 | 178 |
+| 8DQV | 4,037 | 4,038 | 1,082,403 | 178 |
+| 9EVX | 2,622 | 2,623 | 464,745 | 168 |
+| Simulated | 25 | 25 | 6,425 | 1 |
+| **Total** | **11,978** | **11,982** | **2,082,525** | **692** |
+
+The [comparator](../../tests/integration/compare_joint_split.py) checked the
+published points, reconstruction, Peeling, Local results, group membership
+and posteriors. All matched after excluding runtime measurements and run
+identifiers. All 35,934 scores, the Standard averages and the reference
+parameters matched bit for bit. The score diagnostics also matched.
+The five source databases retained their original SHA-256 values. A fresh
+simulated Joint fit reproduced its certified points. For 9KAY, both the
+Joint and new RHBM inputs reproduced the original v14 prediction CSV byte
+for byte.
+
+Separate tests exercised unavailable donors, out-of-map samples, failed
+readback, mismatched parents and damaged data. The installed C++ and Python
+interfaces and CLI passed with ROOT enabled and disabled. Tests covered
+signal plots with embedded scores, external scores and no scores. The four
+v28 archive imports preserved the original files, points and observations.
+
+### 9KAY downstream costs
+
+The table reports medians from three interleaved single-worker runs with
+a warm filesystem cache, separate destinations and the same 216 MiB map.
+The combined row uses the sum of the two elapsed times and the larger of
+the two peak resident sizes in each sequential pair. Map I/O counts
+logical passes through the original file, including both SHA-256 checks.
+
+| Command | Wall time (s) | Peak RSS (MiB) | Map reads | Database (MiB) |
+| --- | ---: | ---: | --- | ---: |
+| Previous RHBM including scores | 8.844 | 1,569.22 | 1 decode + 2 hashes | 112.812 |
+| RHBM | 6.376 | 1,489.97 | 0 | 112.352 |
+| QScore | 3.400 | 936.48 | 1 decode + 2 hashes | 0.762 |
+| Both new commands | 9.753 | 1,489.97 | 1 decode + 2 hashes | 113.114 |
+
+RHBM alone took 28% less time on this input. Producing both outputs took
+10% more time than the previous combined command. Each independent command
+loads and checks the parent and reconstructs the contributor domain.
+
+Call tracing on 9KAY and the simulated case recorded zero map hashes, map
+loads, normalization calls, simulation manifest reads and score computations
+during RHBM. QScore normalized the experimental map once and skipped
+normalization for the simulated map.

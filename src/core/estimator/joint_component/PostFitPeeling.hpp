@@ -1,5 +1,6 @@
 #pragma once
 #include "core/estimator/joint_component/JointComponentEstimator.hpp"
+#include "OriginalJointGrid.hpp"
 #include <rhbm_gem/utils/domain/SamplingTypes.hpp>
 #include <rhbm_gem/utils/hrl/GaussianEstimationTypes.hpp>
 #include <array>
@@ -31,10 +32,6 @@ JointPeelingContributorUniverse BuildJointPeelingContributorUniverse(
 
 struct JointPostprocessingMetrics
 {
-    std::size_t qscore_targets{}, qscore_available{}, qscore_unavailable{}, qscore_samples{};
-    std::size_t qscore_contributions{}, qscore_halos{}, qscore_extra_halos{}, qscore_unavailable_halos{};
-    std::size_t estimated_qscore_peak_bytes{};
-    double qscore_seconds{};
     std::size_t estimated_peeling_workspace_bytes{};
     std::size_t grid_peeling_sample_count{};
     std::size_t available_peeling_sample_count{};
@@ -83,7 +80,7 @@ struct PostJointLocalSamples
 class JointPostprocessingContext
 {
 public:
-    JointPostprocessingContext(const MapObject &, const ModelObject &, const JointProblem &,
+    JointPostprocessingContext(JointGridView, const ModelObject &, const JointProblem &,
         const JointAnalysisResult &, JointPostprocessingMetrics *, const ContributorReconstructionBuildResult *,
         JointPeelingContributorUniverse);
 
@@ -93,7 +90,7 @@ public:
         int atom_id, const PostFitPeelingResult &) const;
 
 private:
-    const MapObject & m_geometry;
+    JointGridView m_geometry;
     const ModelObject & m_model;
     const JointProblem & m_problem;
     const JointAnalysisResult & m_snapshot;

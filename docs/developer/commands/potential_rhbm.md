@@ -2,9 +2,9 @@
 
 [PotentialRhbmCommand.cpp](../../../src/core/command/PotentialRhbmCommand.cpp)
 accepts a [Joint](potential_joint.md) database, key and separate output file.
-The optional `model_file_path` and `map_file_path` relocate the original
-input files. The request has no solver, normalization, simulation or chain
-selection settings.
+The optional `model_file_path` relocates the original annotated structure.
+The request has no map, solver, normalization, simulation or chain selection
+settings. Use [qscore](qscore.md) separately for map sampling.
 
 ```cpp
 rhbm_gem::core::PotentialRhbmRequest request;
@@ -15,15 +15,17 @@ const auto result = rhbm_gem::core::RunCommand(request);
 ```
 
 The command reads a qualified Joint-only record in a read transaction. It
-checks the accepted component points, run and roles, reloads the original
-annotations in source order, verifies the map digest and normalizes once.
-`BuildJointProblem` reconstructs the domains to compare the original and
-fitting row identities, contributor mappings, Buffer selection, support
-digest, observed values and fixed scale. A discrepancy stops the run.
-The continuation calls neither InitialStage nor the Joint solver.
+checks the accepted component points, run and roles, then verifies and reloads
+the original annotations in source order. `BuildJointProblem` enumerates the
+2.5 Å support using saved grid geometry and all non-hydrogen atoms. It uses
+the stored Original observations including rows excluded from fitting.
+The Original and Fitting row identities, contributor mappings, Buffer
+selection, support digest and observation scale must match the snapshot.
+This path never reads or normalizes the original map, accesses the simulation
+record or binds a live map revision. It skips InitialStage and the Joint solver.
 
-RHBM binds its own model to the verified map revision, computes the standard
-QScore reference and evaluates the [downstream stages](../joint-stage-integration.md#contributor-reconstruction).
+RHBM evaluates the [downstream stages](../joint-stage-integration.md#contributor-reconstruction)
+using saved grid points within 2 Å of each Output atom for peeling and Local verification.
 Group initialization follows Local fitting and uses only Output atoms
 in source order. Buffer points can contribute to peeling and donor estimates.
 A group without eligible inference retains its diagnostics.

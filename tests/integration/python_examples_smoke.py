@@ -67,6 +67,7 @@ def assert_quickstart_smoke() -> None:
         assert (workdir / "data" / "6Z6U.geometry.json").is_file(), output
         assert (workdir / "data" / "joint.sqlite").is_file(), output
         assert (workdir / "joint_result_6z6u.json").is_file(), output
+        assert not (workdir / "data" / "qscore.sqlite").exists(), output
         assert not (workdir / "data" / "rhbm.sqlite").exists(), output
 
 
@@ -108,10 +109,14 @@ def assert_end_to_end_smoke() -> None:
 
         output = f"{result.stdout}\n{result.stderr}"
         assert result.returncode in (2, 3), output
+        assert "QScore analysis for 6drv" in result.stdout, output
+        assert "QScore analysis for 6z6u" not in result.stdout, output
+        assert "QScore analysis for 9gxm" not in result.stdout, output
         assert "RHBM analysis for 6drv" in result.stdout, output
         assert "RHBM analysis for 6z6u" not in result.stdout, output
         assert "RHBM analysis for 9gxm" not in result.stdout, output
         assert (data_dir / "joint.sqlite").is_file(), output
+        assert (data_dir / "qscore.sqlite").is_file(), output
         assert (data_dir / "rhbm.sqlite").is_file(), output
         for key_tag in ("6z6u", "6drv", "9gxm"):
             assert (workdir / f"joint_result_{key_tag}.json").is_file(), output

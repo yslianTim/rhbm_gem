@@ -6,7 +6,7 @@
 #
 # Purpose:
 #   Download one example model/map pair (PDB-6Z6U/EMD-11103),
-#   run `potential_joint`, and export Joint and qualified RHBM results
+#   run `potential_joint`, and publish QScores and RHBM results for qualified keys
 #   through the Python bindings.
 #
 # Audience / Platform:

@@ -65,6 +65,8 @@ std::vector<ReconstructionDonor> CollectQualifiedReconstructionDonors(
     const ModelObject &,const JointAnalysisResult &);
 ContributorReconstructionBuildResult BuildContributorReconstruction(
     const ModelObject &, const JointProblem &, const JointAnalysisResult &, std::string_view joint_run_id);
+ContributorReconstructionBuildResult AttachContributorReconstruction(
+    ModelObject &, const JointProblem &, JointAnalysisResult &);
 void ValidateSavedContributorReconstruction(const JointAnalysisResult &,const ModelObject * = nullptr);
 
 } // namespace core::detail

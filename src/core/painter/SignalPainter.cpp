@@ -448,7 +448,8 @@ void SignalPainter::PaintAverageQScoreToSequenceSummary(
         for (const auto & [chain,graph]:graphs) { (void)graph; chains.insert(chain); }
     if (chains.empty())
     {
-        Logger::Log(LogLevel::Warning, "Skipping QScore plots. No residue scores available. Run potential_rhbm.");
+        Logger::Log(LogLevel::Warning, "Skipping QScore plots. No residue scores available. "
+            "Run qscore and supply --qscore-database with matching residue annotations.");
         return;
     }
     root_helper::PrintCanvasOpen(canvas.get(), file_path);
@@ -558,10 +559,17 @@ void SignalPainter::Run(const core::ModelObjectList & models) const
     }
 
 #ifdef HAVE_ROOT
+    std::set<std::string> labels;
     for (auto * model : models)
     {
-        const auto label = model->GetPdbID().empty() ? path_helper::EnsureSanitizedTag(model->GetKeyTag()) + ".pdf" :
+        auto label = model->GetPdbID().empty() ? path_helper::EnsureSanitizedTag(model->GetKeyTag()) + ".pdf" :
             painter_internal::BuildPainterOutputLabel(*model);
+        // Multiple Joint runs can share the same PDB and simulation identifiers.
+        if (!labels.insert(label).second)
+        {
+            label = path_helper::EnsureSanitizedTag(model->GetKeyTag()) + "_" + label;
+            while (!labels.insert(label).second) label = "_" + label;
+        }
         PaintAtomXYPosition(model, "atom_position_" + label);
         PaintGausScatterPlot(*model, m_folder_path + "gaus_scatter_" + label);
         PaintAverageQScoreToSequenceSummary(model, "average_qscore_to_sequence_summary_" + label);

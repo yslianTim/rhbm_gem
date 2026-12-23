@@ -34,6 +34,7 @@ void ModelAnalysisData::Clear()
     m_atom_group_entry = AtomGroupPotentialEntry{};
     m_atom_local_entry_map.clear();
     joint_result.reset();
+    joint_parent_sha256.clear();
     source_map_revision.reset();
     source_map_generation=0;
 }

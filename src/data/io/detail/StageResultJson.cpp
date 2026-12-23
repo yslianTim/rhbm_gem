@@ -363,6 +363,15 @@ LocalPotentialSampleList Samples(const V & value, bool geometry)
     LocalPotentialSampleList out; for(const auto & v:value.as_array()) { const auto & o=v.as_object(); LocalPotentialSample s; s.response=Number(o.at("y")); s.point.distance=Number(o.at("distance")); s.point.is_selected=Read<bool>(o,"selected"); if(geometry) {s.point.position=Read<std::array<double,3>>(o,"position"); for(double x:s.point.position) if(!std::isfinite(x)) throw std::invalid_argument("Invalid sample position.");} else if(!o.at("position").is_null()) throw std::invalid_argument("Unexpected sample geometry."); out.push_back(s); } return out;
 }
 }
+std::string EncodeQScore(const PostJointQScoreResult & result)
+{
+    return j::serialize(Pack(result));
+}
+PostJointQScoreResult DecodeQScore(const std::string & text)
+{
+    j::parse_options options; options.numbers=j::number_precision::precise;
+    return QScore(j::parse(text,{},options));
+}
 std::string Encode(const ModelObject & model)
 {
     Validate(model);

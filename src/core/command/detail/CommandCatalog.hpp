@@ -79,7 +79,21 @@ struct RequestFieldCatalog<PotentialRhbmRequest>
             RequestField{ "database_path", "-d,--database", "Read-only Joint database", &Self::database_path },
             RequestField{ "model_key_tag", "-k,--model-key", "Joint key", &Self::model_key_tag },
             RequestField{ "output_database", "--output-database", "Separate RHBM database", &Self::output_database },
-            RequestField{ "model_file_path", "-a,--model", "Relocated original model", &Self::model_file_path },
+            RequestField{ "model_file_path", "-a,--model", "Relocated original model", &Self::model_file_path });
+    }
+};
+
+template <>
+struct RequestFieldCatalog<QScoreRequest>
+{
+    template <typename Visitor>
+    static void Visit(Visitor && visitor)
+    {
+        using Self = QScoreRequest;
+        VisitFieldList(visitor,
+            RequestField{ "database_path", "-d,--database", "Read-only Joint database", &Self::database_path },
+            RequestField{ "model_key_tag", "-k,--model-key", "Joint key", &Self::model_key_tag },
+            RequestField{ "output_database", "--output-database", "Separate QScore database", &Self::output_database },
             RequestField{ "map_file_path", "-m,--map", "Relocated original map", &Self::map_file_path });
     }
 };
@@ -95,6 +109,8 @@ struct RequestFieldCatalog<PotentialDisplayRequest>
             RequestField{ "database_path", "-d,--database",
                 "Database file path",
                 &Self::database_path },
+            RequestField{ "qscore_database", "--qscore-database",
+                "Matching QScore database for signal plots", &Self::qscore_database },
             RequestField{ "painter_choice", "-p,--painter",
                 "Painter choice (gaus for Grouping, signal for Joint-stage diagnostics, collective for cross-map group signals)",
                 &Self::painter_choice },
@@ -303,6 +319,7 @@ struct RequestFieldCatalog<PositionEstimationRequest>
 
 CommandResult ExecutePotentialJointCommand(const PotentialJointRequest & request);
 CommandResult ExecutePotentialRhbmCommand(const PotentialRhbmRequest & request);
+CommandResult ExecuteQScoreCommand(const QScoreRequest & request);
 CommandResult ExecutePotentialDisplayCommand(const PotentialDisplayRequest & request);
 CommandResult ExecuteResultDumpCommand(const ResultDumpRequest & request);
 CommandResult ExecuteMapSimulationCommand(const MapSimulationRequest & request);
@@ -335,9 +352,15 @@ inline constexpr auto kStableCommands = std::tuple{
     },
     CommandEntry<PotentialRhbmRequest>{
         "potential_rhbm",
-        "Run QScore, reconstruction, peeling, local and group fits from certified Joint results",
+        "Run reconstruction, peeling, local and group fits from certified Joint results",
         "PotentialRhbmRequest",
         ExecutePotentialRhbmCommand
+    },
+    CommandEntry<QScoreRequest>{
+        "qscore",
+        "Compute Standard and Joint-peeled QScores from a certified Joint result and its original map",
+        "QScoreRequest",
+        ExecuteQScoreCommand
     },
     CommandEntry<PotentialDisplayRequest>{
         "potential_display",

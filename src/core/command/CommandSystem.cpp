@@ -77,6 +77,8 @@ void BindPathCliField(
             field.cli_flags,
             [request, field](const std::string & value)
             {
+                if constexpr (std::is_same_v<Request, QScoreRequest> || std::is_same_v<Request, PotentialDisplayRequest>)
+                    if (value.empty()) throw CLI::ValidationError(field.cli_flags, "Expected a nonempty file path.");
                 if constexpr (std::is_same_v<Request, ElementPredictionRequest>)
                     if (value.empty() && (field.member == &ElementPredictionRequest::element_model_file ||
                         field.member == &ElementPredictionRequest::model_file_path || field.member == &ElementPredictionRequest::map_file_path))
@@ -371,7 +373,8 @@ int RunCommandCLI(int argc, char * argv[])
     if (argc > 1 && std::string_view(argv[1]) == "potential_analysis")
     {
         Logger::Log(LogLevel::Error, "potential_analysis was removed. Run potential_joint, then potential_rhbm "
-            "with -d <joint.sqlite> -k <key> --output-database <rhbm.sqlite>.");
+            "with -d <joint.sqlite> -k <key> --output-database <rhbm.sqlite>. "
+            "Run qscore separately for Standard and Joint-peeled scores.");
         return 1;
     }
     CLI::App app{"RHBM-GEM"};
@@ -419,7 +422,17 @@ int RunCommandCLI(int argc, char * argv[])
     catch (const CLI::ParseError & error)
     {
         const int code = app.exit(error);
-        if (code != 0 && (app.got_subcommand("potential_joint") || app.got_subcommand("potential_rhbm")))
+        if (code != 0 && app.got_subcommand("potential_rhbm"))
+        {
+            for (const auto & argument : app.get_subcommand("potential_rhbm")->remaining())
+                if (argument.starts_with("-m") || argument == "--map" || argument.starts_with("--map="))
+                {
+                    Logger::Log(LogLevel::Error, "potential_rhbm no longer accepts -m/--map. Use qscore for map sampling.");
+                    break;
+                }
+            return 1;
+        }
+        if (code != 0 && (app.got_subcommand("potential_joint") || app.got_subcommand("qscore")))
             return 1;
         return code;
     }

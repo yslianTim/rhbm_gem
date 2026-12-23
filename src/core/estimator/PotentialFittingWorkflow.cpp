@@ -6,7 +6,6 @@
 #include "core/estimator/joint_component/JointComponentEstimator.hpp"
 #include "core/estimator/joint_component/JointCliProgressReporter.hpp"
 #include "core/estimator/joint_component/PostFitPeeling.hpp"
-#include "core/estimator/joint_component/PostJointQScore.hpp"
 #include "core/estimator/joint_component/ResourceWork.hpp"
 #include "core/estimator/joint_component/WidthCalibration.hpp"
 #include "data/detail/PostJointLocalValidation.hpp"
@@ -36,7 +35,6 @@
 #include <iomanip>
 #include <limits>
 #include <map>
-#include <new>
 #include <optional>
 #include <sstream>
 #include <stdexcept>
@@ -302,23 +300,15 @@ JointProblem RunJointWorkflow(MapObject & map, ModelObject & model, const FitOpt
 
 namespace {
 bool RunJointStagePostprocessing(
-    MapObject & map, ModelObject & model, const JointProblem & problem,
+    ModelObject & model, const JointProblem & problem,
     const FitOptions & options, JointPostprocessingMetrics & postprocessing_metrics)
 {
     postprocessing_metrics.rss_before_postprocessing_bytes = joint_component::CurrentRssBytes();
-    auto & snapshot=ModelAnalysisData::Of(model).joint_result.value();
-    if (!IsQualifiedJointAnalysisResult(snapshot) || snapshot.contributor_reconstruction)
-        throw std::invalid_argument("RHBM requires a qualified Joint-only result.");
-    auto reconstruction=BuildContributorReconstruction(model,problem,snapshot,snapshot.joint_run_id);
+    auto & joint_snapshot=ModelAnalysisData::Of(model).joint_result.value();
+    auto reconstruction=AttachContributorReconstruction(model,problem,joint_snapshot);
     const auto & audit=reconstruction.audit;
-    snapshot.contributor_reconstruction=reconstruction.TakeSnapshot();
     if (audit.unavailable)
-    {
-        snapshot.evidence.push_back({std::string(JointContributorReconstructionEvidenceName),
-            JointCheckStatus::Unavailable,JointEvidenceScope::AssembledGlobal,{}, {},
-            std::string(NoQualifiedReconstructionDonors)});
         LogJointWarning("[Joint] Contributor reconstruction unavailable: no qualified donors.");
-    }
     if (!options.quiet_mode)
     {
         std::ostringstream message;
@@ -333,55 +323,10 @@ bool RunJointStagePostprocessing(
             << "s | query=" << audit.query_seconds << 's';
         LogJointInfo(message.str());
     }
-    const auto & joint_snapshot = *model.GetAnalysisView().GetJointResult();
-    reconstruction.published_snapshot=&joint_snapshot;
-    bool qscore_published{};
-    try
-    {
-        JointPostprocessingMetrics qscore_metrics;
-        auto results=BuildPostJointQScores(
-            map,model,problem,joint_snapshot,&reconstruction,qscore_metrics);
-        model.EditAnalysis().ApplyPostJointQScoresBatch(std::move(results));
-        postprocessing_metrics.qscore_targets=qscore_metrics.qscore_targets;
-        postprocessing_metrics.qscore_available=qscore_metrics.qscore_available;
-        postprocessing_metrics.qscore_unavailable=qscore_metrics.qscore_unavailable;
-        postprocessing_metrics.qscore_samples=qscore_metrics.qscore_samples;
-        postprocessing_metrics.qscore_contributions=qscore_metrics.qscore_contributions;
-        postprocessing_metrics.qscore_halos=qscore_metrics.qscore_halos;
-        postprocessing_metrics.qscore_extra_halos=qscore_metrics.qscore_extra_halos;
-        postprocessing_metrics.qscore_unavailable_halos=qscore_metrics.qscore_unavailable_halos;
-        postprocessing_metrics.estimated_qscore_peak_bytes=qscore_metrics.estimated_qscore_peak_bytes;
-        postprocessing_metrics.qscore_seconds=qscore_metrics.qscore_seconds;
-        qscore_published=true;
-    }
-    catch (const std::bad_alloc &)
-    {
-        throw;
-    }
-    catch (const std::exception & error)
-    {
-        model.EditAnalysis().ClearPostJointQScores();
-        LogJointWarning("[QScore] Joint-peeled comparison skipped: "+std::string(error.what()));
-    }
-    if (qscore_published && !options.quiet_mode)
-    {
-        std::ostringstream message;
-        message << "[QScore] Joint-peeled comparisons | targets=" << postprocessing_metrics.qscore_targets
-            << " | available=" << postprocessing_metrics.qscore_available
-            << " | unavailable=" << postprocessing_metrics.qscore_unavailable
-            << " | samples=" << postprocessing_metrics.qscore_samples
-            << " | contributions=" << postprocessing_metrics.qscore_contributions
-            << " | halos=" << postprocessing_metrics.qscore_halos
-            << " | extra_halos=" << postprocessing_metrics.qscore_extra_halos
-            << " | unavailable_halos=" << postprocessing_metrics.qscore_unavailable_halos
-            << " | elapsed=" << postprocessing_metrics.qscore_seconds << "s"
-            << " | estimated_payload_bytes=" << postprocessing_metrics.estimated_qscore_peak_bytes;
-        LogJointInfo(message.str());
-    }
     if (audit.unavailable) return false;
     auto phase_start = std::chrono::steady_clock::now();
     auto contributor_universe=BuildJointPeelingContributorUniverse(model,problem,joint_snapshot);
-    const JointPostprocessingContext postprocessing(map, model, problem, joint_snapshot,
+    const JointPostprocessingContext postprocessing(joint_snapshot, model, problem, joint_snapshot,
         &postprocessing_metrics,&reconstruction,
         std::move(contributor_universe));
     postprocessing_metrics.context_construction_seconds = std::chrono::duration<double>(
@@ -442,7 +387,7 @@ bool RunJointStagePostprocessing(
 } // namespace
 
 void RunRhbmWorkflow(
-    MapObject & map, ModelObject & model, const JointProblem & problem,
+    ModelObject & model, const JointProblem & problem,
     const FitOptions & options, JointPostprocessingMetrics & postprocessing_metrics)
 {
     postprocessing_metrics = {};
@@ -451,8 +396,7 @@ void RunRhbmWorkflow(
         postprocessing_metrics.total_postprocessing_seconds = std::chrono::duration<double>(
             std::chrono::steady_clock::now() - postprocessing_start).count();
     };
-    if (!RunJointStagePostprocessing(
-        map, model, problem, options, postprocessing_metrics))
+    if (!RunJointStagePostprocessing(model, problem, options, postprocessing_metrics))
     {
         record_postprocessing_time();
         return;
@@ -479,7 +423,7 @@ void RunPotentialFittingWorkflowForSelection(
     const auto problem=RunJointWorkflow(map,model,options);
     JointPostprocessingMetrics local;
     if (IsQualifiedJointAnalysisResult(*model.GetAnalysisView().GetJointResult()))
-        RunRhbmWorkflow(map,model,problem,options,metrics ? *metrics : local);
+        RunRhbmWorkflow(model,problem,options,metrics ? *metrics : local);
 }
 
 void CompletePotentialFittingWorkflow(
@@ -488,7 +432,7 @@ void CompletePotentialFittingWorkflow(
 {
     PublishJointStage(map,model,problem,std::move(snapshot));
     if (IsQualifiedJointAnalysisResult(*model.GetAnalysisView().GetJointResult()))
-        RunRhbmWorkflow(map,model,problem,options,metrics);
+        RunRhbmWorkflow(model,problem,options,metrics);
 }
 #endif
 

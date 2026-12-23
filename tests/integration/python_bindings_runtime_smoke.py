@@ -25,6 +25,7 @@ DATABASE_REQUEST_TYPES = {
     "ElementPredictionRequest",
     "PotentialJointRequest",
     "PotentialRhbmRequest",
+    "QScoreRequest",
     "PotentialDisplayRequest",
     "ResultDumpRequest",
 }
@@ -35,6 +36,8 @@ def assert_module_surface() -> None:
     assert hasattr(m, "CommandResult")
     assert hasattr(m, "CommandOutcome")
     assert hasattr(m.CommandOutcome, "JOINT_NOT_CONVERGED")
+    for name in ("QSCORE_COMPLETED", "QSCORE_PARTIAL", "QSCORE_UNAVAILABLE"):
+        assert hasattr(m.CommandOutcome, name)
     assert hasattr(m, "RunCommand")
     assert not hasattr(m, "PotentialAnalysisRequest")
     assert hasattr(m, "write_joint_geometry_manifest")
@@ -79,6 +82,7 @@ def assert_request_objects_are_usable() -> None:
         m.ElementModelTrainingRequest,
         m.PotentialJointRequest,
         m.PotentialRhbmRequest,
+        m.QScoreRequest,
         m.PotentialDisplayRequest,
         m.ResultDumpRequest,
         m.MapSimulationRequest,
@@ -172,7 +176,11 @@ def assert_request_objects_are_usable() -> None:
         assert not hasattr(analysis, removed_field_name), (
             f"PotentialJointRequest still exposes {removed_field_name}"
         )
+    assert not hasattr(m.PotentialRhbmRequest(), "map_file_path")
+    assert not hasattr(m.QScoreRequest(), "model_file_path")
     display = m.PotentialDisplayRequest()
+    display.qscore_database = "qscore.sqlite"
+    assert Path(display.qscore_database).name == "qscore.sqlite"
     assert not hasattr(display, "map_file_path")
     assert display.painter_choice == m.PainterType.GAUS
     assert int(m.PainterType.SIGNAL) == 5
@@ -284,7 +292,16 @@ def assert_joint_workflow() -> None:
         assert downstream.succeeded and downstream.outcome == m.CommandOutcome.RHBM_COMPLETED
         assert_legacy_import(Path(rhbm.output_database), analysis.saved_key_tag)
         local_model.unlink()
-        map_path.unlink()
+        scores = m.QScoreRequest()
+        scores.database_path = analysis.database_path
+        scores.model_key_tag = analysis.saved_key_tag
+        scores.output_database = root / "qscore.sqlite"
+        scores.map_file_path = map_path.rename(root / "moved.map")
+        scores.verbosity = 0
+        scoring = m.RunCommand(scores)
+        assert scoring.succeeded and scoring.outcome == m.CommandOutcome.QSCORE_COMPLETED
+        assert Path(scores.output_database).is_file()
+        Path(scores.map_file_path).unlink()
         export = m.ResultDumpRequest()
         export.database_path = analysis.database_path
         export.model_key_tag_list = [analysis.saved_key_tag]

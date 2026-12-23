@@ -117,6 +117,37 @@ std::unique_ptr<AtomObject> Carbon(int id,std::array<double,3> position)
     return atom;
 }
 
+TEST(BufferExpansionTest, SnapshotRequiresExactlyTheSortedOutputUnion)
+{
+    std::vector<std::unique_ptr<AtomObject>> atoms;
+    atoms.push_back(Carbon(1,{0,0,0}));
+    ModelObject model(std::move(atoms));
+    model.SelectAtoms([](const auto &){return true;});
+    JointAnalysisResult snapshot;
+    snapshot.metadata.grid_size={1000000,1000000,1};
+    snapshot.metadata.grid_spacing={.5,4.,4.};
+    snapshot.metadata.origin={0,0,0};
+    snapshot.row_ids={"0","1","2","3","4","5"};
+    snapshot.original_observations={1.,2.,3.,4.,5.,6.};
+    const auto problem=BuildJointProblem(snapshot,model);
+    EXPECT_EQ(problem.OriginalInput().observations,snapshot.original_observations);
+    EXPECT_EQ(problem.OriginalInput().support.front().back().squared_distance,6.25);
+
+    std::swap(snapshot.row_ids[0],snapshot.row_ids[1]);
+    EXPECT_THROW(BuildJointProblem(snapshot,model),std::invalid_argument);
+    snapshot.row_ids[0]="0";
+    EXPECT_THROW(BuildJointProblem(snapshot,model),std::invalid_argument);
+    snapshot.row_ids[1]="1";
+    snapshot.row_ids.push_back("6");
+    snapshot.original_observations.push_back(7.);
+    EXPECT_THROW(BuildJointProblem(snapshot,model),std::invalid_argument);
+    snapshot.row_ids.pop_back();
+    EXPECT_THROW(BuildJointProblem(snapshot,model),std::invalid_argument);
+    snapshot.row_ids.pop_back();
+    snapshot.original_observations.resize(5);
+    EXPECT_THROW(BuildJointProblem(snapshot,model),std::invalid_argument);
+}
+
 TEST(BufferExpansionTest, RestoresEmptyBaselineOnFixedNativeDomain)
 {
     std::vector<std::unique_ptr<AtomObject>> atoms;
@@ -247,7 +278,11 @@ TEST(BufferExpansionTest, CertifiedBufferSurvivesWorkflowAndSQLiteRoundTrip)
     EXPECT_TRUE(model.GetAnalysisView().CollectAtomGroupKeys().empty());
     EXPECT_TRUE(AtomLocalPotentialView::For(*model.FindAtomPtr(20)).GetJointStageEstimate().point);
     EXPECT_FALSE(AtomLocalPotentialView::For(*model.FindAtomPtr(15)).GetJointStageEstimate().point);
-    rhbm_gem::core::detail::RunRhbmWorkflow(map,model,published,options,metrics);
+    const auto restored=BuildJointProblem(parent,model);
+    EXPECT_EQ(rhbm_gem::core::detail::JointSupportSha256(restored),rhbm_gem::core::detail::JointSupportSha256(published));
+    EXPECT_EQ(restored.ObservationScale(),published.ObservationScale());
+    EXPECT_EQ(restored.OriginalInput().observations,published.OriginalInput().observations);
+    rhbm_gem::core::detail::RunRhbmWorkflow(model,restored,options,metrics);
     const auto & result=model.GetAnalysisView().GetJointResult();
     ASSERT_TRUE(result);
     ASSERT_TRUE(IsQualifiedJointAnalysisResult(*result));
@@ -307,9 +342,9 @@ TEST(BufferExpansionTest, CertifiedBufferSurvivesWorkflowAndSQLiteRoundTrip)
     EXPECT_FALSE(buffer.GetPostJointLocalResult());
     EXPECT_FALSE(buffer.GetPostJointQScore());
     EXPECT_FALSE(buffer.GetGroupMemberResult());
-    EXPECT_EQ(metrics.qscore_targets,20u);
 
     const auto target=AtomLocalPotentialView::For(*loaded->FindAtomPtr(10));
+    EXPECT_FALSE(target.GetPostJointQScore());
     ASSERT_TRUE(target.GetPostFitPeeling());
     EXPECT_TRUE(target.GetPostJointLocalResult());
     const auto & reloaded_snapshot=*loaded->GetAnalysisView().GetJointResult();

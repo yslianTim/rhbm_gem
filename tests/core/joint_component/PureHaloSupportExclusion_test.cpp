@@ -1038,6 +1038,10 @@ TEST(PostJointGridContractTest, SelectsOriginalVoxelsAtInclusiveRadiusWithStable
         snapshot.metadata.origin=map.GetOrigin();
         snapshot.metadata.grid_spacing=map.GetGridSpacing();
         const auto saved=core::detail::OriginalJointGrid(snapshot).Collect(center);
+        const auto restored=BuildJointProblem(snapshot,model);
+        EXPECT_EQ(core::detail::JointSupportSha256(restored),core::detail::JointSupportSha256(problem));
+        const auto replay=core::detail::CollectPostJointGridObservations(snapshot,restored.OriginalInput(),0,center);
+        ASSERT_EQ(replay.size(),samples.size());
         ASSERT_EQ(saved.size(),samples.size());
         std::set<std::size_t> expected,actual;
         for(std::size_t grid=0;grid<map.GetMapValueArraySize();++grid)
@@ -1051,6 +1055,11 @@ TEST(PostJointGridContractTest, SelectsOriginalVoxelsAtInclusiveRadiusWithStable
             EXPECT_TRUE(actual.insert(sample.global_grid_index).second);
             EXPECT_EQ(input.row_ids.at(sample.original_row_index),std::to_string(sample.global_grid_index));
             EXPECT_EQ(sample.position,map.GetGridPosition(sample.global_grid_index));
+            EXPECT_EQ(replay[i].position,sample.position);
+            EXPECT_EQ(replay[i].original_row_index,sample.original_row_index);
+            EXPECT_EQ(replay[i].global_grid_index,sample.global_grid_index);
+            EXPECT_EQ(replay[i].squared_distance,sample.squared_distance);
+            EXPECT_EQ(replay[i].map_value,sample.map_value);
             EXPECT_DOUBLE_EQ(sample.map_value,map.GetMapValue(sample.global_grid_index));
             EXPECT_DOUBLE_EQ(sample.squared_distance,core::simulation::SupportSquare(sample.position,center));
             EXPECT_EQ(sample.global_grid_index,repeated[i].global_grid_index);

@@ -339,6 +339,21 @@ ContributorReconstructionBuildResult BuildContributorReconstruction(
     return out;
 }
 
+ContributorReconstructionBuildResult AttachContributorReconstruction(
+    ModelObject & model,const JointProblem & problem,JointAnalysisResult & snapshot)
+{
+    if (!IsQualifiedJointAnalysisResult(snapshot) || snapshot.contributor_reconstruction)
+        throw std::invalid_argument("Contributor reconstruction requires a qualified Joint-only result.");
+    auto reconstruction=BuildContributorReconstruction(model,problem,snapshot,snapshot.joint_run_id);
+    snapshot.contributor_reconstruction=reconstruction.TakeSnapshot();
+    if (reconstruction.audit.unavailable)
+        snapshot.evidence.push_back({std::string(JointContributorReconstructionEvidenceName),
+            JointCheckStatus::Unavailable,JointEvidenceScope::AssembledGlobal,{}, {},
+            std::string(NoQualifiedReconstructionDonors)});
+    reconstruction.published_snapshot=&snapshot;
+    return reconstruction;
+}
+
 void ValidateSavedContributorReconstruction(const JointAnalysisResult & result,const ModelObject * model)
 {
     const auto & saved=result.contributor_reconstruction;

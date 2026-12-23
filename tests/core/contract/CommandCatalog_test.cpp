@@ -166,6 +166,7 @@ std::vector<std::string> BuildExpectedCommandNames()
     std::vector<std::string> expected{
         "potential_joint",
         "potential_rhbm",
+        "qscore",
         "potential_display",
         "result_dump",
         "map_simulation",
@@ -223,7 +224,13 @@ TEST(CommandCatalogTest, PotentialJointCatalogExposesOnlyCurrentSelectionAndPoli
     command_internal::RequestFieldCatalog<PotentialRhbmRequest>::Visit(
         [&](const auto & field) { rhbm_options.insert(field.cli_flags); });
     EXPECT_EQ(rhbm_options, (std::set<std::string>{
-        "-d,--database", "-k,--model-key", "--output-database", "-a,--model", "-m,--map" }));
+        "-d,--database", "-k,--model-key", "--output-database", "-a,--model" }));
+
+    std::set<std::string> score_options;
+    command_internal::RequestFieldCatalog<QScoreRequest>::Visit(
+        [&](const auto & field) { score_options.insert(field.cli_flags); });
+    EXPECT_EQ(score_options, (std::set<std::string>{
+        "-d,--database", "-k,--model-key", "--output-database", "-m,--map" }));
 
     std::set<std::string> simulation_options;
     command_internal::RequestFieldCatalog<MapSimulationRequest>::Visit(
@@ -288,7 +295,7 @@ TEST(CommandCatalogTest, RunCommandCLIReturnsSuccessForHelpRequest)
     const int argc{ static_cast<int>(std::size(argv)) };
 
     EXPECT_EQ(RunCommandCLI(argc, argv), 0);
-    for (const auto & name : { "potential_joint", "potential_rhbm", "rhbm_test" })
+    for (const auto & name : { "potential_joint", "potential_rhbm", "qscore", "rhbm_test" })
     {
         std::string command_name{ name };
         char * command_argv[]{ program, command_name.data(), help_flag };

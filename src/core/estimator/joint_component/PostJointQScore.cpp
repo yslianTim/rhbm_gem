@@ -39,7 +39,7 @@ struct ContributorModel
 std::vector<std::pair<int, PostJointQScoreResult>> BuildPostJointQScores(
     const MapObject & map, const ModelObject & model, const JointProblem & problem,
     const JointAnalysisResult & snapshot, const ContributorReconstructionBuildResult * reconstruction,
-    JointPostprocessingMetrics & metrics)
+    QScoreMetrics & metrics)
 {
     const auto start=std::chrono::steady_clock::now();
     if (!IsQualifiedJointAnalysisResult(snapshot) || snapshot.atom_ids!=problem.OriginalInput().atom_ids ||

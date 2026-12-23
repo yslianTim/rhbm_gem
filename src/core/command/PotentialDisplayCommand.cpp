@@ -1,5 +1,6 @@
 #include "detail/CommandRunner.hpp"
 #include "detail/JointAnnotations.hpp"
+#include "data/io/QScoreStorage.hpp"
 #include <rhbm_gem/data/io/DataRepository.hpp>
 #include <rhbm_gem/data/object/AtomLocalPotentialView.hpp>
 #include <rhbm_gem/data/object/AtomObject.hpp>
@@ -58,6 +59,8 @@ std::optional<PotentialDisplayInputs> LoadPotentialDisplayInputs(
                 else if (request.painter_choice == PainterType::SIGNAL)
                     command_internal::LoadOptionalJointAnnotations(model);
             }
+            if (!request.qscore_database.empty())
+                qscore_storage::Load(request.qscore_database, key, *model);
             return model;
         };
 
@@ -174,6 +177,10 @@ void NormalizeAndValidateRequest(
     PotentialDisplayRequest & request)
 {
     runner.RequireEnum(request, &PotentialDisplayRequest::painter_choice);
+    runner.RequireOptionalExistingPath(request, &PotentialDisplayRequest::qscore_database);
+    if (!request.qscore_database.empty() && request.painter_choice != PainterType::SIGNAL)
+        runner.AddFieldValidationError(&PotentialDisplayRequest::qscore_database,
+            "External QScores require --painter signal.");
     runner.RequireNonEmptyList(request, &PotentialDisplayRequest::model_key_tag_list);
     for (const auto & [group_name, members] : request.reference_model_groups)
     {

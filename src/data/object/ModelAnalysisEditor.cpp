@@ -99,6 +99,7 @@ std::set<int> InvalidateJointRuns(ModelAnalysisData & data, const std::set<std::
         affected.insert(id);
     }
     data.joint_result.reset();
+    data.joint_parent_sha256.clear();
     data.source_map_revision.reset();
     data.source_map_generation=0;
     return affected;
@@ -361,7 +362,8 @@ void ModelAnalysisEditor::ApplyAtomGroupParameterSummary(GroupKey key, GroupPara
 
 void ModelAnalysisEditor::UpdateJointMetadata(JointAnalysisMetadata metadata)
 {
-    auto & result = ModelAnalysisData::Of(m_model_object).joint_result;
+    auto & data = ModelAnalysisData::Of(m_model_object);
+    auto & result = data.joint_result;
     if (!result) throw std::runtime_error("Joint diagnostic snapshot unavailable.");
     const auto & current=result->metadata;
     if ((std::all_of(current.grid_size.begin(),current.grid_size.end(),[](int size){return size>0;}) &&
@@ -371,6 +373,7 @@ void ModelAnalysisEditor::UpdateJointMetadata(JointAnalysisMetadata metadata)
         (current.model_sha256 && current.model_sha256!=metadata.model_sha256))
         throw std::invalid_argument("Joint source metadata requires a new workflow when map/model identity changes.");
     result->metadata = std::move(metadata);
+    data.joint_parent_sha256.clear();
 }
 
 void ModelAnalysisEditor::ClearJointResult()
@@ -386,6 +389,7 @@ void ModelAnalysisEditor::ClearJointResult()
         }
     InvalidateGroups(data,affected);
     data.joint_result.reset();
+    data.joint_parent_sha256.clear();
 }
 
 void ModelAnalysisEditor::Clear()

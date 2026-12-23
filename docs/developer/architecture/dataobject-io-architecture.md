@@ -42,7 +42,7 @@ separately from the storage formats.
 | --- | --- | --- |
 | `model` | `SaveModel` | General annotated model, selections, Stage data and optional in-memory analysis |
 | `joint` | `SaveJoint` | Geometry, Original observations, Initial evidence, Joint result and atom views |
-| `rhbm` | `SaveRhbm` | Annotated structure, copy of the parent Joint document, Original observations, run-specific reconstruction, QScores, Peeling, Local and group results |
+| `rhbm` | `SaveRhbm` | Annotated structure, copy of the parent Joint document, Original observations, run-specific reconstruction, Peeling, Local and group results |
 
 All kinds use `LoadModel(key)`. Query `RecordKind(key)` before requesting data
 specific to one kind. A general model with an analysis attachment does not
@@ -80,9 +80,9 @@ unselected samples. Each record preserves `y`, `distance`, `selected` and
 
 ## RHBM publication
 
-Open the parent with `DataRepository::Access::ReadOnly`. Verify its original
-map and annotated structure, restore the Output selection and validate both
-support domains. Write into a different database, using the same key.
+Open the parent with `DataRepository::Access::ReadOnly`. Verify the annotated
+structure, restore the Output selection and validate both support domains
+from the saved Original grid. Write into a different database, using the same key.
 
 ```cpp
 DataRepository parent(source_path, DataRepository::Access::ReadOnly);
@@ -105,6 +105,16 @@ transaction. A failed write or readback rolls back the publication. On load,
 the repository verifies the atom views against the root run and component
 states. RHBM adds verification of reconstruction donors, group members and
 stored annotations.
+
+## QScore publication
+
+New RHBM files store SQL NULL for `standard_qscore`, `standard_average_qscore`,
+`reference_height` and `reference_offset`, and JSON null for `post_joint_qscore`.
+Earlier RHBM files with embedded scores remain readable. The independent
+[QScore database](../commands/qscore.md#database-contract) uses its own
+schema and stores no duplicate geometry, Joint document or grid. To combine
+scores with a matching Joint or RHBM key, use the signal painter with
+`--qscore-database`.
 
 ## Reading and importing v28
 

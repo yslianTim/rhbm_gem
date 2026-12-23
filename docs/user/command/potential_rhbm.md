@@ -1,8 +1,8 @@
 # potential_rhbm
 
-Use this command for QScores, original-grid peeling, fixed-charge Local fits,
-and group priors and posteriors. The former `potential_analysis` command has
-been split into [potential_joint](potential_joint.md) and `potential_rhbm`.
+Use this command for original-grid peeling, fixed-charge Local fits,
+and group priors and posteriors after [potential_joint](potential_joint.md).
+Run [qscore](qscore.md) independently if you need QScores.
 
 ```sh
 RHBM-GEM potential_joint -a model.cif -m input.map -d joint.sqlite -k sample --select-chain A &&
@@ -13,19 +13,22 @@ RHBM-GEM result_dump -d rhbm.sqlite -k sample --printer gaus -o results
 Supply a certified Joint source with `-d` and its key with `-k`. The output
 database must be a different file. It uses the same key. Each invocation
 starts from the saved Joint points and records an independent RHBM run.
-The source stays read-only.
+The source stays read-only. RHBM uses the grid values saved by Joint and
+never accesses the original map or its simulation record. It cannot detect
+a changed map. Run Joint again to analyze a new map or selection.
 
-If the original files moved, supply their new paths. For a Joint fit made
-from a manifest, supply the original annotated mmCIF here.
+RHBM verifies the original annotated model against its recorded digest.
+If the file moved, supply its new path. For a Joint fit made from a
+manifest, supply the original annotated mmCIF here.
 
 ```sh
 RHBM-GEM potential_rhbm -d joint.sqlite -k sample --output-database rhbm.sqlite \
-  -a relocated/model.cif -m relocated/input.map
+  -a relocated/model.cif
 ```
 
-Both files must match the recorded digests. Changing the selected chains,
-map, geometry, hydrogen flags or normalization requires a fresh Joint run.
 The command rejects a different annotated file even when coordinates match.
+Remove `-m/--map` from older RHBM invocations. Use it with `qscore` to
+relocate the map.
 
 | Exit | Meaning |
 | --- | --- |
@@ -34,9 +37,7 @@ The command rejects a different annotated file even when coordinates match.
 | 4 | A required External Halo has no eligible donor. Reconstruction diagnostics were saved. Peeling, Local and groups were skipped. |
 
 When a previous successful result exists, exit 4 leaves it available under
-the key. Inspect the new attempt in `model_rhbm_run` by its run ID. If the
-only missing donors were for extra QScore neighbors, the corresponding
-comparisons can be unavailable while other results remain usable.
+the key. Inspect the new attempt in `model_rhbm_run` by its run ID.
 
 ## Python
 

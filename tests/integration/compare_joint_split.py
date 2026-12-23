@@ -1,4 +1,4 @@
-"""Compare a frozen v28 full run with v29 Joint and RHBM runs on identical inputs."""
+"""Compare a v28 full run or v29 embedded RHBM with split results on identical inputs."""
 import argparse
 import json
 from pathlib import Path
@@ -46,7 +46,23 @@ def numerical(fit):
     return fit
 
 
-def compare(old, joint, rhbm, key, captures):
+def reconstruction_run(db, key):
+    return db.execute("SELECT parent_joint_run_id,reconstruction_json FROM model_rhbm_run "
+                      "JOIN model_object USING (rhbm_run_id,key_tag) WHERE key_tag=?", (key,)).fetchone()
+
+
+def summary(db, table, key):
+    row = db.execute(f"SELECT standard_average_qscore,reference_height,reference_offset "
+                     f"FROM {table} WHERE key_tag=?", (key,)).fetchone()
+    return tuple(value.hex() if value is not None else None for value in row)
+
+
+def standards(db, key):
+    return {serial: value.hex() for serial, value in db.execute(
+        "SELECT serial_id,standard_qscore FROM model_atom WHERE key_tag=? AND standard_qscore IS NOT NULL", (key,))}
+
+
+def compare(old, joint, rhbm, key, captures, qscore):
     legacy = json.loads(read(old, "model_joint_result", key), object_hook=without_timings)
     payload = read(joint, "model_joint_result", key)
     current = json.loads(payload, object_hook=without_timings)
@@ -83,7 +99,29 @@ def compare(old, joint, rhbm, key, captures):
         yield {"groups": groups}
 
     reconstruction = legacy["contributor_reconstruction"]
-    old_run = reconstruction["joint_run_id"] if reconstruction else "no-run"
+    if reconstruction is None and legacy["schema_version"] == 29:
+        old_run, encoded = reconstruction_run(old, key)
+        reconstruction = json.loads(encoded)
+        assert old_run == legacy["joint_run_id"] == reconstruction["joint_run_id"]
+    else:
+        old_run = reconstruction["joint_run_id"] if reconstruction else "no-run"
+    comparisons = {}
+    if qscore:
+        run, saved_parent, encoded = qscore.execute(
+            "SELECT qscore_run_id,parent_joint_run_id,reconstruction_json FROM qscore_run WHERE key_tag=?",
+            (key,)).fetchone()
+        assert saved_parent == parent and json.loads(encoded.replace(parent, old_run)) == reconstruction
+        assert summary(old, "model_object", key) == summary(qscore, "qscore_run", key)
+        standard = {}
+        for serial, value, paired in qscore.execute(
+                "SELECT serial_id,standard_qscore,post_joint_qscore_json FROM qscore_atom WHERE qscore_run_id=?", (run,)):
+            if value is not None:
+                standard[serial] = value.hex()
+            comparisons[serial] = decoder.decode(paired.replace(parent, "<run>"))
+        assert standard == standards(old, key)
+        assert set(comparisons) == {int(current["atom_ids"][i]) for i in current["selection_domain"]["output_indices"]}
+    scores = len(comparisons)
+    samples = 0
     streams = [stages(old, old_run), stages(joint, parent)]
     if rhbm:
         assert payload == read(rhbm, "model_joint_result", key)
@@ -95,23 +133,32 @@ def compare(old, joint, rhbm, key, captures):
         else:
             for field in ("id", "raw", "geometry", "initial", "initial_native", "joint"):
                 assert a[field] == b[field], (a["id"], field)
+            if a["peeling"]:
+                samples += len(a["peeling"]["samples"])
+            if qscore:
+                assert a["post_joint_qscore"] == comparisons.pop(a["id"], None), a["id"]
+                assert b["post_joint_qscore"] is None
+                a["post_joint_qscore"] = None
         if derived:
             for field in a:
                 assert a[field] == derived[0][field], (a.get("id"), field)
+    assert not comparisons
     if rhbm:
-        row = rhbm.execute("SELECT parent_joint_run_id,reconstruction_json FROM model_rhbm_run "
-                           "JOIN model_object USING (rhbm_run_id,key_tag) WHERE key_tag=?", (key,)).fetchone()
-        assert row[0] == parent and json.loads(row[1].replace(parent, old_run)) == reconstruction
-        for fields, table, order in (("standard_average_qscore,reference_height,reference_offset", "model_object", "key_tag"),
-                                     ("serial_id,standard_qscore", "model_atom", "serial_id")):
-            sql = f"SELECT {fields} FROM {table} WHERE key_tag=? ORDER BY {order}"
-            assert old.execute(sql, (key,)).fetchall() == rhbm.execute(sql, (key,)).fetchall(), fields
+        run, encoded = reconstruction_run(rhbm, key)
+        assert run == parent and json.loads(encoded.replace(parent, old_run)) == reconstruction
+        if qscore:
+            assert summary(rhbm, "model_object", key) == (None, None, None)
+            assert not standards(rhbm, key)
+        else:
+            assert summary(rhbm, "model_object", key) == summary(old, "model_object", key)
+            assert standards(rhbm, key) == standards(old, key)
     a, b = numerical(legacy), numerical(current)
     assert a.keys() == b.keys()
     for field in a:
         assert a[field] == b[field], field
     print(f"{key} matched {len(before)} component points, {len(a['row_ids'])} original rows, "
-          f"{len(a['fitting_row_ids'])} fitting rows" + (f" and {group_count} groups" if rhbm else ""))
+          f"{len(a['fitting_row_ids'])} fitting rows" + (f", {samples} peeling samples, {group_count} groups" if rhbm else "")
+          + (f", {scores} QScore records" if qscore else ""))
 
 
 if __name__ == "__main__":
@@ -120,10 +167,11 @@ if __name__ == "__main__":
     parser.add_argument("legacy", type=Path)
     parser.add_argument("joint", type=Path)
     parser.add_argument("rhbm", nargs="?", type=Path)
+    parser.add_argument("--qscore", type=Path)
     parser.add_argument("--captures", nargs=2, type=Path, metavar=("OLD", "NEW"))
     args = parser.parse_args()
 
     def open_db(path):
         return sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True) if path else None
 
-    compare(open_db(args.legacy), open_db(args.joint), open_db(args.rhbm), args.key, args.captures)
+    compare(open_db(args.legacy), open_db(args.joint), open_db(args.rhbm), args.key, args.captures, open_db(args.qscore))

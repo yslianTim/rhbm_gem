@@ -920,6 +920,7 @@ LoadedModelStructure LoadGeometry(SQLiteWrapper & db, const std::string & key)
             throw std::invalid_argument("Noncontiguous Joint geometry ordinals.");
         auto atom=std::make_unique<AtomObject>();
         atom->SetSerialID(db.GetColumn<int>(1));
+        atom->SetSequenceID(-1); // Geometry alone cannot assign a residue to a QScore.
         atom->SetPosition(db.GetColumn<double>(2),db.GetColumn<double>(3),db.GetColumn<double>(4));
         if (db.GetColumn<int>(5)) atom->SetElement(Element::HYDROGEN);
         if (db.GetColumn<int>(6)) structure.selected_atom_serial_ids.insert(atom->GetSerialID());
@@ -1302,6 +1303,12 @@ std::unique_ptr<ModelObject> Load(SQLiteWrapper & database,const std::string & k
         if (publication && result->contributor_reconstruction)
             throw std::invalid_argument("Source Joint document contains derived reconstruction.");
         if (!legacy) LoadObservations(database,key_tag,*result,digest);
+        if (publication)
+        {
+            auto parent=digest;
+            parent.update(json.data(),json.size());
+            ModelAnalysisData::Of(*model_object).joint_parent_sha256=boost::hash2::to_string(parent.result());
+        }
         if (kind==Kind::Rhbm) run=LoadRhbmRun(database,key_tag,*result);
         ValidateJointAtoms(*model_object,*result);
     }

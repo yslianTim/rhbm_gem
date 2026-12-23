@@ -138,16 +138,18 @@ The Eigen scope test group sets its required two-thread environment.
 
 ### Split workflow checks
 
-Keep a full v28 run from `f4481daf` and use identical input bytes, selection,
+Keep a full v28 run from `f4481daf` or a v29 RHBM run with embedded QScores
+from `0a23ff25`. Use identical input bytes, selection,
 compiler flags, floating-point environment and worker count for each comparison.
 Run the checks separately for `-j 1` and `-j 4`.
 
 ```bash
-python3 tests/integration/compare_joint_split.py sample old.sqlite joint.sqlite rhbm.sqlite
+python3 tests/integration/compare_joint_split.py sample old.sqlite joint.sqlite rhbm.sqlite --qscore qscore.sqlite
 python3 tests/integration/validate_sensitivity_9kay.py path/to/9KAY-output
 ```
 
-Omit the RHBM database for a Joint-only comparison. The comparator checks
+Omit both derived databases for a Joint-only comparison. Omit only `--qscore`
+when comparing with an older RHBM that still embeds scores. The comparator checks
 component A, τ, C and log τ as binary64 values, then checks sampling, solver
 evidence and atom views. The optional `--captures old.bin new.bin` also checks
 pre-publication hook output. For each point in component order, write

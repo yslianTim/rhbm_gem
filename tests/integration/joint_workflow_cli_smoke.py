@@ -77,18 +77,33 @@ def main() -> int:
         local_model.write_text(template_text[:atom_marker] + "\n".join(atoms) + "\n#\n")
         model = local_model
 
-        def run(*args: object, expected_exit: int | None = 0) -> None:
+        def run(*args: object, expected_exit: int | None = 0) -> str:
             result = subprocess.run([executable, *map(str, args)], capture_output=True, text=True)
             if expected_exit is None:
                 assert result.returncode != 0, result.stdout + result.stderr
             else:
                 assert result.returncode == expected_exit, result.stdout + result.stderr
+            return result.stdout + result.stderr
 
         width = 0.5012345678901234  # The map filename rounds this to 0.50.
         run("map_simulation", "-a", model, "-o", root, "--potential-model", "single",
             "--blurring-width", width, "-g", ".5", "-v", "0")
         map_path = next(root.glob("*.map"))
         check_pdb(run, root, map_path, positions)
+        # Keep the fitted centers, but trim the last Z planes through their outer QScore shells.
+        cropped, boundary, unavailable = root / "edge.map", root / "edge.sqlite", root / "edge-scores.sqlite"
+        content = bytearray(map_path.read_bytes())
+        nx, ny, nz, mode = struct.unpack_from("<4i", content)
+        assert mode == 2 and nz > 13
+        struct.pack_into("<i", content, 8, 13)
+        cropped.write_bytes(content[:1024 + nx * ny * 13 * 4])
+        run("potential_joint", "-d", boundary, "-a", model, "-m", cropped, "-v", 0)
+        assert "status=unavailable" in run("qscore", "-d", boundary, "--output-database", unavailable)
+        with sqlite3.connect(unavailable) as db:
+            assert db.execute("SELECT output_count,standard_available_count,paired_available_count,"
+                              "standard_average_qscore FROM qscore_run").fetchone() == (25, 0, 0, None)
+            assert all(value is None and json.loads(pair)["reason"] == "sample-outside-map"
+                       for value, pair in db.execute("SELECT standard_qscore,post_joint_qscore_json FROM qscore_atom"))
         manifest = Path(str(map_path) + ".simulation.json")
         original_manifest = manifest.read_bytes()
         generator = json.loads(original_manifest)["generator"]
@@ -126,20 +141,50 @@ def main() -> int:
         map_hash = hashlib.sha256(map_path.read_bytes()).hexdigest()
         source_hash = hashlib.sha256(database.read_bytes()).hexdigest()
         destination = root / "rhbm.sqlite"
+        scores = root / "qscore.sqlite"
         rhbm = ("potential_rhbm", "-d", database, "-k", "example", "-v", "0")
+        qscore = ("qscore", "-d", database, "-k", "example", "-v", "0")
         for alias in (database, root / "link.sqlite", root / "hardlink.sqlite"):
             if alias.name == "link.sqlite":
                 alias.symlink_to(database)
             if alias.name == "hardlink.sqlite":
                 alias.hardlink_to(database)
             run(*rhbm, "--output-database", alias, expected_exit=1)
+            run(*qscore, "--output-database", alias, expected_exit=1)
         run(*rhbm, expected_exit=1)
+        run(*qscore, expected_exit=1)
+        run(*qscore, "--output-database", scores, "--map", "", expected_exit=1)
+        run("potential_display", "-d", database, "-k", "example", "--painter", "signal",
+            "--qscore-database", "", expected_exit=None)
         run("potential_joint", "-j", "xyz", expected_exit=1)
         run(*rhbm, "--output-database", destination, "--select-chain", "A", expected_exit=1)
-        run("potential_rhbm", "--help")
+        run(*qscore, "--output-database", scores, "--select-chain", "A", expected_exit=1)
+        for option in ("-m", "--map"):
+            assert "qscore" in run(*rhbm, "--output-database", destination, option, map_path, expected_exit=1)
+        assert "--map" not in run("potential_rhbm", "--help")
+        assert "--map" in run("qscore", "--help")
         removed = subprocess.run([executable, "potential_analysis"], capture_output=True, text=True)
         assert removed.returncode == 1 and "potential_joint" in removed.stderr and "potential_rhbm" in removed.stderr
+
+        # Score the saved geometry before RHBM, without the original annotations.
+        moved_model = model.rename(root / "relocated.cif")
+        run(*qscore, "--output-database", scores)
+        with sqlite3.connect(scores) as db:
+            run_id, parent, snapshot_hash, source, digest, outputs, standard, paired = db.execute(
+                "SELECT qscore_run_id,parent_joint_run_id,parent_sha256,source_sha256,map_sha256,output_count,"
+                "standard_available_count,paired_available_count FROM qscore_run WHERE key_tag='example'"
+            ).fetchone()
+            assert run_id != parent and source == source_hash and digest == map_hash
+            assert outputs == standard == paired == 25
+            atom_query = "SELECT serial_id,standard_qscore,post_joint_qscore_json FROM qscore_atom ORDER BY serial_id"
+            score_rows = db.execute(atom_query).fetchall()
+            assert [row[0] for row in score_rows] == list(range(1, 26))
+            assert all(value is not None and len(json.loads(pair)["scores"]) == 2 for _, value, pair in score_rows)
+        moved_model.rename(model)
         run(*rhbm, "--output-database", destination)
+        run(*qscore, "--output-database", destination, expected_exit=1)
+        run(*rhbm, "--output-database", scores, expected_exit=1)
+        run("qscore", "-d", destination, "-k", "example", "--output-database", scores, expected_exit=1)
         original = model.read_bytes()
         model.write_bytes(original + b"\n")
         previous = hashlib.sha256(destination.read_bytes()).digest()
@@ -148,38 +193,70 @@ def main() -> int:
         model.write_bytes(original)
         moved_model = model.rename(root / "relocated.cif")
         moved_map = map_path.rename(root / "relocated.map")
+        manifest.unlink()
         run(*rhbm, "--output-database", destination, expected_exit=1)
-        run(*rhbm, "--output-database", destination, "-a", moved_model, "-m", moved_map)
+        run(*rhbm, "--output-database", destination, "-a", moved_model)
         moved_model.rename(model)
+        previous = hashlib.sha256(scores.read_bytes()).digest()
+        run(*qscore, "--output-database", scores, expected_exit=1)
+        map_path.write_bytes(moved_map.read_bytes() + b"x")
+        run(*qscore, "--output-database", scores, expected_exit=1)
+        assert hashlib.sha256(scores.read_bytes()).digest() == previous
+        sim_rhbm = ("potential_rhbm", "-d", simulated, "--output-database", root / "sim-rhbm.sqlite", "-v", 0)
+        run(*sim_rhbm)
+        map_path.chmod(0)
+        try:
+            run(*sim_rhbm)
+        finally:
+            map_path.chmod(0o600)
+        map_path.unlink()
+        run(*sim_rhbm)
+        run(*qscore, "--output-database", scores, "-m", moved_map)
+        with sqlite3.connect(scores) as db:
+            rerun, = db.execute("SELECT qscore_run_id FROM qscore_run").fetchone()
+            assert rerun != run_id and db.execute(atom_query).fetchall() == score_rows
+            db.execute("CREATE TRIGGER interrupt BEFORE INSERT ON qscore_atom BEGIN SELECT RAISE(ABORT,'interrupt'); END")
         moved_map.rename(map_path)
+        run(*qscore, "--output-database", scores, expected_exit=1)
+        with sqlite3.connect(scores) as db:
+            assert db.execute("SELECT qscore_run_id FROM qscore_run").fetchall() == [(rerun,)]
+            assert db.execute(atom_query).fetchall() == score_rows
+            db.execute("DROP TRIGGER interrupt")
+        run("qscore", "-d", simulated, "--output-database", scores, "-v", 0)
+        with sqlite3.connect(scores) as db:
+            assert db.execute("SELECT key_tag FROM qscore_run ORDER BY key_tag").fetchall() == [("example",), ("model",)]
+        assert hashlib.sha256(simulated.read_bytes()).digest() == simulated_hash
         with sqlite3.connect(destination) as db:
             runs = db.execute("SELECT rhbm_run_id,parent_joint_run_id,source_sha256,version,status FROM model_rhbm_run").fetchall()
             assert len(runs) == 2 and runs[0][0] != runs[1][0]
+            assert all(row[1] == parent for row in runs)
             assert all(row[2:] == (source_hash, 1, "completed") for row in runs)
             derived = json.loads(db.execute("SELECT result_json FROM model_stage_result").fetchone()[0])
             copied = db.execute("SELECT result_json FROM model_joint_result").fetchone()[0]
             assert derived["groups"]
+            assert db.execute("SELECT standard_average_qscore,reference_height,reference_offset "
+                              "FROM model_object").fetchone() == (None, None, None)
+            assert db.execute("SELECT count(standard_qscore) FROM model_atom").fetchone() == (0,)
             assert all(a["peeling"]["mode"] == "original-grid-v3" and a["post_joint_local"] and
-                       a["post_joint_qscore"] for a in derived["atoms"])
+                       a["post_joint_qscore"] is None for a in derived["atoms"])
             db.execute("CREATE TRIGGER interrupt BEFORE INSERT ON model_stage_result BEGIN SELECT RAISE(ABORT,'interrupt'); END")
         run(*rhbm, "--output-database", destination, expected_exit=1)
         with sqlite3.connect(destination) as db:
             assert db.execute("SELECT COUNT(*) FROM model_rhbm_run").fetchone()[0] == 2
             assert json.loads(db.execute("SELECT result_json FROM model_stage_result").fetchone()[0]) == derived
             db.execute("DROP TRIGGER interrupt")
-        bad_map = root / "mismatch.map"
-        bad_map.write_bytes(map_path.read_bytes() + b"x")
-        run(*rhbm, "--output-database", destination, "-m", bad_map, expected_exit=1)
         assert hashlib.sha256(database.read_bytes()).hexdigest() == source_hash
-        for table, update in (("model_joint_geometry", "position_x=position_x+0.01"),
-                              ("model_joint_geometry", "is_hydrogen=1"),
-                              ("model_joint_geometry", "is_selected=0"),
-                              ("model_joint_observation", "values_f64le=zeroblob(length(values_f64le))")):
+        for update in ("UPDATE model_joint_geometry SET position_x=position_x+0.01",
+                       "UPDATE model_joint_geometry SET is_hydrogen=1",
+                       "UPDATE model_joint_geometry SET is_selected=0",
+                       "UPDATE model_joint_observation SET values_f64le=zeroblob(length(values_f64le))",
+                       "DELETE FROM model_joint_observation"):
             corrupt = root / "corrupt.sqlite"
             shutil.copyfile(database, corrupt)
             with sqlite3.connect(corrupt) as db:
-                db.execute(f"UPDATE {table} SET {update}")
+                db.execute(update)
             run("potential_rhbm", "-d", corrupt, "-k", "example", "--output-database", destination, expected_exit=1)
+            run("qscore", "-d", corrupt, "-k", "example", "--output-database", scores, expected_exit=1)
 
         # The same path with different bytes must produce a different fingerprint.
         model.write_text(model.read_text() + "\n# provenance test\n")
@@ -188,6 +265,16 @@ def main() -> int:
         changed_hash = hashlib.sha256(model.read_bytes()).hexdigest()
         run("potential_joint", "--select-chain", "A", "-a", model,
             "-m", map_path, "-d", database, "-k", "example.contributions", "-v", "0", expected_exit=0)
+        plots = root / "signal"
+        show = ("potential_display", "-d", database, "-k", "changed", "example.contributions",
+                "--painter", "signal", "--qscore-database", scores, "-o", plots)
+        run("qscore", "-d", database, "-k", "changed", "--output-database", scores)
+        run(*show, expected_exit=1)
+        assert not list(plots.glob("*.pdf"))
+        run("qscore", "-d", database, "-k", "example.contributions", "--output-database", scores)
+        run(*show)
+        if list(plots.glob("*.pdf")):
+            assert len(list(plots.glob("average_qscore_to_sequence_summary_*.pdf"))) == 2
         map_path.unlink()
         model.unlink()
         run("result_dump", "--printer", "joint", "-d", database, "-k", "example", "-o", root)
@@ -219,6 +306,7 @@ def main() -> int:
             raw = b"".join(row[0] for row in connection.execute(
                 "SELECT values_f64le FROM model_joint_observation WHERE key_tag='example' ORDER BY first_row"))
             assert len(raw) == len(saved["row_ids"]) * 8
+            assert hashlib.sha256(raw + payload.encode()).hexdigest() == snapshot_hash
             for atom in derived["atoms"]:
                 for sample in atom["peeling"]["samples"]:
                     row = sample["original_row"]

@@ -29,7 +29,7 @@ PostJointLocalResult FitPostJointLocalTarget(
 
 std::string JointSupportSha256(const JointProblem &);
 JointProblem RunJointWorkflow(MapObject &, ModelObject &, const FitOptions &);
-void RunRhbmWorkflow(MapObject &, ModelObject &, const JointProblem &, const FitOptions &,
+void RunRhbmWorkflow(ModelObject &, const JointProblem &, const FitOptions &,
     JointPostprocessingMetrics &);
 
 #ifdef RHBM_GEM_TEST_INSTRUMENTATION

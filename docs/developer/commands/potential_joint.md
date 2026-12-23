@@ -112,5 +112,6 @@ const auto result = rhbm_gem::core::RunCommand(joint);
 A saved diagnostic can have `succeeded == true`. Compare `outcome` with
 `JointQualified`, `JointInitializationFailed` or `JointNotConverged` by name.
 Their CLI exit codes are 0, 2 and 3 respectively. Invalid input or an
-execution failure gives CLI exit code 1. The [RHBM contract](potential_rhbm.md) describes
-continuation, migration and separate publication.
+execution failure gives CLI exit code 1. The [RHBM contract](potential_rhbm.md)
+describes continuation from stored grid values and v28 migration. The
+[QScore contract](qscore.md) describes independent scoring with the original map.

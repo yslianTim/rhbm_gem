@@ -143,6 +143,9 @@ namespace command_internal {
 
 std::unique_ptr<MapObject> LoadPotentialMap(JointAnalysisMetadata & metadata)
 {
+#ifdef RHBM_GEM_TEST_INSTRUMENTATION
+    ++potential_map_loads;
+#endif
     auto map = ReadMap(metadata.map_path);
     if (!map || FileSha256(metadata.map_path) != metadata.map_sha256)
         throw std::runtime_error("Map SHA-256 changed while preparing Joint input.");

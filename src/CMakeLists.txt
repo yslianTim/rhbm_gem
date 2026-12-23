@@ -9,6 +9,8 @@ set(RHBM_GEM_COMMAND_SOURCES
     core/command/detail/SimulationManifest.cpp
     core/command/PotentialJointCommand.cpp
     core/command/PotentialRhbmCommand.cpp
+    core/command/QScoreCommand.cpp
+    core/command/detail/PotentialAnalysis.cpp
     core/command/ElementPredictionCommand.cpp
     core/command/detail/ClassificationOutput.cpp
     core/command/detail/CoordinateSensitivity.cpp
@@ -91,6 +93,7 @@ target_sources(rhbm_gem PRIVATE
     data/io/JointAnalysisFileIO.cpp
     data/io/detail/BoostJson.cpp
     data/io/detail/JointResultJson.cpp
+    data/io/QScoreStorage.cpp
     data/io/detail/StageResultJson.cpp
     data/io/DataRepository.cpp
     data/io/ModelMapFileIO.cpp

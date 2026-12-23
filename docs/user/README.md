@@ -16,5 +16,6 @@ If you need to change project internals, extend commands, or understand the repo
 
 See [potential_joint](command/potential_joint.md) for map selection, optional
 low-pass preprocessing and certified estimates. Continue with
-[potential_rhbm](command/potential_rhbm.md) for group inference. Use
-[result_dump](command/result_dump.md) to export results from either database.
+[potential_rhbm](command/potential_rhbm.md) for group inference or
+[qscore](command/qscore.md) for Standard and Joint-Peeled QScores.
+[result_dump](command/result_dump.md) exports Joint and RHBM results.

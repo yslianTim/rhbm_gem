@@ -79,6 +79,7 @@ JointAnalysisResult CaptureJointAnalysisResult(JointFitResult &&, JointAnalysisM
 // Builds the fixed Output observation domain, selects a Buffer, then excludes
 // External Halo support. OriginalInput() keeps the reconstruction geometry.
 JointProblem BuildJointProblem(const MapObject &,const ModelObject &);
+JointProblem BuildJointProblem(const JointAnalysisResult &,const ModelObject &);
 // Validates target InitialStage initialization, calibrates the global width bound,
 // and runs the bounded production fit.
 JointFitResult FitJointComponentsInitialized(const JointProblem &,const JointInitialization &);

@@ -196,7 +196,7 @@ rhbm_gem_download_file() {
 
 rhbm_gem_run_examples() {
     local executable="$1" work_dir="$2"
-    local joint="$work_dir/data/joint.sqlite" rhbm="$work_dir/data/rhbm.sqlite"
+    local joint="$work_dir/data/joint.sqlite" rhbm="$work_dir/data/rhbm.sqlite" scores="$work_dir/data/qscore.sqlite"
     local key status result=0
     local -a qualified=()
     shift 2
@@ -210,7 +210,7 @@ rhbm_gem_run_examples() {
         case "$status" in
             0) qualified+=("$key") ;;
             2|3)
-                echo "Joint diagnostics saved for $key. Skipping RHBM." >&2
+                echo "Joint diagnostics saved for $key. Skipping QScore and RHBM." >&2
                 result=$status
                 ;;
             *) return "$status" ;;
@@ -220,6 +220,7 @@ rhbm_gem_run_examples() {
 
     if [ "${#qualified[@]}" -gt 0 ]; then
         for key in "${qualified[@]}"; do
+            "$executable" qscore -d "$joint" -k "$key" --output-database "$scores"
             "$executable" potential_rhbm -d "$joint" -k "$key" --output-database "$rhbm"
             "$executable" result_dump -d "$rhbm" -k "$key" -o "$work_dir" --printer gaus
         done

@@ -31,6 +31,8 @@ public:
     static const ModelAnalysisData & Of(const ModelObject & model_object);
 
     std::optional<JointAnalysisResult> joint_result;
+    // Fingerprint of the original persisted observations and Joint JSON, before branch-specific results.
+    std::string joint_parent_sha256;
     std::shared_ptr<const std::size_t> source_map_revision;
     std::size_t source_map_generation{};
     void BindMapObservations(const MapObject &);

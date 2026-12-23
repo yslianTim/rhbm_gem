@@ -29,34 +29,41 @@ Browse runnable examples and helper assets in [`resources/README.md`](/resources
 
 ## Joint component workflow
 
-The former `potential_analysis` workflow now uses two commands. Run
+To migrate from `potential_analysis`, run
 [`potential_joint`](docs/user/command/potential_joint.md) once to certify
 A, τ and C for the selected non-hydrogen Output atoms and any Buffer target.
 Element prediction and Joint export can use the resulting database directly.
-Run [`potential_rhbm`](docs/user/command/potential_rhbm.md) for QScores,
-Halo reconstruction, peeling, local fitting and group inference.
+Two independent commands read the certified Joint database in read-only mode.
+Run either one or both in any order.
+
+- [`qscore`](docs/user/command/qscore.md) uses the original map and saved geometry for Standard and Joint-Peeled QScores.
+- [`potential_rhbm`](docs/user/command/potential_rhbm.md) uses the annotated model and saved grid for Halo reconstruction, peeling, local fitting and group inference.
 
 ```sh
 RHBM-GEM potential_joint -a model.cif -m map.mrc -d joint.sqlite -k example &&
 RHBM-GEM result_dump --printer joint -d joint.sqlite -k example -o results &&
 RHBM-GEM element_prediction -d joint.sqlite -k example -o results &&
+RHBM-GEM qscore -d joint.sqlite -k example --output-database qscore.sqlite &&
 RHBM-GEM potential_rhbm -d joint.sqlite -k example --output-database rhbm.sqlite &&
 RHBM-GEM result_dump --printer gaus -d rhbm.sqlite -k example -o results
 ```
 
-RHBM reads the Joint database in read-only mode and writes a separate database.
-It verifies the original map and annotated model before deriving a new run.
+Each command writes a separate database. If inputs move, use `qscore -m` for
+the original map and `potential_rhbm -a` for the original model.
 For ambiguous mmCIF input, first run
 `RHBM-GEM-geometry model.cif model.geometry.json` and pass the JSON file to
 `potential_joint -a`.
 
-Both commands return 1 for an input, integrity or storage error. Joint returns
+All three commands return 1 for an input, integrity or storage error. Joint returns
 0 for a certified fit, 2 for saved initialization failure and 3 for saved
 nonconvergence. RHBM returns 0 on completion or 4 when required Halo donors are
-unavailable. C++ and Python expose both `CommandResult.succeeded` and `outcome`.
-New files use SQLite and Joint JSON v29, Stage JSON v13 and RHBM v1.
-See the [Joint contract](docs/developer/commands/potential_joint.md) and
-[RHBM contract](docs/developer/commands/potential_rhbm.md) for API examples and
+unavailable. QScore returns 0 when it saves the scores and diagnostics, even
+if some or all scores are unavailable. C++ and Python expose both
+`CommandResult.succeeded` and `outcome`.
+Joint and RHBM use SQLite and Joint JSON v29, Stage JSON v13 and RHBM v1.
+See the [Joint](docs/developer/commands/potential_joint.md),
+[QScore](docs/developer/commands/qscore.md) and
+[RHBM](docs/developer/commands/potential_rhbm.md) contracts for API examples and
 verified import of read-only v28 archives.
 
 ## License, Citation, and Third-Party Notices

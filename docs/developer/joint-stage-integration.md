@@ -3,7 +3,8 @@
 The [potential_joint command](commands/potential_joint.md) uses the Joint
 Component Estimator.
 Potential fitting excludes hydrogen from targets and eligible contributors.
-The workflow spans two commands and uses the same Original and Fitting domains throughout.
+The fitting workflow uses the same Original and Fitting domains throughout.
+The separate [qscore command](commands/qscore.md) can run as soon as Joint qualifies.
 
 1. **InitialStage** samples contributors and fits native OLS/MDPDE estimates,
    including local alpha training and width seeds.
@@ -109,8 +110,8 @@ interval and conditioning block IDs for tracing donor exclusions.
 An External Halo uses the componentwise median of up to four eligible
 original Joint points. Selection uses the Halo's own coordinates,
 Euclidean distance in Å, and Atom ID as the deterministic distance tie-breaker.
-The search has no radius or chemical-label filter. An immutable KD-tree serves
-the entire run, including QScore requests outside the Original Domain.
+The search has no radius or chemical-label filter. Each command builds its
+own immutable donor KD-tree. Only QScore queries Extra-domain Halos.
 
 The `donor-only-contributor-reconstruction-v1` snapshot records the donor
 count and Original-domain External Halo records. Each record stores identity,
@@ -141,9 +142,11 @@ grid index, squared distance, voxel position, `PostJointGridObservation::map_val
 (the unpeeled stored voxel value) and either
 a peeled response or an unavailable reason.
 
-`JointProblemInput::observations` is a neutral solver field populated directly
-from `map.GetMapValue(index)`, without interpolation. InitialStage's raw
-interpolated samples and these raw voxel observations have different sources.
+`JointProblemInput::observations` holds voxel values from
+`map.GetMapValue(index)` during Joint fitting. RHBM rebuilds support using
+the saved grid geometry and Original observations without rereading the map.
+InitialStage's raw interpolated samples and these raw voxel observations
+have different sources.
 Peeling, charge correction and Gaussian responses are derived quantities;
 they are not Sampling Values. Shared response containers and correlation
 helpers retain neutral names when they accept more than one source.
@@ -216,11 +219,12 @@ not the pooled eligible-atom median.
 
 ## Post-Joint QScore
 
-Post-Joint QScore uses the same reconstruction records for Original-domain
-neighbors and queries the same donor population once per Extra-domain Halo.
-The QScore sample strategy and standard reference are retained. Each Output
-Target's own Joint reference uses its accepted A/tau/C. Missing neighbors
-make that comparison unavailable. Stage JSON records the ordered donor IDs of
+The [qscore command](commands/qscore.md) reconstructs Original-domain
+neighbors independently and queries the same donor population once per
+Extra-domain Halo. It subtracts neighboring profiles at the interpolated
+spherical samples. Each Output Target's own Joint reference uses its
+accepted A/tau/C. Missing neighbors make the paired comparisons unavailable.
+`qscore_atom.post_joint_qscore_json` records the ordered donor IDs of
 Extra-domain Halos under the `joint-peeled-qscore-v3` contract.
 
 ## Invalidation

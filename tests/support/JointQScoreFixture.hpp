@@ -26,7 +26,7 @@ struct Fixture
     std::unique_ptr<JointProblem> problem;
     JointAnalysisResult snapshot;
     ContributorReconstructionBuildResult halos;
-    JointPostprocessingMetrics metrics;
+    QScoreMetrics metrics;
     std::vector<std::pair<int,PostJointQScoreResult>> results;
     void Calculate()
     {

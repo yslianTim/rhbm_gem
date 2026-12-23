@@ -68,7 +68,10 @@ enum class CommandOutcome
     JointNotConverged,
     JointQualified,
     RhbmCompleted,
-    RhbmReconstructionUnavailable
+    RhbmReconstructionUnavailable,
+    QScoreCompleted,
+    QScorePartial,
+    QScoreUnavailable
 };
 
 struct CommandResult
@@ -101,6 +104,13 @@ struct PotentialRhbmRequest : public CommandRequestBase
     std::string model_key_tag{ "model" };
     std::filesystem::path output_database{};
     std::filesystem::path model_file_path{};
+};
+
+struct QScoreRequest : public CommandRequestBase
+{
+    std::filesystem::path database_path{};
+    std::string model_key_tag{ "model" };
+    std::filesystem::path output_database{};
     std::filesystem::path map_file_path{};
 };
 
@@ -116,6 +126,7 @@ struct PotentialDisplayRequest : public CommandRequestBase
     std::string veto_residue{};
     std::string pick_element{};
     std::string veto_element{};
+    std::filesystem::path qscore_database{};
 };
 
 struct ResultDumpRequest : public CommandRequestBase

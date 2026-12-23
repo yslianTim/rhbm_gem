@@ -6,10 +6,14 @@ Use a ROOT-enabled build to plot results saved by [potential_joint](potential_jo
 RHBM-GEM potential_display --database joint.sqlite --model-keylist example \
   --painter signal --folder plots
 RHBM-GEM potential_display --database rhbm.sqlite --model-keylist example \
+  --painter signal --qscore-database qscore.sqlite --folder plots
+RHBM-GEM potential_display --database rhbm.sqlite --model-keylist example \
   --painter gaus --pick-chain A --folder plots
 ```
 
-`--painter signal` (also `SIGNAL` or `5`) uses the saved Joint stage. The `atom` painter plots raw samples and Joint curves. Both require a qualified Joint run. For failed runs, use [result_dump](result_dump.md) with `--printer joint` to inspect diagnostics. Q-score plots and peeled responses require the corresponding RHBM results.
+`--painter signal` (also `SIGNAL` or `5`) uses the saved Joint stage. The `atom` painter plots raw samples and Joint curves. Both require a qualified Joint run. For failed runs, use [result_dump](result_dump.md) with `--printer joint` to inspect diagnostics. Peeled grid responses require the corresponding RHBM results.
+
+To include residue QScores in `signal`, supply the [qscore](qscore.md) output with `--qscore-database` (`PotentialDisplayRequest.qscore_database` in C++ and Python). Each selected key must match its parent Joint run and snapshot. A mismatch stops the command even if older embedded scores exist. Omit the option to use embedded scores from earlier RHBM files. When no scores are present, the painter skips the QScore plot and keeps the other eligible plots. Each residue average uses the available atoms for that score.
 
 The `signal` painter verifies the recorded atomic model for element coloring and main-chain sequence plots. Without verified annotations it uses a single unknown-element category and skips sequence plots. Chain, residue and element filters require verified annotations. The default `gaus` painter and the `comparison`, `demo` and `collective` painters require Grouping results from the RHBM database for every supplied key.
 

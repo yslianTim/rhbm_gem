@@ -118,6 +118,8 @@ scenario_explicit_override_wins() {
 
     assert_file_contains "$log_path" "explicit|potential_joint"
     assert_file_contains "$log_path" "6Z6U.geometry.json"
+    assert_file_contains "$log_path" "explicit|qscore"
+    assert_file_contains "$log_path" "--output-database $(cd "$scenario_root/workdir" && pwd -P)/data/qscore.sqlite"
     assert_file_contains "$log_path" "explicit|potential_rhbm"
     assert_file_contains "$log_path" "--output-database $(cd "$scenario_root/workdir" && pwd -P)/data/rhbm.sqlite"
     assert_file_contains "$log_path" "explicit|result_dump"
@@ -138,6 +140,7 @@ scenario_unqualified_skips_rhbm() {
         --executable "$executable" RHBM_GEM_JOINT_EXIT=3 || status=$?
     [[ "$status" == 3 ]]
     assert_file_contains "$root/run.log" "--printer joint"
+    ! grep -Fq "qscore" "$root/run.log"
     ! grep -Fq "potential_rhbm" "$root/run.log"
 }
 

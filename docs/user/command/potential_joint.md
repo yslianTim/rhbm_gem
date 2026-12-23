@@ -6,9 +6,10 @@ RHBM-GEM result_dump --printer joint -d joint.sqlite -k sample -o results &&
 RHBM-GEM element_prediction -d joint.sqlite -k sample -o results
 ```
 
-The first command saves the fit and its numerical evidence. Use
-[`potential_rhbm`](potential_rhbm.md) to compute QScores, peeling and group results.
-Keep the original model and map for that step. Prediction without labels
+The first command saves the fit and its numerical evidence. After certification,
+[`potential_rhbm`](potential_rhbm.md) uses the original annotated model for
+peeling and group results. Independently, [`qscore`](qscore.md) uses the
+original map for Standard and Joint-Peeled QScores. Prediction without labels
 can run from the Joint database alone. If annotations are unavailable,
 chain, sequence and atom name fields remain empty.
 

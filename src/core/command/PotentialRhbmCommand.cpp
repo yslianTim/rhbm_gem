@@ -7,19 +7,16 @@
 #include "utils/domain/FileFingerprint.hpp"
 
 #include <rhbm_gem/core/CommandSystem.hpp>
-#include <rhbm_gem/core/QScoreHelper.hpp>
 #include <rhbm_gem/data/io/ModelMapFileIO.hpp>
 #include <rhbm_gem/data/io/DataRepository.hpp>
 #include <rhbm_gem/data/object/AtomObject.hpp>
 #include <rhbm_gem/data/object/MapObject.hpp>
-#include <rhbm_gem/data/object/ModelAnalysisEditor.hpp>
 #include <rhbm_gem/data/object/ModelAnalysisView.hpp>
 #include <rhbm_gem/data/object/ModelObject.hpp>
 #include <rhbm_gem/utils/domain/Timer.hpp>
 
 #include <boost/uuid/random_generator.hpp>
 #include <boost/uuid/uuid_io.hpp>
-#include <cstring>
 #include <limits>
 #include <unordered_set>
 
@@ -32,6 +29,7 @@ std::unique_ptr<ModelObject> LoadAnnotatedJoint(const ModelObject & source,
     const auto & saved = ModelAnalysisData::Of(source);
     auto & data = ModelAnalysisData::Of(*model);
     data.joint_result = saved.joint_result;
+    data.joint_parent_sha256 = saved.joint_parent_sha256;
     for (const auto & [serial, entry] : saved.AtomLocalEntries())
         data.SetAtomLocalEntry(*model->FindAtomPtr(serial), std::make_unique<LocalPotentialEntry>(*entry));
     const auto missing = std::numeric_limits<double>::quiet_NaN();
@@ -43,99 +41,20 @@ std::unique_ptr<ModelObject> LoadAnnotatedJoint(const ModelObject & source,
 }
 
 namespace {
-std::unique_ptr<MapObject> VerifiedMap(const JointAnalysisMetadata & saved, const std::filesystem::path & path)
-{
-    auto metadata = saved;
-    if (!path.empty()) metadata.map_path = path.string();
-    if (FileSha256(metadata.map_path) != saved.map_sha256)
-        throw std::invalid_argument("Original map SHA-256 mismatch. Verify --map.");
-    auto map = LoadPotentialMap(metadata);
-    if (metadata.grid_size != saved.grid_size || metadata.grid_spacing != saved.grid_spacing ||
-        metadata.origin != saved.origin || metadata.map_normalization->requested != saved.map_normalization->requested ||
-        metadata.map_normalization->applied != saved.map_normalization->applied ||
-        metadata.map_normalization->divisor != saved.map_normalization->divisor)
-        throw std::invalid_argument("Original map geometry or normalization differs from the saved run.");
-
-    return map;
-}
-
-void CheckJointDomain(const JointProblem & problem, const JointAnalysisResult & joint)
-{
-    const auto & original = problem.OriginalInput();
-    if (joint.atom_ids != original.atom_ids || joint.row_ids != original.row_ids ||
-        joint.selection_domain != original.selection_domain ||
-        joint.fitting_row_ids != problem.Input().row_ids ||
-        joint.fitting_to_original_contributors != problem.FittingToOriginalContributors() ||
-        joint.fitting_to_original_rows != problem.FittingToOriginalRows() ||
-        joint.observation_scale != problem.ObservationScale())
-        throw std::invalid_argument("Joint domain or observation scale differs from the saved run.");
-}
-
-void CheckJointProblem(const JointProblem & problem, const JointAnalysisResult & joint)
-{
-    CheckJointDomain(problem, joint);
-    const auto & original = problem.OriginalInput();
-    if (joint.metadata.support_sha256 != detail::JointSupportSha256(problem) ||
-        joint.original_observations.size() != original.observations.size() ||
-        std::memcmp(joint.original_observations.data(), original.observations.data(),
-            original.observations.size() * sizeof(double)) != 0)
-        throw std::invalid_argument("Joint selection, support or original map observations differ from the saved run.");
-}
-
-void ComputeStandardQScores(ModelObject & model, const MapObject & map)
-{
-    const auto [height, offset] = GetReferenceGaussianParameters(map);
-    model.SetReferenceHeight(height);
-    model.SetReferenceOffset(offset);
-    double sum{};
-    for (auto * atom : model.GetSelectedAtoms())
-    {
-        try
-        {
-            atom->SetStandardQScore(CalculateQScoreForAtom(*atom, map, model, height, offset));
-        }
-        catch (const std::out_of_range & error)
-        {
-            Logger::Log(LogLevel::Warning, "[QScore] Standard score unavailable for atom " +
-                std::to_string(atom->GetSerialID()) + ": " + error.what());
-        }
-        sum += atom->GetStandardQScore();
-    }
-    model.SetStandardAverageQScore(sum / static_cast<double>(model.GetSelectedAtomCount()));
-}
-
 CommandOutcome RunRhbm(const PotentialRhbmRequest & request)
 {
-    namespace fs = std::filesystem;
-    if (fs::exists(request.output_database) && fs::equivalent(request.database_path, request.output_database))
-        throw std::invalid_argument("RHBM output must be a different file from the Joint source.");
-
     const auto & key = request.model_key_tag;
-    DataRepository source(request.database_path, DataRepository::Access::ReadOnly);
-    const auto digest = FileSha256(request.database_path);
-    if (source.RecordKind(key) != DataRepository::Kind::Joint)
-        throw std::invalid_argument("RHBM requires a Joint-only parent. Supply a potential_joint database.");
-    auto parent = source.LoadModel(key);
-    const auto & result = parent->GetAnalysisView().GetJointResult();
-    if (!result || !IsQualifiedJointAnalysisResult(*result) || result->joint_run_id.empty() ||
-        !result->metadata.map_normalization || !result->metadata.solver || !result->metadata.software)
-        throw std::invalid_argument("Missing or unqualified Joint parent.");
-
+    auto [parent, digest] = LoadJointParent(request.database_path, key, request.output_database);
     auto model = LoadAnnotatedJoint(*parent, request.model_file_path);
     parent.reset();
     const auto & joint = *model->GetAnalysisView().GetJointResult();
     {
         Timer<> timer;
-        auto map = VerifiedMap(joint.metadata, request.map_file_path);
-        timer.Print("RHBM map verification and normalization");
-        timer.Reset();
-        const auto problem = BuildJointProblem(*map, *model);
+        const auto problem = BuildJointProblem(joint, *model);
         CheckJointProblem(problem, joint);
         timer.Print("RHBM support reconstruction and verification");
-        model->EditAnalysis().BindJointMapObservations(*map);
-        ComputeStandardQScores(*model, *map);
         detail::JointPostprocessingMetrics metrics;
-        detail::RunRhbmWorkflow(*map, *model, problem, FitOptions{}, metrics);
+        detail::RunRhbmWorkflow(*model, problem, FitOptions{}, metrics);
     }
 
     const auto run = boost::uuids::to_string(boost::uuids::random_generator()());
@@ -158,7 +77,6 @@ CommandResult ExecutePotentialRhbmCommand(const PotentialRhbmRequest & request)
             runner.RequireNonEmptyList(prepared, &Request::model_key_tag);
             runner.RequireNonEmptyList(prepared, &Request::output_database);
             runner.RequireOptionalExistingPath(prepared, &Request::model_file_path);
-            runner.RequireOptionalExistingPath(prepared, &Request::map_file_path);
         },
         [&](const Request & prepared)
         {

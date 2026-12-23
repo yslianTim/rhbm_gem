@@ -1,5 +1,6 @@
 #include "core/estimator/joint_component/JointComponentEstimator.hpp"
 #include "core/estimator/joint_component/JointGeometryView.hpp"
+#include "core/estimator/joint_component/OriginalJointGrid.hpp"
 #include "core/estimator/joint_component/Problem.hpp"
 #include "core/estimator/joint_component/BufferExpansion.hpp"
 #include "core/estimator/joint_component/WidthCalibration.hpp"
@@ -97,9 +98,9 @@ void RemapComponentForOriginalDomain(JointAnalysisComponent & component,
         for(auto & atom:block.core_atoms) RemapAtomIndex(atom,atom_mapping);
     RemapTargetEvidence(component.target_evidence,atom_mapping,component.rows.size());
 }
-template<class Visit> void VisitSupport(const MapObject & map,JointGeometryView::Atom atom,Visit visit)
+template<class Visit> void VisitSupport(const detail::JointGridView & map,JointGeometryView::Atom atom,Visit visit)
 {
-    const auto dims=map.GetGridSize(); const auto spacing=map.GetGridSpacing(),origin=map.GetOrigin();
+    const auto & dims=map.size; const auto & spacing=map.spacing, & origin=map.origin;
     const auto position=atom.GetPosition(); std::array<int,3> lo{},hi{};
     for(std::size_t k=0;k<3;++k)
     {
@@ -119,16 +120,15 @@ struct TargetSpatialBounds
     std::array<double,3> minimum{},maximum{};
     bool available{};
 };
-TargetSpatialBounds BoundsForRows(const MapObject & map,const std::vector<std::size_t> & rows)
+TargetSpatialBounds BoundsForRows(const detail::JointGridView & map,const std::vector<std::size_t> & rows)
 {
     TargetSpatialBounds bounds;
     if(rows.empty()) return bounds;
     bounds.minimum.fill(std::numeric_limits<double>::infinity());
     bounds.maximum.fill(-std::numeric_limits<double>::infinity());
-    const auto spacing=map.GetGridSpacing(),origin=map.GetOrigin();
     for(const auto row:rows)
     {
-        const auto point=simulation::GridPosition(map.GetGridIndex(row),spacing,origin);
+        const auto point=simulation::GridPosition(map.GridIndex(row),map.spacing,map.origin);
         for(std::size_t axis=0;axis<3;++axis)
         {
             if(!std::isfinite(point[axis])) return {};
@@ -429,7 +429,7 @@ struct SelectedObservationClosure
     std::size_t non_output_candidates{};
 };
 
-SelectedObservationClosure BuildSelectedObservationClosure(const MapObject & map,JointGeometryView geometry)
+SelectedObservationClosure BuildSelectedObservationClosure(const detail::JointGridView & map,JointGeometryView geometry)
 {
     auto atoms=geometry.NonHydrogens();
     std::sort(atoms.begin(),atoms.end(),[](auto left,auto right) {
@@ -439,9 +439,6 @@ SelectedObservationClosure BuildSelectedObservationClosure(const MapObject & map
     auto & input=closure.original;
     const auto selected=geometry.Outputs();
     if(selected.empty()) throw std::invalid_argument("Joint fitting requires at least one selected non-hydrogen atom.");
-    const auto dims=map.GetGridSize(); const auto spacing=map.GetGridSpacing(),origin=map.GetOrigin();
-    for(std::size_t k=0;k<3;++k) if(dims[k]<=0 || !std::isfinite(spacing[k]) || spacing[k]<=0 || !std::isfinite(origin[k]))
-        throw std::invalid_argument("Invalid joint map geometry.");
     std::size_t selected_support_entries{};
     for(const auto atom:atoms) if(selected.contains(atom))
         VisitSupport(map,atom,[&](auto,double) {
@@ -469,6 +466,7 @@ SelectedObservationClosure BuildSelectedObservationClosure(const MapObject & map
     for(const auto atom:atoms) if(selected.contains(atom))
         VisitSupport(map,atom,[&](auto index,double) {rows.push_back(index);});
     std::sort(rows.begin(),rows.end()); rows.erase(std::unique(rows.begin(),rows.end()),rows.end());
+    map.CheckRowCount(rows.size());
     const auto target_bounds=BoundsForRows(map,rows);
 
     std::size_t contributors=selected.size(),support_entries{},target_support_entries{};
@@ -557,7 +555,11 @@ SelectedObservationClosure BuildSelectedObservationClosure(const MapObject & map
     input.atom_ids.reserve(contributors);
     input.support.reserve(contributors);
     closure.output_indices.reserve(selected.size());
-    for(auto index:rows) {input.row_ids.push_back(std::to_string(index)); input.observations.push_back(map.GetMapValue(index));}
+    for(std::size_t row=0;row<rows.size();++row)
+    {
+        input.row_ids.push_back(std::to_string(rows[row]));
+        input.observations.push_back(map.Observation(row,rows[row]));
+    }
     int previous_serial{};
     for(std::size_t atom_index=0;atom_index<atoms.size();++atom_index)
     {
@@ -586,11 +588,9 @@ SelectedObservationClosure BuildSelectedObservationClosure(const MapObject & map
     closure.non_output_candidates=atoms.size()-selected.size();
     return closure;
 }
-}
 
-JointProblem BuildJointProblem(const MapObject & map,const ModelObject & model)
+JointProblem BuildFittingProblem(SelectedObservationClosure closure)
 {
-    auto closure=BuildSelectedObservationClosure(map,JointGeometryView(model));
     auto & original=closure.original;
     const auto selection_start=Clock::now();
     auto expansion=n::SelectBuffer(original,closure.output_indices);
@@ -661,6 +661,18 @@ JointProblem BuildJointProblem(const MapObject & map,const ModelObject & model)
     return JointProblem(std::move(fitting)).WithReconstructionDomain(
         std::move(original),std::move(fitting_to_original_contributors),std::move(fitting_rows));
 }
+}
+
+JointProblem BuildJointProblem(const MapObject & map,const ModelObject & model)
+{
+    return BuildFittingProblem(BuildSelectedObservationClosure(map,JointGeometryView(model)));
+}
+
+JointProblem BuildJointProblem(const JointAnalysisResult & snapshot,const ModelObject & model)
+{
+    return BuildFittingProblem(BuildSelectedObservationClosure(snapshot,JointGeometryView(model)));
+}
+
 JointFitResult FitJointComponentsInitialized(const JointProblem & problem,const JointInitialization & initialization)
 {
     return detail::FitJointComponentsInitializedWithProgress(problem,initialization,{});

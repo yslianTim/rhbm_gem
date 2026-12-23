@@ -29,6 +29,8 @@ int main()
 
     PotentialRhbmRequest rhbm;
     if (RunCommand(rhbm).succeeded) return 9;
+    QScoreRequest qscore;
+    if (RunCommand(qscore).succeeded) return 10;
 
     ElementPredictionRequest prediction;
     prediction.database_path = "consumer-analysis.sqlite";

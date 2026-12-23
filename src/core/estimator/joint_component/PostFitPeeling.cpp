@@ -1,8 +1,6 @@
 #include "PostFitPeeling.hpp"
-#include "OriginalJointGrid.hpp"
 #include "ContributorReconstruction.hpp"
 #include "Numerics.hpp"
-#include <rhbm_gem/data/object/MapObject.hpp>
 #include <rhbm_gem/data/object/AtomLocalPotentialView.hpp>
 #include <rhbm_gem/data/object/AtomObject.hpp>
 #include <rhbm_gem/data/object/ModelObject.hpp>
@@ -70,7 +68,7 @@ LocalPotentialSampleList PostJointLocalSamples::BuildGaussianSamples() const
 }
 
 JointPostprocessingContext::JointPostprocessingContext(
-    const MapObject & geometry,const ModelObject & model,const JointProblem & problem,
+    JointGridView geometry,const ModelObject & model,const JointProblem & problem,
     const JointAnalysisResult & snapshot,JointPostprocessingMetrics * metrics,
     const ContributorReconstructionBuildResult * reconstruction,JointPeelingContributorUniverse contributors)
     : m_geometry(geometry), m_model(model), m_problem(problem), m_snapshot(snapshot), m_metrics(metrics),
@@ -121,15 +119,18 @@ JointPostprocessingContext::JointPostprocessingContext(
     }
     if (indexed_contributors!=input.atom_ids.size())
         throw std::invalid_argument("Joint Peeling contributor universe identity mismatch.");
-    std::set<std::size_t> grid_indices;
+    geometry.CheckRowCount(input.row_ids.size());
+    std::optional<std::size_t> previous_grid;
     for (std::size_t row=0;row<input.row_ids.size();++row)
     {
         const auto & row_id=input.row_ids[row];
         const auto grid = std::stoull(row_id);
-        if (grid >= geometry.GetMapValueArraySize() || row_id != std::to_string(grid) ||
-            !grid_indices.insert(grid).second)
+        if (grid >= geometry.voxel_count || row_id != std::to_string(grid) ||
+            (previous_grid && grid <= *previous_grid))
             throw std::invalid_argument("Joint original-domain row mapping mismatch.");
-        if (!std::isfinite(geometry.GetMapValue(grid)) || input.observations.at(row)!=geometry.GetMapValue(grid))
+        previous_grid=grid;
+        const auto value=geometry.Observation(row,grid);
+        if (!std::isfinite(value) || input.observations.at(row)!=value)
             throw std::invalid_argument("Original observations differ from current map.");
     }
     if (m_metrics)

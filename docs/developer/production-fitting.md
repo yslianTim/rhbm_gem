@@ -20,15 +20,18 @@ The solver uses neither this width nor per-atom simulation truth.
    endpoint feasibility, and independent replay, and records Local Conditioning
    and Target Point Quality. It publishes both fitting roles when qualified
    and saves initialization and convergence diagnostics in all cases.
-4. **potential_rhbm** verifies the parent, model and map. It computes QScores,
+4. **potential_rhbm** verifies the parent, annotated model and saved grid. It
    reconstructs Halo profiles, peels the Original grid, corrects charge
    and fits Post-Joint Local MDPDE for Output Targets.
 5. **GroupingStage** uses eligible Post-Joint Local results for group alpha
    training, group MDPDE, and WEB posterior inference.
 6. Publish RHBM and its parent snapshot to a separate database.
 
+After step 3, [qscore](commands/qscore.md) can independently compute Standard
+and Joint-Peeled QScores from the certified snapshot and original map.
+
 The CLI and Python use the same public Command API. Installed C++ consumers
-can run both commands through `CommandSystem.hpp` and `CommandTypes.hpp`.
+can run all three commands through `CommandSystem.hpp` and `CommandTypes.hpp`.
 The workflow and standalone Gaussian fitting routines live in the private
 `src/core/estimator/` module. Map sampling and shared interpolation live in
 `src/core/sampling/`.

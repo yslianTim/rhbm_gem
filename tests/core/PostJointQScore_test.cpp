@@ -164,6 +164,30 @@ TEST(PostJointQScoreTest, InclusiveSampleSupportAndDistantNeighborsAndHydrogen)
     }
 }
 
+TEST(PostJointQScoreTest, MissingOriginalHaloDonorsOnlyDisableAffectedComparisons)
+{
+    auto f=Make({{{-3.,0,0}},{{3.,0,0}},{{-3.,0,3.5},{2,.6,0},false}});
+    ASSERT_EQ(f.results.size(),2u);
+    const auto standard=f.model->FindAtomPtr(1)->GetStandardQScore();
+    const auto unaffected=f.results.back().second.scores;
+    ASSERT_TRUE(unaffected);
+    f.snapshot.joint_run_id="qscore-test-run";
+    f.snapshot.contributor_reconstruction.reset();
+    for (auto & point:f.snapshot.target_evidence->point_atoms) point.local_conditioning="Warning";
+    f.halos=AttachContributorReconstruction(*f.model,*f.problem,f.snapshot);
+    EXPECT_EQ(f.halos.published_snapshot,&f.snapshot);
+    EXPECT_EQ(f.halos.audit.unavailable,1u);
+    EXPECT_TRUE(HasUnavailableJointContributorReconstruction(f.snapshot));
+    f.model->EditAnalysis().ApplyJointResult(f.snapshot,f.snapshot.joint_run_id);
+    f.Calculate();
+    EXPECT_EQ(f.model->FindAtomPtr(1)->GetStandardQScore(),standard);
+    EXPECT_FALSE(f.results.front().second.scores);
+    EXPECT_EQ(f.results.front().second.reason,"contributor-unavailable");
+    ASSERT_TRUE(f.results.back().second.scores);
+    EXPECT_EQ(f.results.back().second.scores->standard,unaffected->standard);
+    EXPECT_EQ(f.results.back().second.scores->joint,unaffected->joint);
+}
+
 TEST(PostJointQScoreTest, ExtraDomainHaloUsesQualifiedLocalDonorsWithoutChangingSnapshot)
 {
     auto f=Make({{{0,0,0},{2,.6,.2}},{{3.5,0,0},{2,.6,.2},false}},true);

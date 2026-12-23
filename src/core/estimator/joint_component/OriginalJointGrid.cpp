@@ -24,10 +24,68 @@ double SquaredDistance(const std::array<double, 3> & left, const std::array<doub
     }
     return square;
 }
+
+std::size_t VoxelCount(const std::array<int, 3> & dimensions,
+    const std::array<double, 3> & spacing, const std::array<double, 3> & origin)
+{
+    std::size_t size = 1;
+    for (std::size_t i = 0; i < 3; ++i)
+    {
+        const auto count = static_cast<std::size_t>(dimensions[i]);
+        if (dimensions[i] <= 0 || size > std::numeric_limits<std::size_t>::max() / count ||
+            !std::isfinite(origin[i]) || !std::isfinite(spacing[i]) || spacing[i] <= 0.)
+            throw std::invalid_argument("Invalid Original grid geometry.");
+        size *= count;
+    }
+    return size;
+}
+}
+
+JointGridView::JointGridView(const MapObject & map)
+    : size(map.GetGridSize()), spacing(map.GetGridSpacing()), origin(map.GetOrigin()),
+      voxel_count(VoxelCount(size, spacing, origin)), m_map(&map)
+{
+    if (voxel_count != map.GetMapValueArraySize())
+        throw std::invalid_argument("Map dimensions do not match the voxel count.");
+}
+
+JointGridView::JointGridView(const JointAnalysisResult & snapshot)
+    : size(snapshot.metadata.grid_size), spacing(snapshot.metadata.grid_spacing), origin(snapshot.metadata.origin),
+      voxel_count(VoxelCount(size, spacing, origin)), m_snapshot(&snapshot)
+{}
+
+std::array<int, 3> JointGridView::GridIndex(std::size_t index) const
+{
+    const auto width = static_cast<std::size_t>(size[0]);
+    const auto plane = width * static_cast<std::size_t>(size[1]);
+    return {static_cast<int>(index % width), static_cast<int>(index % plane / width),
+        static_cast<int>(index / plane)};
+}
+
+std::array<double, 3> JointGridView::GridPosition(std::size_t index) const
+{
+    // Published sample coordinates use MapObject::GetGridPosition arithmetic.
+    // Support distances are evaluated separately using simulation::GridPosition.
+    const auto xyz = GridIndex(index);
+    return {xyz[0] * spacing[0] + origin[0], xyz[1] * spacing[1] + origin[1], xyz[2] * spacing[2] + origin[2]};
+}
+
+void JointGridView::CheckRowCount(std::size_t count) const
+{
+    if (m_snapshot && (m_snapshot->row_ids.size() != count || m_snapshot->original_observations.size() != count))
+        throw std::invalid_argument("Joint snapshot observations do not match the Output grid union.");
+}
+
+double JointGridView::Observation(std::size_t row, std::size_t index) const
+{
+    if (m_map) return m_map->GetMapValue(index);
+    if (m_snapshot->row_ids.at(row) != std::to_string(index))
+        throw std::invalid_argument("Joint snapshot row differs from the Output grid union.");
+    return m_snapshot->original_observations.at(row);
 }
 
 std::vector<PostJointGridObservation> CollectPostJointGridObservations(
-    const MapObject & map, const JointProblemInput & input, std::size_t target,
+    const JointGridView & map, const JointProblemInput & input, std::size_t target,
     const std::array<double,3> & target_position)
 {
     auto support = input.support.at(target);
@@ -42,17 +100,18 @@ std::vector<PostJointGridObservation> CollectPostJointGridObservations(
             !std::isfinite(entry.squared_distance) || entry.squared_distance < 0.0 || entry.squared_distance > 6.25)
             throw std::invalid_argument("Invalid Original support identity.");
         const auto grid = std::stoull(input.row_ids[entry.row]);
-        if (std::to_string(grid) != input.row_ids[entry.row] || grid >= map.GetMapValueArraySize())
+        if (std::to_string(grid) != input.row_ids[entry.row] || grid >= map.voxel_count)
             throw std::invalid_argument("Invalid grid identity.");
-        const auto position = map.GetGridPosition(grid);
+        const auto position = map.GridPosition(grid);
         const double square = SquaredDistance(position, target_position);
         if (!std::isfinite(square) || std::abs(square - entry.squared_distance) > 1.0e-12 * std::max(1.0,square))
             throw std::invalid_argument("Original support geometry mismatch.");
         if (entry.squared_distance > PostJointCandidateRadius * PostJointCandidateRadius) continue;
         const double map_value = input.observations[entry.row];
-        if (!std::isfinite(map_value) || !std::isfinite(map.GetMapValue(grid)))
+        const auto expected = map.Observation(entry.row, grid);
+        if (!std::isfinite(map_value) || !std::isfinite(expected))
             throw std::invalid_argument("missing-original-observation");
-        if (map_value != map.GetMapValue(grid))
+        if (map_value != expected)
             throw std::invalid_argument("Original observation differs from current map.");
         samples.push_back({entry.row,grid,entry.squared_distance,map_value,position});
     }
@@ -63,15 +122,7 @@ OriginalJointGrid::OriginalJointGrid(const JointAnalysisResult & joint, const Mo
     : m_joint(joint)
 {
     const auto & grid = joint.metadata;
-    std::size_t size = 1;
-    for (std::size_t i = 0; i < 3; ++i)
-    {
-        const auto count = static_cast<std::size_t>(grid.grid_size[i]);
-        if (grid.grid_size[i] <= 0 || size > std::numeric_limits<std::size_t>::max() / count ||
-            !std::isfinite(grid.origin[i]) || !std::isfinite(grid.grid_spacing[i]) || grid.grid_spacing[i] <= 0.)
-            throw std::invalid_argument("Invalid Original grid geometry.");
-        size *= count;
-    }
+    const auto size = VoxelCount(grid.grid_size, grid.grid_spacing, grid.origin);
     m_indices.reserve(joint.row_ids.size());
     for (const auto & id : joint.row_ids)
     {

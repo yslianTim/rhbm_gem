@@ -1,4 +1,4 @@
-"""Publish the example Joint runs before reading them for RHBM."""
+"""Publish the example Joint runs before reading them for QScore and RHBM."""
 
 from pathlib import Path
 
@@ -15,6 +15,7 @@ def execute(command) -> rgm.CommandOutcome:
 
 def run_examples(workdir: Path, inputs: list[tuple[str, Path, Path]]) -> int:
     joint_db = workdir / "data" / "joint.sqlite"
+    score_db = workdir / "data" / "qscore.sqlite"
     rhbm_db = workdir / "data" / "rhbm.sqlite"
     qualified = []
     status = 0
@@ -37,7 +38,7 @@ def run_examples(workdir: Path, inputs: list[tuple[str, Path, Path]]) -> int:
         if outcome == rgm.CommandOutcome.JOINT_QUALIFIED:
             qualified.append(key)
         else:
-            print(f"Joint diagnostics saved for {key} ({outcome.name}). Skipping RHBM.")
+            print(f"Joint diagnostics saved for {key} ({outcome.name}). Skipping QScore and RHBM.")
             status = 2 if outcome == rgm.CommandOutcome.JOINT_INITIALIZATION_FAILED else 3
 
         dump = rgm.ResultDumpRequest()
@@ -48,6 +49,13 @@ def run_examples(workdir: Path, inputs: list[tuple[str, Path, Path]]) -> int:
         execute(dump)
 
     for key in qualified:
+        scores = rgm.QScoreRequest()
+        scores.database_path = joint_db
+        scores.model_key_tag = key
+        scores.output_database = score_db
+        outcome = execute(scores)
+        print(f"QScore analysis for {key} in {score_db} ({outcome.name})")
+
         print(f"RHBM analysis for {key} in {rhbm_db}")
         rhbm = rgm.PotentialRhbmRequest()
         rhbm.database_path = joint_db

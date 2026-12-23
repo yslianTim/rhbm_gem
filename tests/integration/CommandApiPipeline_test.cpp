@@ -24,6 +24,9 @@
 #include <rhbm_gem/data/object/MapObject.hpp>
 #include "data/detail/ModelAnalysisData.hpp"
 #include "data/io/detail/JointResultJson.hpp"
+#include "data/io/QScoreStorage.hpp"
+#include "core/command/detail/PotentialAnalysis.hpp"
+#include "core/painter/detail/PotentialPlotBuilder.hpp"
 #include "data/io/sqlite/SQLiteWrapper.hpp"
 #include <rhbm_gem/data/io/DataRepository.hpp>
 #include <rhbm_gem/data/object/AtomObject.hpp>
@@ -569,14 +572,8 @@ TEST(CommandApiPipelineTest, JointFailureAndUnavailableOutcomesPersistThroughApi
             {
                 const auto view=rg::AtomLocalPotentialView::For(*atom);
                 EXPECT_EQ(view.GetJointStageEstimate().point.has_value(),qualified);
-                const auto & qscore=view.GetPostJointQScore();
-                EXPECT_EQ(qscore.has_value(),qualified);
-                if (qscore && qscore->missing_contributor_count)
-                {
-                    EXPECT_FALSE(qscore->scores);
-                    EXPECT_EQ(qscore->status,rg::EvidenceStatus::Unavailable);
-                    EXPECT_FALSE(qscore->reason.empty());
-                }
+                EXPECT_FALSE(view.GetPostJointQScore());
+                EXPECT_TRUE(std::isnan(atom->GetStandardQScore()));
                 EXPECT_EQ(view.GetPostFitPeeling().has_value(),peeling_available);
                 EXPECT_EQ(view.GetPostJointLocalResult().has_value(),peeling_available);
                 if (!peeling_available) EXPECT_FALSE(view.GetGroupMemberResult());
@@ -597,6 +594,40 @@ TEST(CommandApiPipelineTest, JointFailureAndUnavailableOutcomesPersistThroughApi
         rhbm.model_key_tag=request.saved_key_tag;
         rhbm.verbosity=0;
         const auto before=rg::FileSha256(request.database_path);
+        rgc::QScoreRequest scores;
+        scores.database_path=request.database_path;
+        scores.model_key_tag=request.saved_key_tag;
+        scores.output_database=directory.path()/(request.saved_key_tag+"-scores.sqlite");
+        scores.verbosity=0;
+        const auto scored=rgc::RunCommand(scores);
+        ASSERT_EQ(scored.succeeded,qualified);
+        if (qualified)
+        {
+            EXPECT_EQ(scored.outcome,peeling_available ? rgc::CommandOutcome::QScoreCompleted :
+                rgc::CommandOutcome::QScorePartial);
+            auto geometry=rg::DataRepository(request.database_path,rg::DataRepository::Access::ReadOnly)
+                .LoadModel(request.saved_key_tag);
+            rg::qscore_storage::Load(scores.output_database,request.saved_key_tag,*geometry);
+            EXPECT_TRUE(rg::CollectResidueQScores(*geometry,rg::QScoreMode::Standard).empty());
+            std::size_t missing{};
+            for (const auto * atom:geometry->GetSelectedAtoms())
+            {
+                EXPECT_TRUE(std::isfinite(atom->GetStandardQScore()));
+                const auto & qscore=rg::AtomLocalPotentialView::For(*atom).GetPostJointQScore();
+                ASSERT_TRUE(qscore);
+                if (qscore->missing_contributor_count)
+                {
+                    ++missing;
+                    EXPECT_FALSE(qscore->scores);
+                    EXPECT_EQ(qscore->status,rg::EvidenceStatus::Unavailable);
+                    EXPECT_EQ(qscore->reason,"contributor-unavailable");
+                }
+                else EXPECT_TRUE(qscore->scores);
+            }
+            EXPECT_EQ(missing==0,peeling_available);
+            EXPECT_LT(missing,geometry->GetSelectedAtomCount());
+        }
+        else EXPECT_FALSE(std::filesystem::exists(scores.output_database));
         const auto downstream=rgc::RunCommand(rhbm);
         EXPECT_EQ(downstream.succeeded,qualified);
         EXPECT_EQ(before,rg::FileSha256(request.database_path));
@@ -611,6 +642,10 @@ TEST(CommandApiPipelineTest, JointFailureAndUnavailableOutcomesPersistThroughApi
             previous.database_path=directory.path()/"previous-source.sqlite";
             previous.selected_chain_ids={"A","B"};
             ASSERT_EQ(rgc::RunCommand(previous).outcome,rgc::CommandOutcome::JointQualified);
+            auto different_parent=rg::DataRepository(previous.database_path,rg::DataRepository::Access::ReadOnly)
+                .LoadModel(request.saved_key_tag);
+            EXPECT_THROW(rg::qscore_storage::Load(scores.output_database,request.saved_key_tag,*different_parent),
+                std::invalid_argument);
             auto retry=rhbm;
             retry.output_database=directory.path()/"retained.sqlite";
             retry.database_path=previous.database_path;
@@ -727,8 +762,17 @@ TEST(CommandApiPipelineTest, ProductionBoundedJointDefaultPersistsReloadsAndFeed
     const auto digest=rg::FileSha256(database_path);
     const auto initial_calls=rgc::detail::initial_stage_calls;
     const auto solver_calls=rgc::detail::joint_solver_calls;
+    const auto map_loads=rgc::command_internal::potential_map_loads;
+    const auto score_calls=rgc::command_internal::standard_qscore_calls;
     ASSERT_EQ(RunCli({"RHBM-GEM","potential_rhbm","-d",database_path.string(),"-k",key,
         "--output-database",output.string(),"-v","0"}),0);
+    EXPECT_EQ(map_loads,rgc::command_internal::potential_map_loads);
+    EXPECT_EQ(score_calls,rgc::command_internal::standard_qscore_calls);
+    const auto scores=directory.path()/"scores.sqlite";
+    ASSERT_EQ(RunCli({"RHBM-GEM","qscore","-d",database_path.string(),"-k",key,
+        "--output-database",scores.string(),"-v","0"}),0);
+    EXPECT_EQ(map_loads+1,rgc::command_internal::potential_map_loads);
+    EXPECT_EQ(score_calls+1,rgc::command_internal::standard_qscore_calls);
     EXPECT_EQ(initial_calls,rgc::detail::initial_stage_calls);
     EXPECT_EQ(solver_calls,rgc::detail::joint_solver_calls);
     EXPECT_EQ(rg::FileSha256(database_path),digest);
@@ -749,6 +793,19 @@ TEST(CommandApiPipelineTest, ProductionBoundedJointDefaultPersistsReloadsAndFeed
     ASSERT_TRUE(rg::IsQualifiedJointAnalysisResult(reference));
     ExpectJointNumericalResultPreserved(reference,stored);
     const auto [height,offset]=rgc::GetReferenceGaussianParameters(*reference_map);
+    EXPECT_TRUE(std::isnan(loaded->GetReferenceHeight()));
+    EXPECT_TRUE(std::isnan(loaded->GetReferenceOffset()));
+    EXPECT_TRUE(std::isnan(loaded->GetStandardAverageQScore()));
+    for (const auto * atom:loaded->GetSelectedAtoms())
+    {
+        EXPECT_TRUE(std::isnan(atom->GetStandardQScore()));
+        EXPECT_FALSE(rg::AtomLocalPotentialView::For(*atom).GetPostJointQScore());
+    }
+    rg::qscore_storage::Load(scores,key,*loaded);
+    // An invalid run identity fails readback after replacing the rows. The transaction must roll back.
+    const auto published_digest=rg::FileSha256(scores);
+    EXPECT_THROW(rg::qscore_storage::Save(scores,key,*loaded,digest,root.joint_run_id),std::invalid_argument);
+    EXPECT_EQ(published_digest,rg::FileSha256(scores));
     EXPECT_EQ(loaded->GetReferenceHeight(),height);
     EXPECT_EQ(loaded->GetReferenceOffset(),offset);
     for (const auto * atom:loaded->GetSelectedAtoms())
@@ -893,6 +950,35 @@ TEST(CommandApiPipelineTest, ProductionBoundedJointDefaultPersistsReloadsAndFeed
         EXPECT_GT(command_test::CountFilesWithExtension(display.output_dir,".pdf"),0u);
 #endif
     }
+
+    display.qscore_database=scores;
+    display.database_path=output;
+    display.output_dir=directory.path()/"with-scores";
+    ASSERT_TRUE(rgc::RunCommand(display).succeeded);
+#ifdef HAVE_ROOT
+    EXPECT_TRUE(std::ranges::any_of(std::filesystem::directory_iterator(display.output_dir),[](const auto & file) {
+        return file.path().filename().string().starts_with("average_qscore_to_sequence_summary_");
+    }));
+#endif
+    display.painter_choice=rgc::PainterType::ATOM;
+    EXPECT_FALSE(rgc::RunCommand(display).succeeded);
+    display.painter_choice=rgc::PainterType::SIGNAL;
+    // A v29 RHBM with embedded QScores still renders without an external database.
+    display.database_path=directory.path()/"embedded.sqlite";
+    rg::DataRepository(display.database_path).SaveRhbm(*loaded,key,"embedded",digest,database_path);
+    display.output_dir=directory.path()/"embedded";
+    display.qscore_database.clear();
+    ASSERT_TRUE(rgc::RunCommand(display).succeeded);
+#ifdef HAVE_ROOT
+    EXPECT_TRUE(std::ranges::any_of(std::filesystem::directory_iterator(display.output_dir),[](const auto & file) {
+        return file.path().filename().string().starts_with("average_qscore_to_sequence_summary_");
+    }));
+#endif
+    display.qscore_database=scores;
+    rg::SQLiteWrapper(scores).Execute("UPDATE qscore_atom SET serial_id=serial_id+0.5");
+    EXPECT_FALSE(rgc::RunCommand(display).succeeded);
+    rg::SQLiteWrapper(scores).Execute("UPDATE qscore_atom SET serial_id=serial_id-0.5, standard_qscore=0");
+    EXPECT_FALSE(rgc::RunCommand(display).succeeded);
 
     const auto small_maps_dir=directory.path()/"small-maps";
     std::filesystem::create_directories(small_maps_dir);
