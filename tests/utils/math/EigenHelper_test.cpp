@@ -1,6 +1,5 @@
 #include <gtest/gtest.h>
 
-#include <array>
 #include <type_traits>
 
 #include <rhbm_gem/utils/math/EigenHelper.hpp>
@@ -93,29 +92,6 @@ TEST_F(EigenThreadCountTest, NestedGuardsRestoreEachPreviousCount)
     EXPECT_EQ(m_original_thread_count, Eigen::nbThreads());
 }
 
-TEST(EigenHelperTest, ToEigenVectorConvertsFloatArray3D)
-{
-    const std::array<float, 3> value{ 1.0f, -2.5f, 3.25f };
-    const auto vector{ rhbm_gem::eigen_helper::ToEigenVector(value) };
-
-    ASSERT_EQ(vector.size(), 3);
-    EXPECT_DOUBLE_EQ(vector(0), 1.0);
-    EXPECT_DOUBLE_EQ(vector(1), -2.5);
-    EXPECT_DOUBLE_EQ(vector(2), 3.25);
-}
-
-TEST(EigenHelperTest, ToEigenVectorConvertsDoubleArray4D)
-{
-    const std::array<double, 4> value{ 1.0, 2.0, -3.0, 4.5 };
-    const auto vector{ rhbm_gem::eigen_helper::ToEigenVector(value) };
-
-    ASSERT_EQ(vector.size(), 4);
-    EXPECT_DOUBLE_EQ(vector(0), 1.0);
-    EXPECT_DOUBLE_EQ(vector(1), 2.0);
-    EXPECT_DOUBLE_EQ(vector(2), -3.0);
-    EXPECT_DOUBLE_EQ(vector(3), 4.5);
-}
-
 TEST(EigenHelperTest, GetMedianOddNumberOfElements)
 {
     Eigen::Matrix<double, 3, 3> matrix;
@@ -161,49 +137,6 @@ TEST(EigenHelperTest, GetMedianDoesNotModifyConstMatrix)
     const double median{ rhbm_gem::eigen_helper::GetMedian(matrix) };
     EXPECT_DOUBLE_EQ(median, 3.0);
     EXPECT_TRUE(matrix.isApprox(original));
-}
-
-TEST(EigenHelperTest, GetStandardDeviationMultiElement)
-{
-    Eigen::ArrayXd data(4);
-    data << 1.0, 2.0, 3.0, 4.0;
-    const double expected{ std::sqrt(5.0 / 3.0) };
-
-    EXPECT_NEAR(expected, rhbm_gem::eigen_helper::GetStandardDeviation(data), 1e-9);
-
-    const Eigen::ArrayXd const_data{ data };
-    EXPECT_NEAR(expected, rhbm_gem::eigen_helper::GetStandardDeviation(const_data), 1e-9);
-}
-
-TEST(EigenHelperTest, GetStandardDeviationEmptyMatrixReturnsZero)
-{
-    Eigen::ArrayXd data(0);
-    const double value{ rhbm_gem::eigen_helper::GetStandardDeviation(data) };
-    EXPECT_DOUBLE_EQ(0.0, value);
-    const Eigen::ArrayXd const_data(0);
-    const double const_value{ rhbm_gem::eigen_helper::GetStandardDeviation(const_data) };
-    EXPECT_DOUBLE_EQ(0.0, const_value);
-}
-
-TEST(EigenHelperTest, GetStandardDeviationSingleElement)
-{
-    Eigen::ArrayXd data(1);
-    data << 42.0;
-    EXPECT_DOUBLE_EQ(0.0, rhbm_gem::eigen_helper::GetStandardDeviation(data));
-
-    const Eigen::ArrayXd const_data{ data };
-    EXPECT_DOUBLE_EQ(0.0, rhbm_gem::eigen_helper::GetStandardDeviation(const_data));
-}
-
-TEST(EigenHelperTest, GetStandardDeviationIdenticalElementsReturnsZero)
-{
-    Eigen::ArrayXd data(5);
-    data << 7.0, 7.0, 7.0, 7.0, 7.0;
-    const double value{ rhbm_gem::eigen_helper::GetStandardDeviation(data) };
-    EXPECT_DOUBLE_EQ(0.0, value);
-    const Eigen::ArrayXd const_data{ data };
-    const double const_value{ rhbm_gem::eigen_helper::GetStandardDeviation(const_data) };
-    EXPECT_DOUBLE_EQ(0.0, const_value);
 }
 
 TEST(EigenHelperTest, InvertibleMatrixReturnsCorrectInverse)

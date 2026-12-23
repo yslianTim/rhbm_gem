@@ -6,8 +6,6 @@
 #include <cmath>
 #include <cstddef>
 #include <stdexcept>
-#include <unordered_map>
-#include <utility>
 #include <vector>
 
 #include <rhbm_gem/data/object/AtomObject.hpp>
@@ -262,33 +260,6 @@ double CalculateQScoreForAtom(
     sampling_values.reserve(samples.size());
     for (const auto & sample:samples) sampling_values.push_back(sample.response);
     return CalculateMeanSubtractedCorrelation(sampling_values,StandardQScoreReference(samples,height,offset,sigma));
-}
-
-double CalculateAverageQScores(
-    const MapObject & map,
-    const ModelObject & model,
-    double reference_height,
-    double reference_offset,
-    std::unordered_map<int, double> & q_scores_by_serial_id)
-{
-    std::unordered_map<int, double> computed_q_scores;
-    computed_q_scores.reserve(model.GetNumberOfAtom());
-
-    double q_score_sum{ 0.0 };
-    std::size_t atom_count{ 0 };
-    for (const auto & atom : model.GetAtomList())
-    {
-        if (atom->GetElement() == Element::HYDROGEN) continue;
-        const auto q_score{
-            CalculateQScoreForAtom(*atom, map, model, reference_height, reference_offset)
-        };
-        q_score_sum += q_score;
-        computed_q_scores[atom->GetSerialID()] = q_score;
-        atom_count++;
-    }
-
-    q_scores_by_serial_id = std::move(computed_q_scores);
-    return atom_count == 0 ? 0.0 : q_score_sum / static_cast<double>(atom_count);
 }
 
 } // namespace rhbm_gem::core

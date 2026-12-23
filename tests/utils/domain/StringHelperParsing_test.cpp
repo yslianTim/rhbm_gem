@@ -10,42 +10,6 @@
 namespace
 {
 
-struct ExtractCharCase
-{
-    const char * name;
-    std::string input;
-    size_t index;
-    std::string expected;
-};
-
-class ExtractCharParsingTest : public ::testing::TestWithParam<ExtractCharCase>
-{
-};
-
-TEST_P(ExtractCharParsingTest, ReturnsExpectedCharacterOrSpace)
-{
-    const auto & test_case{ GetParam() };
-    EXPECT_EQ(
-        test_case.expected,
-        rhbm_gem::string_helper::ExtractCharAsString(test_case.input, test_case.index));
-}
-
-INSTANTIATE_TEST_SUITE_P(
-    ExtractCharCases,
-    ExtractCharParsingTest,
-    ::testing::Values(
-        ExtractCharCase{ "WithinBounds", "ABC", 1, "B" },
-        ExtractCharCase{ "AtZero", "ABC", 0, "A" },
-        ExtractCharCase{ "AtLastIndex", "ABC", 2, "C" },
-        ExtractCharCase{ "AtInputSize", "ABC", 3, " " },
-        ExtractCharCase{ "OutOfBounds", "ABC", 5, " " },
-        ExtractCharCase{ "MaxIndex", "ABC", std::numeric_limits<size_t>::max(), " " },
-        ExtractCharCase{ "EmptyInput", "", 0, " " }),
-    [](const ::testing::TestParamInfo<ExtractCharCase> & info)
-    {
-        return info.param.name;
-    });
-
 struct ConvertCharArrayCase
 {
     const char * name;

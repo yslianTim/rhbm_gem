@@ -1,6 +1,5 @@
 #pragma once
 
-#include <cstddef>
 #include <optional>
 #include <vector>
 #include <unordered_map>
@@ -38,17 +37,8 @@ public:
     ComponentHelper() = default;
     ~ComponentHelper() = default;
 
-    static size_t GetAtomCount(Residue residue);
-    static size_t GetBondCount(Residue residue);
     static ChargeLookupResult LookupPartialCharge(
         Residue residue, Spot spot, Structure structure, bool use_amber_table=false);
-    static double GetPartialCharge(
-        Residue residue, Spot spot, Structure structure,
-        bool use_amber_table=false, bool verbose=false
-    );
-    static const std::vector<double> & GetPartialChargeList(Residue residue, Structure structure);
-    static const std::vector<double> & GetPartialChargeListAmber(Residue residue);
-    static const std::vector<Spot> & GetSpotList(Residue residue);
     static const std::vector<Link> & GetLinkList(Residue residue);
 
 };

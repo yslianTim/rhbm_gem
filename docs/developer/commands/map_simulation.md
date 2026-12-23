@@ -5,7 +5,7 @@
 ## Responsibility boundaries
 
 - `ComponentHelper::LookupPartialCharge()` is a read-only lookup of residue, spot, structure, and table selection. It returns an optional charge, the selected table when available, and a status. It has no mutable cache and does not log or decide a simulation fallback.
-- `GetPartialCharge()` remains the compatibility API: it returns zero for missing data and optionally logs a warning. The new lookup distinguishes an actual table value of zero from missing data.
+- A charge of zero is a valid table entry. A missing charge has an empty optional and a lookup status that explains the failure.
 - `PrepareSimulationAtomList()` snapshots the selected atoms in model order. Coordinates, identity, charge lookup evidence, and the coefficient actually passed to `ElectricPotential` are retained together. Serial IDs do not act as unique storage keys.
 - `PopulateMapValueArray()` only evaluates these prepared inputs. Each z plane has one writer and processes its candidate atoms in preparation order, with the existing spherical cutoff. The manifest writer consumes the same prepared records and does not re-query charge tables.
 

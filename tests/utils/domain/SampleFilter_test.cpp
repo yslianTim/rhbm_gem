@@ -56,35 +56,6 @@ bool AllSelected(const SamplingPointList & point_list)
 
 } // namespace
 
-TEST(SampleFilterTest, BuildsMedianResponseSampleEntriesByRadius)
-{
-    const LocalPotentialSampleList sample_entries{
-        LocalPotentialSample{ 100.0, SamplingPoint{ 1.2 } },
-        LocalPotentialSample{ 2.0, SamplingPoint{ 1.0 } },
-        LocalPotentialSample{ 1.0, SamplingPoint{ 1.0 } },
-        LocalPotentialSample{ 3.0, SamplingPoint{ 1.0 } },
-        LocalPotentialSample{ 10.0, SamplingPoint{ 1.2 } },
-        LocalPotentialSample{ 11.0, SamplingPoint{ 1.2 } }
-    };
-
-    const auto actual{ sf::BuildMedianResponseSampleEntriesByRadius(sample_entries) };
-
-    ASSERT_EQ(actual.size(), 2u);
-    EXPECT_DOUBLE_EQ(actual.at(0).point.distance, 1.0);
-    EXPECT_DOUBLE_EQ(actual.at(0).response, 2.0);
-    EXPECT_DOUBLE_EQ(actual.at(1).point.distance, 1.2);
-    EXPECT_DOUBLE_EQ(actual.at(1).response, 11.0);
-}
-
-TEST(SampleFilterTest, BuildsEmptyMedianResponseSampleEntriesByRadius)
-{
-    const LocalPotentialSampleList sample_entries;
-
-    const auto actual{ sf::BuildMedianResponseSampleEntriesByRadius(sample_entries) };
-
-    EXPECT_TRUE(actual.empty());
-}
-
 TEST(SampleFilterTest, EmptyRejectPositionsSelectAllSamplingPoints)
 {
     auto point_list{ MakePointList() };

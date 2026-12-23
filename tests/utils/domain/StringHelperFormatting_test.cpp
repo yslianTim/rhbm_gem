@@ -47,15 +47,3 @@ TEST(StringHelperFormattingTest, ToStringWithPrecisionHandlesNaN)
     const double nan_val{ std::numeric_limits<double>::quiet_NaN() };
     EXPECT_EQ("nan", rhbm_gem::string_helper::ToStringWithPrecision(nan_val));
 }
-
-TEST(StringHelperFormattingTest, PadWithSpacesPadsShortString)
-{
-    std::string input{ "abc" };
-    EXPECT_EQ("abc   ", rhbm_gem::string_helper::PadWithSpaces(input, 6));
-}
-
-TEST(StringHelperFormattingTest, PadWithSpacesReturnsOriginalWhenLongEnough)
-{
-    std::string input{ "abcdef" };
-    EXPECT_EQ("abcdef", rhbm_gem::string_helper::PadWithSpaces(input, 3));
-}

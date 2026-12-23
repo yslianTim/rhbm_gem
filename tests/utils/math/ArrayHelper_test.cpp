@@ -3,8 +3,6 @@
 #include <tuple>
 #include <array>
 #include <cmath>
-#include <limits>
-#include <stdexcept>
 
 #include <rhbm_gem/utils/math/ArrayHelper.hpp>
 
@@ -113,68 +111,6 @@ TEST(ArrayHelperTest, ComputeMedianEmptyInput)
 {
     std::vector<double> data{};
     EXPECT_DOUBLE_EQ(0.0, rhbm_gem::array_helper::ComputeMedian(data));
-}
-
-TEST(ArrayHelperTest, ComputeSmallestProportionValuesReturnsSortedSubset)
-{
-    const std::vector<double> data{ 4.0, 1.0, 5.0, 2.0, 3.0 };
-    const std::vector<double> expected{ 1.0, 2.0 };
-
-    const auto actual{ rhbm_gem::array_helper::ComputeSmallestProportionValues(data, 0.4) };
-
-    EXPECT_EQ(expected, actual);
-    EXPECT_EQ((std::vector<double>{ 4.0, 1.0, 5.0, 2.0, 3.0 }), data);
-}
-
-TEST(ArrayHelperTest, ComputeLargestProportionValuesReturnsSortedSubset)
-{
-    const std::vector<double> data{ 4.0, 1.0, 5.0, 2.0, 3.0 };
-    const std::vector<double> expected{ 5.0, 4.0 };
-
-    const auto actual{ rhbm_gem::array_helper::ComputeLargestProportionValues(data, 0.4) };
-
-    EXPECT_EQ(expected, actual);
-    EXPECT_EQ((std::vector<double>{ 4.0, 1.0, 5.0, 2.0, 3.0 }), data);
-}
-
-TEST(ArrayHelperTest, ComputeProportionValuesReturnEmptyForInvalidRatioOrInput)
-{
-    const std::vector<double> data{ 1.0, 2.0, 3.0 };
-    const std::vector<double> empty_data{};
-
-    EXPECT_TRUE(rhbm_gem::array_helper::ComputeSmallestProportionValues(data, 0.0).empty());
-    EXPECT_TRUE(rhbm_gem::array_helper::ComputeLargestProportionValues(data, -0.1).empty());
-    EXPECT_TRUE(rhbm_gem::array_helper::ComputeSmallestProportionValues(
-        data, std::numeric_limits<double>::quiet_NaN()).empty());
-    EXPECT_TRUE(rhbm_gem::array_helper::ComputeLargestProportionValues(empty_data, 0.5).empty());
-}
-
-TEST(ArrayHelperTest, ComputeProportionValuesClampRatioAboveOne)
-{
-    const std::vector<double> data{ 4.0, 1.0, 3.0 };
-    const std::vector<double> expected_smallest{ 1.0, 3.0, 4.0 };
-    const std::vector<double> expected_largest{ 4.0, 3.0, 1.0 };
-
-    EXPECT_EQ(
-        expected_smallest,
-        rhbm_gem::array_helper::ComputeSmallestProportionValues(data, 1.5));
-    EXPECT_EQ(
-        expected_largest,
-        rhbm_gem::array_helper::ComputeLargestProportionValues(data, 1.5));
-}
-
-TEST(ArrayHelperTest, ComputeProportionValuesPreserveDuplicateCount)
-{
-    const std::vector<double> data{ 2.0, 4.0, 4.0, 1.0, 3.0 };
-    const std::vector<double> expected_smallest{ 1.0, 2.0, 3.0 };
-    const std::vector<double> expected_largest{ 4.0, 4.0, 3.0 };
-
-    EXPECT_EQ(
-        expected_smallest,
-        rhbm_gem::array_helper::ComputeSmallestProportionValues(data, 0.6));
-    EXPECT_EQ(
-        expected_largest,
-        rhbm_gem::array_helper::ComputeLargestProportionValues(data, 0.6));
 }
 
 TEST(ArrayHelperTest, ComputePercentileRangeTupleReturnsExpectedPercentiles)
@@ -423,37 +359,4 @@ TEST(ArrayHelperTest, ComputeVectorNormalizesFourDimensionalCoordinates)
     EXPECT_DOUBLE_EQ(2.0 / 3.0, vector[1]);
     EXPECT_DOUBLE_EQ(2.0 / 3.0, vector[2]);
     EXPECT_DOUBLE_EQ(0.0, vector[3]);
-}
-
-TEST(ArrayHelperTest, ComputeRankReturnsExpectedPosition)
-{
-    std::array<double, 3> values{ 3.0, 1.0, 2.0 };
-    auto rank{ rhbm_gem::array_helper::ComputeRank(values, 1) };
-    EXPECT_EQ(1, rank);
-}
-
-TEST(ArrayHelperTest, ComputeRankWithNegativeValues)
-{
-    std::array<double, 3> values{ -3.0, 2.0, -1.0 };
-    EXPECT_EQ(1, rhbm_gem::array_helper::ComputeRank(values, 0));
-    EXPECT_EQ(3, rhbm_gem::array_helper::ComputeRank(values, 1));
-    EXPECT_EQ(2, rhbm_gem::array_helper::ComputeRank(values, 2));
-}
-
-TEST(ArrayHelperTest, ComputeRankWithDuplicates)
-{
-    std::array<double, 4> values{ 2.0, 3.0, 3.0, 4.0 };
-    auto rank_index1{ rhbm_gem::array_helper::ComputeRank(values, 1) };
-    auto rank_index2{ rhbm_gem::array_helper::ComputeRank(values, 2) };
-
-    EXPECT_EQ(rank_index1, rank_index2);
-    EXPECT_EQ(2, rank_index1);
-    EXPECT_EQ(1, rhbm_gem::array_helper::ComputeRank(values, 0));
-    EXPECT_EQ(4, rhbm_gem::array_helper::ComputeRank(values, 3));
-}
-
-TEST(ArrayHelperTest, ComputeRankIndexOutOfRangeThrows)
-{
-    std::array<double, 3> values{ 3.0, 1.0, 2.0 };
-    EXPECT_THROW(rhbm_gem::array_helper::ComputeRank(values, 3), std::out_of_range);
 }

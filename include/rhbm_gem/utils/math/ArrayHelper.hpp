@@ -8,7 +8,6 @@
 #include <array>
 #include <algorithm>
 #include <numeric>
-#include <stdexcept>
 #include <type_traits>
 
 namespace rhbm_gem {
@@ -134,71 +133,6 @@ Type ComputeMedian(const std::vector<Type> & data)
     }
 }
 
-inline double ComputeMedianAbsoluteDeviationScale(
-    const std::vector<double> & data)
-{
-    constexpr double kScaleMultiplier{ 1.4826 };
-    if (data.empty())
-    {
-        return std::numeric_limits<double>::infinity();
-    }
-    for (const auto value : data)
-    {
-        if (!std::isfinite(value))
-        {
-            return std::numeric_limits<double>::infinity();
-        }
-    }
-    const auto median{ ComputeMedian(data) };
-    std::vector<double> deviation_list;
-    deviation_list.reserve(data.size());
-    for (const auto value : data)
-    {
-        deviation_list.emplace_back(std::abs(value - median));
-    }
-    return kScaleMultiplier * ComputeMedian(deviation_list);
-}
-
-inline std::size_t ComputeProportionValueCount(std::size_t data_size, double ratio)
-{
-    if (data_size == 0 || !std::isfinite(ratio) || ratio <= 0.0) return 0;
-
-    const auto clamped_ratio{ std::min(ratio, 1.0) };
-    return std::max<std::size_t>(
-        1,
-        static_cast<std::size_t>(std::ceil(static_cast<double>(data_size) * clamped_ratio)));
-}
-
-template <typename Type>
-std::vector<Type> ComputeSmallestProportionValues(const std::vector<Type> & data, double ratio)
-{
-    const auto value_count{ ComputeProportionValueCount(data.size(), ratio) };
-    if (value_count == 0) return {};
-
-    std::vector<Type> buffer(data);
-    std::sort(buffer.begin(), buffer.end());
-    buffer.resize(value_count);
-    return buffer;
-}
-
-template <typename Type>
-std::vector<Type> ComputeLargestProportionValues(const std::vector<Type> & data, double ratio)
-{
-    const auto value_count{ ComputeProportionValueCount(data.size(), ratio) };
-    if (value_count == 0) return {};
-
-    std::vector<Type> buffer(data);
-    std::sort(
-        buffer.begin(),
-        buffer.end(),
-        [](const Type & lhs, const Type & rhs)
-        {
-            return lhs > rhs;
-        });
-    buffer.resize(value_count);
-    return buffer;
-}
-
 template <typename Type>
 std::tuple<Type, Type> ComputePercentileRangeTuple(
     const std::vector<Type> & data, double percentile_min=0.01, double percentile_max=0.99)
@@ -300,21 +234,6 @@ std::array<Type, N> ComputeVector(
         value = static_cast<Type>(value / norm);
     }
     return vector;
-}
-
-template <typename Type, std::size_t N>
-int ComputeRank(const std::array<Type, N> & values, std::size_t index_to_rank)
-{
-    if (index_to_rank >= N)
-    {
-        throw std::out_of_range("GetRank index_to_rank out of range");
-    }
-
-    std::array<Type, N> sorted_values{ values };
-    std::sort(sorted_values.begin(), sorted_values.end());
-
-    auto it{ std::find(sorted_values.begin(), sorted_values.end(), values[index_to_rank]) };
-    return static_cast<int>(std::distance(sorted_values.begin(), it)) + 1;
 }
 
 } // namespace array_helper

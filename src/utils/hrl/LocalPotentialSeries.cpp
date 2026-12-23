@@ -10,20 +10,6 @@
 namespace rhbm_gem::local_potential_series
 {
 
-std::tuple<double, double> ComputeDistanceRange(
-    const LocalPotentialSampleList & sampling_entries,
-    double margin_rate)
-{
-    std::vector<double> distance_array;
-    distance_array.reserve(sampling_entries.size());
-    for (const auto & sample : sampling_entries)
-    {
-        distance_array.emplace_back(sample.point.distance);
-    }
-    return array_helper::ComputeScalingRangeTuple(
-        distance_array, margin_rate);
-}
-
 std::tuple<double, double> ComputeResponseRange(
     const LocalPotentialSampleList & sampling_entries,
     double margin_rate)
@@ -76,21 +62,6 @@ SeriesPointList BuildBinnedDistanceResponseSeries(
         binned_distance_response_series.emplace_back(SeriesPoint{ { x_value }, y_value });
     }
     return binned_distance_response_series;
-}
-
-double ComputeMeanSamplingValueNearCenter(const LocalPotentialSampleList & sampling_entries)
-{
-    if (sampling_entries.empty()) return 0.0;
-    int count{ 0 };
-    double sum{ 0.0 };
-    for (const auto & sample : sampling_entries)
-    {
-        if (sample.point.distance > 0.05) continue;
-        sum += sample.response;
-        count++;
-    }
-    if (count == 0) return 0.0;
-    return sum/static_cast<double>(count);
 }
 
 } // namespace rhbm_gem::local_potential_series

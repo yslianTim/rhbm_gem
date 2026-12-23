@@ -13,7 +13,4 @@ void FilterSamplingPointList(
     const std::vector<std::array<double, 3>> & reject_position_list,
     double angle = 30.0);
 
-LocalPotentialSampleList BuildMedianResponseSampleEntriesByRadius(
-    const LocalPotentialSampleList & sample_entries);
-
 } // namespace rhbm_gem::sample_filter

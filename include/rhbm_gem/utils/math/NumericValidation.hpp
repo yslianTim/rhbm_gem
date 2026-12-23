@@ -150,21 +150,6 @@ inline bool IsFiniteInclusiveRange(
            converted_value >= lower_bound && converted_value <= upper_bound;
 }
 
-template <typename Type, typename LowerType, typename UpperType>
-inline bool IsFiniteExclusiveInclusiveRange(
-    Type value,
-    LowerType lower,
-    UpperType upper)
-{
-    using CommonType = std::common_type_t<Type, LowerType, UpperType>;
-    const auto lower_bound{ static_cast<CommonType>(lower) };
-    const auto upper_bound{ static_cast<CommonType>(upper) };
-    const auto converted_value{ static_cast<CommonType>(value) };
-
-    return IsFinite(value) && IsFinite(lower) && IsFinite(upper) &&
-           converted_value > lower_bound && converted_value <= upper_bound;
-}
-
 template <typename Type, typename NameType>
 inline Type RequirePositive(Type value, const NameType & name, std::string_view context = {})
 {
@@ -172,18 +157,6 @@ inline Type RequirePositive(Type value, const NameType & name, std::string_view 
     {
         throw std::invalid_argument(detail::ApplyContext(
             detail::GetName(name) + " must be positive.",
-            context));
-    }
-    return value;
-}
-
-template <typename Type, typename NameType>
-inline Type RequireNonNegative(Type value, const NameType & name, std::string_view context = {})
-{
-    if (!IsNonNegative(value))
-    {
-        throw std::invalid_argument(detail::ApplyContext(
-            detail::GetName(name) + " must be non-negative.",
             context));
     }
     return value;
@@ -310,24 +283,6 @@ inline Type RequireFiniteInclusiveRange(
     {
         throw std::invalid_argument(detail::ApplyContext(
             detail::GetName(name) + " must be finite and within [" +
-            detail::ToString(lower) + ", " + detail::ToString(upper) + "].",
-            context));
-    }
-    return value;
-}
-
-template <typename Type, typename LowerType, typename UpperType, typename NameType>
-inline Type RequireFiniteExclusiveInclusiveRange(
-    Type value,
-    LowerType lower,
-    UpperType upper,
-    const NameType & name,
-    std::string_view context = {})
-{
-    if (!IsFiniteExclusiveInclusiveRange(value, lower, upper))
-    {
-        throw std::invalid_argument(detail::ApplyContext(
-            detail::GetName(name) + " must be finite and within (" +
             detail::ToString(lower) + ", " + detail::ToString(upper) + "].",
             context));
     }

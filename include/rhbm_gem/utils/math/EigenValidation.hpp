@@ -151,19 +151,4 @@ inline void RequireSquare(
     }
 }
 
-template <typename Derived, typename NameType>
-inline Eigen::Vector3d RequireVector3d(
-    const Eigen::DenseBase<Derived> & vector_like,
-    const NameType & name,
-    std::string_view context = {})
-{
-    RequireVectorSize(vector_like, 3, name, context);
-    RequireFinite(vector_like, name, context);
-    return Eigen::Vector3d{
-        static_cast<double>(vector_like(0)),
-        static_cast<double>(vector_like(1)),
-        static_cast<double>(vector_like(2))
-    };
-}
-
 } // namespace rhbm_gem::eigen_validation

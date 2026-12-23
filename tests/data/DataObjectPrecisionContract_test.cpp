@@ -93,7 +93,7 @@ static_assert(std::is_same_v<
         const std::vector<std::array<double, 3>> &,
         double)>);
 static_assert(std::is_same_v<
-    decltype(rg::local_potential_series::ComputeDistanceRange(
+    decltype(rg::local_potential_series::ComputeResponseRange(
         std::declval<const LocalPotentialSampleList &>())),
     std::tuple<double, double>>);
 static_assert(std::is_constructible_v<
@@ -167,12 +167,8 @@ TEST(DataObjectPrecisionContractTest, HeldAndDerivedValuesRetainDoublePrecision)
         { 16777217.0, SamplingPoint{ beyond_float_precision } },
         { 16777218.0, SamplingPoint{ 2.0000000000000004 } }
     };
-    const auto distance_range{
-        rg::local_potential_series::ComputeDistanceRange(samples) };
     const auto response_range{
         rg::local_potential_series::ComputeResponseRange(samples) };
-    EXPECT_DOUBLE_EQ(std::get<0>(distance_range), beyond_float_precision);
-    EXPECT_DOUBLE_EQ(std::get<1>(distance_range), 2.0000000000000004);
     EXPECT_DOUBLE_EQ(std::get<0>(response_range), 16777217.0);
     EXPECT_DOUBLE_EQ(std::get<1>(response_range), 16777218.0);
 }

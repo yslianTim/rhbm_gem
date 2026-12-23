@@ -8,8 +8,6 @@
 #include <Eigen/Dense>
 
 #include <algorithm>
-#include <array>
-#include <cstddef>
 
 #include <rhbm_gem/utils/domain/Logger.hpp>
 
@@ -46,17 +44,6 @@ private:
     bool m_changed{ false };
 };
 
-template <typename Type, std::size_t N>
-inline Eigen::VectorXd ToEigenVector(const std::array<Type, N> & value)
-{
-    Eigen::VectorXd vector(static_cast<Eigen::Index>(N));
-    for (std::size_t i = 0; i < N; i++)
-    {
-        vector(static_cast<Eigen::Index>(i)) = static_cast<double>(value[i]);
-    }
-    return vector;
-}
-
 template <typename Derived>
 typename Derived::Scalar GetMedian(Eigen::DenseBase<Derived>& d)
 {
@@ -77,28 +64,6 @@ typename Derived::Scalar GetMedian(const Eigen::DenseBase<Derived>& d)
 {
     typename Derived::PlainObject m{ d.replicate(1,1) };
     return GetMedian(m);
-}
-
-template <typename Derived>
-typename Derived::Scalar GetStandardDeviation(Eigen::DenseBase<Derived>& d)
-{
-    auto array{ d.reshaped() };
-    auto array_size{ array.size() };
-    if (array_size == 0)
-    {
-        Logger::Log(LogLevel::Warning,
-                    " [eigen_helper::GetStandardDeviation] The input data size is zero, return 0...");
-        return 0.0;
-    }
-    if (array_size <= 1) return 0.0f;
-    return (array - array.mean()).matrix().norm()/std::sqrt(array_size - 1);
-}
-
-template <typename Derived>
-typename Derived::Scalar GetStandardDeviation(const Eigen::DenseBase<Derived>& d)
-{
-    typename Derived::PlainObject m{ d.replicate(1,1) };
-    return GetStandardDeviation(m);
 }
 
 template <typename Derived>

@@ -2,8 +2,6 @@
 
 #include <memory>
 #include <string>
-#include <vector>
-#include <tuple>
 
 #ifdef HAVE_ROOT
 class TCanvas;
@@ -19,12 +17,10 @@ class TAttLine;
 class TAttFill;
 class TAttMarker;
 class TPave;
-class TBox;
 class TPaveText;
 class TLegend;
 class TVirtualPad;
 class TGraphErrors;
-class TGraph2DErrors;
 #endif
 
 namespace rhbm_gem {
@@ -37,14 +33,9 @@ namespace root_helper {
     std::unique_ptr<TH2D> CreateHist2D(const std::string & name, const std::string & title, int x_bin, double x_min, double x_max, int y_bin, double y_min, double y_max);
     std::unique_ptr<TGraphErrors> CreateGraphErrors();
     std::unique_ptr<TGraphErrors> CreateGraphErrors(const int & point_size);
-    std::unique_ptr<TGraph2DErrors> CreateGraph2DErrors();
-    std::unique_ptr<TGraph2DErrors> CreateGraph2DErrors(const int & point_size);
-    std::unique_ptr<TGraph2DErrors> CreateGraph2DErrors(const int & point_size, std::vector<double> & x, std::vector<double> & y, std::vector<double> & z);
     std::unique_ptr<TPaveText> CreatePaveText(double x1, double y1, double x2, double y2, std::string option="nbNDC", bool in_partition=false);
     std::unique_ptr<TLegend> CreateLegend(double x1, double y1, double x2, double y2, bool in_partition=false);
     std::unique_ptr<TF1> CreateFunction1D(const std::string & name, const std::string & form);
-    std::unique_ptr<TF1> CreateLinearModelFunction(const std::string & name, double beta_0, double beta_1, double x_min=-2.0, double x_max=1.0);
-    std::unique_ptr<TF1> CreateGaus2DFunctionIn1D(const std::string & name, double amplitude, double width, double x_min=0.0, double x_max=1.5);
     std::unique_ptr<TF1> CreateGaus3DFunctionIn1D(
         const std::string & name, double amplitude, double width, double offset=0.0, double x_min=0.0, double x_max=2.0);
     std::unique_ptr<TLine> CreateLine(double x1, double y1, double x2, double y2);
@@ -58,7 +49,6 @@ namespace root_helper {
         TAttPad * pad, float left, float right, float bottom, float top);
     void SetPadMarginInCanvas(TVirtualPad * pad, double left, double right, double bottom, double top);
     void SetPaveTextMarginInCanvas(TVirtualPad * pad, TPaveText * pave, double left, double right, double bottom, double top);
-    void SetLegendMarginInCanvas(TVirtualPad * pad, TLegend * legend, double left, double right, double bottom, double top);
     void SetAxisTitleAttribute(
         TAttAxis * axis, float size, float offset=1.0f, short font=133, short color=1);
     void SetAxisLabelAttribute(
@@ -76,11 +66,7 @@ namespace root_helper {
         TAttMarker * marker, short style, float size=1.0f, short color=1, float transparent=1.0f);
     void SetPaveAttribute(
         TPave * pave, int border_size=0, double radius=0.2);
-    void SetBoxAttribute(
-        TBox * box, double left, double right, double bottom, double top);
-    void SetPadInCanvas(TVirtualPad * pad, int width, int height, int division_x=1, int division_y=1, float margin_x=0.0f, float margin_y=0.0f);
     void SetPadDefaultStyle(TVirtualPad * pad);
-    void SetPadRangeInCanvas(TVirtualPad * pad, double x1, double y1, double x2, double y2);
     void SetPadLayout(
         TVirtualPad * pad, int grid_x=0, int grid_y=0, int log_x=0, int log_y=0, int tick_x=0, int tick_y=1);
     void SetCanvasDefaultStyle(TCanvas * canvas);
@@ -98,7 +84,6 @@ namespace root_helper {
     double ConvertGlobalTickLengthToPadTickLength(TVirtualPad * pad, double global_tick_length, bool use_width=true);
     double GetLinearRegressionRSquare(const TGraphErrors * graph, const TF1 * function);
     double PerformLinearRegression(TGraphErrors * graph, double & slope, double & intercept);
-    std::tuple<double, double> GetRangeInGraph(TGraphErrors * graph);
 #endif
 
 } // namespace root_helper

@@ -1,9 +1,9 @@
 #include <rhbm_gem/utils/domain/ComponentHelper.hpp>
 #include <rhbm_gem/utils/domain/GlobalEnumClass.hpp>
-#include <rhbm_gem/utils/domain/Logger.hpp>
 
 #include <stdexcept>
 #include <algorithm>
+#include <cstddef>
 
 const std::unordered_map<Residue, std::vector<Spot>> ComponentHelper::m_spot_map
 {
@@ -288,27 +288,6 @@ const std::unordered_map<Residue, std::vector<double>> ComponentHelper::m_sheet_
     {Residue::VAL, { 0.563, 0.214,-0.587,-0.657, 0.000,-0.361,-0.356}}
 };
 
-size_t ComponentHelper::GetAtomCount(Residue residue)
-{
-    if (m_spot_map.find(residue) == m_spot_map.end())
-    {
-        throw std::out_of_range(
-            "ComponentHelper::GetAtomCount - residue is not supported");
-    }
-    return m_spot_map.at(residue).size();
-}
-
-size_t ComponentHelper::GetBondCount(Residue residue)
-{
-    if (m_link_map.find(residue) == m_link_map.end())
-    {
-        Logger::Log(LogLevel::Warning,
-            "ComponentHelper::GetBondCount ‑ residue is not supported");
-        return 0;
-    }
-    return m_link_map.at(residue).size();
-}
-
 ChargeLookupResult ComponentHelper::LookupPartialCharge(
     Residue residue, Spot spot, Structure structure, bool use_amber_table)
 {
@@ -358,57 +337,8 @@ ChargeLookupResult ComponentHelper::LookupPartialCharge(
         result.status = ChargeLookupStatus::UnsupportedSpot;
         return result;
     }
-    result.charge = charges->second.at(static_cast<size_t>(found - spots->second.begin()));
+    result.charge = charges->second.at(static_cast<std::size_t>(found - spots->second.begin()));
     return result;
-}
-
-double ComponentHelper::GetPartialCharge(
-    Residue residue, Spot spot, Structure structure,
-    bool use_amber_table, bool verbose)
-{
-    const auto result{ LookupPartialCharge(residue, spot, structure, use_amber_table) };
-    if (!result.charge && verbose)
-    {
-        Logger::Log(LogLevel::Warning, "ComponentHelper::GetPartialCharge - No partial charge data for this atom.");
-    }
-    return result.charge.value_or(0.0);
-}
-
-const std::vector<double> & ComponentHelper::GetPartialChargeList(
-    Residue residue, Structure structure)
-{
-    if (structure == Structure::FREE)
-    {
-        return m_buried_partial_charge_map.at(residue);
-    }
-    else if (structure == Structure::SHEET)
-    {
-        return m_sheet_partial_charge_map.at(residue);
-    }
-    else if (structure >= Structure::HELX_P && structure < Structure::TURN_P)
-    {
-        return m_helix_partial_charge_map.at(residue);
-    }
-    else
-    {
-        throw std::out_of_range(
-            "ComponentHelper::GetPartialChargeList ‑ structure is not supported");
-    }
-}
-
-const std::vector<double> & ComponentHelper::GetPartialChargeListAmber(Residue residue)
-{
-    return m_amber95_partial_charge_map.at(residue);
-}
-
-const std::vector<Spot> & ComponentHelper::GetSpotList(Residue residue)
-{
-    if (m_spot_map.find(residue) == m_spot_map.end())
-    {
-        throw std::out_of_range(
-            "ComponentHelper::GetSpotList ‑ residue is not supported");
-    }
-    return m_spot_map.at(residue);
 }
 
 const std::vector<Link> & ComponentHelper::GetLinkList(Residue residue)

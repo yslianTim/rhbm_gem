@@ -28,15 +28,6 @@ inline void ToLowerCase(std::string & text)
     );
 }
 
-inline std::string ExtractCharAsString(const std::string & input, size_t index)
-{
-    if (index < input.size())
-    {
-        return std::string(1, input[index]);
-    }
-    return " ";
-}
-
 inline std::string ConvertCharArrayToString(const char * input)
 {
     if (input == nullptr)
@@ -55,17 +46,6 @@ inline std::string ConvertCharArrayToString(const char * input)
 inline void EraseCharFromString(std::string & input, char ch)
 {
     input.erase(std::remove(input.begin(), input.end(), ch), input.end());
-}
-
-inline std::string PadWithSpaces(const std::string & text, size_t length)
-{
-    if (text.size() >= length)
-    {
-        return text;
-    }
-    std::string result{ text };
-    result.resize(length, ' ');
-    return result;
 }
 
 inline void StripCarriageReturn(std::string & line)
@@ -118,33 +98,6 @@ std::vector<Type> ParseListOption(const std::string & text, char delimiter=',')
         }
     }
     return values;
-}
-
-inline std::vector<std::string> SplitStringLineAsTokens(
-    const std::string & line, size_t token_count, char delimiter='\'')
-{
-    std::vector<std::string> token_list;
-    token_list.reserve(token_count);
-    for (size_t pos = 0; pos < line.size();)
-    {
-        while (pos < line.size() && std::isspace(static_cast<unsigned char>(line[pos]))) ++pos;
-        if (pos >= line.size()) break;
-        if (line[pos] == delimiter)
-        {
-            ++pos;
-            auto start{ pos };
-            while (pos < line.size() && line[pos] != delimiter) ++pos;
-            token_list.emplace_back(line.substr(start, pos - start));
-            if (pos < line.size()) ++pos;
-        }
-        else
-        {
-            auto start{ pos };
-            while (pos < line.size() && !std::isspace(static_cast<unsigned char>(line[pos]))) ++pos;
-            token_list.emplace_back(line.substr(start, pos - start));
-        }
-    }
-    return token_list;
 }
 
 template <typename Type>

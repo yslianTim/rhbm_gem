@@ -15,8 +15,6 @@ class Timer final
 public:
     Timer() : start_time{ std::chrono::steady_clock::now() } {}
 
-    void Reset() { start_time = std::chrono::steady_clock::now(); }
-
     void Print(const std::string & text, LogLevel level = LogLevel::Debug) const
     {
         std::ostringstream oss;

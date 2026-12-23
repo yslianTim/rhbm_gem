@@ -51,12 +51,9 @@ TEST(LocalPotentialSeriesTest, ComputesRangeAndBinningForDistanceResponseSeries)
         {-1.0, SamplingPoint{ 1.0 }},
     };
 
-    const auto distance_range{ lps::ComputeDistanceRange(sampling_entries, 0.0) };
     const auto response_range{ lps::ComputeResponseRange(sampling_entries, 0.0) };
     const auto binned{ lps::BuildBinnedDistanceResponseSeries(sampling_entries, 2, 0.0, 1.0) };
 
-    EXPECT_DOUBLE_EQ(std::get<0>(distance_range), 0.0);
-    EXPECT_DOUBLE_EQ(std::get<1>(distance_range), 1.0);
     EXPECT_DOUBLE_EQ(std::get<0>(response_range), -1.0);
     EXPECT_DOUBLE_EQ(std::get<1>(response_range), 8.0);
     ASSERT_EQ(binned.size(), 2U);
@@ -160,18 +157,6 @@ TEST(LocalPotentialSeriesTest, BinningReturnsZeroResponseForEmptyBins)
     ASSERT_EQ(binned.size(), 2U);
     EXPECT_DOUBLE_EQ(binned.at(0).response, 2.0);
     EXPECT_DOUBLE_EQ(binned.at(1).response, 0.0);
-}
-
-TEST(LocalPotentialSeriesTest, MeanSamplingValueNearCenterPreservesThresholdAndEmptyBehavior)
-{
-    const LocalPotentialSampleList sampling_entries{
-        {2.0, SamplingPoint{ 0.0 }},
-        {6.0, SamplingPoint{ 0.05, {}, false }},
-        {100.0, SamplingPoint{ 0.050001 }}
-    };
-    EXPECT_DOUBLE_EQ(lps::ComputeMeanSamplingValueNearCenter(sampling_entries), 4.0);
-    EXPECT_DOUBLE_EQ(lps::ComputeMeanSamplingValueNearCenter({}), 0.0);
-    EXPECT_DOUBLE_EQ(lps::ComputeMeanSamplingValueNearCenter({{100.0, SamplingPoint{ 0.1 }}}), 0.0);
 }
 
 TEST(LocalPotentialSeriesTest, BinningRejectsInvalidRangesAndBinCounts)

@@ -145,12 +145,10 @@ set(UTILS_DOMAIN_TEST_SOURCES
     utils/domain/LoggerLevelBehavior_test.cpp
     utils/domain/LoggerOutput_test.cpp
     utils/domain/LoggerProgressTimer_test.cpp
-    utils/domain/LocalPainter_test.cpp
     utils/domain/ROOTHelper_test.cpp
     utils/domain/SampleFilter_test.cpp
     utils/domain/StringHelperFormatting_test.cpp
     utils/domain/StringHelperParsing_test.cpp
-    utils/domain/StringHelperTokenization_test.cpp
 )
 
 set(UTILS_HRL_TEST_SOURCES

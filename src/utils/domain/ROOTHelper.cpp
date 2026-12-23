@@ -13,16 +13,13 @@
 #include <TFrame.h>
 #include <TGaxis.h>
 #include <TGraph.h>
-#include <TGraph2D.h>
 #include <TGraphErrors.h>
-#include <TGraph2DErrors.h>
 #include <TH1.h>
 #include <TH2.h>
 #include <TLatex.h>
 #include <TLegend.h>
 #include <TLine.h>
 #include <TMarker.h>
-#include <TMath.h>
 #include <TPaletteAxis.h>
 #include <TPaveStats.h>
 #include <TPaveText.h>
@@ -39,8 +36,6 @@ using namespace ROOT;
 namespace rhbm_gem {
 namespace {
 
-double LinearModelFunction(double * x, double * par);
-double Gaus2DModelFunction(double * x, double * par);
 double Gaus3DModelFunction(double * x, double * par);
 
 } // namespace
@@ -87,23 +82,6 @@ std::unique_ptr<TGraphErrors> CreateGraphErrors(const int & point_size)
     return std::make_unique<TGraphErrors>(point_size);
 }
 
-std::unique_ptr<TGraph2DErrors> CreateGraph2DErrors()
-{
-    return std::make_unique<TGraph2DErrors>();
-}
-
-std::unique_ptr<TGraph2DErrors> CreateGraph2DErrors(const int & point_size)
-{
-    return std::make_unique<TGraph2DErrors>(point_size);
-}
-
-std::unique_ptr<TGraph2DErrors> CreateGraph2DErrors(
-    const int & point_size,
-    std::vector<double> & x, std::vector<double> & y, std::vector<double> & z)
-{
-    return std::make_unique<TGraph2DErrors>(point_size, &x[0], &y[0], &z[0]);
-}
-
 std::unique_ptr<TPaveText> CreatePaveText(
     double x1, double y1, double x2, double y2, std::string option, bool in_partition)
 {
@@ -133,24 +111,6 @@ std::unique_ptr<TLegend> CreateLegend(
 std::unique_ptr<TF1> CreateFunction1D(const std::string & name, const std::string & form)
 {
     return std::make_unique<TF1>(name.data(), form.data());
-}
-
-std::unique_ptr<TF1> CreateLinearModelFunction(
-    const std::string & name, double beta_0, double beta_1, double x_min, double x_max)
-{
-    auto function{ std::make_unique<TF1>(name.data(), LinearModelFunction, x_min, x_max, 2) };
-    function->SetParameter(0, beta_0);
-    function->SetParameter(1, beta_1);
-    return function;
-}
-
-std::unique_ptr<TF1> CreateGaus2DFunctionIn1D(
-    const std::string & name, double amplitude, double width, double x_min, double x_max)
-{
-    auto function{ std::make_unique<TF1>(name.data(), Gaus2DModelFunction, x_min, x_max, 2) };
-    function->SetParameter(0, amplitude);
-    function->SetParameter(1, width);
-    return function;
 }
 
 std::unique_ptr<TF1> CreateGaus3DFunctionIn1D(
@@ -268,34 +228,6 @@ void SetPaveTextMarginInCanvas(
     pave->SetY2NDC((y2_canvas - pad->GetYlowNDC()) / pad->GetAbsHNDC());
 }
 
-void SetLegendMarginInCanvas(
-    TVirtualPad * pad, TLegend * legend, double left, double right, double bottom, double top)
-{
-    if (!legend)
-    {
-        throw std::invalid_argument(
-            "root_helper::SetLegendMarginInCanvas() requires a non-null TLegend.");
-    }
-    //legend->Draw();
-
-    if (!pad)
-    {
-        throw std::invalid_argument(
-            "root_helper::SetLegendMarginInCanvas() requires a non-null TVirtualPad.");
-    }
-    if (pad->GetCanvas()) pad->GetCanvas()->Update();
-
-    double x1_canvas{ pad->GetXlowNDC() + left };          
-    double x2_canvas{ pad->GetXlowNDC() + pad->GetAbsWNDC() - right };
-    double y1_canvas{ pad->GetYlowNDC() + bottom };          
-    double y2_canvas{ pad->GetYlowNDC() + pad->GetAbsHNDC() - top };
-
-    legend->SetX1NDC((x1_canvas - pad->GetXlowNDC()) / pad->GetAbsWNDC());
-    legend->SetX2NDC((x2_canvas - pad->GetXlowNDC()) / pad->GetAbsWNDC());
-    legend->SetY1NDC((y1_canvas - pad->GetYlowNDC()) / pad->GetAbsHNDC());
-    legend->SetY2NDC((y2_canvas - pad->GetYlowNDC()) / pad->GetAbsHNDC());
-}
-
 void SetAxisTitleAttribute(TAttAxis * axis, float size, float offset, short font, short color)
 {
     axis->SetTitleFont(font);
@@ -356,44 +288,10 @@ void SetPaveAttribute(TPave * pave, int bordersize, double radius)
     pave->SetCornerRadius(radius);
 }
 
-void SetBoxAttribute(
-    TBox * box, double left, double right, double bottom, double top)
-{
-    gPad->Update();
-    box->SetBBoxX1(gPad->XtoPixel(left));
-    box->SetBBoxX2(gPad->XtoPixel(right));
-    box->SetBBoxY1(gPad->YtoPixel(bottom));
-    box->SetBBoxY2(gPad->YtoPixel(top));
-}
-
-void SetPadInCanvas(
-    TVirtualPad * pad, int width, int height,
-    int division_x, int division_y, float margin_x, float margin_y)
-{
-    pad->SetCanvasSize(static_cast<unsigned int>(width), static_cast<unsigned int>(height));
-    pad->Divide(division_x, division_y, margin_x, margin_y);
-}
-
 void SetPadDefaultStyle(TVirtualPad * pad)
 {
     SetPadFrameAttribute(pad);
     SetFillAttribute(pad);
-}
-
-void SetPadRangeInCanvas(TVirtualPad * pad, double x1, double y1, double x2, double y2)
-{
-    auto x1_default = pad->GetAbsXlowNDC();
-    auto y1_default = pad->GetAbsYlowNDC();
-    auto x2_default = pad->GetAbsXlowNDC() + pad->GetAbsWNDC();
-    auto y2_default = pad->GetAbsYlowNDC() + pad->GetAbsHNDC();
-    if (x1==0.0 && y1 == 0.0 && x2==0.0 && y2 == 0.0)
-    {
-        pad->SetPad(x1_default, y1_default, x2_default, y2_default);
-    }
-    else
-    {
-        pad->SetPad(x1, y1, x2, y2);
-    }
 }
 
 void SetPadLayout(
@@ -594,36 +492,9 @@ double PerformLinearRegression(
     return GetLinearRegressionRSquare(graph, fit_tmp.get());
 }
 
-std::tuple<double, double> GetRangeInGraph(TGraphErrors * graph)
-{
-    double y_min{ std::numeric_limits<double>::max() };
-    double y_max{ std::numeric_limits<double>::lowest() };
-    auto data_size{ graph->GetN() };
-    for (int i = 0; i < data_size; i++)
-    {
-        auto y_data{ graph->GetY()[i] };
-        if (y_data < y_min) y_min = y_data;
-        if (y_data > y_max) y_max = y_data;
-    }
-    return std::make_tuple(y_min, y_max);
-}
-
 } // namespace root_helper
 
 namespace {
-
-double LinearModelFunction(double * x, double * par)
-{
-    double y{ par[0] + par[1]*x[0] };
-    return y;
-}
-
-double Gaus2DModelFunction(double * x, double * par)
-{
-    double tau_square{ par[1]*par[1] };
-    double y{ par[0] / (2.0*TMath::Pi()*tau_square) * std::exp(-x[0]*x[0]/(2.0*tau_square)) };
-    return y;
-}
 
 double Gaus3DModelFunction(double * x, double * par)
 {

@@ -5,6 +5,7 @@
 #include <rhbm_gem/utils/domain/ChemicalDataHelper.hpp>
 #include <rhbm_gem/utils/domain/GlobalEnumClass.hpp>
 #include <rhbm_gem/utils/domain/Logger.hpp>
+#include <rhbm_gem/utils/domain/StringHelper.hpp>
 
 class ChemicalDataHelperTest : public ::testing::Test {
   protected:
@@ -22,7 +23,6 @@ class ChemicalDataHelperTest : public ::testing::Test {
 TEST_F(ChemicalDataHelperTest, BasicChecks) {
     EXPECT_EQ(ChemicalDataHelper::GetStandardAminoAcidList().size(),
               ChemicalDataHelper::GetStandardAminoAcidCount());
-    EXPECT_EQ(90U, ChemicalDataHelper::GetElementCount());
 }
 
 using ElementAtomicPair = std::pair<Element, int>;
@@ -80,10 +80,15 @@ TEST_F(ChemicalDataHelperTest, StandardResidueList) {
     EXPECT_TRUE(std::find(residue_list.begin(), residue_list.end(), Residue::ALA) != residue_list.end());
 }
 
-TEST_F(ChemicalDataHelperTest, StandardElementList) {
-    const auto& element_list{ChemicalDataHelper::GetStandardElementList()};
-    EXPECT_EQ(5u, element_list.size());
-    EXPECT_TRUE(std::find(element_list.begin(), element_list.end(), Element::CARBON) != element_list.end());
+TEST_F(ChemicalDataHelperTest, ElementLabelsRoundTripAsUppercaseSymbols) {
+    const auto& labels{ChemicalDataHelper::GetElementLabelMap()};
+    EXPECT_EQ(91u, labels.size()); // 90 elements plus UNK
+    for (const auto& [element, label] : labels) {
+        if (element == Element::UNK) continue;
+        auto symbol{label};
+        rhbm_gem::string_helper::ToUpperCase(symbol);
+        EXPECT_EQ(element, ChemicalDataHelper::GetElementFromString(symbol)) << symbol;
+    }
 }
 
 TEST_F(ChemicalDataHelperTest, ElementLabelMapIncludesHydrogen) {
@@ -94,14 +99,15 @@ TEST_F(ChemicalDataHelperTest, ElementLabelMapIncludesHydrogen) {
 }
 
 TEST_F(ChemicalDataHelperTest, IsStandardElement) {
-    for (auto element : ChemicalDataHelper::GetStandardElementList()) {
+    for (auto element : {Element::HYDROGEN, Element::CARBON, Element::NITROGEN,
+                         Element::OXYGEN, Element::SULFUR}) {
         EXPECT_TRUE(ChemicalDataHelper::IsStandardElement(element)) << static_cast<int>(element);
     }
     EXPECT_FALSE(ChemicalDataHelper::IsStandardElement(Element::ZINC));
     EXPECT_FALSE(ChemicalDataHelper::IsStandardElement(Element::PHOSPHORUS));
 }
 
-TEST_F(ChemicalDataHelperTest, IsStandardResidue) {
+TEST_F(ChemicalDataHelperTest, IsStandardAminoAcid) {
     for (auto residue : ChemicalDataHelper::GetStandardAminoAcidList()) {
         EXPECT_TRUE(ChemicalDataHelper::IsStandardAminoAcid(residue))
             << static_cast<int>(residue);
@@ -149,13 +155,6 @@ TEST_F(ChemicalDataHelperTest, ElementDisplayAttributes) {
     EXPECT_NE(1, ChemicalDataHelper::GetDisplayMarker(Element::CARBON));
     EXPECT_EQ(1, ChemicalDataHelper::GetDisplayColor(Element::UNK));
     EXPECT_EQ(1, ChemicalDataHelper::GetDisplayMarker(Element::UNK));
-}
-
-TEST_F(ChemicalDataHelperTest, ResidueDisplayAttributes) {
-    EXPECT_NE(1, ChemicalDataHelper::GetDisplayColor(Residue::ALA));
-    EXPECT_NE(1, ChemicalDataHelper::GetDisplayMarker(Residue::ALA));
-    EXPECT_EQ(1, ChemicalDataHelper::GetDisplayColor(Residue::UNK));
-    EXPECT_EQ(1, ChemicalDataHelper::GetDisplayMarker(Residue::UNK));
 }
 
 TEST_F(ChemicalDataHelperTest, ConversionHelpersReturnUnkForUnknownStrings) {

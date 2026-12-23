@@ -123,27 +123,6 @@ public:
         return knn_list;
     }
 
-    static std::vector<std::vector<NodeType *>> KNearestNeighborsBatch(
-        const KDNode<NodeType> * root_kd_node,
-        const std::vector<NodeType *> & query_nodes,
-        size_t k_size, int thread_size = 1)
-    {
-        std::vector<std::vector<NodeType *>> results(query_nodes.size());
-
-#ifndef USE_OPENMP
-        (void)thread_size;
-#endif
-
-#ifdef USE_OPENMP
-        #pragma omp parallel for num_threads(thread_size)
-#endif
-        for (size_t i = 0; i < query_nodes.size(); i++)
-        {
-            results[i] = KNearestNeighbors(root_kd_node, query_nodes[i], k_size);
-        }
-        return results;
-    }
-
     static std::vector<NodeType *> RangeSearch(
         const KDNode<NodeType> * root_kd_node,
         const NodeType * query_node,

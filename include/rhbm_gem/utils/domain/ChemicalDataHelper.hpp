@@ -14,7 +14,6 @@ class ChemicalDataHelper
     static const std::vector<Residue> m_standard_nucleotide_list;
     static const std::vector<Element> m_standard_element_list;
 
-    static const std::unordered_map<int, Element> m_atomic_number_to_element_map;
     static const std::unordered_map<std::string_view, Residue> m_residue_map;
     static const std::unordered_map<std::string_view, Element> m_element_map;
     static const std::unordered_map<std::string_view, Spot> m_spot_map;
@@ -31,9 +30,7 @@ class ChemicalDataHelper
     static const std::unordered_map<Link, std::string> m_link_label_map;
 
     static const std::unordered_map<Element, int> m_element_color_map;
-    static const std::unordered_map<Residue, int> m_residue_color_map;
     static const std::unordered_map<Element, int> m_element_marker_map;
-    static const std::unordered_map<Residue, int> m_residue_marker_map;
 
 public:
     ChemicalDataHelper() = default;
@@ -41,26 +38,18 @@ public:
     static int GetAtomicNumber(Element element);
     static size_t GetStandardResidueCount();
     static size_t GetStandardAminoAcidCount();
-    static size_t GetStandardNucleotideCount();
-    static size_t GetElementCount();
     static const std::vector<Residue> & GetStandardAminoAcidList();
     static const std::vector<Residue> & GetStandardNucleotideList();
-    static const std::vector<Element> & GetStandardElementList();
     static const std::unordered_map<std::string_view, Residue> & GetResidueMap();
-    static const std::unordered_map<std::string_view, Element> & GetElementMap();
     static const std::unordered_map<std::string_view, Spot> & GetSpotMap();
     static const std::unordered_map<std::string_view, Link> & GetLinkMap();
     static const std::unordered_map<Element, std::string> & GetElementLabelMap();
     static bool IsStandardElement(Element element);
-    static bool IsStandardResidue(Residue residue);
     static bool IsStandardAminoAcid(Residue residue);
-    static bool IsStandardNucleotide(Residue residue);
 
     static Residue GetResidueFromString(const std::string & name, bool verbose=true);
     static Element GetElementFromString(const std::string & name);
-    static Element GetElementFromAtomicNumber(int atomic_number);
     static Spot GetSpotFromString(const std::string & name, bool verbose=true);
-    static Link GetLinkFromString(const std::string & name, bool verbose=true);
     static Structure GetStructureFromString(const std::string & name);
     static Entity GetEntityFromString(const std::string & name);
     static BondType GetBondTypeFromString(const std::string & name);
@@ -73,8 +62,6 @@ public:
     static const std::string & GetLabel(Link link);
 
     static short GetDisplayColor(Element element);
-    static short GetDisplayColor(Residue residue);
     static short GetDisplayMarker(Element element);
-    static short GetDisplayMarker(Residue residue);
 
 };

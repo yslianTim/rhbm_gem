@@ -23,40 +23,6 @@ const std::vector<Element> ChemicalDataHelper::m_standard_element_list
     Element::HYDROGEN, Element::CARBON, Element::NITROGEN, Element::OXYGEN, Element::SULFUR
 };
 
-const std::unordered_map<int, Element> ChemicalDataHelper::m_atomic_number_to_element_map
-{
-    { 1, Element::HYDROGEN},  { 2, Element::HELIUM},      { 3, Element::LITHIUM},
-    { 4, Element::BERYLLIUM}, { 5, Element::BORON},       { 6, Element::CARBON},
-    { 7, Element::NITROGEN},  { 8, Element::OXYGEN},      { 9, Element::FLUORINE},
-    {10, Element::NEON},      {11, Element::SODIUM},      {12, Element::MAGNESIUM},
-    {13, Element::ALUMINUM},  {14, Element::SILICON},     {15, Element::PHOSPHORUS},
-    {16, Element::SULFUR},    {17, Element::CHLORINE},    {18, Element::ARGON},
-    {19, Element::POTASSIUM}, {20, Element::CALCIUM},     {21, Element::SCANDIUM},
-    {22, Element::TITANIUM},  {23, Element::VANADIUM},    {24, Element::CHROMIUM},
-    {25, Element::MANGANESE}, {26, Element::IRON},        {27, Element::COBALT},
-    {28, Element::NICKEL},    {29, Element::COPPER},      {30, Element::ZINC},
-    {31, Element::GALLIUM},   {32, Element::GERMANIUM},   {33, Element::ARSENIC},
-    {34, Element::SELENIUM},  {35, Element::BROMINE},     {36, Element::KRYPTON},
-    {37, Element::RUBIDIUM},  {38, Element::STRONTIUM},   {39, Element::YTTRIUM},
-    {40, Element::ZIRCONIUM}, {41, Element::NIOBIUM},     {42, Element::MOLYBDENUM},
-    {43, Element::TECHNETIUM},{44, Element::RUTHENIUM},   {45, Element::RHODIUM},
-    {46, Element::PALLADIUM}, {47, Element::SILVER},      {48, Element::CADMIUM},
-    {49, Element::INDIUM},    {50, Element::TIN},         {51, Element::ANTIMONY},
-    {52, Element::TELLURIUM}, {53, Element::IODINE},      {54, Element::XENON},
-    {55, Element::CESIUM},    {56, Element::BARIUM},      {57, Element::LANTHANUM},
-    {58, Element::CERIUM},    {59, Element::PRASEODYMIUM},{60, Element::NEODYMIUM},
-    {61, Element::PROMETHIUM},{62, Element::SAMARIUM},    {63, Element::EUROPIUM},
-    {64, Element::GADOLINIUM},{65, Element::TERBIUM},     {66, Element::DYSPROSIUM},
-    {67, Element::HOLMIUM},   {68, Element::ERBIUM},      {69, Element::THULIUM},
-    {70, Element::YTTERBIUM}, {71, Element::LUTETIUM},    {72, Element::HAFNIUM},
-    {73, Element::TANTALUM},  {74, Element::TUNGSTEN},    {75, Element::RHENIUM},
-    {76, Element::OSMIUM},    {77, Element::IRIDIUM},     {78, Element::PLATINUM},
-    {79, Element::GOLD},      {80, Element::MERCURY},     {81, Element::THALLIUM},
-    {82, Element::LEAD},      {83, Element::BISMUTH},     {84, Element::POLONIUM},
-    {85, Element::ASTATINE},  {86, Element::RADON},       {87, Element::FRANCIUM},
-    {88, Element::RADIUM},    {89, Element::ACTINIUM},    {90, Element::THORIUM}
-};
-
 const std::unordered_map<std::string_view, Residue> ChemicalDataHelper::m_residue_map
 {
     {"ALA", Residue::ALA}, {"ARG", Residue::ARG}, {"ASN", Residue::ASN}, {"ASP", Residue::ASP},
@@ -476,19 +442,6 @@ const std::unordered_map<Element, int> ChemicalDataHelper::m_element_color_map
     {Element::IRON,       1}, {Element::CHLORINE,     1}, {Element::UNK,         1}
 };
 
-const std::unordered_map<Residue, int> ChemicalDataHelper::m_residue_color_map
-{
-    {Residue::ALA, 632}, {Residue::ARG, 633}, {Residue::ASN, 634}, {Residue::ASP, 635},
-    {Residue::CYS, 800}, {Residue::GLN, 801}, {Residue::GLU, 802}, {Residue::GLY, 803},
-    {Residue::HIS, 416}, {Residue::ILE, 417}, {Residue::LEU, 418}, {Residue::LYS, 419},
-    {Residue::MET, 600}, {Residue::PHE, 601}, {Residue::PRO, 602}, {Residue::SER, 603},
-    {Residue::THR, 880}, {Residue::TRP, 881}, {Residue::TYR, 882}, {Residue::VAL, 883},
-
-    {Residue::A,     2}, {Residue::C,     3}, {Residue::G,     4}, {Residue::U,     5},
-    {Residue::DA,    2}, {Residue::DC,    3}, {Residue::DG,    4}, {Residue::DT,    5},
-    {Residue::HOH,  10}, {Residue::UNK,   1}
-};
-
 const std::unordered_map<Element, int> ChemicalDataHelper::m_element_marker_map
 {
     {Element::HYDROGEN,   5}, {Element::HELIUM,    2}, {Element::LITHIUM,     3},
@@ -503,19 +456,6 @@ const std::unordered_map<Element, int> ChemicalDataHelper::m_element_marker_map
     {Element::NICKEL,    46}, {Element::COPPER,   49}, {Element::ZINC,       48},
     {Element::CADMIUM,   49},
     {Element::UNK,        1}
-};
-
-const std::unordered_map<Residue, int> ChemicalDataHelper::m_residue_marker_map
-{
-    {Residue::ALA, 20}, {Residue::ARG, 21}, {Residue::ASN, 22}, {Residue::ASP, 23},
-    {Residue::CYS, 24}, {Residue::GLN, 25}, {Residue::GLU, 26}, {Residue::GLY, 27},
-    {Residue::HIS, 28}, {Residue::ILE, 29}, {Residue::LEU, 30}, {Residue::LYS, 31},
-    {Residue::MET, 32}, {Residue::PHE, 33}, {Residue::PRO, 34}, {Residue::SER, 35},
-    {Residue::THR, 36}, {Residue::TRP, 37}, {Residue::TYR, 38}, {Residue::VAL, 39},
-
-    {Residue::A,    2}, {Residue::C,    3}, {Residue::G,    4}, {Residue::U,    5},
-    {Residue::DA,   2}, {Residue::DC,   3}, {Residue::DG,   4}, {Residue::DT,   5},
-    {Residue::HOH, 10}, {Residue::UNK,  1}
 };
 
 int ChemicalDataHelper::GetAtomicNumber(Element element)
@@ -533,16 +473,6 @@ size_t ChemicalDataHelper::GetStandardAminoAcidCount()
     return m_standard_amino_acid_list.size();
 }
 
-size_t ChemicalDataHelper::GetStandardNucleotideCount()
-{
-    return m_standard_nucleotide_list.size();
-}
-
-size_t ChemicalDataHelper::GetElementCount()
-{
-    return m_element_map.size();
-}
-
 const std::vector<Residue> & ChemicalDataHelper::GetStandardAminoAcidList()
 {
     return m_standard_amino_acid_list;
@@ -553,19 +483,9 @@ const std::vector<Residue> & ChemicalDataHelper::GetStandardNucleotideList()
     return m_standard_nucleotide_list;
 }
 
-const std::vector<Element> & ChemicalDataHelper::GetStandardElementList()
-{
-    return m_standard_element_list;
-}
-
 const std::unordered_map<std::string_view, Residue> & ChemicalDataHelper::GetResidueMap()
 {
     return m_residue_map;
-}
-
-const std::unordered_map<std::string_view, Element> & ChemicalDataHelper::GetElementMap()
-{
-    return m_element_map;
 }
 
 const std::unordered_map<std::string_view, Spot> & ChemicalDataHelper::GetSpotMap()
@@ -589,21 +509,10 @@ bool ChemicalDataHelper::IsStandardElement(Element element)
             != m_standard_element_list.end();
 }
 
-bool ChemicalDataHelper::IsStandardResidue(Residue residue)
-{
-    return IsStandardAminoAcid(residue) || IsStandardNucleotide(residue);
-}
-
 bool ChemicalDataHelper::IsStandardAminoAcid(Residue residue)
 {
     return std::find(m_standard_amino_acid_list.begin(), m_standard_amino_acid_list.end(), residue)
             != m_standard_amino_acid_list.end();
-}
-
-bool ChemicalDataHelper::IsStandardNucleotide(Residue residue)
-{
-    return std::find(m_standard_nucleotide_list.begin(), m_standard_nucleotide_list.end(), residue)
-            != m_standard_nucleotide_list.end();
 }
 
 Residue ChemicalDataHelper::GetResidueFromString(const std::string & name, bool verbose)
@@ -649,27 +558,6 @@ Element ChemicalDataHelper::GetElementFromString(const std::string & name)
     return m_element_map.at(name);
 }
 
-Element ChemicalDataHelper::GetElementFromAtomicNumber(int atomic_number)
-{
-    thread_local static std::unordered_map<int, int> unknown_atomic_number_count_list;
-    if (m_atomic_number_to_element_map.find(atomic_number) == m_atomic_number_to_element_map.end())
-    {
-        if (unknown_atomic_number_count_list.find(atomic_number) == unknown_atomic_number_count_list.end())
-        {
-            Logger::Log(LogLevel::Warning, 
-                "ChemicalDataHelper::GetElementFromAtomicNumber - Unknown atomic number: "
-                + std::to_string(atomic_number));
-                unknown_atomic_number_count_list[atomic_number] = 1;
-        }
-        else
-        {
-            unknown_atomic_number_count_list[atomic_number]++;
-        }
-        return Element::UNK;
-    }
-    return m_atomic_number_to_element_map.at(atomic_number);
-}
-
 Spot ChemicalDataHelper::GetSpotFromString(const std::string & name, bool verbose)
 {
     thread_local static std::unordered_map<std::string, int> unknown_name_count_list;
@@ -691,29 +579,6 @@ Spot ChemicalDataHelper::GetSpotFromString(const std::string & name, bool verbos
         return Spot::UNK;
     }
     return m_spot_map.at(name);
-}
-
-Link ChemicalDataHelper::GetLinkFromString(const std::string & name, bool verbose)
-{
-    thread_local static std::unordered_map<std::string, int> unknown_name_count_list;
-    if (m_link_map.find(name) == m_link_map.end())
-    {
-        if (unknown_name_count_list.find(name) == unknown_name_count_list.end())
-        {
-            if (verbose)
-            {
-                Logger::Log(LogLevel::Warning, 
-                    "ChemicalDataHelper::GetLinkFromString - Unknown string: " + name);
-            }
-            unknown_name_count_list[name] = 1;
-        }
-        else
-        {
-            unknown_name_count_list[name]++;
-        }
-        return Link::UNK;
-    }
-    return m_link_map.at(name);
 }
 
 Structure ChemicalDataHelper::GetStructureFromString(const std::string & name)
@@ -874,20 +739,8 @@ short ChemicalDataHelper::GetDisplayColor(Element element)
     return static_cast<short>(m_element_color_map.at(element));
 }
 
-short ChemicalDataHelper::GetDisplayColor(Residue residue)
-{
-    if (m_residue_color_map.find(residue) == m_residue_color_map.end()) return 1;
-    return static_cast<short>(m_residue_color_map.at(residue));
-}
-
 short ChemicalDataHelper::GetDisplayMarker(Element element)
 {
     if (m_element_marker_map.find(element) == m_element_marker_map.end()) return 121;
     return static_cast<short>(m_element_marker_map.at(element));
-}
-
-short ChemicalDataHelper::GetDisplayMarker(Residue residue)
-{
-    if (m_residue_marker_map.find(residue) == m_residue_marker_map.end()) return 1;
-    return static_cast<short>(m_residue_marker_map.at(residue));
 }

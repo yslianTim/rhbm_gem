@@ -4,7 +4,6 @@
 #include <string>
 #include <tuple>
 #include <vector>
-#include <unordered_map>
 
 #include <rhbm_gem/utils/domain/SamplingTypes.hpp>
 
@@ -51,15 +50,6 @@ double CalculateQScoreForAtom(
     double offset,
     double sigma=0.6,
     int num_points=8);
-
-// Uses caller-provided reference Gaussian parameters and also returns each
-// non-hydrogen atom Q-score keyed by serial ID.
-double CalculateAverageQScores(
-    const MapObject & map,
-    const ModelObject & model,
-    double reference_height,
-    double reference_offset,
-    std::unordered_map<int, double> & q_scores_by_serial_id);
 
 } // namespace core
 
