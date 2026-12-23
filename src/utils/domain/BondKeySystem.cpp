@@ -63,13 +63,6 @@ void BondKeySystem::RegisterBond(
     m_key_to_id_map[bond_key] = bond_id;
 }
 
-void BondKeySystem::RegisterBond(
-    const std::string & atom_id_1, const std::string & atom_id_2, BondKey bond_key)
-{
-    auto bond_id{ BuildBondIdFromAtomIdPair(atom_id_1, atom_id_2) };
-    RegisterBond(bond_id, bond_key);
-}
-
 BondKey BondKeySystem::GetBondKey(
     const std::string & bond_id)
 {

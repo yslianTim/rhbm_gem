@@ -5,7 +5,6 @@
 #include <unordered_map>
 #include <vector>
 
-#include <rhbm_gem/utils/domain/AtomKeySystem.hpp>
 #include <rhbm_gem/utils/domain/BondKeySystem.hpp>
 #include <rhbm_gem/utils/domain/ComponentKeySystem.hpp>
 
@@ -32,12 +31,6 @@ struct ModelObjectParts
     std::unordered_map<std::string, std::vector<std::string>> chain_id_list_map;
     std::unordered_map<ComponentKey, std::unique_ptr<ChemicalComponentEntry>>
         chemical_component_entry_map;
-
-    // Key systems.
-    std::unique_ptr<ComponentKeySystem> component_key_system{
-        std::make_unique<ComponentKeySystem>() };
-    std::unique_ptr<AtomKeySystem> atom_key_system{
-        std::make_unique<AtomKeySystem>() };
     std::unique_ptr<BondKeySystem> bond_key_system{
         std::make_unique<BondKeySystem>() };
 };

@@ -76,7 +76,6 @@ TEST(DataObjectModelAnalysisTest, SelectedModelEntriesCanBeInitializedForTypedWo
     ASSERT_EQ(model->GetSelectedAtomCount(), 0);
 
     model->SelectAllAtoms();
-    model->ApplySymmetrySelection(false);
     for (auto * atom : model->GetSelectedAtoms())
     {
         rg::ModelAnalysisData::Of(*model).EnsureAtomLocalEntry(*atom);
@@ -138,84 +137,6 @@ TEST(DataObjectModelAnalysisTest, ModelSelectionAndLocalEntriesRemainDirectlyQue
     EXPECT_EQ(require_entry_atoms.front(), atoms[0].get());
 }
 
-TEST(DataObjectModelAnalysisTest, SelectedAtomListCanBeQueriedByResidueId)
-{
-    std::vector<std::unique_ptr<rg::AtomObject>> atom_list;
-    atom_list.reserve(4);
-
-    auto make_atom =
-        [](int serial_id, int sequence_id, const std::string & chain_id)
-        {
-            auto atom{ std::make_unique<rg::AtomObject>() };
-            atom->SetSerialID(serial_id);
-            atom->SetSequenceID(sequence_id);
-            atom->SetChainID(chain_id);
-            return atom;
-        };
-    atom_list.emplace_back(make_atom(1, 10, "A"));
-    atom_list.emplace_back(make_atom(2, 10, "A"));
-    atom_list.emplace_back(make_atom(3, 20, "A"));
-    atom_list.emplace_back(make_atom(4, 10, "B"));
-
-    rg::ModelObject model(std::move(atom_list));
-    const auto & atoms{ model.GetAtomList() };
-    model.SetAtomSelected(1, true);
-    model.SetAtomSelected(2, false);
-    model.SetAtomSelected(3, true);
-    model.SetAtomSelected(4, true);
-
-    const auto & residue_10_atoms{ model.GetSelectedAtomList(10) };
-    ASSERT_EQ(residue_10_atoms.size(), 2u);
-    EXPECT_EQ(residue_10_atoms.at(0), atoms.at(0).get());
-    EXPECT_EQ(residue_10_atoms.at(1), atoms.at(3).get());
-
-    const auto & residue_20_atoms{ model.GetSelectedAtomList(20) };
-    ASSERT_EQ(residue_20_atoms.size(), 1u);
-    EXPECT_EQ(residue_20_atoms.front(), atoms.at(2).get());
-    EXPECT_TRUE(model.GetSelectedAtomList(999).empty());
-
-    model.SetAtomSelected(1, false);
-    model.SetAtomSelected(4, false);
-    EXPECT_TRUE(model.GetSelectedAtomList(10).empty());
-
-    model.SelectAllAtoms(false);
-    EXPECT_TRUE(model.GetSelectedAtomList(20).empty());
-}
-
-TEST(DataObjectModelAnalysisTest, SequenceIDListReportsSortedUniqueModelResidues)
-{
-    std::vector<std::unique_ptr<rg::AtomObject>> atom_list;
-    atom_list.reserve(4);
-
-    auto make_atom =
-        [](int serial_id, int sequence_id)
-        {
-            auto atom{ std::make_unique<rg::AtomObject>() };
-            atom->SetSerialID(serial_id);
-            atom->SetSequenceID(sequence_id);
-            return atom;
-        };
-    atom_list.emplace_back(make_atom(1, 20));
-    atom_list.emplace_back(make_atom(2, 10));
-    atom_list.emplace_back(make_atom(3, 10));
-    atom_list.emplace_back(make_atom(4, 30));
-
-    rg::ModelObject model(std::move(atom_list));
-    model.SelectAllAtoms(false);
-
-    EXPECT_EQ(model.GetSequenceIDList(), (std::vector<int>{ 10, 20, 30 }));
-
-    model.GetAtomList().at(0)->SetSequenceID(5);
-    EXPECT_EQ(model.GetSequenceIDList(), (std::vector<int>{ 5, 10, 30 }));
-}
-
-TEST(DataObjectModelAnalysisTest, SequenceIDListIsEmptyForEmptyModel)
-{
-    const rg::ModelObject model;
-
-    EXPECT_TRUE(model.GetSequenceIDList().empty());
-}
-
 TEST(DataObjectModelAnalysisTest, ModelObjectCanApplyElementSelectionAsExclusion)
 {
     auto model{ data_test::MakeModelWithBond() };
@@ -254,49 +175,6 @@ TEST(DataObjectModelAnalysisTest, ModelObjectElementSelectionNoOpKeepsSelection)
     model->SetAtomSelected(atoms.at(0)->GetSerialID(), true);
 
     model->ApplyElementSelection(Element::HYDROGEN, false);
-
-    ASSERT_EQ(model->GetSelectedAtomCount(), 1u);
-    EXPECT_EQ(model->GetSelectedAtoms().front(), atoms.at(0).get());
-}
-
-TEST(DataObjectModelAnalysisTest, ModelObjectCanApplySpotSelectionAsExclusion)
-{
-    auto model{ data_test::MakeModelWithBond() };
-    auto & atoms{ model->GetAtomList() };
-    atoms.at(0)->SetSpot(Spot::CA);
-    atoms.at(1)->SetSpot(Spot::H);
-    model->SelectAllAtoms();
-
-    model->ApplySpotSelection(Spot::H, true);
-
-    ASSERT_EQ(model->GetSelectedAtomCount(), 1u);
-    EXPECT_EQ(model->GetSelectedAtoms().front(), atoms.at(0).get());
-}
-
-TEST(DataObjectModelAnalysisTest, ModelObjectSpotSelectionExclusionDoesNotWidenSelection)
-{
-    auto model{ data_test::MakeModelWithBond() };
-    auto & atoms{ model->GetAtomList() };
-    atoms.at(0)->SetSpot(Spot::CA);
-    atoms.at(1)->SetSpot(Spot::H);
-    model->SelectAllAtoms(false);
-    model->SetAtomSelected(atoms.at(1)->GetSerialID(), true);
-
-    model->ApplySpotSelection(Spot::H, true);
-
-    EXPECT_EQ(model->GetSelectedAtomCount(), 0u);
-}
-
-TEST(DataObjectModelAnalysisTest, ModelObjectSpotSelectionNoOpKeepsSelection)
-{
-    auto model{ data_test::MakeModelWithBond() };
-    auto & atoms{ model->GetAtomList() };
-    atoms.at(0)->SetSpot(Spot::CA);
-    atoms.at(1)->SetSpot(Spot::H);
-    model->SelectAllAtoms(false);
-    model->SetAtomSelected(atoms.at(0)->GetSerialID(), true);
-
-    model->ApplySpotSelection(Spot::H, false);
 
     ASSERT_EQ(model->GetSelectedAtomCount(), 1u);
     EXPECT_EQ(model->GetSelectedAtoms().front(), atoms.at(0).get());
@@ -354,49 +232,6 @@ TEST(DataObjectModelAnalysisTest, ModelObjectBackboneSelectionNoOpKeepsSelection
 
     ASSERT_EQ(model->GetSelectedAtomCount(), 1u);
     EXPECT_EQ(model->GetSelectedAtoms().front(), atoms.at(1).get());
-}
-
-TEST(DataObjectModelAnalysisTest, ModelObjectCanApplyComponentIDSelectionAsExclusion)
-{
-    auto model{ data_test::MakeModelWithBond() };
-    auto & atoms{ model->GetAtomList() };
-    atoms.at(0)->SetComponentID("ALA");
-    atoms.at(1)->SetComponentID("HOH");
-    model->SelectAllAtoms();
-
-    model->ApplyComponentIDSelection("HOH", true);
-
-    ASSERT_EQ(model->GetSelectedAtomCount(), 1u);
-    EXPECT_EQ(model->GetSelectedAtoms().front(), atoms.at(0).get());
-}
-
-TEST(DataObjectModelAnalysisTest, ModelObjectComponentIDSelectionExclusionDoesNotWidenSelection)
-{
-    auto model{ data_test::MakeModelWithBond() };
-    auto & atoms{ model->GetAtomList() };
-    atoms.at(0)->SetComponentID("ALA");
-    atoms.at(1)->SetComponentID("HOH");
-    model->SelectAllAtoms(false);
-    model->SetAtomSelected(atoms.at(1)->GetSerialID(), true);
-
-    model->ApplyComponentIDSelection("HOH", true);
-
-    EXPECT_EQ(model->GetSelectedAtomCount(), 0u);
-}
-
-TEST(DataObjectModelAnalysisTest, ModelObjectComponentIDSelectionNoOpKeepsSelection)
-{
-    auto model{ data_test::MakeModelWithBond() };
-    auto & atoms{ model->GetAtomList() };
-    atoms.at(0)->SetComponentID("ALA");
-    atoms.at(1)->SetComponentID("HOH");
-    model->SelectAllAtoms(false);
-    model->SetAtomSelected(atoms.at(0)->GetSerialID(), true);
-
-    model->ApplyComponentIDSelection("HOH", false);
-
-    ASSERT_EQ(model->GetSelectedAtomCount(), 1u);
-    EXPECT_EQ(model->GetSelectedAtoms().front(), atoms.at(0).get());
 }
 
 TEST(DataObjectModelAnalysisTest, ModelObjectAppliesSimulationMetadata)
@@ -1025,7 +860,6 @@ TEST(DataObjectModelAnalysisTest, ModelCopyPreservesGroupResultAndRebindsMembers
 {
     auto model{ data_test::MakeModelWithBond() };
     model->SelectAllAtoms();
-    model->ApplySymmetrySelection(false);
     auto analysis{ model->EditAnalysis() };
     analysis.RebuildAtomGroupsFromSelection();
     const auto source_view{ model->GetAnalysisView() };
@@ -1319,7 +1153,6 @@ TEST(DataObjectModelAnalysisTest, ModelAnalysisEditorAppliesAtomGroupGaussianRes
 {
     auto model{ data_test::MakeModelWithBond() };
     model->SelectAllAtoms();
-    model->ApplySymmetrySelection(false);
     auto analysis{ model->EditAnalysis() };
     analysis.RebuildAtomGroupsFromSelection();
     const auto analysis_view{ model->GetAnalysisView() };
@@ -1419,7 +1252,6 @@ TEST(DataObjectModelAnalysisTest, ModelAnalysisEditorRejectsAtomGroupGaussianRes
 {
     auto model{ data_test::MakeModelWithBond() };
     model->SelectAllAtoms();
-    model->ApplySymmetrySelection(false);
     auto analysis{ model->EditAnalysis() };
     analysis.RebuildAtomGroupsFromSelection();
     const auto analysis_view{ model->GetAnalysisView() };
@@ -1581,7 +1413,6 @@ TEST(DataObjectModelAnalysisTest, ModelAnalysisEditorInitializesGroupAlphaForExi
 {
     auto model{ data_test::MakeModelWithBond() };
     model->SelectAllAtoms();
-    model->ApplySymmetrySelection(false);
     auto analysis{ model->EditAnalysis() };
 
     EXPECT_NO_THROW(analysis.InitializeGroupAlpha(0.3));
@@ -1641,7 +1472,6 @@ TEST(DataObjectModelAnalysisTest, AtomGroupKeyCollectionCoversSingleGroupEntry)
 {
     auto model{ data_test::MakeModelWithBond() };
     model->SelectAllAtoms();
-    model->ApplySymmetrySelection(false);
     auto analysis{ model->EditAnalysis() };
     analysis.RebuildAtomGroupsFromSelection();
     const auto & analysis_data{ rg::ModelAnalysisData::Of(*model) };

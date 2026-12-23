@@ -1,7 +1,6 @@
 #include "CifFormat.hpp"
 
 #include "ModelImportState.hpp"
-#include <rhbm_gem/data/object/AtomLocalPotentialView.hpp>
 #include <rhbm_gem/data/object/AtomObject.hpp>
 #include <rhbm_gem/data/object/BondObject.hpp>
 #include <rhbm_gem/data/object/ChemicalComponentEntry.hpp>
@@ -19,13 +18,11 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
-#include <iomanip>
 #include <initializer_list>
 #include <istream>
 #include <map>
 #include <memory>
 #include <optional>
-#include <ostream>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -1507,79 +1504,6 @@ void ConstructBondList(CifFormatState& state) {
             std::to_string(state.data_block->GetBondObjectList().size() - bond_count_before) + " bonds (total " + std::to_string(state.data_block->GetBondObjectList().size()) + ").");
 }
 
-void WriteAtomSiteBlockEntry(
-    const AtomObject* atom,
-    const std::array<double, 3>& position,
-    const std::string& alt_id,
-    double occupancy,
-    double temperature,
-    int model_number,
-    std::ostream& stream) {
-    std::string group_pdb{atom->GetSpecialAtomFlag() ? "HETATM" : "ATOM"};
-    std::string type_symbol{ChemicalDataHelper::GetLabel(atom->GetElement())};
-    std::string label_atom_id{atom->GetAtomID()};
-    std::string label_alt_id{alt_id.empty() ? "." : alt_id};
-    std::string label_comp_id{atom->GetComponentID()};
-    std::string label_asym_id{atom->GetChainID()};
-    std::string label_seq_id{
-        (atom->GetSequenceID() == -1) ? "." : std::to_string(atom->GetSequenceID())};
-
-    stream << group_pdb << ' '
-           << atom->GetSerialID() << ' '
-           << type_symbol << ' '
-           << label_atom_id << ' '
-           << label_alt_id << ' '
-           << label_comp_id << ' '
-           << label_asym_id << ' '
-           << label_seq_id << ' '
-           << std::fixed << std::setprecision(3)
-           << position[0] << ' ' << position[1] << ' ' << position[2] << ' '
-           << occupancy << ' ' << temperature << ' '
-           << model_number << '\n';
-}
-
-void WriteAtomSiteBlock(
-    const ModelObject& model_object,
-    std::ostream& stream,
-    int model_par) {
-    stream << "loop_\n";
-    stream << "_atom_site.group_PDB\n";
-    stream << "_atom_site.id\n";
-    stream << "_atom_site.type_symbol\n";
-    stream << "_atom_site.label_atom_id\n";
-    stream << "_atom_site.label_alt_id\n";
-    stream << "_atom_site.label_comp_id\n";
-    stream << "_atom_site.label_asym_id\n";
-    stream << "_atom_site.label_seq_id\n";
-    stream << "_atom_site.Cartn_x\n";
-    stream << "_atom_site.Cartn_y\n";
-    stream << "_atom_site.Cartn_z\n";
-    stream << "_atom_site.occupancy\n";
-    stream << "_atom_site.B_iso_or_equiv\n";
-    stream << "_atom_site.pdbx_PDB_model_num\n";
-
-    const int model_number{1};
-    for (const auto& atom_ptr : model_object.GetAtomList()) {
-        const AtomObject* atom{atom_ptr.get()};
-        if (!AtomLocalPotentialView::For(*atom).IsAvailable() || !AtomLocalPotentialView::For(*atom).HasJointStageModel()) continue;
-        const auto model_entry{AtomLocalPotentialView::For(*atom)};
-        auto gaus_estimate{
-            model_entry.GetJointStageModel()
-                .GetDisplayParameter(model_par)
-        };
-        auto position{atom->GetPosition()};
-        WriteAtomSiteBlockEntry(
-            atom,
-            position,
-            atom->GetIndicator(),
-            atom->GetOccupancy(),
-            gaus_estimate,
-            model_number,
-            stream);
-    }
-    stream << "#\n";
-}
-
 } // namespace
 
 CifFormat::CifFormat() : m_read_state{std::make_unique<CifFormatState>()} {
@@ -1650,15 +1574,6 @@ std::unique_ptr<ModelObject> CifFormat::ReadGeometry(
         throw std::runtime_error("Ambiguous mmCIF alternate conformers. Run RHBM-GEM-geometry "
                                  "<model.cif> <manifest.json>, then pass -a <manifest.json>.");
     return std::make_unique<ModelObject>(std::move(models.at(number)));
-}
-
-void CifFormat::WriteModel(
-    const ModelObject& model_object,
-    std::ostream& stream,
-    int model_par) {
-    stream << "data_" << model_object.GetKeyTag() << '\n';
-    stream << "#\n";
-    WriteAtomSiteBlock(model_object, stream, model_par);
 }
 
 } // namespace rhbm_gem

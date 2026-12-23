@@ -97,23 +97,6 @@ void AtomObject::SetPosition(const std::array<double, 3> & value)
     }
 }
 
-std::string AtomObject::GetInfo() const
-{
-    return "[Serial ID] " + std::to_string(m_serial_id) + " " +
-           "[Residue ID] " + std::to_string(m_residue_id) + " " +
-           "[Atom ID] " + m_atom_id + " " +
-           "[Chain ID] " + m_chain_id + " " +
-           ChemicalDataHelper::GetLabel(m_residue) + " " +
-           ChemicalDataHelper::GetLabel(m_element) + " " +
-           "[Component Key] " + std::to_string(m_component_key) + " " +
-           "[Atom Key] " + std::to_string(m_atom_key) + " " +
-           m_indicator + " " +
-           "Position = (" +
-           std::to_string(m_position.at(0)) + ", " +
-           std::to_string(m_position.at(1)) + ", " +
-           std::to_string(m_position.at(2)) + ")";
-}
-
 void AtomObject::AddAlternatePosition(
     const std::string & indicator, const std::array<double, 3> & value)
 {
@@ -157,15 +140,6 @@ std::vector<AtomObject *> AtomObject::FindNeighborAtoms(double radius, bool incl
         throw std::runtime_error("AtomObject::FindNeighborAtoms requires an attached owner model.");
     }
     return m_owner_model->FindNeighborAtoms(*this, radius, include_self);
-}
-
-bool AtomObject::IsUnknownAtom() const
-{
-    if (m_element == Element::UNK || m_residue == Residue::UNK || m_spot == Spot::UNK)
-    {
-        return true;
-    }
-    return false;
 }
 
 bool AtomObject::IsMainChainAtom() const

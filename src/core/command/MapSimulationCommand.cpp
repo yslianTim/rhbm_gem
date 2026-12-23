@@ -66,7 +66,6 @@ bool ExecutePreparedRequest(const MapSimulationRequest & request)
     model_object->SelectAllAtoms();
     model_object->ApplyElementSelection(Element::HYDROGEN, request.exclude_hydrogen);
     model_object->ApplyBackboneSelection(request.only_backbone);
-    //model_object->ApplyComponentIDSelection("HOH", true);
     const auto atom_list{ simulation::PrepareSimulationAtomList(*model_object, request) };
     const simulation::SimulationSource source{ model_object->GetPdbID(), model_sha256 };
     Logger::Log(LogLevel::Info,

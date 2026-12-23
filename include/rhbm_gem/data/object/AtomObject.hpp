@@ -62,14 +62,12 @@ public:
     void AddAlternatePosition(const std::string & indicator, const std::array<double, 3> & value);
     void AddAlternateOccupancy(const std::string & indicator, double value);
     void AddAlternateTemperature(const std::string & indicator, double value);
-    std::string GetInfo() const;
     ComponentKey GetComponentKey() const { return m_component_key; }
     AtomKey GetAtomKey() const { return m_atom_key; }
     Element GetElement() const { return m_element; }
     Residue GetResidue() const { return m_residue; }
     Spot GetSpot() const { return m_spot; }
     Structure GetStructure() const { return m_structure; }
-    bool IsUnknownAtom() const;
     bool IsMainChainAtom() const;
     bool GetSpecialAtomFlag() const { return m_is_special_atom; }
     int GetSerialID() const { return m_serial_id; }

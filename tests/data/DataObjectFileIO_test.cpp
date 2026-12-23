@@ -274,47 +274,13 @@ TEST(DataObjectFileIOTest, UppercaseExtensionsDispatchCorrectly)
     EXPECT_EQ(loaded_map->GetGridSize(), map_object.GetGridSize());
 }
 
-TEST(DataObjectFileIOTest, PdbWriteRoundTripBasicFields)
-{
-    const command_test::ScopedTempDir temp_dir{ "data_runtime_pdb_roundtrip" };
-    const auto model_path{ command_test::TestDataPath("test_model.cif") };
-    const auto output_path{ temp_dir.path() / "roundtrip.pdb" };
-
-    auto source_model{ rg::ReadModel(model_path) };
-    ASSERT_NO_THROW(rg::WriteModel(output_path, *source_model));
-    auto roundtrip_model{ rg::ReadModel(output_path) };
-    ASSERT_GT(roundtrip_model->GetNumberOfAtom(), 0);
-    EXPECT_EQ(roundtrip_model->GetNumberOfAtom(), source_model->GetNumberOfAtom());
-    EXPECT_EQ(
-        roundtrip_model->GetAtomList().front()->GetSerialID(),
-        source_model->GetAtomList().front()->GetSerialID());
-    EXPECT_EQ(
-        roundtrip_model->GetAtomList().front()->GetChainID(),
-        source_model->GetAtomList().front()->GetChainID());
-}
-
-TEST(DataObjectFileIOTest, ModelWriteSupportMatrixAllowsPdbAndCifAndRejectsMmcif)
-{
-    const command_test::ScopedTempDir temp_dir{ "data_runtime_output_matrix" };
-    const auto model_path{ command_test::TestDataPath("test_model.cif") };
-    const auto pdb_output_path{ temp_dir.path() / "supported_output.pdb" };
-    const auto cif_output_path{ temp_dir.path() / "supported_output.cif" };
-    const auto unsupported_output_path{ temp_dir.path() / "unsupported_output.mmcif" };
-
-    auto model{ rg::ReadModel(model_path) };
-    EXPECT_NO_THROW(rg::WriteModel(pdb_output_path, *model));
-    EXPECT_NO_THROW(rg::WriteModel(cif_output_path, *model));
-    EXPECT_THROW(rg::WriteModel(unsupported_output_path, *model), std::runtime_error);
-}
-
 TEST(DataObjectFileIOTest, ReadAndWriteFailuresSurfaceAsTypedRuntimeErrors)
 {
     const command_test::ScopedTempDir temp_dir{ "data_runtime_file_io_failure" };
     const auto malformed_model_path{ temp_dir.path() / "bad_model.cif" };
     const auto missing_model_path{ temp_dir.path() / "missing_model.cif" };
     const auto malformed_map_path{ temp_dir.path() / "bad_map.map" };
-    const auto model_path{ command_test::TestDataPath("test_model.cif") };
-    const auto bad_output_path{ temp_dir.path() / "missing_dir" / "output.cif" };
+    const auto bad_output_path{ temp_dir.path() / "missing_dir" / "output.map" };
 
     {
         std::ofstream output{ malformed_model_path };
@@ -325,13 +291,12 @@ TEST(DataObjectFileIOTest, ReadAndWriteFailuresSurfaceAsTypedRuntimeErrors)
         output << "bad";
     }
 
-    auto model{ rg::ReadModel(model_path) };
     const std::vector<FileIoFailureCase> cases{
         { "MalformedModel", [&]() { (void)rg::ReadModel(malformed_model_path); } },
         { "MissingModel", [&]() { (void)rg::ReadModel(missing_model_path); } },
         { "MalformedMap", [&]() { (void)rg::ReadMap(malformed_map_path); } },
         { "UnsupportedMapExtension", [&]() { (void)rg::ReadMap(temp_dir.path() / "map.unknown"); } },
-        { "UnopenableWriteTarget", [&]() { rg::WriteModel(bad_output_path, *model); } },
+        { "UnopenableWriteTarget", [&]() { rg::WriteMap(bad_output_path, data_test::MakeMapObject()); } },
     };
 
     for (const auto & case_data : cases)

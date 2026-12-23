@@ -15,14 +15,12 @@ AtomKeySystem::AtomKeySystem() :
     {
         auto atom_key{ static_cast<AtomKey>(spot) };
         m_id_to_key_map.emplace(atom_id, atom_key);
-        m_key_to_id_map.emplace(atom_key, std::string{atom_id});
     }
 }
 
 AtomKeySystem::AtomKeySystem(const AtomKeySystem & other) :
     m_next_dynamic_key{ other.m_next_dynamic_key },
-    m_id_to_key_map{ other.m_id_to_key_map },
-    m_key_to_id_map{ other.m_key_to_id_map }
+    m_id_to_key_map{ other.m_id_to_key_map }
 {
 }
 
@@ -44,7 +42,6 @@ void AtomKeySystem::RegisterAtom(const std::string & atom_id)
     }
     AtomKey new_atom_key{ m_next_dynamic_key++ };
     m_id_to_key_map[atom_id] = new_atom_key;
-    m_key_to_id_map[new_atom_key] = atom_id;
 }
 
 void AtomKeySystem::RegisterAtom(const std::string & atom_id, AtomKey atom_key)
@@ -52,7 +49,6 @@ void AtomKeySystem::RegisterAtom(const std::string & atom_id, AtomKey atom_key)
     std::lock_guard<std::mutex> lock(m_mutex);
     if (m_id_to_key_map.find(atom_id) != m_id_to_key_map.end()) return;
     m_id_to_key_map[atom_id] = atom_key;
-    m_key_to_id_map[atom_key] = atom_id;
 }
 
 AtomKey AtomKeySystem::GetAtomKey(const std::string & atom_id)
@@ -65,16 +61,4 @@ AtomKey AtomKeySystem::GetAtomKey(const std::string & atom_id)
         return static_cast<AtomKey>(0);
     }
     return m_id_to_key_map.at(atom_id);
-}
-
-std::string AtomKeySystem::GetAtomId(AtomKey atom_key)
-{
-    std::lock_guard<std::mutex> lock(m_mutex);
-    if (m_key_to_id_map.find(atom_key) == m_key_to_id_map.end())
-    {
-        Logger::Log(LogLevel::Warning, 
-            "AtomKeySystem::GetAtomId() - Unknown atom key: "+ std::to_string(atom_key));
-        return "UNK";
-    }
-    return m_key_to_id_map.at(atom_key);
 }

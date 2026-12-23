@@ -175,8 +175,6 @@ std::unique_ptr<ModelObject> ModelImportState::TakeModelObject(int preferred_mod
     parts.bond_list = std::move(filtered_bond_list);
     parts.chain_id_list_map = std::move(m_chain_id_list_map);
     parts.chemical_component_entry_map = std::move(m_chemical_component_entry_map);
-    parts.component_key_system = std::move(m_component_key_system);
-    parts.atom_key_system = std::move(m_atom_key_system);
     parts.bond_key_system = std::move(m_bond_key_system);
     auto model_object{ std::make_unique<ModelObject>(AssembleModelObject(std::move(parts))) };
     model_object->SetPdbID(GetPdbID());

@@ -4,7 +4,6 @@
 #include <cstddef>
 #include <memory>
 #include <optional>
-#include <string>
 
 namespace rhbm_gem {
 
@@ -13,7 +12,6 @@ class MapObject
     friend class ModelAnalysisData;
     // Shared only with analyses of this map; map copies get independent revisions.
     std::shared_ptr<std::size_t> m_observation_revision{std::make_shared<std::size_t>(0)};
-    std::string m_key_tag;
     size_t m_voxel_size;
     double m_map_value_mean, m_map_value_min, m_map_value_max, m_map_value_sd;
     std::array<int, 3> m_grid_size;
@@ -33,8 +31,6 @@ public:
               std::unique_ptr<double[]> map_value_array);
     ~MapObject();
     MapObject(const MapObject & other);
-    void SetKeyTag(const std::string & label) { m_key_tag = label; }
-    std::string GetKeyTag() const { return m_key_tag; }
 
     std::array<int, 3> GetGridSize() const { return m_grid_size; }
     std::array<double, 3> GetGridSpacing() const { return m_grid_spacing; }

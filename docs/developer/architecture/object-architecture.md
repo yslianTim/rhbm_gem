@@ -8,14 +8,14 @@ This document describes the current object boundaries after the analysis and per
 
 - atoms and bonds;
 - chemical-component definitions and chain metadata;
-- atom, bond, and component key registries;
+- the bond key registry;
 - atom and bond selection;
 - derived indexes and spatial-query state;
 - atom-local and atom-group analysis data.
 
 `MapObject` owns a dense double-precision voxel array plus grid dimensions, spacing, and origin. It is independent from `ModelObject`; commands coordinate the two roots when an operation needs both.
 
-Runtime domain scalars use `double` consistently. This includes atom and bond positions, alternate coordinates, occupancy, temperature, chemical-component molecular weight, model-derived spatial state, map geometry and statistics, and sampling distance/position/response. Input codecs widen external values at their boundary before constructing or mutating runtime objects.
+Runtime domain scalars use `double` consistently. This includes atom positions, alternate coordinates, occupancy, temperature, chemical-component molecular weight, model-derived spatial state, map geometry and statistics, and sampling distance/position/response. Input codecs widen external values at their boundary before constructing or mutating runtime objects.
 
 Neither individual atoms, bonds, analysis entries, nor analysis facades are independent persistence roots.
 
@@ -24,7 +24,7 @@ Neither individual atoms, bonds, analysis entries, nor analysis facades are inde
 Model construction intentionally retains two internal types:
 
 - `ModelObjectParts` holds imported ownership before a valid model exists.
-- `AssembleModelObject(...)` consumes those parts, attaches owners, rebuilds key registries and serial indexes, initializes selection, and establishes derived-state invariants.
+- `AssembleModelObject(...)` consumes those parts, attaches atom owners, rebuilds serial indexes, initializes selection, and establishes derived-state invariants.
 
 File parsers populate `ModelImportState`. `TakeModelObject()` moves its owned parts directly into `ModelObjectParts` and assembles the result. The import state does not retain parser-only values that the runtime never reads, such as molecule counts, entity-ID lists, or sheet-strand counts.
 

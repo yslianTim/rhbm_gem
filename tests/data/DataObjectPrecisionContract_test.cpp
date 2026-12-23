@@ -7,7 +7,6 @@
 #include <vector>
 
 #include <rhbm_gem/data/object/AtomObject.hpp>
-#include <rhbm_gem/data/object/BondObject.hpp>
 #include <rhbm_gem/data/object/ChemicalComponentEntry.hpp>
 #include <rhbm_gem/data/object/MapObject.hpp>
 #include <rhbm_gem/data/object/ModelObject.hpp>
@@ -41,12 +40,6 @@ static_assert(std::is_same_v<
     decltype(static_cast<void (rg::AtomObject::*)(
         const std::array<double, 3> &)>(&rg::AtomObject::SetPosition)),
     void (rg::AtomObject::*)(const std::array<double, 3> &)>);
-static_assert(std::is_same_v<
-    decltype(std::declval<const rg::BondObject &>().GetPosition()),
-    std::array<double, 3>>);
-static_assert(std::is_same_v<
-    decltype(std::declval<const rg::BondObject &>().GetBondVector()),
-    std::array<double, 3>>);
 static_assert(std::is_same_v<
     decltype(std::declval<const rg::ChemicalComponentEntry &>()
         .GetComponentMolecularWeight()),

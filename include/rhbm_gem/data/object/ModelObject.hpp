@@ -10,7 +10,6 @@
 #include <unordered_map>
 #include <vector>
 
-#include <rhbm_gem/utils/domain/AtomKeySystem.hpp>
 #include <rhbm_gem/utils/domain/BondKeySystem.hpp>
 #include <rhbm_gem/utils/domain/ComponentKeySystem.hpp>
 #include <rhbm_gem/utils/domain/GlobalEnumClass.hpp>
@@ -34,16 +33,10 @@ class ModelObject
     std::unordered_map<std::string, std::vector<std::string>> m_chain_id_list_map;
     std::unordered_map<ComponentKey, std::unique_ptr<ChemicalComponentEntry>>
         m_chemical_component_entry_map;
-    std::unique_ptr<ComponentKeySystem> m_component_key_system{
-        std::make_unique<ComponentKeySystem>() };
-    std::unique_ptr<AtomKeySystem> m_atom_key_system{
-        std::make_unique<AtomKeySystem>() };
     std::unique_ptr<BondKeySystem> m_bond_key_system{
         std::make_unique<BondKeySystem>() };
     std::vector<AtomObject *> m_selected_atom_list;
-    std::unordered_map<int, std::vector<AtomObject *>> m_selected_residue_id_atom_list_map;
     std::vector<BondObject *> m_selected_bond_list;
-    mutable std::vector<int> m_sequence_id_list;
     std::string m_key_tag, m_pdb_id, m_emd_id;
     std::string m_resolution_method;
     double m_resolution;
@@ -71,15 +64,11 @@ public:
     void SetReferenceHeight(double value);
     void SetReferenceOffset(double value);
 
-    bool HasStandardRNAComponent() const;
-    bool HasStandardDNAComponent() const;
     size_t GetNumberOfAtom() const;
     size_t GetNumberOfBond() const;
     const std::vector<std::unique_ptr<AtomObject>> & GetAtomList() const;
     const std::vector<std::unique_ptr<BondObject>> & GetBondList() const;
-    const std::vector<int> & GetSequenceIDList() const;
     const std::vector<AtomObject *> & GetSelectedAtoms() const { return m_selected_atom_list; }
-    const std::vector<AtomObject *> & GetSelectedAtomList(int residue_id) const;
     const std::vector<BondObject *> & GetSelectedBonds() const { return m_selected_bond_list; }
     size_t GetSelectedAtomCount() const { return m_selected_atom_list.size(); }
     size_t GetSelectedBondCount() const { return m_selected_bond_list.size(); }
@@ -100,10 +89,7 @@ public:
         double radius,
         bool include_center = false) const;
     AtomObject * FindAtomPtr(int serial_id) const;
-    std::string FindComponentID(ComponentKey component_key) const;
-    std::string FindAtomID(AtomKey atom_key) const;
     std::string FindBondID(BondKey bond_key) const;
-    bool HasChemicalComponentEntry(ComponentKey component_key) const;
     const ChemicalComponentEntry * FindChemicalComponentEntry(ComponentKey component_key) const;
     std::vector<ComponentKey> GetComponentKeyList() const;
     void SelectAllAtoms(bool selected = true);
@@ -113,11 +99,8 @@ public:
     void SetAtomSelected(int serial_id, bool selected);
     void SetBondSelected(int atom_serial_id_1, int atom_serial_id_2, bool selected);
     void RebuildSelection();
-    void ApplySymmetrySelection(bool is_asymmetry);
     void ApplyElementSelection(Element element, bool is_exclusion);
-    void ApplySpotSelection(Spot spot, bool is_exclusion);
     void ApplyBackboneSelection(bool is_exclusion);
-    void ApplyComponentIDSelection(std::string component_id, bool is_exclusion);
     void ApplySimulationMetadata(double simulated_map_resolution);
     ModelAnalysisEditor EditAnalysis();
     ModelAnalysisView GetAnalysisView() const;
@@ -136,7 +119,6 @@ private:
     // Selection maintenance.
     void BuildSelectedAtomList();
     void BuildSelectedBondList();
-    void FilterSelectionFromSymmetry(bool is_asymmetry);
 
 };
 

@@ -4,7 +4,6 @@
 #include <rhbm_gem/data/object/AtomObject.hpp>
 #include <rhbm_gem/data/object/BondObject.hpp>
 #include <rhbm_gem/data/object/ChemicalComponentEntry.hpp>
-#include <rhbm_gem/utils/domain/Logger.hpp>
 #include <rhbm_gem/utils/math/NumericValidation.hpp>
 
 #include "data/detail/ModelDerivedState.hpp"
@@ -99,38 +98,11 @@ const std::vector<std::unique_ptr<BondObject>> & ModelObject::GetBondList() cons
     return m_bond_list;
 }
 
-const std::vector<int> & ModelObject::GetSequenceIDList() const
-{
-    m_sequence_id_list.clear();
-    m_sequence_id_list.reserve(m_atom_list.size());
-    for (const auto & atom : m_atom_list)
-    {
-        m_sequence_id_list.emplace_back(atom->GetSequenceID());
-    }
-
-    std::sort(m_sequence_id_list.begin(), m_sequence_id_list.end());
-    const auto unique_end{ std::unique(m_sequence_id_list.begin(), m_sequence_id_list.end()) };
-    m_sequence_id_list.erase(unique_end, m_sequence_id_list.end());
-    return m_sequence_id_list;
-}
-
-const std::vector<AtomObject *> & ModelObject::GetSelectedAtomList(int residue_id) const
-{
-    static const std::vector<AtomObject *> empty_atom_list{};
-
-    const auto iter{ m_selected_residue_id_atom_list_map.find(residue_id) };
-    return iter == m_selected_residue_id_atom_list_map.end() ?
-        empty_atom_list :
-        iter->second;
-}
-
 ModelObject::ModelObject(ModelObject && other) noexcept :
     m_atom_list{ std::move(other.m_atom_list) },
     m_bond_list{ std::move(other.m_bond_list) },
     m_chain_id_list_map{ std::move(other.m_chain_id_list_map) },
     m_chemical_component_entry_map{ std::move(other.m_chemical_component_entry_map) },
-    m_component_key_system{ std::move(other.m_component_key_system) },
-    m_atom_key_system{ std::move(other.m_atom_key_system) },
     m_bond_key_system{ std::move(other.m_bond_key_system) },
     m_selected_atom_list{ std::move(other.m_selected_atom_list) },
     m_selected_bond_list{ std::move(other.m_selected_bond_list) },
@@ -146,14 +118,6 @@ ModelObject::ModelObject(ModelObject && other) noexcept :
     m_derived_state{ std::move(other.m_derived_state) },
     m_analysis_data{ std::move(other.m_analysis_data) }
 {
-    if (m_component_key_system == nullptr)
-    {
-        m_component_key_system = std::make_unique<ComponentKeySystem>();
-    }
-    if (m_atom_key_system == nullptr)
-    {
-        m_atom_key_system = std::make_unique<AtomKeySystem>();
-    }
     if (m_bond_key_system == nullptr)
     {
         m_bond_key_system = std::make_unique<BondKeySystem>();
@@ -179,8 +143,6 @@ ModelObject & ModelObject::operator=(ModelObject && other) noexcept
     m_bond_list = std::move(other.m_bond_list);
     m_chain_id_list_map = std::move(other.m_chain_id_list_map);
     m_chemical_component_entry_map = std::move(other.m_chemical_component_entry_map);
-    m_component_key_system = std::move(other.m_component_key_system);
-    m_atom_key_system = std::move(other.m_atom_key_system);
     m_bond_key_system = std::move(other.m_bond_key_system);
     m_selected_atom_list = std::move(other.m_selected_atom_list);
     m_selected_bond_list = std::move(other.m_selected_bond_list);
@@ -196,14 +158,6 @@ ModelObject & ModelObject::operator=(ModelObject && other) noexcept
     m_derived_state = std::move(other.m_derived_state);
     m_analysis_data = std::move(other.m_analysis_data);
 
-    if (m_component_key_system == nullptr)
-    {
-        m_component_key_system = std::make_unique<ComponentKeySystem>();
-    }
-    if (m_atom_key_system == nullptr)
-    {
-        m_atom_key_system = std::make_unique<AtomKeySystem>();
-    }
     if (m_bond_key_system == nullptr)
     {
         m_bond_key_system = std::make_unique<BondKeySystem>();
@@ -230,14 +184,6 @@ ModelObject::ModelObject(const ModelObject & other) :
 {
     std::unordered_map<const AtomObject *, AtomObject *> atom_ptr_map;
     m_chain_id_list_map = other.m_chain_id_list_map;
-    m_component_key_system =
-        other.m_component_key_system != nullptr ?
-            std::make_unique<ComponentKeySystem>(*other.m_component_key_system) :
-            std::make_unique<ComponentKeySystem>();
-    m_atom_key_system =
-        other.m_atom_key_system != nullptr ?
-            std::make_unique<AtomKeySystem>(*other.m_atom_key_system) :
-            std::make_unique<AtomKeySystem>();
     m_bond_key_system =
         other.m_bond_key_system != nullptr ?
             std::make_unique<BondKeySystem>(*other.m_bond_key_system) :
@@ -339,16 +285,6 @@ void ModelObject::AttachOwnedObjects()
     {
         atom->SetOwnerModel(this);
     }
-    for (auto & bond : m_bond_list)
-    {
-        bond->SetOwnerModel(this);
-    }
-}
-
-void ModelObject::ApplySymmetrySelection(bool is_asymmetry)
-{
-    FilterSelectionFromSymmetry(is_asymmetry);
-    RebuildSelection();
 }
 
 ModelAnalysisEditor ModelObject::EditAnalysis()
@@ -388,16 +324,6 @@ void ModelObject::InvalidateDerivedState()
 AtomObject * ModelObject::FindAtomPtr(int serial_id) const
 {
     return m_serial_id_atom_map.at(serial_id);
-}
-
-std::string ModelObject::FindComponentID(ComponentKey component_key) const
-{
-    return m_component_key_system->GetComponentId(component_key);
-}
-
-std::string ModelObject::FindAtomID(AtomKey atom_key) const
-{
-    return m_atom_key_system->GetAtomId(atom_key);
 }
 
 std::string ModelObject::FindBondID(BondKey bond_key) const
@@ -469,12 +395,6 @@ std::vector<AtomObject *> ModelObject::FindNeighborAtoms(
     return results;
 }
 
-bool ModelObject::HasChemicalComponentEntry(ComponentKey component_key) const
-{
-    return m_chemical_component_entry_map.find(component_key) !=
-           m_chemical_component_entry_map.end();
-}
-
 const ChemicalComponentEntry * ModelObject::FindChemicalComponentEntry(ComponentKey component_key) const
 {
     const auto iter{ m_chemical_component_entry_map.find(component_key) };
@@ -534,23 +454,6 @@ void ModelObject::ApplyElementSelection(Element element, bool is_exclusion)
     RebuildSelection();
 }
 
-void ModelObject::ApplySpotSelection(Spot spot, bool is_exclusion)
-{
-    if (!is_exclusion)
-    {
-        return;
-    }
-
-    for (auto & atom : m_atom_list)
-    {
-        if (atom->GetSpot() == spot)
-        {
-            atom->SetSelectedFlag(false);
-        }
-    }
-    RebuildSelection();
-}
-
 void ModelObject::ApplyBackboneSelection(bool is_exclusion)
 {
     if (!is_exclusion)
@@ -561,23 +464,6 @@ void ModelObject::ApplyBackboneSelection(bool is_exclusion)
     for (auto * atom : m_selected_atom_list)
     {
         if (!IsBackboneSelectionSpot(atom->GetSpot()))
-        {
-            atom->SetSelectedFlag(false);
-        }
-    }
-    RebuildSelection();
-}
-
-void ModelObject::ApplyComponentIDSelection(std::string component_id, bool is_exclusion)
-{
-    if (!is_exclusion)
-    {
-        return;
-    }
-
-    for (auto & atom : m_atom_list)
-    {
-        if (atom->GetComponentID() == component_id)
         {
             atom->SetSelectedFlag(false);
         }
@@ -616,14 +502,11 @@ void ModelObject::SetBondSelected(int atom_serial_id_1, int atom_serial_id_2, bo
 void ModelObject::BuildSelectedAtomList()
 {
     m_selected_atom_list.clear();
-    m_selected_residue_id_atom_list_map.clear();
     m_selected_atom_list.reserve(m_atom_list.size());
-    m_selected_residue_id_atom_list_map.reserve(m_atom_list.size());
     for (auto & atom : m_atom_list)
     {
         if (atom->m_is_selected == false) continue;
         m_selected_atom_list.emplace_back(atom.get());
-        m_selected_residue_id_atom_list_map[atom->GetSequenceID()].emplace_back(atom.get());
     }
 }
 
@@ -638,59 +521,6 @@ void ModelObject::BuildSelectedBondList()
     }
 }
 
-void ModelObject::FilterSelectionFromSymmetry(bool is_asymmetry)
-{
-    if (is_asymmetry == true)
-    {
-        return;
-    }
-    if (m_chain_id_list_map.empty())
-    {
-        Logger::Log(LogLevel::Warning,
-            "ApplySymmetrySelection(): chain metadata is empty. "
-            "Skip symmetry filtering and keep current atom selection.");
-        return;
-    }
-
-    for (auto & atom : m_atom_list)
-    {
-        auto original_selection_flag{ atom->m_is_selected };
-        auto chain_id{ atom->GetChainID() };
-        bool in_candidate_chain{ false };
-        for (auto & [entity_id, chain_id_list] : m_chain_id_list_map)
-        {
-            (void)entity_id;
-            if (chain_id_list.empty()) continue;
-            if (chain_id == chain_id_list.front())
-            {
-                atom->SetSelectedFlag(original_selection_flag);
-                in_candidate_chain = true;
-                break;
-            }
-        }
-        if (in_candidate_chain == false) atom->SetSelectedFlag(false);
-    }
-
-    for (auto & bond : m_bond_list)
-    {
-        auto original_selection_flag{ bond->m_is_selected };
-        auto chain_id{ bond->GetAtomObject1()->GetChainID() };
-        bool in_candidate_chain{ false };
-        for (auto & [entity_id, chain_id_list] : m_chain_id_list_map)
-        {
-            (void)entity_id;
-            if (chain_id_list.empty()) continue;
-            if (chain_id == chain_id_list.front())
-            {
-                bond->SetSelectedFlag(original_selection_flag);
-                in_candidate_chain = true;
-                break;
-            }
-        }
-        if (in_candidate_chain == false) bond->SetSelectedFlag(false);
-    }
-}
-
 std::vector<ComponentKey> ModelObject::GetComponentKeyList() const
 {
     std::vector<ComponentKey> component_key_list;
@@ -700,40 +530,6 @@ std::vector<ComponentKey> ModelObject::GetComponentKeyList() const
         component_key_list.emplace_back(component_key);
     }
     return component_key_list;
-}
-
-bool ModelObject::HasStandardRNAComponent() const
-{
-    for (const auto & [component_key, entry] : m_chemical_component_entry_map)
-    {
-        (void)component_key;
-        const auto component_id{ entry->GetComponentId() };
-        if (component_id == "A" ||
-            component_id == "C" ||
-            component_id == "G" ||
-            component_id == "U")
-        {
-            return true;
-        }
-    }
-    return false;
-}
-
-bool ModelObject::HasStandardDNAComponent() const
-{
-    for (const auto & [component_key, entry] : m_chemical_component_entry_map)
-    {
-        (void)component_key;
-        const auto component_id{ entry->GetComponentId() };
-        if (component_id == "DA" ||
-            component_id == "DC" ||
-            component_id == "DG" ||
-            component_id == "DT")
-        {
-            return true;
-        }
-    }
-    return false;
 }
 
 } // namespace rhbm_gem

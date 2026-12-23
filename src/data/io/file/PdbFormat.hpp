@@ -119,7 +119,6 @@ class PdbFormat {
     ~PdbFormat();
     std::unique_ptr<ModelObject> ReadModel(std::istream& stream, const std::string& source_name);
     static std::unique_ptr<ModelObject> ReadGeometry(std::istream& stream);
-    void WriteModel(const ModelObject& model_object, std::ostream& stream, int par);
 
   private:
     std::istream * m_displacements;

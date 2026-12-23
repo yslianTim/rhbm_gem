@@ -16,14 +16,12 @@ ComponentKeySystem::ComponentKeySystem() :
     {
         auto component_key{ static_cast<ComponentKey>(residue) };
         m_id_to_key_map.emplace(component_id, component_key);
-        m_key_to_id_map.emplace(component_key, std::string{component_id});
     };
 }
 
 ComponentKeySystem::ComponentKeySystem(const ComponentKeySystem & other) :
     m_next_dynamic_key{ other.m_next_dynamic_key },
-    m_id_to_key_map{ other.m_id_to_key_map },
-    m_key_to_id_map{ other.m_key_to_id_map }
+    m_id_to_key_map{ other.m_id_to_key_map }
 {
 }
 
@@ -45,7 +43,6 @@ void ComponentKeySystem::RegisterComponent(const std::string & component_id)
     }
     ComponentKey new_component_key{ m_next_dynamic_key++ };
     m_id_to_key_map[component_id] = new_component_key;
-    m_key_to_id_map[new_component_key] = component_id;
 }
 
 void ComponentKeySystem::RegisterComponent(
@@ -54,7 +51,6 @@ void ComponentKeySystem::RegisterComponent(
     std::lock_guard<std::mutex> lock(m_mutex);
     if (m_id_to_key_map.find(component_id) != m_id_to_key_map.end()) return;
     m_id_to_key_map[component_id] = component_key;
-    m_key_to_id_map[component_key] = component_id;
 }
 
 ComponentKey ComponentKeySystem::GetComponentKey(const std::string & component_id)
@@ -67,17 +63,4 @@ ComponentKey ComponentKeySystem::GetComponentKey(const std::string & component_i
         return static_cast<ComponentKey>(Residue::UNK);
     }
     return m_id_to_key_map.at(component_id);
-}
-
-std::string ComponentKeySystem::GetComponentId(ComponentKey component_key)
-{
-    std::lock_guard<std::mutex> lock(m_mutex);
-    if (m_key_to_id_map.find(component_key) == m_key_to_id_map.end())
-    {
-        Logger::Log(LogLevel::Warning, 
-            "ComponentKeySystem::GetComponentId() - Unknown component key: "
-            + std::to_string(component_key));
-        return "UNK";
-    }
-    return m_key_to_id_map.at(component_key);
 }

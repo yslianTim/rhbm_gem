@@ -8,14 +8,14 @@ values needed to read the Original grid without the map.
 
 | Object | Read | Write |
 | --- | --- | --- |
-| `ModelObject` | `.pdb`, `.cif`, `.mmcif`, `.mcif` | `.pdb`, `.cif` |
+| `ModelObject` | `.pdb`, `.cif`, `.mmcif`, `.mcif` | — |
 | `MapObject` | `.mrc`, `.map`, `.ccp4` | `.mrc`, `.map`, `.ccp4` |
 
 Extension dispatch is case-insensitive. MRC uses its stored floating-point
 origin. CCP4 derives origin from integer start indices and grid spacing. Both
 codecs decode float32 mode-2 voxels into the runtime's contiguous double map.
 
-Use `ReadModel` and `WriteModel` for annotated structures, and `ReadMap` and
+Use `ReadModel` for annotated structures and `ReadMap` and
 `WriteMap` for maps. The Joint command uses `ReadJointGeometry`. For ambiguous
 mmCIF conformers, use `WriteJointGeometryManifest` on the annotated source
 first. The manifest retains the original model path, fingerprint and row

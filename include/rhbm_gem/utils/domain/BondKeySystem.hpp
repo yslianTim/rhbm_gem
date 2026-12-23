@@ -26,7 +26,6 @@ public:
     void RegisterBond(const std::string & bond_id);
     void RegisterBond(const std::string & atom_id_1, const std::string & atom_id_2);
     void RegisterBond(const std::string & bond_id, BondKey bond_key);
-    void RegisterBond(const std::string & atom_id_1, const std::string & atom_id_2, BondKey bond_key);
     BondKey GetBondKey(const std::string & bond_id);
     BondKey GetBondKey(const std::string & atom_id_1, const std::string & atom_id_2);
     std::string GetBondId(BondKey bond_key);

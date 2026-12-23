@@ -151,7 +151,6 @@ TEST(DataObjectPersistenceTest, DoublePrecisionDomainValuesRoundTripWithoutNarro
     constexpr ComponentKey component_key{ 30 };
 
     rg::ModelObjectParts parts;
-    parts.component_key_system->RegisterComponent("DBL", component_key);
     auto component{ std::make_unique<rg::ChemicalComponentEntry>() };
     component->SetComponentId("DBL");
     component->SetComponentName("DOUBLE PRECISION COMPONENT");
@@ -315,7 +314,7 @@ TEST(DataObjectPersistenceTest, GaussianOffsetRoundTripPreservesAnalysisResults)
         .GetGroupMemberResult().has_value());
 }
 
-TEST(DataObjectPersistenceTest, DatabaseRoundTripPreservesChainMetadataAndSymmetryFiltering)
+TEST(DataObjectPersistenceTest, DatabaseRoundTripPreservesChainMetadataAndSelection)
 {
     const command_test::ScopedTempDir temp_dir{ "data_schema_chain_roundtrip" };
     const auto database_path{ temp_dir.path() / "roundtrip.sqlite" };
@@ -324,7 +323,6 @@ TEST(DataObjectPersistenceTest, DatabaseRoundTripPreservesChainMetadataAndSymmet
     auto original_model{ data_test::LoadFixtureModel(model_path) };
     const auto original_chain_map{ original_model->GetChainIDListMap() };
     original_model->SelectAllAtoms();
-    original_model->ApplySymmetrySelection(false);
     const auto original_selected_count{ original_model->GetSelectedAtomCount() };
 
     rg::DataRepository repository{ database_path };
@@ -333,8 +331,6 @@ TEST(DataObjectPersistenceTest, DatabaseRoundTripPreservesChainMetadataAndSymmet
 
     EXPECT_EQ(loaded_model->GetChainIDListMap(), original_chain_map);
     EXPECT_GT(data_test::CountRows(database_path, "model_chain_map", "model"), 0);
-    loaded_model->SelectAllAtoms();
-    loaded_model->ApplySymmetrySelection(false);
     EXPECT_EQ(loaded_model->GetSelectedAtomCount(), original_selected_count);
 }
 

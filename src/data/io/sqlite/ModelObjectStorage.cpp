@@ -624,7 +624,6 @@ void LoadChemicalComponentEntryList(
         component_entry->SetComponentMolecularWeight(database.GetColumn<double>(5));
         component_entry->SetStandardMonomerFlag(static_cast<bool>(database.GetColumn<int>(6)));
         parts.chemical_component_entry_map[component_key] = std::move(component_entry);
-        parts.component_key_system->RegisterComponent(component_id, component_key);
     }
 }
 
@@ -665,7 +664,6 @@ void LoadComponentAtomEntryList(
         };
         const auto atom_key{ database.GetColumn<AtomKey>(1) };
         component_entry->AddComponentAtomEntry(atom_key, atom_entry);
-        parts.atom_key_system->RegisterAtom(atom_entry.atom_id, atom_key);
     }
 }
 

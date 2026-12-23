@@ -12,7 +12,6 @@
 namespace rhbm_gem {
 
 MapObject::MapObject() :
-    m_key_tag{ "" },
     m_voxel_size{ 1 },
     m_map_value_mean{ 0.0 }, m_map_value_min{ 0.0 },
     m_map_value_max{ 0.0 }, m_map_value_sd{ 0.0 },
@@ -26,7 +25,6 @@ MapObject::MapObject(
     const std::array<int, 3> & grid_size,
     const std::array<double, 3> & grid_spacing,
     const std::array<double, 3> & origin) :
-    m_key_tag{ "" },
     m_voxel_size{ static_cast<size_t>(grid_size.at(0) * grid_size.at(1) * grid_size.at(2)) },
     m_map_value_mean{ 0.0 }, m_map_value_min{ 0.0 },
     m_map_value_max{ 0.0 }, m_map_value_sd{ 0.0 },
@@ -48,7 +46,6 @@ MapObject::MapObject(
     const std::array<double, 3> & grid_spacing,
     const std::array<double, 3> & origin,
     std::unique_ptr<double[]> map_value_array) :
-    m_key_tag{ "" },
     m_voxel_size{ static_cast<size_t>(grid_size.at(0) * grid_size.at(1) * grid_size.at(2)) },
     m_map_value_mean{ 0.0 }, m_map_value_min{ 0.0 },
     m_map_value_max{ 0.0 }, m_map_value_sd{ 0.0 },
@@ -72,7 +69,6 @@ MapObject::~MapObject()
 }
 
 MapObject::MapObject(const MapObject & other) :
-    m_key_tag{ other.m_key_tag },
     m_voxel_size{ other.m_voxel_size },
     m_map_value_mean{ other.m_map_value_mean }, m_map_value_min{ other.m_map_value_min },
     m_map_value_max{ other.m_map_value_max }, m_map_value_sd{ other.m_map_value_sd },
