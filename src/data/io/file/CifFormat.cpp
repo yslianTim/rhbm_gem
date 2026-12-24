@@ -450,13 +450,16 @@ void ParseMmCifDocument(std::istream& stream, const std::string& source_name, Ci
                 }
             }
 
-            if (!row_token_list.empty()) {
+            auto category_prefix{BuildLoopCategoryPrefix(loop_category.column_name_list.front())};
+            if (!row_token_list.empty() && category_prefix == "_atom_site.") {
+                // Let ParseLoopBlock apply the caller's strictness to a partial final site too.
+                loop_category.row_list.push_back({std::move(row_token_list), row_start_line_number});
+            } else if (!row_token_list.empty()) {
                 Logger::Log(
                     LogLevel::Warning,
-                    "ParseMmCifDocument() loop category " + BuildLoopCategoryPrefix(loop_category.column_name_list.front()) + " ends with incomplete row (token count = " + std::to_string(row_token_list.size()) + ", expected = " + std::to_string(expected_column_size) + ").");
+                    "ParseMmCifDocument() loop category " + category_prefix + " ends with incomplete row (token count = " + std::to_string(row_token_list.size()) + ", expected = " + std::to_string(expected_column_size) + ").");
             }
 
-            auto category_prefix{BuildLoopCategoryPrefix(loop_category.column_name_list.front())};
             state.loop_category_map[category_prefix].emplace_back(std::move(loop_category));
             continue;
         }
@@ -534,7 +537,8 @@ void ParseLoopBlock(
         size_t loop_row_number{0};
         for (const auto& row : category.row_list) {
             ++loop_row_number;
-            if (row.token_list.size() != column_index_map.size()) {
+            if (row.token_list.size() != category.column_name_list.size() ||
+                row.token_list.size() != column_index_map.size()) {
                 if (strict) throw std::runtime_error("Malformed mmCIF atom site row at file line " + std::to_string(row.line_number));
                 Logger::Log(
                     LogLevel::Warning,
@@ -1172,17 +1176,74 @@ struct AtomAltLocKey {
     auto operator<=>(const AtomAltLocKey&) const = default;
 };
 
+struct AtomSiteNames {
+    std::string comp_id;
+    std::string atom_id;
+    std::string indicator;
+};
+
+AtomSiteNames ReadAtomSiteNames(const CifColumnIndexMap& columns, const std::vector<std::string>& tokens) {
+    auto atom_id{GetTokenOptional(columns, tokens, {"label_atom_id", "auth_atom_id"}).value()};
+    string_helper::EraseCharFromString(atom_id, '\"');
+    auto indicator{GetTokenOptional(columns, tokens, {"label_alt_id"}).value_or(".")};
+    if (IsMmCifMissingValue(indicator)) indicator = ".";
+    return {GetTokenOptional(columns, tokens, {"label_comp_id", "auth_comp_id"}).value_or("UNK"),
+            std::move(atom_id), std::move(indicator)};
+}
+
+class AtomSiteConformers {
+    struct Primary {
+        size_t row;
+        bool is_a;
+    };
+    // Stable map entries let an A appearing later supersede a provisional primary.
+    std::map<AtomAltLocKey, Primary> primary_rows;
+    std::vector<std::pair<size_t, const Primary*>> alternatives;
+
+  public:
+    void Add(size_t row, int model, const CifColumnIndexMap& columns,
+             const std::vector<std::string>& tokens, const AtomSiteNames& names) {
+        const auto identity_token = [&](std::string_view column) {
+            auto value{GetTokenOptional(columns, tokens, {column}).value_or("")};
+            return IsMmCifMissingValue(value) ? std::string{} : value;
+        };
+        const auto label_chain{identity_token("label_asym_id")};
+        const auto label_sequence{identity_token("label_seq_id")};
+        const auto auth_chain{label_chain.empty() || label_sequence.empty()
+            ? identity_token("auth_asym_id") : std::string{}};
+        const auto auth_sequence{label_sequence.empty()
+            ? identity_token("auth_seq_id") : std::string{}};
+        if ((label_chain.empty() && auth_chain.empty()) ||
+            (label_sequence.empty() && auth_sequence.empty()) ||
+            IsMmCifMissingValue(names.comp_id) || IsMmCifMissingValue(names.atom_id)) return;
+
+        // Non-polymers can share a label chain. Keep textual author IDs and insertion codes.
+        AtomAltLocKey key{model, label_chain, auth_chain, identity_token("label_entity_id"),
+                          label_sequence, auth_sequence, identity_token("pdbx_PDB_ins_code"),
+                          names.comp_id, names.atom_id};
+        const bool is_a{names.indicator == "A"};
+        auto& primary{primary_rows.try_emplace(std::move(key), Primary{row, is_a}).first->second};
+        if (is_a || (names.indicator == "." && !primary.is_a)) primary = {row, is_a};
+        // A and unmarked rows are always retained, even if both are present.
+        if (!is_a && names.indicator != ".") alternatives.emplace_back(row, &primary);
+    }
+
+    template <typename Merge>
+    void MergeAlternates(Merge merge) const {
+        for (const auto& [row, primary] : alternatives)
+            if (row != primary->row) merge(row, primary->row);
+    }
+};
+
 struct ParsedAtomSite {
     int model_number;
     std::string sequence_id_token;
     std::unique_ptr<AtomObject> atom;
-    const size_t* canonical_row;
     size_t source_row;
 };
 
 void LoadAtomSiteBlock(CifFormatState& state, CifGeometryRows* rows) {
-    // Map entries stay stable while rows are collected and the preferred conformers are selected.
-    std::map<AtomAltLocKey, size_t> altloc_primary_row;
+    AtomSiteConformers conformers;
     std::vector<ParsedAtomSite> sites;
     size_t atom_site_row_count{0};
     size_t atom_site_skip_count{0};
@@ -1196,10 +1257,6 @@ void LoadAtomSiteBlock(CifFormatState& state, CifGeometryRows* rows) {
 
             auto group_type{GetTokenOptional(index_map, token_list, {"group_PDB"}).value_or("ATOM")};
             auto element_type{GetTokenOptional(index_map, token_list, {"type_symbol"}).value_or("UNK")};
-            auto comp_id{GetTokenOptional(index_map, token_list, {"label_comp_id", "auth_comp_id"})
-                             .value_or("UNK")};
-            auto atom_id_opt{GetTokenOptional(index_map, token_list, {"label_atom_id", "auth_atom_id"})};
-            auto indicator{GetTokenOptional(index_map, token_list, {"label_alt_id"}).value_or(".")};
             auto sequence_id_token{
                 GetTokenOptional(index_map, token_list, {"label_seq_id", "auth_seq_id"}).value_or(".")};
             auto serial_id{
@@ -1213,14 +1270,12 @@ void LoadAtomSiteBlock(CifFormatState& state, CifGeometryRows* rows) {
             auto temperature_str{GetTokenOptional(index_map, token_list, {"B_iso_or_equiv"})};
             auto model_number_str{GetTokenOptional(index_map, token_list, {"pdbx_PDB_model_num"})};
 
-            if (!atom_id_opt.has_value()) {
+            if (!index_map.contains("label_atom_id") && !index_map.contains("auth_atom_id")) {
                 Logger::Log(LogLevel::Warning, context + " Missing atom id, skip this row.");
                 ++atom_site_skip_count;
                 return;
             }
 
-            if (IsMmCifMissingValue(indicator))
-                indicator = ".";
             auto parsed_x{TryParseDouble(position_x_str.value_or("?"))};
             auto parsed_y{TryParseDouble(position_y_str.value_or("?"))};
             auto parsed_z{TryParseDouble(position_z_str.value_or("?"))};
@@ -1254,8 +1309,8 @@ void LoadAtomSiteBlock(CifFormatState& state, CifGeometryRows* rows) {
                     "_atom_site.id",
                     context)};
 
-            auto atom_id{*atom_id_opt};
-            string_helper::EraseCharFromString(atom_id, '\"');
+            const auto names{ReadAtomSiteNames(index_map, token_list)};
+            const auto& [comp_id, atom_id, indicator] = names;
 
             auto element_enum{ChemicalDataHelper::GetElementFromString(element_type)};
             //if (element_enum == Element::HYDROGEN) return;
@@ -1295,49 +1350,19 @@ void LoadAtomSiteBlock(CifFormatState& state, CifGeometryRows* rows) {
             atom_object->SetSpecialAtomFlag(is_special_atom);
             state.data_block->SetStructureInfo(atom_object.get());
 
-            const auto identity_token = [&](std::string_view column) {
-                auto value{GetTokenOptional(index_map, token_list, {column}).value_or("")};
-                return IsMmCifMissingValue(value) ? std::string{} : value;
-            };
-            const auto label_chain{identity_token("label_asym_id")};
-            const auto label_sequence{identity_token("label_seq_id")};
-            const auto auth_chain{label_chain.empty() || label_sequence.empty()
-                ? identity_token("auth_asym_id") : std::string{}};
-            const auto auth_sequence{label_sequence.empty()
-                ? identity_token("auth_seq_id") : std::string{}};
-
-            const size_t* canonical_row{nullptr};
-            if ((!label_chain.empty() || !auth_chain.empty()) &&
-                (!label_sequence.empty() || !auth_sequence.empty()) &&
-                !IsMmCifMissingValue(comp_id) && !IsMmCifMissingValue(atom_id)) {
-                // Non-polymers may share a label asym ID without having a label sequence ID.
-                // Keep the author residue identifier textual and retain insertion codes.
-                const AtomAltLocKey key{
-                    model_number_id, label_chain, auth_chain, identity_token("label_entity_id"),
-                    label_sequence, auth_sequence, identity_token("pdbx_PDB_ins_code"), comp_id, atom_id};
-                const auto [iter, inserted]{altloc_primary_row.try_emplace(key, sites.size())};
-                if (!inserted) {
-                    const auto& previous{sites[iter->second].atom->GetIndicator()};
-                    if (indicator == "A" || (indicator == "." && previous != "A"))
-                        iter->second = sites.size();
-                }
-                canonical_row = &iter->second;
-            }
+            conformers.Add(sites.size(), model_number_id, index_map, token_list, names);
             sites.push_back({model_number_id, std::move(sequence_id_token), std::move(atom_object),
-                             canonical_row, atom_site_row_count});
+                             atom_site_row_count});
         });
-    for (size_t i{0}; i < sites.size(); ++i) {
-        auto& row{sites[i]};
-        const auto& atom{*row.atom};
+    conformers.MergeAlternates([&](size_t row, size_t primary) {
+        const auto& atom{*sites[row].atom};
         const auto indicator{atom.GetIndicator()};
-        if (row.canonical_row && *row.canonical_row != i && indicator != "." && indicator != "A") {
-            auto& canonical{*sites[*row.canonical_row].atom};
-            canonical.AddAlternatePosition(indicator, atom.GetPosition());
-            canonical.AddAlternateOccupancy(indicator, atom.GetOccupancy());
-            canonical.AddAlternateTemperature(indicator, atom.GetTemperature());
-            row.atom.reset();
-        }
-    }
+        auto& canonical{*sites[primary].atom};
+        canonical.AddAlternatePosition(indicator, atom.GetPosition());
+        canonical.AddAlternateOccupancy(indicator, atom.GetOccupancy());
+        canonical.AddAlternateTemperature(indicator, atom.GetTemperature());
+        sites[row].atom.reset();
+    });
     const bool index_connections{state.loop_category_map.contains("_struct_conn.")};
     std::map<int, std::vector<size_t>> source_rows;
     for (auto& row : sites) {
@@ -1499,13 +1524,17 @@ std::unique_ptr<ModelObject> CifFormat::ReadGeometry(
     std::istream& stream, const std::string& source_name) {
     CifFormatState state;
     ParseMmCifDocument(stream, source_name, state);
-    std::map<int, std::vector<std::unique_ptr<AtomObject>>> models;
-    std::unordered_set<int> alternate_models;
+    struct GeometryModel {
+        std::vector<std::unique_ptr<AtomObject>> atoms;
+        std::vector<size_t> site_rows;
+        bool has_alternates{};
+    };
+    std::map<int, GeometryModel> models;
     size_t row{};
     ParseLoopBlock(state, "_atom_site.", [&](const CifColumnIndexMap& columns,
                                              const std::vector<std::string>& tokens) {
         ++row;
-        // The full importer skips loops without an atom ID column. Never read its values.
+        // The full importer skips loops without an atom ID column.
         if (!columns.contains("label_atom_id") && !columns.contains("auth_atom_id")) return;
         const auto x{TryParseDouble(GetTokenOptional(columns, tokens, {"Cartn_x"}).value_or("?"))};
         const auto y{TryParseDouble(GetTokenOptional(columns, tokens, {"Cartn_y"}).value_or("?"))};
@@ -1515,23 +1544,38 @@ std::unique_ptr<ModelObject> CifFormat::ReadGeometry(
         const int number{ParseIntOrDefault(GetTokenOptional(columns, tokens, {"pdbx_PDB_model_num"}).value_or("1"),
                                            1, "_atom_site.pdbx_PDB_model_num", context)};
         const auto indicator{GetTokenOptional(columns, tokens, {"label_alt_id"}).value_or(".")};
-        // Only a non-A alternate can be removed by LoadAtomSiteBlock, and only
-        // when another row matches its full chemical identity in the same model.
-        if (!IsMmCifMissingValue(indicator) && indicator != "A") alternate_models.insert(number);
+        auto& model{models[number]};
+        if (!IsMmCifMissingValue(indicator) && indicator != "A") model.has_alternates = true;
         auto atom{std::make_unique<AtomObject>()};
         atom->SetSerialID(ParseIntOrDefault(GetTokenOptional(columns, tokens, {"id"}).value_or("?"),
                                             static_cast<int>(row), "_atom_site.id", context));
         atom->SetChainID(GetTokenOptional(columns, tokens, {"label_asym_id", "auth_asym_id"}).value_or("?"));
         atom->SetPosition(*x, *y, *z);
         if (GetTokenOptional(columns, tokens, {"type_symbol"}) == "H") atom->SetElement(Element::HYDROGEN);
-        models[number].emplace_back(std::move(atom));
+        model.site_rows.push_back(row);
+        model.atoms.emplace_back(std::move(atom));
     }, true);
     if (models.empty()) throw std::runtime_error("No usable atom sites in the mmCIF model.");
     const int number{models.contains(1) ? 1 : models.begin()->first};
-    if (alternate_models.contains(number) && models.at(number).size() > 1)
-        throw std::runtime_error("Ambiguous mmCIF alternate conformers. Run RHBM-GEM-geometry "
-                                 "<model.cif> <manifest.json>, then pass -a <manifest.json>.");
-    return std::make_unique<ModelObject>(std::move(models.at(number)));
+    auto& model{models.at(number)};
+    if (model.has_alternates && model.atoms.size() > 1) {
+        // Read names only to match valid sites in the chosen model, never into Joint atoms.
+        AtomSiteConformers conformers;
+        size_t index{};
+        row = 0;
+        ParseLoopBlock(state, "_atom_site.", [&](const auto& columns, const auto& tokens) {
+            ++row;
+            if (index == model.site_rows.size() || model.site_rows[index] != row) return;
+            conformers.Add(index, number, columns, tokens, ReadAtomSiteNames(columns, tokens));
+            ++index;
+        }, true);
+        if (index != model.atoms.size()) throw std::runtime_error("Unmatched mmCIF atom sites.");
+        conformers.MergeAlternates([&](size_t index_to_remove, size_t) {
+            model.atoms[index_to_remove].reset();
+        });
+        std::erase(model.atoms, nullptr);
+    }
+    return std::make_unique<ModelObject>(std::move(model.atoms));
 }
 
 } // namespace rhbm_gem

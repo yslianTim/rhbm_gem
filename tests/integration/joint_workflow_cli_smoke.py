@@ -73,6 +73,9 @@ def main() -> int:
                 x += 0.5  # Vary nearest-neighbor distance while keeping Joint supports disjoint.
             positions.append((serial, x, y))
             atoms.append(f"ATOM {serial} C CA . ALA A {serial} {x} {y} 3.0 1.0 0.0 1")
+        # The first site's A conformer must win despite B appearing first with higher occupancy.
+        atoms[:1] = ["ATOM 26 C CA B ALA A 1 4.0 3 3.0 0.6 0.0 1",
+                     "ATOM 1 C CA A ALA A 1 3.5 3 3.0 0.4 0.0 1"]
         local_model.write_text(template_text[:atom_marker] + "\n".join(atoms) + "\n#\n")
         model = local_model
 
@@ -111,6 +114,8 @@ def main() -> int:
         run(*args)
         with sqlite3.connect(simulated) as db:
             assert db.execute("SELECT map_resolution FROM model_object").fetchone() == (width,)
+            assert db.execute("SELECT serial_id,position_x,position_y FROM model_joint_geometry "
+                              "ORDER BY ordinal").fetchall() == positions
         simulated_hash = hashlib.sha256(simulated.read_bytes()).digest()
         for section, field, value in (
             ("output", "map_sha256", "0" * 64),

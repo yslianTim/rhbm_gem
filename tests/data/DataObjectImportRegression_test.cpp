@@ -250,7 +250,11 @@ TEST(DataObjectImportRegressionTest, JointGeometryKeepsOnlyCifCoordinatesAndHydr
 {
     for (const auto * name : {"test_model.cif", "test_model_auth_only.cif", "test_model_alt_b_only.cif",
                              "test_model_model2_only.cif", "test_model_loop_multiline.cif",
-                             "test_model_auth_seq_alnum_struct_conn.cif"})
+                             "test_model_auth_seq_alnum_struct_conn.cif", "test_model_altloc_identity.cif",
+                             "test_model_atom_id_double_quote.cif", "test_model_database_order.cif",
+                             "test_model_invalid_secondary_range.cif", "test_model_keyvalue_entity.cif",
+                             "test_model_missing_model_num.cif", "test_model_missing_numeric.cif",
+                             "test_model_modified_peptide_fallback.cif", "potential_analysis_multichain.cif"})
     {
         SCOPED_TRACE(name);
         const auto path = command_test::TestDataPath(name);
@@ -263,44 +267,81 @@ TEST(DataObjectImportRegressionTest, JointGeometryKeepsOnlyCifCoordinatesAndHydr
         {
             EXPECT_TRUE(atom->GetAtomID().empty());
             EXPECT_TRUE(atom->GetComponentID().empty());
+            EXPECT_TRUE(atom->GetIndicator().empty());
+            EXPECT_TRUE(atom->GetAlternatePositions().empty());
+            EXPECT_TRUE(atom->GetAlternateOccupancies().empty());
+            EXPECT_TRUE(atom->GetAlternateTemperatures().empty());
+            EXPECT_TRUE(atom->GetElement() == Element::UNK || atom->GetElement() == Element::HYDROGEN);
             EXPECT_FALSE(atom->GetSpecialAtomFlag());
             EXPECT_EQ(atom->GetChainID(), model->FindAtomPtr(atom->GetSerialID())->GetChainID());
         }
     }
+    EXPECT_THROW(rg::ReadJointGeometry(command_test::TestDataPath("test_model_no_atoms.cif")), std::runtime_error);
 }
 
-TEST(DataObjectImportRegressionTest, JointCifManifestRestoresExactConformersAndChecksMovedSource)
+TEST(DataObjectImportRegressionTest, JointCifRejectsIncompleteAtomSiteRows)
 {
-    const command_test::ScopedTempDir dir{"joint_cif_manifest"};
+    const std::string header{"data_partial\nloop_\n_atom_site.label_atom_id\n_atom_site.Cartn_x\n"
+                             "_atom_site.Cartn_y\n_atom_site.Cartn_z\n"};
+    std::istringstream truncated{header + "CA 1 2 3\nCB 4 5\n#\n"};
+    EXPECT_THROW(rg::CifFormat{}.ReadGeometry(truncated, "truncated.cif"), std::runtime_error);
+    std::istringstream duplicate{header + "_atom_site.id\n_atom_site.id\nCA 1 2 3 4\n#\n"};
+    EXPECT_THROW(rg::CifFormat{}.ReadGeometry(duplicate, "duplicate.cif"), std::runtime_error);
+}
+
+TEST(DataObjectImportRegressionTest, JointCifRetainsUnpairedAndPreferredConformersInSourceOrder)
+{
+    std::istringstream input{
+        "data_altloc\nloop_\n_atom_site.id\n_atom_site.type_symbol\n_atom_site.label_atom_id\n"
+        "_atom_site.label_alt_id\n_atom_site.label_comp_id\n_atom_site.label_asym_id\n"
+        "_atom_site.label_seq_id\n_atom_site.Cartn_x\n_atom_site.Cartn_y\n_atom_site.Cartn_z\n"
+        "_atom_site.pdbx_PDB_model_num\n"
+        "1 H H A ALA A 1 1 0 0 7\n"
+        "2 H H A ALA A 1 ? 0 0 2\n"
+        "9 ? H B ALA A 1 3 0 0 2\n"  // No valid A in model 2. Do not infer H from the atom name.
+        "? H H . ALA A 2 4 0 0 2\n"  // Fallback serial counts all source rows.
+        "5 H H B ALA A 2 5 0 0 2\n"
+        "6 H H A ALA A 2 6 0 0 2\n"
+        "8 C CA B ALA A 3 8 0 0 2\n"
+        "7 C CA C ALA A 3 7 0 0 2\n#\n"};
+    const auto geometry = rg::CifFormat{}.ReadGeometry(input, "altloc.cif");
+    std::vector<int> serials;
+    for (const auto & atom : geometry->GetAtomList()) serials.push_back(atom->GetSerialID());
+    ASSERT_EQ(serials, (std::vector<int>{9, 4, 6, 8}));
+    EXPECT_EQ(geometry->FindAtomPtr(9)->GetElement(), Element::UNK);
+    EXPECT_EQ(geometry->FindAtomPtr(4)->GetElement(), Element::HYDROGEN);
+    EXPECT_EQ(geometry->FindAtomPtr(6)->GetPosition()[0], 6.);
+}
+
+TEST(DataObjectImportRegressionTest, JointCifRestoresExactConformersAndChecksMovedSource)
+{
+    const command_test::ScopedTempDir dir{"joint_cif_conformers"};
     const auto original = data_test::CopyFixtureWithNewName(
         command_test::TestDataPath("test_model_altloc_identity.cif"), dir.path() / "input.cif");
-    const auto manifest = dir.path() / "geometry.json";
-    EXPECT_THROW(rg::ReadJointGeometry(original), std::runtime_error);
-    rg::WriteJointGeometryManifest(original, manifest);
-    const auto moved = dir.path() / "moved.cif";
-    std::filesystem::rename(original, moved);
     rg::JointAnalysisResult snapshot;
     auto & metadata = snapshot.metadata;
-    auto geometry = rg::ReadJointGeometry(manifest, &metadata);
+    auto geometry = rg::ReadJointGeometry(original, &metadata);
     EXPECT_EQ(metadata.model_path, std::filesystem::absolute(original).string());
+    ASSERT_EQ(geometry->GetNumberOfAtom(), 13u);
     geometry->SelectAtoms([](const auto & atom) { return atom.GetChainID() == "AA"; });
+    std::vector<int> selected;
+    for (const auto * atom : geometry->GetSelectedAtoms()) selected.push_back(atom->GetSerialID());
+    ASSERT_EQ(selected, (std::vector<int>{3, 4, 6, 8, 9, 10, 15, 16}));
     metadata.geometry_sha256 = rg::JointGeometrySha256(*geometry);
     metadata.selection_sha256 = rg::JointSelectionSha256(*geometry);
     geometry->EditAnalysis().SetJointResult(std::move(snapshot));
+    const auto moved = dir.path() / "moved.cif";
+    std::filesystem::rename(original, moved);
     EXPECT_THROW(rg::ReadJointAnnotations(*geometry), std::invalid_argument);
     const auto annotated = rg::ReadJointAnnotations(*geometry, moved);
     ASSERT_EQ(rg::JointGeometrySha256(*annotated), rg::JointGeometrySha256(*geometry));
     EXPECT_EQ(rg::JointSelectionSha256(*annotated), rg::JointSelectionSha256(*geometry));
     EXPECT_EQ(geometry->FindAtomPtr(6)->GetPosition()[0], 31.);
     EXPECT_EQ(annotated->FindAtomPtr(6)->GetAlternatePositions().at("B")[0], 30.);
-    EXPECT_TRUE(geometry->FindAtomPtr(6)->GetAlternatePositions().empty());
+    EXPECT_DOUBLE_EQ(annotated->FindAtomPtr(6)->GetAlternateOccupancies().at("B"), 0.5);
+    EXPECT_DOUBLE_EQ(annotated->FindAtomPtr(6)->GetAlternateTemperatures().at("B"), 24.);
     std::ofstream(moved, std::ios::app) << "# changed source\n";
     EXPECT_THROW(rg::ReadJointAnnotations(*geometry, moved), std::invalid_argument);
-    std::fstream corrupt(manifest, std::ios::in | std::ios::out);
-    corrupt.seekp(std::string{"{\"sha256\":\""}.size());
-    corrupt << 'x';
-    corrupt.close();
-    EXPECT_THROW(rg::ReadJointGeometry(manifest), std::runtime_error);
 }
 
 TEST(DataObjectImportRegressionTest, JointPdbPreservesSourceOrderAndDoesNotGuessMissingElements)
