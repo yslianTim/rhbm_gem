@@ -97,6 +97,69 @@ TEST(DataObjectPersistenceTest, PdbH4PrimeKeepsZeroAtomKeyAndRestoresSpot)
     EXPECT_EQ(static_cast<int>(atom->GetSpot()), 34);
 }
 
+TEST(DataObjectPersistenceTest, RejectsObsoleteH4PrimeKeysInAtomsAndComponentEntries)
+{
+    const command_test::ScopedTempDir dir{ "obsolete_h4_key" };
+    const auto path = dir.path() / "model.sqlite";
+    rg::DataRepository repository{ path };
+    const auto make_model = [](const char * atom_name, const char * entry_name) {
+        rg::ModelObjectParts parts;
+        constexpr auto guanine = static_cast<ComponentKey>(Residue::G);
+        auto & component = parts.chemical_component_entry_map[guanine];
+        component = std::make_unique<rg::ChemicalComponentEntry>();
+        component->SetComponentId("G");
+        component->SetComponentMolecularWeight(0.);
+        component->SetStandardMonomerFlag(true);
+        component->AddComponentAtomEntry(32, {entry_name, Element::HYDROGEN, false, StereoChemistry::NONE});
+        auto atom = std::make_unique<rg::AtomObject>();
+        atom->SetSerialID(1);
+        atom->SetComponentID("G");
+        atom->SetComponentKey(guanine);
+        atom->SetAtomID(atom_name);
+        atom->SetElement(Element::HYDROGEN);
+        atom->SetAtomKey(32);
+        parts.atom_list.emplace_back(std::move(atom));
+        return rg::AssembleModelObject(std::move(parts));
+    };
+    const auto valid = make_model("H2'", "H2'");
+    repository.SaveModel(valid, "keep");
+    for (const std::string key : {"atom", "dictionary", "both"})
+    {
+        SCOPED_TRACE(key);
+        const bool bad_atom = key != "dictionary";
+        const bool bad_entry = key != "atom";
+        const auto invalid = make_model(bad_atom ? "H4'" : "H2'", bad_entry ? "H4'" : "H2'");
+        EXPECT_THROW(repository.SaveModel(invalid, "keep"), std::invalid_argument);
+
+        // A plain Model has no RHBM fingerprint that could mask the key check.
+        repository.SaveModel(valid, key);
+        if (bad_atom)
+            data_test::ExecuteSql(path, "UPDATE model_atom SET atom_id='H4''' WHERE key_tag='" + key + "'");
+        if (bad_entry)
+            data_test::ExecuteSql(path, "UPDATE model_component_atom SET atom_id='H4''' WHERE key_tag='" + key + "'");
+        try
+        {
+            repository.LoadModel(key);
+            ADD_FAILURE() << "Accepted obsolete H4' key";
+        }
+        catch (const std::invalid_argument & error)
+        {
+            const std::string message = error.what();
+            EXPECT_NE(message.find("H4'"), std::string::npos);
+            EXPECT_NE(message.find("32"), std::string::npos);
+            EXPECT_NE(message.find(bad_entry ? "model_component_atom" : "model_atom"), std::string::npos);
+            EXPECT_NE(message.find("'" + key + "'"), std::string::npos);
+            EXPECT_NE(message.find("Rebuild"), std::string::npos);
+        }
+        const auto retained = repository.LoadModel("keep");
+        ASSERT_EQ(retained->GetNumberOfAtom(), 1u);
+        EXPECT_EQ(retained->GetAtomList().front()->GetAtomID(), "H2'");
+        const auto * component = retained->FindChemicalComponentEntry(static_cast<ComponentKey>(Residue::G));
+        ASSERT_NE(component, nullptr);
+        EXPECT_EQ(component->AtomEntries().at(32).atom_id, "H2'");
+    }
+}
+
 TEST(DataObjectPersistenceTest, StandardQScoresAndReferenceParametersRoundTripThroughRepository)
 {
     const command_test::ScopedTempDir temp_dir{ "standard_qscore_roundtrip" };

@@ -409,6 +409,16 @@ void SaveChemicalComponentEntryList(
     }
 }
 
+void ValidateAtomKey(std::string_view atom_id, AtomKey atom_key, std::string_view table,
+    const std::string & key_tag)
+{
+    // A legacy H4' key may already have displaced H2' in the component dictionary.
+    if (atom_key == 32 && atom_id == "H4'")
+        throw std::invalid_argument("Obsolete H4' atom key 32 in " + std::string(table) +
+            " for model '" + key_tag + "'. Rebuild from the original mmCIF. "
+            "For RHBM, rerun potential_rhbm with the original Joint database.");
+}
+
 void SaveComponentAtomEntryList(
     SQLiteWrapper & database,
     const ModelObject & model_obj,
@@ -423,6 +433,7 @@ void SaveComponentAtomEntryList(
         {
             const auto & atom_key{ atom_map_entry.first };
             const auto & atom_entry{ atom_map_entry.second };
+            ValidateAtomKey(atom_entry.atom_id, atom_key, "model_component_atom", key_tag);
             batch.Execute([&](SQLiteWrapper & statement_db)
             {
                 statement_db.Bind<std::string>(1, key_tag);
@@ -477,13 +488,16 @@ void SaveAtomObjectList(
         model_obj.GetSelectedAtoms().begin(), model_obj.GetSelectedAtoms().end() };
     for (const auto & atom_object : model_obj.GetAtomList())
     {
+        const auto atom_id{ atom_object->GetAtomID() };
+        const auto atom_key{ atom_object->GetAtomKey() };
+        ValidateAtomKey(atom_id, atom_key, "model_atom", key_tag);
         batch.Execute([&](SQLiteWrapper & statement_db)
         {
             statement_db.Bind<std::string>(1, key_tag);
             statement_db.Bind<int>(2, atom_object->GetSerialID());
             statement_db.Bind<int>(3, atom_object->GetSequenceID());
             statement_db.Bind<std::string>(4, atom_object->GetComponentID());
-            statement_db.Bind<std::string>(5, atom_object->GetAtomID());
+            statement_db.Bind<std::string>(5, atom_id);
             statement_db.Bind<std::string>(6, atom_object->GetChainID());
             statement_db.Bind<std::string>(7, atom_object->GetIndicator());
             statement_db.Bind<double>(8, atom_object->GetOccupancy());
@@ -497,7 +511,7 @@ void SaveAtomObjectList(
             statement_db.Bind<double>(15, atom_object->GetPosition().at(1));
             statement_db.Bind<double>(16, atom_object->GetPosition().at(2));
             statement_db.Bind<int>(17, static_cast<int>(atom_object->GetComponentKey()));
-            statement_db.Bind<int>(18, static_cast<int>(atom_object->GetAtomKey()));
+            statement_db.Bind<int>(18, static_cast<int>(atom_key));
             // SQLite stores NaN as NULL.
             statement_db.Bind<double>(19, atom_object->GetStandardQScore());
             statement_db.Bind<int>(20, ordinal++);
@@ -647,6 +661,9 @@ void LoadComponentAtomEntryList(
         }
 
         const auto component_key{ database.GetColumn<ComponentKey>(0) };
+        const auto atom_key{ database.GetColumn<AtomKey>(1) };
+        auto atom_id{ database.GetColumn<std::string>(2) };
+        ValidateAtomKey(atom_id, atom_key, "model_component_atom", key_tag);
         const auto component_iter{ parts.chemical_component_entry_map.find(component_key) };
         if (component_iter == parts.chemical_component_entry_map.end() ||
             component_iter->second == nullptr)
@@ -656,12 +673,11 @@ void LoadComponentAtomEntryList(
 
         auto * component_entry{ component_iter->second.get() };
         const ComponentAtomEntry atom_entry{
-            database.GetColumn<std::string>(2),
+            std::move(atom_id),
             static_cast<Element>(database.GetColumn<int>(3)),
             static_cast<bool>(database.GetColumn<int>(4)),
             static_cast<StereoChemistry>(database.GetColumn<int>(5))
         };
-        const auto atom_key{ database.GetColumn<AtomKey>(1) };
         component_entry->AddComponentAtomEntry(atom_key, atom_entry);
     }
 }
@@ -738,7 +754,10 @@ std::vector<std::unique_ptr<AtomObject>> LoadAtomObjectList(
         atom_object->SetComponentID(database.GetColumn<std::string>(2));
         // PDB stores the segment ID and the residue name in separate fields.
         atom_object->SetResidue(static_cast<Residue>(database.GetColumn<int>(19)));
-        atom_object->SetAtomID(database.GetColumn<std::string>(3));
+        const auto atom_id{ database.GetColumn<std::string>(3) };
+        const auto atom_key{ database.GetColumn<AtomKey>(16) };
+        ValidateAtomKey(atom_id, atom_key, "model_atom", key_tag);
+        atom_object->SetAtomID(atom_id);
         atom_object->SetChainID(database.GetColumn<std::string>(4));
         atom_object->SetIndicator(database.GetColumn<std::string>(5));
         atom_object->SetOccupancy(database.GetColumn<double>(6));
@@ -755,7 +774,7 @@ std::vector<std::unique_ptr<AtomObject>> LoadAtomObjectList(
             database.GetColumn<double>(13),
             database.GetColumn<double>(14));
         atom_object->SetComponentKey(database.GetColumn<ComponentKey>(15));
-        atom_object->SetAtomKey(database.GetColumn<AtomKey>(16));
+        atom_object->SetAtomKey(atom_key);
         atom_object->SetStandardQScore(database.IsNull(17) ?
             std::numeric_limits<double>::quiet_NaN() : database.GetColumn<double>(17));
         atom_object_list.emplace_back(std::move(atom_object));

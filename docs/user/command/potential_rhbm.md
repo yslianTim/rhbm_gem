@@ -67,6 +67,12 @@ from a certified v29 Joint key and write to a new file. For a v28 source,
 first run [potential_joint](potential_joint.md) again from the original model
 and map.
 
+If a reader reports an obsolete `H4'` atom key of 32, rerun `potential_rhbm`
+with the same Joint key and original mmCIF, writing to a new RHBM database.
+Earlier builds assigned 32 to both `H2'` and `H4'`, so one component entry
+may be missing. Editing the stored key cannot recover that entry. The original
+Joint database and its paired QScores remain usable.
+
 ## Python
 
 ```python
