@@ -101,12 +101,6 @@ struct PotentialDisplayRequest : public CommandRequestBase
     PainterType painter_choice{ PainterType::GAUS };
     std::vector<std::string> model_key_tag_list{};
     std::unordered_map<std::string, std::vector<std::string>> reference_model_groups{};
-    std::string pick_chain_id{};
-    std::string veto_chain_id{};
-    std::string pick_residue{};
-    std::string veto_residue{};
-    std::string pick_element{};
-    std::string veto_element{};
     std::filesystem::path qscore_database{};
     std::filesystem::path joint_database{};
     std::unordered_map<std::string, std::filesystem::path> joint_databases{};

@@ -8,7 +8,6 @@
 #include <rhbm_gem/data/object/ModelObject.hpp>
 #include <rhbm_gem/data/object/ModelAnalysisView.hpp>
 #include <rhbm_gem/core/PainterFunctions.hpp>
-#include <rhbm_gem/utils/domain/AtomSelector.hpp>
 #include <rhbm_gem/utils/domain/Logger.hpp>
 #include <rhbm_gem/utils/domain/ScopeTimer.hpp>
 
@@ -40,9 +39,6 @@ std::optional<PotentialDisplayInputs> LoadPotentialDisplayInputs(
     {
         DataRepository repository{ request.database_path, DataRepository::Access::ReadOnly };
         PotentialDisplayInputs inputs;
-        const bool filters = !request.pick_chain_id.empty() || !request.veto_chain_id.empty() ||
-            !request.pick_residue.empty() || !request.veto_residue.empty() ||
-            !request.pick_element.empty() || !request.veto_element.empty();
         const auto load = [&](const std::string & key) {
             auto model = repository.LoadModel(key, command_internal::JointDatabaseFor(request, key));
             if (request.painter_choice != PainterType::ATOM && request.painter_choice != PainterType::SIGNAL)
@@ -54,12 +50,9 @@ std::optional<PotentialDisplayInputs> LoadPotentialDisplayInputs(
                      joint && !IsQualifiedJointAnalysisResult(*joint))
                 throw std::invalid_argument("No qualified Joint points for key '" + key +
                     "'. Check the Joint database for diagnostics.");
-            else if (repository.RecordKind(key) == DataRepository::Kind::Joint)
-            {
-                if (filters) model = command_internal::LoadAnnotatedJoint(*model);
-                else if (request.painter_choice == PainterType::SIGNAL)
-                    command_internal::LoadOptionalJointAnnotations(model);
-            }
+            else if (request.painter_choice == PainterType::SIGNAL &&
+                     repository.RecordKind(key) == DataRepository::Kind::Joint)
+                command_internal::LoadOptionalJointAnnotations(model);
             if (!request.qscore_database.empty())
                 qscore_storage::Load(request.qscore_database, key, *model);
             return model;
@@ -105,41 +98,18 @@ std::optional<PotentialDisplayInputs> LoadPotentialDisplayInputs(
     }
 }
 
-AtomSelector BuildAtomSelector(const PotentialDisplayRequest & request)
-{
-    AtomSelector selector;
-    selector.PickChainID(request.pick_chain_id);
-    selector.PickResidueType(request.pick_residue);
-    selector.PickElementType(request.pick_element);
-    selector.VetoChainID(request.veto_chain_id);
-    selector.VetoResidueType(request.veto_residue);
-    selector.VetoElementType(request.veto_element);
-    return selector;
-}
-
-void ApplyModelSelection(rhbm_gem::ModelObject & model_object, AtomSelector & selector)
-{
-    model_object.SelectAtoms(
-        [&selector](const rhbm_gem::AtomObject & atom)
-        {
-            return selector.GetSelectionFlag(
-                       atom.GetChainID(),
-                       atom.GetResidue(),
-                       atom.GetElement())
-                && rhbm_gem::AtomLocalPotentialView::For(atom).IsAvailable()
-                && (rhbm_gem::AtomLocalPotentialView::For(atom).GetJointStageEstimate().source.method != EstimateMethod::JointComponents
-                    || rhbm_gem::AtomLocalPotentialView::For(atom).GetJointStageEstimate().source.role == FittingRole::OutputTarget);
-        });
-}
-
-void ApplyDataObjectSelection(
-    const std::vector<std::unique_ptr<rhbm_gem::ModelObject>> & model_objects,
-    AtomSelector & selector)
+void ApplyDataObjectSelection(const std::vector<std::unique_ptr<ModelObject>> & model_objects)
 {
     ScopeTimer timer{ "PotentialDisplayCommand::RunDataObjectSelection" };
-    for (const auto & model_object : model_objects)
+    for (const auto & model : model_objects)
     {
-        ApplyModelSelection(*model_object, selector);
+        model->SelectAtoms([](const AtomObject & atom)
+        {
+            const auto entry = AtomLocalPotentialView::For(atom);
+            if (!entry.IsAvailable()) return false;
+            const auto & source = entry.GetJointStageEstimate().source;
+            return source.method != EstimateMethod::JointComponents || source.role == FittingRole::OutputTarget;
+        });
     }
 }
 
@@ -205,8 +175,7 @@ bool ExecutePreparedRequest(const PotentialDisplayRequest & request)
     auto inputs{ LoadPotentialDisplayInputs(request) };
     if (!inputs.has_value()) return false;
 
-    auto selector{ BuildAtomSelector(request) };
-    ApplyDataObjectSelection(inputs->model_objects, selector);
+    ApplyDataObjectSelection(inputs->model_objects);
 
     ScopeTimer timer{ "PotentialDisplayCommand::RunDisplay" };
     const auto output_folder{ request.output_dir.string() };
@@ -246,7 +215,6 @@ bool ExecutePreparedRequest(const PotentialDisplayRequest & request)
         }
         case PainterType::ATOM:
         {
-            selector.Print();
             PaintAtom(model_objects, output_folder);
             break;
         }

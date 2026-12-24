@@ -601,6 +601,19 @@ TEST(CommandScenariosTest, PotentialDisplayCliRejectsMalformedAndDuplicateJointD
     }
 }
 
+TEST(CommandScenariosTest, PotentialDisplayRejectsRemovedLabelFilters)
+{
+    for (const auto * option : { "--pick-chain", "--pick-residue", "--pick-element",
+                                "--veto-chain", "--veto-residue", "--veto-element" })
+    {
+        testing::internal::CaptureStderr();
+        const int result = RunCli({ "RHBM-GEM", "potential_display", option, "A", "-k", "model" });
+        const auto diagnostic = testing::internal::GetCapturedStderr();
+        EXPECT_NE(result, 0);
+        EXPECT_NE(diagnostic.find(option), std::string::npos) << diagnostic;
+    }
+}
+
 TEST(CommandScenariosTest, PotentialDisplayGausDoesNotRequireMapAtPrepare)
 {
     PotentialDisplayRequest request{};

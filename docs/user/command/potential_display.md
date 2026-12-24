@@ -8,16 +8,18 @@ RHBM-GEM potential_display --database joint.sqlite --model-keylist example \
 RHBM-GEM potential_display --database rhbm.sqlite --joint-database joint.sqlite --model-keylist example \
   --painter signal --qscore-database qscore.sqlite --folder plots
 RHBM-GEM potential_display --database rhbm.sqlite --joint-database joint.sqlite --model-keylist example \
-  --painter gaus --pick-chain A --folder plots
+  --painter gaus --folder plots
 ```
 
-For [RHBM v30](potential_rhbm.md#reading-rhbm-results), pass a shared `--joint-database PATH` or repeat `--joint-database-for KEY=PATH` for every distinct input and reference key. Use `PotentialDisplayRequest.joint_database` or the `joint_databases` mapping in C++ and Python. Omit both for direct Joint input. The command verifies all pairs before filtering or drawing.
+For [RHBM v30](potential_rhbm.md#reading-rhbm-results), pass a shared `--joint-database PATH` or repeat `--joint-database-for KEY=PATH` for every distinct input and reference key. Use `PotentialDisplayRequest.joint_database` or the `joint_databases` mapping in C++ and Python. Omit both for direct Joint input. The command verifies all pairs before drawing.
 
 `--painter signal` (also `SIGNAL` or `5`) uses the saved Joint stage. The `atom` painter plots raw samples and Joint curves. Both require a qualified Joint run. For failed runs, [inspect the diagnostics in the Joint database](potential_joint.md#outcomes). Peeled grid responses require the corresponding RHBM results.
 
 To include residue QScores in `signal`, supply the [qscore](qscore.md) output with `--qscore-database` (`PotentialDisplayRequest.qscore_database` in C++ and Python). Each selected key must match its parent Joint run and snapshot. A mismatch stops the command. Without scores, the painter skips the QScore plot and keeps the other eligible plots. Each residue average uses the available atoms for that score.
 
-The `signal` painter uses stored RHBM annotations or verifies the recorded atomic model for direct Joint input. These annotations supply element colors and main-chain sequence plots. Without verified annotations it uses a single unknown-element category and skips sequence plots. Chain, residue and element filters require verified annotations. The default `gaus` painter and the `comparison`, `demo` and `collective` painters require Grouping results from the RHBM database for every supplied key.
+The display uses the saved Joint Output scope. To restrict that scope to particular chains, specify `--select-chain` when running [potential_joint](potential_joint.md).
+
+The `signal` painter uses stored RHBM annotations or verifies the recorded atomic model for direct Joint input. These annotations supply element colors and main-chain sequence plots. Without verified annotations it uses a single unknown-element category and skips sequence plots. The default `gaus` painter and the `comparison`, `demo` and `collective` painters require Grouping results from the RHBM database for every supplied key.
 
 ### Demo plots
 
@@ -42,7 +44,7 @@ The following plots have additional data requirements. If a requirement is unmet
 
 The own-signal sequence plot and first three scatter pages use the same values as Element Prediction before fitted scaling. The run-local medians use the complete accepted Joint fitting population, including unselected Output and accepted Buffer targets. These plots require a saved accepted Joint run and show selected non-hydrogen Output targets with all three own-signal values available. The painter logs unavailable own-signal features and omits the corresponding points.
 
-The Geometry page uses the complete model's non-hydrogen atoms with finite coordinates as the neighbor context. Its X axis sums distances within 2 Å and divides by 2 Å. Its Y axis shows the nearest non-hydrogen neighbor distance in Å, even when that neighbor is beyond 2 Å. Chain, residue and element filters leave each retained atom's signal and geometry values unchanged.
+The Geometry page uses the complete model's non-hydrogen atoms with finite coordinates as the neighbor context. Its X axis sums distances within 2 Å and divides by 2 Å. Its Y axis shows the nearest non-hydrogen neighbor distance in Å, even when that neighbor is beyond 2 Å.
 
 [Element Prediction](element_prediction.md) uses five geometry features before scaling. These are the X value, the 4-, 3- and 2-neighbor mean distances, and weighted angular cosine dispersion. The Y value is a plotting diagnostic only.
 
@@ -91,7 +93,7 @@ Each run writes three single-page PDFs for the whole collection. Columns show CA
 
 Both FSC plots use the same models and amino acid groups. They require a positive finite resolution and a saved method identifying FSC. The axis specifies 0.143 only when all plotted models explicitly report that cutoff. Models with simulation blur, diffraction or unknown methods remain eligible only for the signal comparison against width. A page with no eligible points explains the omission.
 
-Each point summarizes one model key at one spot. The painter converts each valid standard amino acid Group Prior to the three signal features using that model's complete accepted Joint population, as in the Grouping plots. It then averages the features with equal weight per amino acid type. Both axes use the same available types for that spot. Display filters such as `--pick-chain` leave the saved populations unchanged.
+Each point summarizes one model key at one spot. The painter converts each valid standard amino acid Group Prior to the three signal features using that model's complete accepted Joint population, as in the Grouping plots. It then averages the features with equal weight per amino acid type. Both axes use the same available types for that spot.
 
 Vertical bars show the sample standard deviation across amino acid types (denominator `n - 1`). This measures variation between types. It does not estimate uncertainty in the mean. The painter skips spots with fewer than two valid types. Use `--verbose 3` to see the residue list and count per model and spot, including skipped spots.
 

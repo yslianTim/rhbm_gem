@@ -123,25 +123,7 @@ struct RequestFieldCatalog<PotentialDisplayRequest>
                 &Self::model_key_tag_list },
             RequestField{ "reference_model_groups", "--ref-group",
                 "Reference group in the form group=key1,key2,...",
-                &Self::reference_model_groups },
-            RequestField{ "pick_chain_id", "--pick-chain",
-                "Pick chain ID",
-                &Self::pick_chain_id },
-            RequestField{ "pick_residue", "--pick-residue",
-                "Pick residue type",
-                &Self::pick_residue },
-            RequestField{ "pick_element", "--pick-element",
-                "Pick element type",
-                &Self::pick_element },
-            RequestField{ "veto_chain_id", "--veto-chain",
-                "Veto chain ID",
-                &Self::veto_chain_id },
-            RequestField{ "veto_residue", "--veto-residue",
-                "Veto residue type",
-                &Self::veto_residue },
-            RequestField{ "veto_element", "--veto-element",
-                "Veto element type",
-                &Self::veto_element });
+                &Self::reference_model_groups });
     }
 };
 

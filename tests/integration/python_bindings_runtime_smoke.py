@@ -154,6 +154,9 @@ def assert_request_objects_are_usable() -> None:
     assert not hasattr(m.PotentialRhbmRequest(), "map_file_path")
     assert not hasattr(m.QScoreRequest(), "model_file_path")
     display = m.PotentialDisplayRequest()
+    for prefix in ("pick", "veto"):
+        for label in ("chain_id", "residue", "element"):
+            assert not hasattr(display, f"{prefix}_{label}")
     display.joint_database = "parent.sqlite"
     assert Path(display.joint_database).name == "parent.sqlite"
     display.joint_databases = {"a": "a.sqlite", "b": Path("b.sqlite")}
