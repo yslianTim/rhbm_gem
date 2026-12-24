@@ -101,6 +101,7 @@ struct PotentialDisplayRequest : public CommandRequestBase
     PainterType painter_choice{ PainterType::GAUS };
     std::vector<std::string> model_key_tag_list{};
     std::unordered_map<std::string, std::vector<std::string>> reference_model_groups{};
+    std::vector<int> atom_ids{};
     std::filesystem::path qscore_database{};
     std::filesystem::path joint_database{};
     std::unordered_map<std::string, std::filesystem::path> joint_databases{};

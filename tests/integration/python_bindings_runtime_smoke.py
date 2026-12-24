@@ -154,6 +154,9 @@ def assert_request_objects_are_usable() -> None:
     assert not hasattr(m.PotentialRhbmRequest(), "map_file_path")
     assert not hasattr(m.QScoreRequest(), "model_file_path")
     display = m.PotentialDisplayRequest()
+    assert display.atom_ids == []
+    display.atom_ids = [2, 1, 2]
+    assert display.atom_ids == [2, 1, 2]
     for prefix in ("pick", "veto"):
         for label in ("chain_id", "residue", "element"):
             assert not hasattr(display, f"{prefix}_{label}")

@@ -345,7 +345,12 @@ def main() -> int:
             message = run(*show_pair, *options, expected_exit=None)
             assert reason in message, message
             assert not list(paired.glob("*.pdf"))
-        run(*show_pair, *parents, "--qscore-database", scores)
+        run(*show_pair, *parents, "--qscore-database", scores, "--atom-id", "ignored,,value")
+        serials = ("potential_display", "-d", destination, "-k", "example,model", *parents, "-o", paired)
+        log = run(*serials, "--atom-id", " 2, 1,2 ", "-p", "4")
+        assert "Number of atom objects to be painted: 4" in log, log
+        log = run(*serials, "-p", "atom", "--atom-id", "1,9999", expected_exit=1)
+        assert "--atom-id" in log and "example" in log and "9999" in log, log
         with sqlite3.connect(database.as_uri() + "?mode=ro", uri=True) as connection:
             assert connection.execute("PRAGMA user_version").fetchone()[0] == 29
             payload = connection.execute("SELECT result_json FROM model_joint_result WHERE key_tag='example'").fetchone()[0]

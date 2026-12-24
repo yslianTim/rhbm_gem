@@ -200,13 +200,20 @@ TEST(CommandCatalogTest, PotentialJointCatalogExposesOnlyCurrentSelectionAndPoli
     EXPECT_EQ(simulation_options.count("--only-backbone"), 1u);
 }
 
-TEST(CommandCatalogTest, PotentialDisplayHasNoLabelFilters)
+TEST(CommandCatalogTest, PotentialDisplayExposesAtomIdsWithoutLabelFilters)
 {
-    command_internal::RequestFieldCatalog<PotentialDisplayRequest>::Visit([](const auto & field)
+    bool has_atom_ids = false;
+    command_internal::RequestFieldCatalog<PotentialDisplayRequest>::Visit([&](const auto & field)
     {
         const std::string_view flags{field.cli_flags};
         EXPECT_FALSE(flags.starts_with("--pick-") || flags.starts_with("--veto-")) << flags;
+        if (flags == "--atom-id")
+        {
+            EXPECT_STREQ(field.field_name, "atom_ids");
+            has_atom_ids = true;
+        }
     });
+    EXPECT_TRUE(has_atom_ids);
 }
 
 TEST(CommandCatalogTest, RhbmConsumersExposeJointDatabaseOptions)

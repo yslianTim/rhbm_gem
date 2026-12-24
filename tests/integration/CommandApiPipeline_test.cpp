@@ -11,6 +11,7 @@
 #include <fstream>
 #include <string>
 #include <stdexcept>
+#include <utility>
 #include <vector>
 
 #include "support/CommandTestHelpers.hpp"
@@ -911,16 +912,56 @@ TEST(CommandApiPipelineTest, ProductionBoundedJointDefaultPersistsReloadsAndFeed
     std::filesystem::rename(model_path,directory.path()/"relocated.cif");
     rgc::PotentialDisplayRequest display;
     display.database_path=database_path; display.model_key_tag_list={key}; display.verbosity=0;
-    for (const auto painter:{rgc::PainterType::ATOM,rgc::PainterType::SIGNAL})
+    const std::vector<std::pair<std::vector<int>,int>> atom_cases{{{},25},{{2},1},{{2,1,2},2}};
+    for (const auto & source : {database_path,output})
     {
-        display.painter_choice=painter;
-        display.output_dir=directory.path()/(painter==rgc::PainterType::ATOM ? "atom" : "signal");
-        ASSERT_TRUE(rgc::RunCommand(display).succeeded);
+        SCOPED_TRACE(source.string());
+        auto atom=display;
+        atom.painter_choice=rgc::PainterType::ATOM;
+        atom.database_path=source;
+        if (source==output) atom.joint_database=database_path;
+        atom.output_dir=directory.path()/(source==output ? "atom-rhbm" : "atom");
 #ifdef HAVE_ROOT
-        EXPECT_GT(command_test::CountFilesWithExtension(display.output_dir,".pdf"),0u);
+        const auto pdf=atom.output_dir/("atom_sampling_data_summary"+std::string(key)+".pdf");
+#endif
+        for (const auto & [ids,expected_pages] : atom_cases)
+        {
+            atom.atom_ids=ids;
+            ASSERT_TRUE(rgc::RunCommand(atom).succeeded);
+#ifdef HAVE_ROOT
+            std::ifstream file(pdf,std::ios::binary);
+            ASSERT_TRUE(file) << pdf;
+            int pages{};
+            for (std::string line;std::getline(file,line);)
+                if (line=="/Type /Page") ++pages;
+            EXPECT_EQ(pages,expected_pages);
+#endif
+        }
+#ifdef HAVE_ROOT
+        const auto prior_pdf=rg::FileSha256(pdf);
+#endif
+        atom.atom_ids={26}; // Buffer with a Joint estimate.
+        EXPECT_FALSE(rgc::RunCommand(atom).succeeded);
+        atom.atom_ids={1,26};
+        const auto rejected=rgc::RunCommand(atom);
+        EXPECT_FALSE(rejected.succeeded);
+        ASSERT_EQ(rejected.issues.size(),1u);
+        EXPECT_EQ(rejected.issues.front().option_name,"--atom-id");
+        EXPECT_NE(rejected.issues.front().message.find(key),std::string::npos);
+        EXPECT_NE(rejected.issues.front().message.find("26"),std::string::npos);
+#ifdef HAVE_ROOT
+        EXPECT_EQ(rg::FileSha256(pdf),prior_pdf);
 #endif
     }
 
+    display.painter_choice=rgc::PainterType::SIGNAL;
+    display.output_dir=directory.path()/"signal";
+    display.atom_ids={26}; // Ignored outside AtomPainter.
+    ASSERT_TRUE(rgc::RunCommand(display).succeeded);
+#ifdef HAVE_ROOT
+    EXPECT_GT(command_test::CountFilesWithExtension(display.output_dir,".pdf"),0u);
+#endif
+    display.atom_ids.clear();
     display.qscore_database=scores;
     display.database_path=output;
     display.joint_database=database_path;

@@ -614,6 +614,42 @@ TEST(CommandScenariosTest, PotentialDisplayRejectsRemovedLabelFilters)
     }
 }
 
+TEST(CommandScenariosTest, PotentialDisplayCliRejectsInvalidAtomSerials)
+{
+    // A missing value must leave the next option available to the CLI parser.
+    for (const auto * next : { "--painter=atom", "-p4", "--pick-chain=A" })
+    {
+        testing::internal::CaptureStderr();
+        const int result = RunCli({ "RHBM-GEM", "potential_display", "-k", "model", "--atom-id", next });
+        const auto diagnostic = testing::internal::GetCapturedStderr();
+        EXPECT_NE(result, 0);
+        EXPECT_NE(diagnostic.find("--atom-id"), std::string::npos) << diagnostic;
+    }
+    for (const auto * value : { "", ",1", "1,,2", "1,", "1,  ", "0", "-1", "01",
+                               "1.5", "1 2", "12x", "2147483648" })
+    {
+        SCOPED_TRACE(value);
+        testing::internal::CaptureStderr();
+        const int result = RunCli({ "RHBM-GEM", "potential_display", "--atom-id", value, "-p", "atom", "-k", "model" });
+        const auto diagnostic = testing::internal::GetCapturedStderr();
+        EXPECT_NE(result, 0);
+        EXPECT_NE(diagnostic.find("--atom-id"), std::string::npos) << diagnostic;
+    }
+}
+
+TEST(CommandScenariosTest, PotentialDisplayValidatesAtomSerialsOnlyForAtomPainter)
+{
+    PotentialDisplayRequest request;
+    request.atom_ids = {0, -1};
+    for (const auto painter : { PainterType::GAUS, PainterType::DEMO, PainterType::SIGNAL,
+                               PainterType::COLLECTIVE, PainterType::COMPARISON, PainterType::ATOM })
+    {
+        request.painter_choice = painter;
+        const auto result = RunCommand(request);
+        EXPECT_EQ(HasDiagnosticForOption(result.issues, "--atom-id"), painter == PainterType::ATOM);
+    }
+}
+
 TEST(CommandScenariosTest, PotentialDisplayGausDoesNotRequireMapAtPrepare)
 {
     PotentialDisplayRequest request{};

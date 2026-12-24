@@ -21,6 +21,19 @@ The display uses the saved Joint Output scope. To restrict that scope to particu
 
 The `signal` painter uses stored RHBM annotations or verifies the recorded atomic model for direct Joint input. These annotations supply element colors and main-chain sequence plots. Without verified annotations it uses a single unknown-element category and skips sequence plots. The default `gaus` painter and the `comparison`, `demo` and `collective` painters require Grouping results from the RHBM database for every supplied key.
 
+### Atom plots
+
+```bash
+RHBM-GEM potential_display -d joint.sqlite -k example -p atom --atom-id 12,35,80 -o plots
+RHBM-GEM potential_display -d rhbm.sqlite --joint-database joint.sqlite -k example -p atom --atom-id 12 -o plots
+```
+
+The `atom` painter (`-p 4`) writes one PDF with one page per Joint Output atom. Omit `--atom-id` to draw all eligible atoms. To select pages, supply one comma-separated list of positive decimal atom serials, as shown in the plot titles. Spaces around each serial are allowed inside a quoted argument. Empty entries, signs and leading zeros are invalid.
+
+The same list applies to each input model. Each serial appears once per model, in the model's original atom order. If any requested serial is missing or outside the Joint Output scope in any input model, the command reports the key and missing serials before opening the PDF. Reference models are unaffected.
+
+In C++ and Python, set `PotentialDisplayRequest.atom_ids` to a list of integers. An empty list selects all eligible atoms. The CLI requires one nonempty argument when `--atom-id` is present. All other painters ignore its contents.
+
 ### Demo plots
 
 The `demo` painter draws `figure_5.pdf` only when the input list (`-k`) includes PDB `6Z6U` paired with `EMD-11103` and `--ref-group with_charge=KEY` supplies a reference. A reference alone cannot supply the main model. If another configured FSC model is present without the main model, the painter skips figure 5 and still draws the eligible reference plots `figure_2_c2.pdf` and `figure_2_d.pdf`.

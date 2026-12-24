@@ -10,6 +10,7 @@
 #include <CLI/CLI.hpp>
 #include <algorithm>
 #include <cctype>
+#include <charconv>
 #include <cstdlib>
 #include <filesystem>
 #include <map>
@@ -194,11 +195,12 @@ void BindVectorCliField(
     }
 }
 
-std::vector<std::string> ParseSelectedChainIds(
+std::vector<std::string> ParseIdList(
     const std::string & value,
-    const std::string & option_name)
+    const std::string & option_name,
+    const std::string & label)
 {
-    std::vector<std::string> chain_ids;
+    std::vector<std::string> ids;
     std::size_t start{};
     while (start <= value.size())
     {
@@ -212,20 +214,20 @@ std::vector<std::string> ParseSelectedChainIds(
         if (first == token.end())
         {
             throw CLI::ValidationError(
-                option_name, "Chain IDs must be non-empty comma-separated values.");
+                option_name, label + " IDs must be non-empty comma-separated values.");
         }
         const auto last{ std::find_if_not(token.rbegin(), token.rend(), [](unsigned char character)
         {
             return std::isspace(character) != 0;
         }).base() };
-        chain_ids.emplace_back(first, last);
+        ids.emplace_back(first, last);
         if (end == std::string::npos)
         {
             break;
         }
         start = end + 1;
     }
-    return chain_ids;
+    return ids;
 }
 
 void BindSelectedChainCliField(
@@ -238,9 +240,34 @@ void BindSelectedChainCliField(
         [request, member = field.member, option_name = std::string(field.cli_flags)](
             const std::string & value)
         {
-            request->*member = ParseSelectedChainIds(value, option_name);
+            request->*member = ParseIdList(value, option_name, "Chain");
         },
         field.help);
+}
+
+void BindAtomIdsCliField(
+    CLI::App & command,
+    PotentialDisplayRequest * request,
+    const command_internal::RequestField<PotentialDisplayRequest, std::vector<int>> & field)
+{
+    // Let CLI11 stop at the next flag instead of consuming it as a missing ID list.
+    auto * option = command.add_option(field.cli_flags)->description(field.help)->type_name("TEXT")->expected(0, 1);
+    command.parse_complete_callback([request, option, field]
+    {
+        if (option->count() == 0) return;
+        const auto value = option->as<std::string>();
+        if (value.empty()) throw CLI::ValidationError(field.cli_flags, "Expected an atom ID list.");
+        if (request->painter_choice != PainterType::ATOM) return;
+        for (const auto & token : ParseIdList(value, field.cli_flags, "Atom"))
+        {
+            int serial{};
+            const auto [end, error] = std::from_chars(token.data(), token.data() + token.size(), serial);
+            if (error != std::errc{} || end != token.data() + token.size() ||
+                serial <= 0 || std::to_string(serial) != token)
+                throw CLI::ValidationError(field.cli_flags, "Expected a positive atom serial, got '" + token + "'.");
+            (request->*field.member).push_back(serial);
+        }
+    });
 }
 
 template <typename Request, typename FieldType>
@@ -328,6 +355,10 @@ void BindCliField(
                 }
             },
             field.help)->multi_option_policy(CLI::MultiOptionPolicy::TakeAll);
+    }
+    else if constexpr (std::is_same_v<Request, PotentialDisplayRequest> && std::is_same_v<FieldType, std::vector<int>>)
+    {
+        BindAtomIdsCliField(command, request, field);
     }
     else if constexpr (VectorTraits<FieldType>::kIsVector)
     {

@@ -11,10 +11,12 @@
 #include <rhbm_gem/utils/domain/Logger.hpp>
 #include <rhbm_gem/utils/domain/ScopeTimer.hpp>
 
+#include <algorithm>
 #include <cstddef>
 #include <exception>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -98,19 +100,33 @@ std::optional<PotentialDisplayInputs> LoadPotentialDisplayInputs(
     }
 }
 
-void ApplyDataObjectSelection(const std::vector<std::unique_ptr<ModelObject>> & model_objects)
+bool ApplyDataObjectSelection(
+    const std::vector<std::unique_ptr<ModelObject>> & model_objects,
+    const std::vector<int> & atom_ids,
+    CommandRunner<PotentialDisplayRequest> & runner)
 {
     ScopeTimer timer{ "PotentialDisplayCommand::RunDataObjectSelection" };
     for (const auto & model : model_objects)
     {
-        model->SelectAtoms([](const AtomObject & atom)
+        std::set<int> missing(atom_ids.begin(), atom_ids.end());
+        model->SelectAtoms([&](const AtomObject & atom)
         {
             const auto entry = AtomLocalPotentialView::For(atom);
             if (!entry.IsAvailable()) return false;
             const auto & source = entry.GetJointStageEstimate().source;
-            return source.method != EstimateMethod::JointComponents || source.role == FittingRole::OutputTarget;
+            if (source.method != EstimateMethod::JointComponents) return atom_ids.empty();
+            if (source.role != FittingRole::OutputTarget) return false;
+            return atom_ids.empty() || missing.erase(atom.GetSerialID()) != 0;
         });
+        if (!missing.empty())
+        {
+            std::string message = "No drawable Joint Output for key '" + model->GetKeyTag() + "' at atom serials";
+            for (const int id : missing) message += " " + std::to_string(id);
+            runner.AddFieldValidationError(&PotentialDisplayRequest::atom_ids, message);
+            return false;
+        }
     }
+    return true;
 }
 
 ModelObjectList BuildModelObjectList(
@@ -148,6 +164,10 @@ void NormalizeAndValidateRequest(
     PotentialDisplayRequest & request)
 {
     runner.RequireEnum(request, &PotentialDisplayRequest::painter_choice);
+    if (request.painter_choice != PainterType::ATOM)
+        request.atom_ids.clear();
+    else if (std::ranges::any_of(request.atom_ids, [](int id) { return id <= 0; }))
+        runner.AddFieldValidationError(&PotentialDisplayRequest::atom_ids, "Atom serials must be positive.");
     command_internal::ValidateJointDatabases(runner, request);
     runner.RequireOptionalExistingPath(request, &PotentialDisplayRequest::qscore_database);
     if (!request.qscore_database.empty() && request.painter_choice != PainterType::SIGNAL)
@@ -170,12 +190,12 @@ void NormalizeAndValidateRequest(
     }
 }
 
-bool ExecutePreparedRequest(const PotentialDisplayRequest & request)
+bool ExecutePreparedRequest(const PotentialDisplayRequest & request, CommandRunner<PotentialDisplayRequest> & runner)
 {
     auto inputs{ LoadPotentialDisplayInputs(request) };
     if (!inputs.has_value()) return false;
 
-    ApplyDataObjectSelection(inputs->model_objects);
+    if (!ApplyDataObjectSelection(inputs->model_objects, request.atom_ids, runner)) return false;
 
     ScopeTimer timer{ "PotentialDisplayCommand::RunDisplay" };
     const auto output_folder{ request.output_dir.string() };
@@ -241,10 +261,9 @@ namespace command_internal {
 
 CommandResult ExecutePotentialDisplayCommand(const PotentialDisplayRequest & request)
 {
-    return CommandRunner<PotentialDisplayRequest>{}.Run(
-        request,
-        NormalizeAndValidateRequest,
-        ExecutePreparedRequest);
+    CommandRunner<PotentialDisplayRequest> runner;
+    return runner.Run(request, NormalizeAndValidateRequest,
+        [&](const auto & prepared) { return ExecutePreparedRequest(prepared, runner); });
 }
 
 } // namespace command_internal

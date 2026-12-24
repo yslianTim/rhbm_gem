@@ -123,7 +123,10 @@ struct RequestFieldCatalog<PotentialDisplayRequest>
                 &Self::model_key_tag_list },
             RequestField{ "reference_model_groups", "--ref-group",
                 "Reference group in the form group=key1,key2,...",
-                &Self::reference_model_groups });
+                &Self::reference_model_groups },
+            RequestField{ "atom_ids", "--atom-id",
+                "Comma-separated Output atom serials for the atom painter only (defaults to all)",
+                &Self::atom_ids });
     }
 };
 
