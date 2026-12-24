@@ -138,7 +138,6 @@ set(UTILS_MATH_TEST_SOURCES
 )
 
 set(UTILS_DOMAIN_TEST_SOURCES
-    utils/domain/AtomSelector_test.cpp
     utils/domain/ChemicalDataHelper_test.cpp
     utils/domain/ComponentHelper_test.cpp
     utils/domain/FilePathHelper_test.cpp

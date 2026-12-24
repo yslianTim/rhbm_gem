@@ -106,7 +106,6 @@ target_sources(rhbm_gem PRIVATE
 
     # utils
     utils/domain/AtomKeySystem.cpp
-    utils/domain/AtomSelector.cpp
     utils/domain/BondKeySystem.cpp
     utils/domain/ChemicalDataHelper.cpp
     utils/domain/ComponentHelper.cpp

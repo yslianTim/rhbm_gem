@@ -16,7 +16,6 @@
 #include <rhbm_gem/data/object/ModelAnalysisEditor.hpp>
 #include <rhbm_gem/data/object/ModelAnalysisView.hpp>
 #include <rhbm_gem/data/object/ModelObject.hpp>
-#include <rhbm_gem/utils/domain/AtomSelector.hpp>
 #include "support/DataObjectTestSupport.hpp"
 #include "support/JointPostprocessingTestHelpers.hpp"
 
@@ -86,29 +85,6 @@ TEST(DataObjectModelAnalysisTest, SelectedModelEntriesCanBeInitializedForTypedWo
         ASSERT_NE(atom, nullptr);
         EXPECT_TRUE(rg::AtomLocalPotentialView::For(*atom).IsAvailable());
     }
-}
-
-TEST(DataObjectModelAnalysisTest, AtomSelectorCanDriveModelSelectionState)
-{
-    auto model{ data_test::MakeModelWithBond() };
-    auto & atom_list{ model->GetAtomList() };
-    ASSERT_EQ(atom_list.size(), 2);
-    atom_list.at(0)->SetChainID("A");
-    atom_list.at(1)->SetChainID("B");
-
-    ::AtomSelector selector;
-    selector.PickChainID("A");
-    model->SelectAtoms(
-        [&selector](const rg::AtomObject & atom)
-        {
-            return selector.GetSelectionFlag(
-                atom.GetChainID(),
-                atom.GetResidue(),
-                atom.GetElement());
-        });
-
-    ASSERT_EQ(model->GetSelectedAtomCount(), 1);
-    EXPECT_EQ(model->GetSelectedAtoms().front(), atom_list.at(0).get());
 }
 
 TEST(DataObjectModelAnalysisTest, ModelSelectionAndLocalEntriesRemainDirectlyQueryable)
