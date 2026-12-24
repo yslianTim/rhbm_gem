@@ -1,14 +1,19 @@
 #include <rhbm_gem/data/io/ModelMapFileIO.hpp>
 
+#include "JointGeometry.hpp"
 #include "file/CCP4Format.hpp"
 #include "file/CifFormat.hpp"
 #include "file/MrcFormat.hpp"
 #include "file/PdbFormat.hpp"
+#include "utils/domain/FileFingerprint.hpp"
+#include <rhbm_gem/data/object/AtomObject.hpp>
+#include <rhbm_gem/data/object/JointAnalysisResult.hpp>
 #include <rhbm_gem/data/object/MapObject.hpp>
 #include <rhbm_gem/data/object/ModelObject.hpp>
 #include <rhbm_gem/utils/domain/FilePathHelper.hpp>
 
 #include <array>
+#include <cmath>
 #include <fstream>
 #include <stdexcept>
 #include <string>
@@ -18,15 +23,30 @@ namespace rhbm_gem {
 
 namespace {
 
-using ModelReadFn = std::unique_ptr<ModelObject> (*)(std::istream &, const std::string &);
 using MapReadFn = std::unique_ptr<MapObject> (*)(std::istream &, const std::string &);
 using MapWriteFn = void (*)(std::ostream &, const MapObject &);
 
-struct ModelCodec
+enum class ModelFormat { Pdb, MmCif, Unknown };
+
+ModelFormat GetModelFormat(const std::filesystem::path & path)
 {
-    std::string_view extension;
-    ModelReadFn read;
-};
+    const auto extension = path_helper::GetExtension(path);
+    if (extension == ".pdb") return ModelFormat::Pdb;
+    if (extension == ".cif" || extension == ".mmcif" || extension == ".mcif") return ModelFormat::MmCif;
+    return ModelFormat::Unknown;
+}
+
+void ValidateGeometry(const ModelObject & model)
+{
+    if (model.GetAtomList().empty()) throw std::runtime_error("No usable Joint geometry.");
+    for (const auto & atom : model.GetAtomList())
+    {
+        if (model.FindAtomPtr(atom->GetSerialID()) != atom.get())
+            throw std::runtime_error("Duplicate serial in Joint geometry.");
+        for (const auto coordinate : atom->GetPositionRef())
+            if (!std::isfinite(coordinate)) throw std::runtime_error("Non-finite Joint coordinate.");
+    }
+}
 
 struct MapCodec
 {
@@ -34,23 +54,6 @@ struct MapCodec
     MapReadFn read;
     MapWriteFn write;
 };
-
-const auto & GetModelCodecs()
-{
-    constexpr auto read_cif = [](std::istream & file, const std::string & filename)
-    {
-        return CifFormat{}.ReadModel(file, filename);
-    };
-    static constexpr std::array<ModelCodec, 4> codecs{
-        ModelCodec{ ".pdb", [](std::istream & file, const std::string & filename)
-        {
-            return PdbFormat{}.ReadModel(file, filename);
-        } },
-        ModelCodec{ ".cif", read_cif },
-        ModelCodec{ ".mmcif", read_cif },
-        ModelCodec{ ".mcif", read_cif } };
-    return codecs;
-}
 
 template <typename Format>
 constexpr MapCodec MakeMapCodec(std::string_view extension)
@@ -109,15 +112,37 @@ std::unique_ptr<ModelObject> ReadModel(const std::filesystem::path & filename)
 {
     try
     {
-        const auto & codec{ ResolveCodec(GetModelCodecs(), filename) };
+        const auto format = GetModelFormat(filename);
+        if (format == ModelFormat::Unknown)
+            throw std::runtime_error("Unsupported file format: " + path_helper::GetExtension(filename));
         auto file{ OpenBinaryFile<std::ifstream>(filename, std::ios::binary) };
-        return codec.read(file, filename.string());
+        return format == ModelFormat::Pdb ? PdbFormat{}.ReadModel(file, filename.string())
+                                          : CifFormat{}.ReadModel(file, filename.string());
     }
     catch (const std::exception & ex)
     {
         throw std::runtime_error(
             "Failed to read model file '" + filename.string() + "': " + ex.what());
     }
+}
+
+std::unique_ptr<ModelObject> ReadJointGeometry(const std::filesystem::path & path, JointAnalysisMetadata * metadata)
+{
+    const auto format = GetModelFormat(path);
+    if (format == ModelFormat::Unknown)
+        throw std::invalid_argument("Expected a PDB or mmCIF model: " + path.string());
+    const auto digest = FileSha256(path);
+    auto input = OpenBinaryFile<std::ifstream>(path, std::ios::binary);
+    auto model = format == ModelFormat::Pdb ? PdbFormat::ReadGeometry(input)
+                                            : CifFormat{}.ReadGeometry(input, path.string());
+    ValidateGeometry(*model);
+    if (digest != FileSha256(path)) throw std::runtime_error("Joint geometry input changed during import.");
+    if (metadata)
+    {
+        metadata->model_path = std::filesystem::absolute(path).string();
+        metadata->model_sha256 = digest;
+    }
+    return model;
 }
 
 std::unique_ptr<MapObject> ReadMap(const std::filesystem::path & filename)

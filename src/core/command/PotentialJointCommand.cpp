@@ -256,13 +256,6 @@ void ValidatePreparedRequest(
             "Unable to load model for target validation: " + std::string(error.what()));
         return;
     }
-    if (inputs.model_object == nullptr)
-    {
-        runner.AddFieldValidationError(&PotentialJointRequest::model_file_path,
-            "Unable to load model for target validation.");
-        return;
-    }
-
     const auto manifest = request.map_file_path.string() + ".simulation.json";
     try
     {

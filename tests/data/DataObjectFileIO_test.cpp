@@ -12,6 +12,7 @@
 #include <rhbm_gem/data/io/ModelMapFileIO.hpp>
 #include <rhbm_gem/data/object/ChemicalComponentEntry.hpp>
 #include <rhbm_gem/data/object/MapObject.hpp>
+#include "io/JointGeometry.hpp"
 #include "io/file/MapHelper.hpp"
 #include "support/CommandTestHelpers.hpp"
 #include "support/DataObjectTestSupport.hpp"
@@ -261,12 +262,18 @@ TEST(DataObjectFileIOTest, UppercaseExtensionsDispatchCorrectly)
 {
     const command_test::ScopedTempDir temp_dir{ "data_runtime_uppercase_ext" };
     const auto source_model_path{ command_test::TestDataPath("test_model.cif") };
-    for (const auto * name : { "TEST_MODEL.MMCIF", "TEST_MODEL.MCIF" })
+    for (const auto * name : { "a.cif", "b.CIF", "c.mmcif", "d.MMCIF", "e.mcif", "f.MCIF", "g.pdb", "h.PDB" })
     {
-        const auto path{ data_test::CopyFixtureWithNewName(source_model_path, temp_dir.path() / name) };
-        auto model{ rg::ReadModel(path) };
-        ASSERT_NE(model, nullptr);
-        EXPECT_EQ(model->GetNumberOfAtom(), 1);
+        SCOPED_TRACE(name);
+        const auto path{ temp_dir.path() / name };
+        if (path.extension() == ".pdb" || path.extension() == ".PDB")
+            std::ofstream(path) << "ATOM      1  CA  ALA A   1       0.000   0.000   0.000\n";
+        else
+            std::filesystem::copy_file(source_model_path, path);
+        const auto model = rg::ReadModel(path);
+        const auto geometry = rg::ReadJointGeometry(path);
+        ASSERT_EQ(model->GetNumberOfAtom(), 1u);
+        EXPECT_EQ(rg::JointGeometrySha256(*model), rg::JointGeometrySha256(*geometry));
     }
 
     const auto map_object{ data_test::MakeMapObject() };
@@ -284,6 +291,15 @@ TEST(DataObjectFileIOTest, ReadAndWriteFailuresSurfaceAsTypedRuntimeErrors)
     const auto missing_model_path{ temp_dir.path() / "missing_model.cif" };
     const auto malformed_map_path{ temp_dir.path() / "bad_map.map" };
     const auto bad_output_path{ temp_dir.path() / "missing_dir" / "output.map" };
+
+    for (const auto * name : { "model", "model.json", "model.unknown" })
+    {
+        SCOPED_TRACE(name);
+        const auto path = temp_dir.path() / name;
+        EXPECT_THROW(rg::ReadModel(path), std::runtime_error);
+        EXPECT_THROW(rg::ReadJointGeometry(path), std::invalid_argument);
+    }
+    EXPECT_THROW(rg::ReadJointGeometry(missing_model_path), std::runtime_error);
 
     {
         std::ofstream output{ malformed_model_path };

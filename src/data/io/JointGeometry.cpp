@@ -1,20 +1,15 @@
 #include "JointGeometry.hpp"
-#include "file/CifFormat.hpp"
-#include "file/PdbFormat.hpp"
 #include "utils/domain/FileFingerprint.hpp"
 
 #include <rhbm_gem/data/io/ModelMapFileIO.hpp>
 #include <rhbm_gem/data/object/AtomObject.hpp>
 #include <rhbm_gem/data/object/ModelAnalysisView.hpp>
 #include <rhbm_gem/data/object/ModelObject.hpp>
-#include <rhbm_gem/utils/domain/FilePathHelper.hpp>
 
 #include <boost/endian/conversion.hpp>
 #include <boost/hash2/sha2.hpp>
 #include <bit>
-#include <cmath>
 #include <cstdint>
-#include <fstream>
 #include <stdexcept>
 #include <unordered_set>
 
@@ -22,43 +17,12 @@ namespace rhbm_gem {
 namespace {
 namespace fs = std::filesystem;
 
-void ValidateGeometry(const ModelObject & model)
-{
-    if (model.GetAtomList().empty()) throw std::runtime_error("No usable Joint geometry.");
-    for (const auto & atom : model.GetAtomList())
-    {
-        if (model.FindAtomPtr(atom->GetSerialID()) != atom.get())
-            throw std::runtime_error("Duplicate serial in Joint geometry.");
-        for (const auto coordinate : atom->GetPositionRef())
-            if (!std::isfinite(coordinate)) throw std::runtime_error("Non-finite Joint coordinate.");
-    }
-}
-
 void HashSerial(boost::hash2::sha2_256 & hash, const AtomObject & atom)
 {
     const auto serial = boost::endian::native_to_little(static_cast<std::int32_t>(atom.GetSerialID()));
     hash.update(&serial, sizeof(serial));
 }
 } // namespace
-
-std::unique_ptr<ModelObject> ReadJointGeometry(const fs::path & path, JointAnalysisMetadata * metadata)
-{
-    const auto extension = path_helper::GetExtension(path);
-    if (extension != ".pdb" && extension != ".cif" && extension != ".mmcif" && extension != ".mcif")
-        throw std::invalid_argument("Expected a PDB or mmCIF model: " + path.string());
-    const auto digest = FileSha256(path);
-    std::ifstream input(path, std::ios::binary);
-    auto model = extension == ".pdb" ? PdbFormat::ReadGeometry(input)
-                                     : CifFormat{}.ReadGeometry(input, path.string());
-    ValidateGeometry(*model);
-    if (digest != FileSha256(path)) throw std::runtime_error("Joint geometry input changed during import.");
-    if (metadata)
-    {
-        metadata->model_path = fs::absolute(path).string();
-        metadata->model_sha256 = digest;
-    }
-    return model;
-}
 
 std::string JointGeometrySha256(const ModelObject & model)
 {
