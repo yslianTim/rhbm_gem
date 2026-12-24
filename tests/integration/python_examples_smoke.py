@@ -46,7 +46,10 @@ def stage_quickstart_inputs(workdir: Path) -> None:
     data_dir.mkdir(parents=True, exist_ok=True)
 
     model_path = data_dir / "6Z6U.cif"
-    shutil.copyfile(PROJECT_ROOT / "tests" / "fixtures" / "test_model.cif", model_path)
+    template = (PROJECT_ROOT / "tests" / "fixtures" / "test_model.cif").read_text()
+    model_path.write_text(template.split("ATOM 1 C CA", 1)[0]
+                          + "ATOM 2 C CA B ALA A 1 0.5 0.0 0.0 0.6 0.0 1\n"
+                          + "ATOM 1 C CA A ALA A 1 0.0 0.0 0.0 0.4 0.0 1\n#\n")
 
     simulation_request = rgm.MapSimulationRequest()
     simulation_request.model_file_path = str(model_path)
@@ -71,8 +74,9 @@ def assert_quickstart_smoke() -> None:
         # One atom cannot supply the width calibration donors.
         assert result.returncode in (2, 3), output
         assert "Joint diagnostics saved for 6z6u" in result.stdout, output
-        assert (workdir / "data" / "6Z6U.geometry.json").is_file(), output
+        assert not list((workdir / "data").glob("*.geometry.json")), output
         with read_only(workdir / "data" / "joint.sqlite") as db:
+            assert db.execute("SELECT serial_id FROM model_joint_geometry").fetchall() == [(1,)], output
             diagnostic, = db.execute("SELECT result_json FROM model_joint_result WHERE key_tag='6z6u'").fetchone()
         assert json.loads(diagnostic)["runtime_convergence"] != "passed", output
         assert not (workdir / "data" / "qscore.sqlite").exists(), output

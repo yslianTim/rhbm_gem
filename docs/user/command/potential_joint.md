@@ -39,19 +39,18 @@ before fitting. Experimental runs ignore the record.
 
 ## Alternate conformations
 
-When the geometry reader cannot select unique mmCIF rows, prepare a manifest
-with the full importer. Verify the chosen model, row numbers, serials, chain
-IDs, positions and hydrogen flags before using it. Regenerate the manifest
-after a source change.
+Pass the original mmCIF file (`.cif`, `.mmcif` or `.mcif`) to `-a`. Joint
+uses model 1 when available, otherwise the lowest available model number.
+It resolves alternate conformations within that model before chain selection.
 
-```sh
-RHBM-GEM-geometry model.cif model.geometry.json &&
-RHBM-GEM potential_joint -a model.geometry.json -m input.map -d joint.sqlite -k sample
-```
+Joint keeps all rows marked `A` or lacking an alternate ID. For an atom
+with only other alternate IDs, it keeps the first matching row in file
+order. For example, a lone `B` stays in the model, and an `A` replaces a
+matching `B` even if the `B` has higher occupancy. Rows without enough
+information to establish a match remain separate.
 
-The manifest carries the original model path and SHA-256 digest. Downstream
-`-a` options refer to the original annotated file. In Python, use
-`rhbm_gem_module.write_joint_geometry_manifest("model.cif", "model.geometry.json")`.
+Joint records the original model path and SHA-256 digest. Keep the file for
+commands that need annotations. If it moves, supply its new path with `-a`.
 
 ## Outcomes
 

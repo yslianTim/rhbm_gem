@@ -48,9 +48,8 @@ RHBM-GEM potential_rhbm -d joint.sqlite -k example --output-database rhbm.sqlite
 
 Joint, QScore and RHBM each write a separate database. If inputs move, use `qscore -m` for
 the original map and `potential_rhbm -a` for the original model.
-For ambiguous mmCIF input, first run
-`RHBM-GEM-geometry model.cif model.geometry.json` and pass the JSON file to
-`potential_joint -a`.
+`potential_joint` resolves mmCIF [alternate conformations](/docs/user/command/potential_joint.md#alternate-conformations)
+directly from the original model.
 
 All three commands return 1 for an input, integrity or storage error. Joint returns
 0 for a certified fit, 2 for saved initialization failure and 3 for saved

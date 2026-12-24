@@ -37,7 +37,7 @@ def assert_module_surface() -> None:
     assert hasattr(m, "RunCommand")
     assert not hasattr(m, "PotentialAnalysisRequest")
     assert not hasattr(m, "import_legacy_joint")
-    assert hasattr(m, "write_joint_geometry_manifest")
+    assert not hasattr(m, "write_joint_geometry_manifest")
     assert hasattr(m, "ElementPredictionRequest")
     assert hasattr(m, "ElementModelTrainingRequest")
     assert not hasattr(m, "AtomClassificationRequest")

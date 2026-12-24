@@ -119,11 +119,7 @@ echo "Downloading data files under $data_dir"
     gunzip -f emd_51667_additional_1.map.gz
 )
 
-for model in 6Z6U 9GXM; do
-    "${executable}-geometry" "$data_dir/$model.cif" "$data_dir/$model.geometry.json"
-done
-
 rhbm_gem_run_examples "$executable" "$work_dir" \
-    6z6u "$data_dir/6Z6U.geometry.json" "$data_dir/emd_11103_additional.map" \
+    6z6u "$data_dir/6Z6U.cif" "$data_dir/emd_11103_additional.map" \
     6drv "$data_dir/6DRV.cif" "$data_dir/emd_8908_additional.map" \
-    9gxm "$data_dir/9GXM.geometry.json" "$data_dir/emd_51667_additional_1.map"
+    9gxm "$data_dir/9GXM.cif" "$data_dir/emd_51667_additional_1.map"

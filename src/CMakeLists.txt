@@ -182,14 +182,8 @@ target_link_libraries(${MAIN_EXEC_TARGET} PRIVATE
 target_include_directories(${MAIN_EXEC_TARGET} PRIVATE "${PROJECT_BINARY_DIR}")
 rhbm_gem_apply_executable_install_rpath(${MAIN_EXEC_TARGET})
 
-add_executable(rhbm_gem_geometry geometry_main.cpp)
-set_target_properties(rhbm_gem_geometry PROPERTIES OUTPUT_NAME "${PROJECT_DISPLAY_NAME}-geometry")
-target_link_libraries(rhbm_gem_geometry PRIVATE rhbm_gem CompilerFlags)
-rhbm_gem_apply_executable_install_rpath(rhbm_gem_geometry)
-add_dependencies(${MAIN_EXEC_TARGET} rhbm_gem_geometry)
-
 install(
-    TARGETS ${MAIN_EXEC_TARGET} rhbm_gem_geometry
+    TARGETS ${MAIN_EXEC_TARGET}
     RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}"
 )
 

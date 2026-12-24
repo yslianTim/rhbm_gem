@@ -62,26 +62,28 @@ geometry. Supply the derivative through the usual map input for
 | --- | --- | --- |
 | `database_path` | `-d, --database` | Joint destination |
 | `saved_key_tag` | `-k, --save-key` | Result key, default `model` |
-| `model_file_path` | `-a, --model` | PDB, mmCIF or validated geometry manifest |
+| `model_file_path` | `-a, --model` | Original PDB or mmCIF model |
 | `map_file_path` | `-m, --map` | Original map |
 | `selected_chain_ids` | `--select-chain` | Case-sensitive Output chains in a comma-separated list |
 | `simulation_flag` | `--simulation` | Verify the simulation record and skip experimental normalization |
 
 Simulation mode requires the adjacent [v2 generation record](map_simulation.md#generation-record-schema-version-2)
 at `<map>.simulation.json`. Joint verifies `output.map_sha256` and
-`source.model_sha256` against the input map and original model. For a geometry
-manifest, the model digest identifies its original mmCIF. The settings must
-specify angstroms and no normalization. The finite, positive
+`source.model_sha256` against the input map and original model. The settings
+must specify angstroms and no normalization. The finite, positive
 `settings.blurring_width` must occur in `settings.blurring_width_list`.
 Joint saves it in `model_object.map_resolution` for downstream use.
 
+`ReadJointGeometry` resolves mmCIF
+[alternate conformations](../../user/command/potential_joint.md#alternate-conformations)
+using the same rules as `ReadModel`. The importer consults atom and residue
+names only to match alternate rows. It keeps serials, positions, the hydrogen
+mask and chain IDs for Output selection. Chemical annotations stay outside JCE.
+
 The command trims and deduplicates chain IDs and rejects unknown or empty
 tokens. Empty API lists select every non-hydrogen atom. Source order determines
-Output order. `ReadJointGeometry` keeps all coordinates and the hydrogen mask.
-The geometry view supplies the serial-sorted contributor population and
-neighbor positions for deterministic sampling. The
-[geometry manifest](../../user/command/potential_joint.md#alternate-conformations)
-records the row choices of the full importer for ambiguous mmCIF input.
+Output order. The geometry view supplies the serial-sorted contributor
+population and neighbor positions for deterministic sampling.
 
 `RunJointWorkflow` builds the Original and Fitting domains, initializes only
 atom-local state and runs `FitJointComponentsInitializedWithProgress`.

@@ -3,7 +3,6 @@
 #include <pybind11/stl/filesystem.h>
 
 #include <rhbm_gem/core/CommandTypes.hpp>
-#include <rhbm_gem/data/io/ModelMapFileIO.hpp>
 
 #include "command/detail/CommandCatalog.hpp"
 #include "command/detail/CommandEnumCatalog.hpp"
@@ -103,5 +102,4 @@ PYBIND11_MODULE(rhbm_gem_module, module)
 {
     rhbm_gem::bindings::BindCommandTypes(module);
     rhbm_gem::bindings::BindCommandSystem(module);
-    module.def("write_joint_geometry_manifest", &rhbm_gem::WriteJointGeometryManifest);
 }

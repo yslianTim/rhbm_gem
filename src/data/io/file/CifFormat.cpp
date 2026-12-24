@@ -1239,10 +1239,9 @@ struct ParsedAtomSite {
     int model_number;
     std::string sequence_id_token;
     std::unique_ptr<AtomObject> atom;
-    size_t source_row;
 };
 
-void LoadAtomSiteBlock(CifFormatState& state, CifGeometryRows* rows) {
+void LoadAtomSiteBlock(CifFormatState& state) {
     AtomSiteConformers conformers;
     std::vector<ParsedAtomSite> sites;
     size_t atom_site_row_count{0};
@@ -1351,8 +1350,7 @@ void LoadAtomSiteBlock(CifFormatState& state, CifGeometryRows* rows) {
             state.data_block->SetStructureInfo(atom_object.get());
 
             conformers.Add(sites.size(), model_number_id, index_map, token_list, names);
-            sites.push_back({model_number_id, std::move(sequence_id_token), std::move(atom_object),
-                             atom_site_row_count});
+            sites.push_back({model_number_id, std::move(sequence_id_token), std::move(atom_object)});
         });
     conformers.MergeAlternates([&](size_t row, size_t primary) {
         const auto& atom{*sites[row].atom};
@@ -1364,17 +1362,11 @@ void LoadAtomSiteBlock(CifFormatState& state, CifGeometryRows* rows) {
         sites[row].atom.reset();
     });
     const bool index_connections{state.loop_category_map.contains("_struct_conn.")};
-    std::map<int, std::vector<size_t>> source_rows;
     for (auto& row : sites) {
         if (row.atom) {
-            if (rows) source_rows[row.model_number].push_back(row.source_row);
             state.data_block->AddAtomObject(row.model_number, std::move(row.atom),
                 index_connections ? std::move(row.sequence_id_token) : std::string{});
         }
-    }
-    if (rows && !source_rows.empty()) {
-        rows->model_number = source_rows.contains(1) ? 1 : source_rows.begin()->first;
-        rows->atom_site_rows = std::move(source_rows.at(rows->model_number));
     }
     Logger::Log(
         LogLevel::Info,
@@ -1494,8 +1486,7 @@ void ConstructBondList(CifFormatState& state) {
 
 std::unique_ptr<ModelObject> CifFormat::ReadModel(
     std::istream& stream,
-    const std::string& source_name,
-    CifGeometryRows* rows) {
+    const std::string& source_name) {
     CifFormatState state;
     ParseMmCifDocument(stream, source_name, state);
     state.data_block = std::make_unique<ModelImportState>();
@@ -1513,7 +1504,7 @@ std::unique_ptr<ModelObject> CifFormat::ReadModel(
             "No component bond entry found in the CIF file. Build default component bond entries.");
         BuildDefaultComponentBondEntry(state);
     }
-    LoadAtomSiteBlock(state, rows);
+    LoadAtomSiteBlock(state);
     ConstructBondList(state);
     LoadStructureConnectionBlock(state);
     LogHeaderSummary(*state.data_block);

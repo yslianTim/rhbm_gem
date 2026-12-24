@@ -49,7 +49,6 @@ printf '%s|%s\n' "$marker" "\$*" >> "\${RHBM_GEM_STUB_LOG:?}"
 if [[ "\$1" == potential_joint ]]; then exit "\${RHBM_GEM_JOINT_EXIT:-0}"; fi
 EOF
     chmod +x "$path"
-    cp "$path" "${path}-geometry"
 }
 
 prepare_workdir_inputs() {
@@ -117,7 +116,7 @@ scenario_explicit_override_wins() {
         --executable "$explicit_exec"
 
     assert_file_contains "$log_path" "explicit|potential_joint"
-    assert_file_contains "$log_path" "6Z6U.geometry.json"
+    assert_file_contains "$log_path" "-a $(cd "$scenario_root/workdir" && pwd -P)/data/6Z6U.cif"
     assert_file_contains "$log_path" "explicit|qscore"
     assert_file_contains "$log_path" "--output-database $(cd "$scenario_root/workdir" && pwd -P)/data/qscore.sqlite"
     assert_file_contains "$log_path" "explicit|potential_rhbm"
@@ -232,15 +231,6 @@ scenario_failure_output_is_actionable() {
     assert_text_contains "$output" "Pass --executable /path/to/RHBM-GEM"
     assert_text_contains "$output" "PATH:RHBM-GEM"
 }
-
-if [ -n "${2:-}" ]; then
-    "$2" "$project_root/tests/fixtures/test_model_altloc_identity.cif" "$tmp_root/geometry.json"
-    assert_file_contains "$tmp_root/geometry.json" '"source_row":6,'
-    if grep -Fq '"source_row":5,' "$tmp_root/geometry.json"; then
-        echo "Alternate row 5 was retained in the geometry manifest." >&2
-        exit 1
-    fi
-fi
 
 scenario_explicit_override_wins
 scenario_unqualified_skips_rhbm

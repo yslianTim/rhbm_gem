@@ -17,8 +17,7 @@ never accesses the original map or its simulation record. It cannot detect
 a changed map. Run Joint again to analyze a new map or selection.
 
 RHBM verifies the original annotated model against its recorded digest.
-If the file moved, supply its new path. For a Joint fit made from a
-manifest, supply the original annotated mmCIF here.
+If the file moved, supply its new path with `-a`.
 
 ```sh
 RHBM-GEM potential_rhbm -d joint.sqlite -k sample --output-database rhbm.sqlite \

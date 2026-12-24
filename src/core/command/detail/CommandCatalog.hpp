@@ -51,7 +51,7 @@ struct RequestFieldCatalog<PotentialJointRequest>
                 "Database file path",
                 &Self::database_path },
             RequestField{ "model_file_path", "-a,--model",
-                "PDB, mmCIF or confirmed Joint geometry manifest",
+                "PDB or mmCIF model",
                 &Self::model_file_path },
             RequestField{ "map_file_path", "-m,--map",
                 "Map file path",

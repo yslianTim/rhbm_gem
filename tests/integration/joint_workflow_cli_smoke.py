@@ -110,6 +110,9 @@ def main() -> int:
         original_manifest = manifest.read_bytes()
         generator = json.loads(original_manifest)["generator"]
         simulated = root / "simulated.sqlite"
+        invalid_model = ("potential_joint", "-a", manifest, "-m", map_path, "-d", simulated, "-v", 0)
+        assert "PDB or mmCIF" in run(*invalid_model, expected_exit=1)
+        assert not simulated.exists()
         args = ("potential_joint", "-a", model, "-m", map_path, "-d", simulated, "--simulation", "true", "-v", 0)
         run(*args)
         with sqlite3.connect(simulated) as db:
@@ -117,6 +120,8 @@ def main() -> int:
             assert db.execute("SELECT serial_id,position_x,position_y FROM model_joint_geometry "
                               "ORDER BY ordinal").fetchall() == positions
         simulated_hash = hashlib.sha256(simulated.read_bytes()).digest()
+        run(*invalid_model, expected_exit=1)
+        assert hashlib.sha256(simulated.read_bytes()).digest() == simulated_hash
         for section, field, value in (
             ("output", "map_sha256", "0" * 64),
             ("source", "model_sha256", "0" * 64),

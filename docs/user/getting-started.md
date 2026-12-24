@@ -294,7 +294,7 @@ Use [`resources/examples/cli/00_quickstart.sh`](/resources/examples/cli/00_quick
 
 The quickstart runs [`potential_joint`](/docs/user/command/potential_joint.md) to estimate and certify the individual atom parameters. You can use this database directly for [element prediction](/docs/user/command/element_prediction.md). [`qscore`](/docs/user/command/qscore.md) computes Standard and Joint-Peeled QScores. [`potential_rhbm`](/docs/user/command/potential_rhbm.md) performs peeling, local fitting and group inference. Each command reads the certified Joint run independently and writes its own database. You can repeat either command without solving Joint again.
 
-The example model 6Z6U has alternate conformers. Keep the installed `RHBM-GEM-geometry` helper beside `RHBM-GEM`. It uses the full mmCIF importer to record the selected rows before Joint starts. Ordinary PDB and unambiguous mmCIF files go directly to `potential_joint -a`.
+The example model 6Z6U has [alternate conformations](/docs/user/command/potential_joint.md#alternate-conformations). `potential_joint` resolves them directly from `6Z6U.cif`.
 
 This script is supported on macOS and Linux only. Windows users should keep using the manual `RHBM-GEM.exe` commands from the **Installation** section above.
 
@@ -329,11 +329,10 @@ bash "$HOME/.local/share/RHBM_GEM/resources/examples/cli/00_quickstart.sh" \
 
 For an offline quickstart, put `6Z6U.cif` and `emd_11103_additional.map` under `<workdir>/data` and add `--skip-download`.
 
-To migrate an existing `potential_analysis` invocation, run the following from that data directory with both executables on `PATH`.
+To migrate an existing `potential_analysis` invocation, run the following from that data directory with `RHBM-GEM` on `PATH`.
 
 ```bash
-RHBM-GEM-geometry 6Z6U.cif 6Z6U.geometry.json &&
-RHBM-GEM potential_joint -a 6Z6U.geometry.json -m emd_11103_additional.map \
+RHBM-GEM potential_joint -a 6Z6U.cif -m emd_11103_additional.map \
     -d joint.sqlite -k 6z6u -j 4 &&
 RHBM-GEM qscore -d joint.sqlite -k 6z6u --output-database qscore.sqlite &&
 RHBM-GEM potential_rhbm -d joint.sqlite -k 6z6u --output-database rhbm.sqlite
@@ -426,7 +425,7 @@ Notes:
 
 The Python quickstart downloads the same model/map pair. For an offline rerun, stage `6Z6U.cif` and `emd_11103_additional.map` under `<workdir>/data` and add `--skip-download`.
 
-The [Python example workflow](/resources/examples/python/potential.py) uses `rgm.write_joint_geometry_manifest` for 6Z6U and 9GXM. It submits a `PotentialJointRequest` through `rgm.RunCommand`. A successful call can save diagnostics alone. Check both `result.succeeded` and `result.outcome == rgm.CommandOutcome.JOINT_QUALIFIED` before submitting a `QScoreRequest` or `PotentialRhbmRequest`. Set `database_path` to the Joint database, `model_key_tag` to the original `saved_key_tag`, and `output_database` to a separate SQLite file for each command.
+The [Python example workflow](/resources/examples/python/potential.py) sets `PotentialJointRequest.model_file_path` to the original mmCIF file and submits the request through `rgm.RunCommand`. A successful call can save diagnostics alone. Check both `result.succeeded` and `result.outcome == rgm.CommandOutcome.JOINT_QUALIFIED` before submitting a `QScoreRequest` or `PotentialRhbmRequest`. Set `database_path` to the Joint database, `model_key_tag` to the original `saved_key_tag`, and `output_database` to a separate SQLite file for each command.
 
 ### macOS and Linux
 

@@ -16,10 +16,12 @@ origin. CCP4 derives origin from integer start indices and grid spacing. Both
 codecs decode float32 mode-2 voxels into the runtime's contiguous double map.
 
 Use `ReadModel` for annotated structures and `ReadMap` and
-`WriteMap` for maps. The Joint command uses `ReadJointGeometry`. For ambiguous
-mmCIF conformers, use `WriteJointGeometryManifest` on the annotated source
-first. The manifest retains the original model path, fingerprint and row
-selection. Consumers verify the original annotated file before using labels.
+`WriteMap` for maps. Joint uses `ReadJointGeometry` on the original PDB or
+mmCIF file and records its absolute path and SHA-256 digest. Both mmCIF
+readers share the rules for matching and selecting alternate conformers.
+Only the annotated reader attaches alternate positions, occupancies and
+temperature factors to the primary atom. Consumers verify the original
+annotated file before using labels.
 
 ## Persistence contract
 

@@ -22,12 +22,6 @@ def run_examples(workdir: Path, inputs: list[tuple[str, Path, Path]]) -> int:
 
     print(f"Joint analysis in {joint_db}")
     for key, model, grid in inputs:
-        if key in ("6z6u", "9gxm"):
-            # Resolve ambiguous alternate conformers before the numerical command.
-            manifest = model.with_suffix(".geometry.json")
-            rgm.write_joint_geometry_manifest(model, manifest)
-            model = manifest
-
         joint = rgm.PotentialJointRequest()
         joint.database_path = joint_db
         joint.model_file_path = model

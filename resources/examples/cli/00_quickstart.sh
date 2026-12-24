@@ -141,7 +141,4 @@ fi
 require_file "$model_name"
 require_file "$map_name"
 
-# Resolve 6Z6U alternate conformers outside the numerical command.
-manifest="$data_dir/6Z6U.geometry.json"
-"${executable}-geometry" "$model_name" "$manifest"
-rhbm_gem_run_examples "$executable" "$work_dir" 6z6u "$manifest" "$map_name"
+rhbm_gem_run_examples "$executable" "$work_dir" 6z6u "$model_name" "$map_name"
