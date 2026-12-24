@@ -97,15 +97,16 @@ std::unique_ptr<ModelObject> PdbFormat::ReadAtomSites(std::istream& stream, Mode
     return std::make_unique<ModelObject>(std::move(geometry));
 }
 
-void PdbFormat::ScanGeometryFields(const char* line, AtomSite& atom) {
+std::string PdbFormat::FixedField(const char* line, ATOM start, std::size_t width) {
     // scanf skips leading spaces before counting the field width.
-    const auto field = [line](ATOM start, std::size_t width) {
-        return std::string(line + static_cast<int>(start), width);
-    };
-    if (std::sscanf(field(ATOM::SERIAL_ID, 5).c_str(), "%d", &atom.serial_id) != 1 ||
-        std::sscanf(field(ATOM::POSITION_X, 8).c_str(), "%lf", &atom.position_x) != 1 ||
-        std::sscanf(field(ATOM::POSITION_Y, 8).c_str(), "%lf", &atom.position_y) != 1 ||
-        std::sscanf(field(ATOM::POSITION_Z, 8).c_str(), "%lf", &atom.position_z) != 1)
+    return std::string(line + static_cast<int>(start), width);
+}
+
+void PdbFormat::ScanGeometryFields(const char* line, AtomSite& atom) {
+    if (std::sscanf(FixedField(line, ATOM::SERIAL_ID, 5).c_str(), "%d", &atom.serial_id) != 1 ||
+        std::sscanf(FixedField(line, ATOM::POSITION_X, 8).c_str(), "%lf", &atom.position_x) != 1 ||
+        std::sscanf(FixedField(line, ATOM::POSITION_Y, 8).c_str(), "%lf", &atom.position_y) != 1 ||
+        std::sscanf(FixedField(line, ATOM::POSITION_Z, 8).c_str(), "%lf", &atom.position_z) != 1)
         throw std::runtime_error("Invalid PDB atom serial or Cartesian coordinates.");
     std::sscanf(&line[static_cast<int>(ATOM::CHAIN_ID)], "%c", &atom.chain_id);
     std::sscanf(&line[static_cast<int>(ATOM::ELEMENT)], "%2c", &atom.element[0]);
@@ -115,9 +116,9 @@ void PdbFormat::ReadAnnotations(const char* line, AtomSite& site, AtomObject& at
     std::sscanf(&line[static_cast<int>(ATOM::ATOM_NAME)], "%4c", &site.atom_name[0]);
     std::sscanf(&line[static_cast<int>(ATOM::INDICATOR)], "%c", &site.indicator);
     std::sscanf(&line[static_cast<int>(ATOM::RESIDUE_NAME)], "%3c", &site.residue_name[0]);
-    std::sscanf(&line[static_cast<int>(ATOM::RESIDUE_ID)], "%d", &site.sequence_id);
-    std::sscanf(&line[static_cast<int>(ATOM::OCCUPANCY)], "%8lf", &site.occupancy);
-    std::sscanf(&line[static_cast<int>(ATOM::TEMPERATURE)], "%8lf", &site.temperature);
+    std::sscanf(FixedField(line, ATOM::RESIDUE_ID, 4).c_str(), "%d", &site.sequence_id);
+    std::sscanf(FixedField(line, ATOM::OCCUPANCY, 6).c_str(), "%lf", &site.occupancy);
+    std::sscanf(FixedField(line, ATOM::TEMPERATURE, 6).c_str(), "%lf", &site.temperature);
     std::sscanf(&line[static_cast<int>(ATOM::SEGMENT_ID)], "%4c", &site.segment_id[0]);
 
     atom.SetComponentID(site.segment_id);

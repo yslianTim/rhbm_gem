@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <iosfwd>
 #include <memory>
 #include <string>
@@ -50,6 +51,7 @@ class PdbFormat {
     std::istream * m_displacements;
     double m_sigma;
     std::unique_ptr<ModelObject> ReadAtomSites(std::istream& stream, ModelImportState* full_model);
+    static std::string FixedField(const char* line, ATOM start, std::size_t width);
     static void ScanGeometryFields(const char* line, AtomSite& atom);
     static void ReadAnnotations(const char* line, AtomSite& site, AtomObject& atom);
 };

@@ -515,6 +515,35 @@ TEST(DataObjectImportRegressionTest, PdbKeepsBothAlternatesInFirstNonemptySectio
     EXPECT_EQ(rg::JointGeometrySha256(*rg::ReadJointGeometry(path)), rg::JointGeometrySha256(*geometry));
 }
 
+TEST(DataObjectImportRegressionTest, PdbAnnotationsStayWithinFixedWidthFields)
+{
+    const command_test::ScopedTempDir dir{"pdb_annotation_fields"};
+    const auto path = dir.path() / "annotations.pdb";
+    std::ofstream(path)
+        << "ATOM      1  CA  ALA A  127     17.443  20.335   1.213  1.00100.00\n"
+        << "ATOM      2  CA  ALA A          17.443  20.335   1.213      100.00\n"
+        << "ATOM      3  CA  ALA A  -2A     17.443  20.335   1.213 -0.25            1234 C\n"
+        << "ATOM      4  CA  ALA A   4      17.443  20.335   1.213  0.50-12.25\n"
+        << "ATOM      5  CA  ALA A   5      17.443  20.335   1.213\n";
+    const auto model = rg::ReadModel(path);
+    const auto & atoms = model->GetAtomList();
+    ASSERT_EQ(atoms.size(), 5u);
+    EXPECT_EQ(rg::JointGeometrySha256(*model), rg::JointGeometrySha256(*rg::ReadJointGeometry(path)));
+    EXPECT_EQ(atoms[0]->GetSequenceID(), 12); // The numeric insertion code is a separate column.
+    EXPECT_DOUBLE_EQ(atoms[0]->GetOccupancy(), 1.);
+    EXPECT_DOUBLE_EQ(atoms[0]->GetTemperature(), 100.);
+    EXPECT_EQ(atoms[1]->GetSequenceID(), 0);
+    EXPECT_DOUBLE_EQ(atoms[1]->GetOccupancy(), 0.);
+    EXPECT_DOUBLE_EQ(atoms[1]->GetTemperature(), 100.);
+    EXPECT_EQ(atoms[2]->GetSequenceID(), -2);
+    EXPECT_DOUBLE_EQ(atoms[2]->GetOccupancy(), -0.25);
+    EXPECT_DOUBLE_EQ(atoms[2]->GetTemperature(), 0.);
+    EXPECT_EQ(atoms[2]->GetComponentID(), "1234");
+    EXPECT_DOUBLE_EQ(atoms[3]->GetTemperature(), -12.25);
+    EXPECT_DOUBLE_EQ(atoms[4]->GetOccupancy(), 0.);
+    EXPECT_DOUBLE_EQ(atoms[4]->GetTemperature(), 0.);
+}
+
 TEST(DataObjectImportRegressionTest, PdbRejectsMissingFixedWidthFields)
 {
     const command_test::ScopedTempDir dir{"missing_pdb_fields"};
