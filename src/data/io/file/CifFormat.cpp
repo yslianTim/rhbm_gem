@@ -37,7 +37,6 @@ namespace {
 
 struct CifFormatState {
     std::unique_ptr<ModelImportState> data_block;
-    bool find_chemical_component_entry{false};
     bool find_component_atom_entry{false};
     bool find_component_bond_entry{false};
     std::unordered_map<std::string, std::string> data_item_map;
@@ -581,42 +580,6 @@ void LogHeaderSummary(const ModelImportState& data_block) {
     Logger::Log(LogLevel::Info, oss.str());
 }
 
-void BuildDefaultChemicalComponentEntry(CifFormatState& state, const std::string& comp_id) {
-    auto entry{std::make_unique<ChemicalComponentEntry>()};
-    entry->SetComponentId(comp_id);
-    entry->SetComponentName("");
-    entry->SetComponentType("");
-    entry->SetComponentFormula("");
-    entry->SetComponentMolecularWeight(0.0);
-    auto standard_flag{false};
-    if (ChemicalDataHelper::GetResidueFromString(comp_id) != Residue::UNK)
-        standard_flag = true;
-    entry->SetStandardMonomerFlag(standard_flag);
-
-    state.data_block->GetComponentKeySystemPtr()->RegisterComponent(comp_id);
-    auto component_key{state.data_block->GetComponentKeySystemPtr()->GetComponentKey(comp_id)};
-    state.data_block->AddChemicalComponentEntry(component_key, std::move(entry));
-}
-
-void BuildDefaultComponentAtomEntry(
-    CifFormatState& state,
-    const std::string& comp_id,
-    const std::string& atom_id,
-    const std::string& element_symbol) {
-    auto component_key{state.data_block->GetComponentKeySystemPtr()->GetComponentKey(comp_id)};
-
-    state.data_block->GetAtomKeySystemPtr()->RegisterAtom(atom_id);
-    auto atom_key{state.data_block->GetAtomKeySystemPtr()->GetAtomKey(atom_id)};
-
-    ComponentAtomEntry atom_entry;
-    atom_entry.atom_id = atom_id;
-    atom_entry.element_type = ChemicalDataHelper::GetElementFromString(element_symbol);
-    atom_entry.aromatic_atom_flag = false;
-    atom_entry.stereo_config = StereoChemistry::NONE;
-
-    state.data_block->AddComponentAtomEntry(component_key, atom_key, atom_entry);
-}
-
 void BuildDefaultComponentBondEntry(CifFormatState& state) {
     for (auto& residue : ChemicalDataHelper::GetStandardAminoAcidList()) {
         auto comp_id{ChemicalDataHelper::GetLabel(residue)};
@@ -695,8 +658,6 @@ void LoadChemicalComponentBlock(CifFormatState& state) {
             state.data_block->GetComponentKeySystemPtr()->RegisterComponent(comp_id);
             auto component_key{state.data_block->GetComponentKeySystemPtr()->GetComponentKey(comp_id)};
             state.data_block->AddChemicalComponentEntry(component_key, std::move(entry));
-
-            state.find_chemical_component_entry = true;
         });
 
     LoadChemicalComponentAtomBlock(state);
@@ -1178,6 +1139,8 @@ struct ParsedAtomSite {
 };
 
 void LoadAtomSiteBlock(CifFormatState& state) {
+    auto* component_keys{state.data_block->GetComponentKeySystemPtr()};
+    auto* atom_keys{state.data_block->GetAtomKeySystemPtr()};
     AtomSiteConformers conformers;
     std::vector<ParsedAtomSite> sites;
     size_t atom_site_row_count{0};
@@ -1219,21 +1182,22 @@ void LoadAtomSiteBlock(CifFormatState& state) {
 
             auto is_special_atom{group_type == "HETATM"};
 
-            if (!state.find_chemical_component_entry) {
-                BuildDefaultChemicalComponentEntry(state, comp_id);
-            }
-            state.data_block->GetComponentKeySystemPtr()->RegisterComponent(comp_id);
-            auto component_key{state.data_block->GetComponentKeySystemPtr()->GetComponentKey(comp_id)};
+            component_keys->RegisterComponent(comp_id);
+            const auto component_key{component_keys->GetComponentKey(comp_id)};
             if (!state.data_block->HasChemicalComponentEntry(component_key)) {
-                BuildDefaultChemicalComponentEntry(state, comp_id);
-                component_key = state.data_block->GetComponentKeySystemPtr()->GetComponentKey(comp_id);
+                auto entry{std::make_unique<ChemicalComponentEntry>()};
+                entry->SetComponentId(comp_id);
+                entry->SetComponentMolecularWeight(0.0);
+                entry->SetStandardMonomerFlag(ChemicalDataHelper::GetResidueFromString(comp_id) != Residue::UNK);
+                state.data_block->AddChemicalComponentEntry(component_key, std::move(entry));
             }
 
+            atom_keys->RegisterAtom(atom_id);
+            const auto atom_key{atom_keys->GetAtomKey(atom_id)};
             if (!state.find_component_atom_entry) {
-                BuildDefaultComponentAtomEntry(state, comp_id, atom_id, element_type);
+                state.data_block->AddComponentAtomEntry(
+                    component_key, atom_key, {atom_id, element_enum, false, StereoChemistry::NONE});
             }
-            state.data_block->GetAtomKeySystemPtr()->RegisterAtom(atom_id);
-            auto atom_key{state.data_block->GetAtomKeySystemPtr()->GetAtomKey(atom_id)};
 
             atom_object->SetComponentID(comp_id);
             atom_object->SetComponentKey(component_key);

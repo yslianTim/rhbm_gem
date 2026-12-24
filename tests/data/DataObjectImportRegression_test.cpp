@@ -11,6 +11,7 @@
 #include <unordered_set>
 #include <vector>
 
+#include <rhbm_gem/data/object/ChemicalComponentEntry.hpp>
 #include <rhbm_gem/data/object/ModelAnalysisEditor.hpp>
 #include <rhbm_gem/data/object/ModelObject.hpp>
 #include <rhbm_gem/utils/domain/Logger.hpp>
@@ -147,6 +148,10 @@ TEST(DataObjectImportRegressionTest, CifEdgeCaseMatrix)
             [](rg::ModelObject & model)
             {
                 ASSERT_EQ(model.GetNumberOfAtom(), 6);
+                const auto * csx = model.FindChemicalComponentEntry(model.GetAtomList()[1]->GetComponentKey());
+                ASSERT_NE(csx, nullptr);
+                EXPECT_EQ(csx->GetComponentName(), "S-OXY CYSTEINE");
+                EXPECT_EQ(csx->AtomEntries().size(), 4u);
                 std::unordered_set<std::string> bond_id_set;
                 for (const auto & bond : model.GetBondList())
                 {
@@ -250,6 +255,66 @@ TEST(DataObjectImportRegressionTest, CifStructureRangesSkipMissingColumnsAndWarn
     EXPECT_EQ(model->GetAtomList()[2]->GetStructure(), Structure::FREE);
 }
 
+TEST(DataObjectImportRegressionTest, CifDefaultComponentsAccumulateDistinctAtomsInEitherOrder)
+{
+    for (const auto * pair : {"3 C CA ALA 3 0 0 0\n4 N N ALA 3 1.4 0 0\n",
+                              "4 N N ALA 3 1.4 0 0\n3 C CA ALA 3 0 0 0\n"})
+    {
+        SCOPED_TRACE(pair);
+        std::stringstream input;
+        input << "data_components\nloop_\n_atom_site.id\n_atom_site.type_symbol\n_atom_site.label_atom_id\n"
+                 "_atom_site.label_comp_id\n_atom_site.label_seq_id\n_atom_site.Cartn_x\n"
+                 "_atom_site.Cartn_y\n_atom_site.Cartn_z\n"
+                 "1 C CA ALA 1 16 0 0\n2 O O GLY 2 8 0 0\n"
+              << pair << "#\n";
+        const auto model{rg::CifFormat{}.ReadModel(input, "components.cif")};
+        ASSERT_EQ(model->GetNumberOfAtom(), 4u);
+        EXPECT_EQ(model->GetComponentKeyList().size(), 2u);
+        for (const auto & atom : model->GetAtomList())
+        {
+            const auto * component = model->FindChemicalComponentEntry(atom->GetComponentKey());
+            ASSERT_NE(component, nullptr);
+            EXPECT_EQ(component->GetComponentId(), atom->GetComponentID());
+            ASSERT_EQ(component->AtomEntries().size(), atom->GetComponentID() == "ALA" ? 2u : 1u);
+            const auto & entry = component->AtomEntries().at(atom->GetAtomKey());
+            EXPECT_EQ(entry.atom_id, atom->GetAtomID());
+            EXPECT_EQ(entry.element_type, atom->GetElement());
+        }
+        const auto * ala = model->FindChemicalComponentEntry(model->GetAtomList().front()->GetComponentKey());
+        EXPECT_TRUE(ala->HasComponentBondEntry(static_cast<BondKey>(Link::N_CA)));
+        input.clear();
+        input.seekg(0);
+        const auto geometry{rg::CifFormat{}.ReadGeometry(input, "components.cif")};
+        EXPECT_EQ(rg::JointGeometrySha256(*geometry), rg::JointGeometrySha256(*model));
+    }
+}
+
+TEST(DataObjectImportRegressionTest, CifPartialDictionariesKeepExplicitAtomsAndInferObservedBonds)
+{
+    std::ifstream fixture{command_test::TestDataPath("test_model_modified_peptide_fallback.cif")};
+    std::stringstream input;
+    input << fixture.rdbuf()
+          << "\nloop_\n_chem_comp_atom.comp_id\n_chem_comp_atom.atom_id\n_chem_comp_atom.type_symbol\n"
+             "_chem_comp_atom.pdbx_aromatic_flag\n_chem_comp_atom.pdbx_stereo_config\nCSX CA C Y N\n#\n"
+             "loop_\n_chem_comp_bond.comp_id\n_chem_comp_bond.atom_id_1\n_chem_comp_bond.atom_id_2\n"
+             "_chem_comp_bond.value_order\n_chem_comp_bond.pdbx_aromatic_flag\n"
+             "_chem_comp_bond.pdbx_stereo_config\nCSX C O doub N N\n#\n";
+    const auto model{rg::CifFormat{}.ReadModel(input, "partial.cif")};
+    ASSERT_EQ(model->GetNumberOfAtom(), 6u);
+    const auto & ca = *model->GetAtomList()[2];
+    const auto * csx = model->FindChemicalComponentEntry(ca.GetComponentKey());
+    const auto * asp = model->FindChemicalComponentEntry(model->GetAtomList().front()->GetComponentKey());
+    ASSERT_NE(csx, nullptr);
+    ASSERT_NE(asp, nullptr);
+    ASSERT_EQ(csx->AtomEntries().size(), 1u);
+    EXPECT_TRUE(csx->AtomEntries().at(ca.GetAtomKey()).aromatic_atom_flag);
+    EXPECT_TRUE(asp->AtomEntries().empty());
+    EXPECT_FALSE(asp->HasComponentBondEntry(static_cast<BondKey>(Link::CA_CB)));
+    EXPECT_EQ(csx->BondEntries().at(static_cast<BondKey>(Link::C_O)).bond_order, BondOrder::DOUBLE);
+    EXPECT_EQ(csx->BondEntries().at(static_cast<BondKey>(Link::N_CA)).bond_order, BondOrder::UNK);
+    EXPECT_EQ(model->GetNumberOfBond(), 5u);
+}
+
 TEST(DataObjectImportRegressionTest, CifFallsBackToLowestModelForAtomsAndConnections)
 {
     const auto model{ReadConnectionModels(
@@ -273,6 +338,9 @@ TEST(DataObjectImportRegressionTest, CifDropsCrossModelBondsAndBondsInTheUnselec
     ASSERT_EQ(model->GetNumberOfAtom(), 1u);
     EXPECT_EQ(model->GetAtomList().front()->GetSerialID(), 1);
     EXPECT_EQ(model->GetNumberOfBond(), 0u);
+    const auto * ligand = model->FindChemicalComponentEntry(model->GetAtomList().front()->GetComponentKey());
+    ASSERT_NE(ligand, nullptr);
+    EXPECT_EQ(ligand->AtomEntries().size(), 3u);
 }
 
 TEST(DataObjectImportRegressionTest, CifAlternateConformersUseCompleteResidueIdentity)
@@ -300,6 +368,10 @@ TEST(DataObjectImportRegressionTest, CifAlternateConformersUseCompleteResidueIde
 
     const auto & ligand{*model->FindAtomPtr(11)};
     EXPECT_DOUBLE_EQ(ligand.GetAlternatePositions().at("B").at(0), 81.0);
+    const auto * component = model->FindChemicalComponentEntry(ligand.GetComponentKey());
+    ASSERT_NE(component, nullptr);
+    ASSERT_EQ(component->AtomEntries().size(), 2u);
+    EXPECT_EQ(component->AtomEntries().at(ligand.GetAtomKey()).atom_id, "C1");
     EXPECT_TRUE(model->FindAtomPtr(15)->GetAlternatePositions().empty());
     EXPECT_TRUE(model->FindAtomPtr(16)->GetAlternatePositions().empty());
 }
