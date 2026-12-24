@@ -13,6 +13,7 @@
 
 #include <rhbm_gem/data/object/ModelAnalysisEditor.hpp>
 #include <rhbm_gem/data/object/ModelObject.hpp>
+#include <rhbm_gem/utils/domain/Logger.hpp>
 #include "data/io/JointGeometry.hpp"
 #include "data/io/file/CifFormat.hpp"
 #include "support/CommandTestHelpers.hpp"
@@ -190,6 +191,63 @@ TEST(DataObjectImportRegressionTest, CifScalarItemsKeepFirstValueAndDoNotLeakBet
     const auto fresh{reader.ReadModel(fixture, "test_model.cif")};
     EXPECT_DOUBLE_EQ(fresh->GetResolution(), 2.0);
     EXPECT_EQ(fresh->GetResolutionMethod(), "FSC");
+}
+
+TEST(DataObjectImportRegressionTest, CifResolutionPrefersScalarsAndRechecksBothRefineFieldsForIncompleteEm)
+{
+    const auto read = [](std::string_view fields) {
+        std::stringstream input;
+        input << "data_resolution\n" << fields
+              << "#\nloop_\n_atom_site.label_atom_id\n_atom_site.Cartn_x\n_atom_site.Cartn_y\n"
+                 "_atom_site.Cartn_z\nCA 1 2 3\n#\n";
+        return rg::CifFormat{}.ReadModel(input, "resolution.cif");
+    };
+    const auto complete = read(
+        "_em_3d_reconstruction.resolution 2.0\n"
+        "loop_\n_em_3d_reconstruction.resolution\n_em_3d_reconstruction.resolution_method\n"
+        "3.0 ?\n3.1 FSC\n3.2 later\n#\n_refine.ls_d_res_high 1.25\n_refine.pdbx_refine_id XRAY\n");
+    EXPECT_DOUBLE_EQ(complete->GetResolution(), 2.0);
+    EXPECT_EQ(complete->GetResolutionMethod(), "FSC");
+
+    const auto partial = read(
+        "_em_3d_reconstruction.resolution 2.0\n_refine.pdbx_refine_id XRAY\n"
+        "loop_\n_refine.ls_d_res_high\n_refine.pdbx_refine_id\n. first\n1.25 second\n1.5 third\n");
+    EXPECT_DOUBLE_EQ(partial->GetResolution(), 1.25);
+    EXPECT_EQ(partial->GetResolutionMethod(), "XRAY");
+}
+
+TEST(DataObjectImportRegressionTest, CifStructureRangesSkipMissingColumnsAndWarnOnInvalidSequences)
+{
+    std::istringstream input{
+        "data_ranges\n_em_3d_reconstruction.resolution 2.0\n"
+        "loop_\n_entity.type\n_entity.id\npolymer 1\n#\n"
+        "loop_\n_struct_asym.entity_id\n_struct_asym.id\n1 A\n#\n"
+        "loop_\n_struct_conf.id\n_struct_conf.conf_type_id\n_struct_conf.beg_label_seq_id\n"
+        "missing HELX_P ?\n#\n"
+        "loop_\n_struct_conf.id\n_struct_conf.conf_type_id\n_struct_conf.beg_label_asym_id\n"
+        "_struct_conf.beg_label_seq_id\n_struct_conf.end_label_asym_id\n_struct_conf.end_label_seq_id\n"
+        "h1 HELX_P A 1 A 2\n#\n"
+        "loop_\n_struct_sheet_range.sheet_id\n_struct_sheet_range.id\n_struct_sheet_range.beg_label_asym_id\n"
+        "_struct_sheet_range.beg_label_seq_id\n_struct_sheet_range.end_label_asym_id\n_struct_sheet_range.end_label_seq_id\n"
+        "s 1 A 3 A 3\ns 2 A 4 A invalid\n#\n"
+        "loop_\n_atom_site.label_atom_id\n_atom_site.label_asym_id\n_atom_site.label_seq_id\n"
+        "_atom_site.Cartn_x\n_atom_site.Cartn_y\n_atom_site.Cartn_z\n"
+        "CA A 2 0 0 0\nCA A 3 5 0 0\nCA A 4 10 0 0\n#\n"};
+    const auto level = Logger::GetLogLevel();
+    Logger::SetLogLevel(LogLevel::Warning);
+    testing::internal::CaptureStderr();
+    std::unique_ptr<rg::ModelObject> model;
+    EXPECT_NO_THROW(model = rg::CifFormat{}.ReadModel(input, "ranges.cif"));
+    const auto warnings = testing::internal::GetCapturedStderr();
+    Logger::SetLogLevel(level);
+    EXPECT_EQ(warnings.find("invalid residue range in _struct_conf."), std::string::npos);
+    EXPECT_NE(warnings.find("invalid residue range in _struct_sheet_range."), std::string::npos);
+    ASSERT_NE(model, nullptr);
+    EXPECT_EQ(model->GetChainIDListMap().at("1"), std::vector<std::string>{"A"});
+    ASSERT_EQ(model->GetNumberOfAtom(), 3u);
+    EXPECT_EQ(model->GetAtomList()[0]->GetStructure(), Structure::HELX_P);
+    EXPECT_EQ(model->GetAtomList()[1]->GetStructure(), Structure::SHEET);
+    EXPECT_EQ(model->GetAtomList()[2]->GetStructure(), Structure::FREE);
 }
 
 TEST(DataObjectImportRegressionTest, CifFallsBackToLowestModelForAtomsAndConnections)

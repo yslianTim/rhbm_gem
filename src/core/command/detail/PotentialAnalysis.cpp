@@ -1,5 +1,8 @@
 #include "PotentialAnalysis.hpp"
 #include "core/estimator/PotentialFittingWorkflow.hpp"
+#include "data/detail/LocalPotentialEntry.hpp"
+#include "data/detail/ModelAnalysisData.hpp"
+#include "data/io/JointGeometry.hpp"
 #include "utils/domain/FileFingerprint.hpp"
 
 #include <rhbm_gem/core/QScoreHelper.hpp>
@@ -11,6 +14,7 @@
 #include <rhbm_gem/utils/domain/Logger.hpp>
 
 #include <cstring>
+#include <limits>
 
 namespace rhbm_gem::core::command_internal {
 
@@ -31,6 +35,24 @@ std::pair<std::unique_ptr<ModelObject>, std::string> LoadJointParent(
         !result->metadata.map_normalization || !result->metadata.solver || !result->metadata.software)
         throw std::invalid_argument("Missing or unqualified Joint parent.");
     return {std::move(parent), digest};
+}
+
+std::unique_ptr<ModelObject> LoadAnnotatedJoint(const ModelObject & source,
+    const std::filesystem::path & override_path)
+{
+    auto model = ReadJointAnnotations(source, override_path);
+    const auto & saved = ModelAnalysisData::Of(source);
+    auto & data = ModelAnalysisData::Of(*model);
+    data.joint_result = saved.joint_result;
+    data.joint_parent_sha256 = saved.joint_parent_sha256;
+    for (const auto & [serial, entry] : saved.AtomLocalEntries())
+        data.SetAtomLocalEntry(*model->FindAtomPtr(serial), std::make_unique<LocalPotentialEntry>(*entry));
+    const auto missing = std::numeric_limits<double>::quiet_NaN();
+    model->SetStandardAverageQScore(missing);
+    model->SetReferenceHeight(missing);
+    model->SetReferenceOffset(missing);
+    for (const auto & atom : model->GetAtomList()) atom->SetStandardQScore(missing);
+    return model;
 }
 
 std::unique_ptr<MapObject> VerifiedMap(const JointAnalysisMetadata & saved, const std::filesystem::path & path)

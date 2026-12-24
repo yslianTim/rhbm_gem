@@ -794,32 +794,20 @@ void LoadEntityBlock(CifFormatState& state) {
         state,
         "_entity.",
         [&state](const CifColumnIndexMap& index_map, const std::vector<std::string>& token_list) {
-            if (index_map.find("id") == index_map.end() || index_map.find("type") == index_map.end()) {
-                return;
-            }
-            if (index_map.at("id") >= token_list.size() || index_map.at("type") >= token_list.size()) {
-                return;
-            }
-
-            auto entity_id{token_list[index_map.at("id")]};
-            auto entity_type{token_list[index_map.at("type")]};
+            const auto entity_id{GetTokenOptional(index_map, token_list, {"id"})};
+            const auto entity_type{GetTokenOptional(index_map, token_list, {"type"})};
+            if (!entity_id || !entity_type) return;
             state.data_block->AddEntityTypeInEntityMap(
-                entity_id, ChemicalDataHelper::GetEntityFromString(entity_type));
+                *entity_id, ChemicalDataHelper::GetEntityFromString(*entity_type));
         });
 
     ParseLoopBlock(
         state,
         "_struct_asym.",
         [&state](const CifColumnIndexMap& index_map, const std::vector<std::string>& token_list) {
-            if (index_map.find("entity_id") == index_map.end() || index_map.find("id") == index_map.end()) {
-                return;
-            }
-            if (index_map.at("entity_id") >= token_list.size() || index_map.at("id") >= token_list.size()) {
-                return;
-            }
-            auto entity_id{token_list[index_map.at("entity_id")]};
-            auto chain_id{token_list[index_map.at("id")]};
-            state.data_block->AddChainIDInEntityMap(entity_id, chain_id);
+            const auto entity_id{GetTokenOptional(index_map, token_list, {"entity_id"})};
+            const auto chain_id{GetTokenOptional(index_map, token_list, {"id"})};
+            if (entity_id && chain_id) state.data_block->AddChainIDInEntityMap(*entity_id, *chain_id);
         });
 
     const auto need_entity_fallback{state.data_block->GetEntityTypeMap().empty()};
@@ -860,91 +848,26 @@ void LoadEntityBlock(CifFormatState& state) {
     }
 }
 
-void LoadXRayResolutionInfo(CifFormatState& state) {
-    auto found_resolution{false};
-    auto found_resolution_method{false};
-
-    if (auto resolution_value{GetFirstDataItemValue(state, "_refine.ls_d_res_high")}) {
-        if (!IsMmCifMissingValue(*resolution_value)) {
-            state.data_block->SetResolution(*resolution_value);
-            found_resolution = true;
-        }
-    }
-    if (auto method_value{GetFirstDataItemValue(state, "_refine.pdbx_refine_id")}) {
-        if (!IsMmCifMissingValue(*method_value)) {
-            state.data_block->SetResolutionMethod(*method_value);
-            found_resolution_method = true;
-        }
-    }
-
-    ParseLoopBlock(
-        state,
-        "_refine.",
-        [&state, &found_resolution, &found_resolution_method](
-            const CifColumnIndexMap& index_map,
-            const std::vector<std::string>& token_list) {
-            if (!found_resolution) {
-                auto resolution_value{GetTokenOptional(index_map, token_list, {"ls_d_res_high"})};
-                if (resolution_value.has_value() && !IsMmCifMissingValue(*resolution_value)) {
-                    state.data_block->SetResolution(*resolution_value);
-                    found_resolution = true;
-                }
-            }
-            if (!found_resolution_method) {
-                auto method_value{GetTokenOptional(index_map, token_list, {"pdbx_refine_id"})};
-                if (method_value.has_value() && !IsMmCifMissingValue(*method_value)) {
-                    state.data_block->SetResolutionMethod(*method_value);
-                    found_resolution_method = true;
-                }
-            }
-        });
+bool LoadResolutionInfo(CifFormatState& state, const std::string& category,
+                        const std::string& resolution_field, const std::string& method_field) {
+    auto resolution{GetFirstDataItemValue(state, category + resolution_field).value_or("")};
+    auto method{GetFirstDataItemValue(state, category + method_field).value_or("")};
+    ParseLoopBlock(state, category, [&](const CifColumnIndexMap& columns,
+                                       const std::vector<std::string>& tokens) {
+        if (IsMmCifMissingValue(resolution))
+            resolution = GetTokenOptional(columns, tokens, {resolution_field}).value_or("");
+        if (IsMmCifMissingValue(method))
+            method = GetTokenOptional(columns, tokens, {method_field}).value_or("");
+    });
+    if (!IsMmCifMissingValue(resolution)) state.data_block->SetResolution(resolution);
+    if (!IsMmCifMissingValue(method)) state.data_block->SetResolutionMethod(method);
+    return !IsMmCifMissingValue(resolution) && !IsMmCifMissingValue(method);
 }
 
 void LoadPdbxData(CifFormatState& state) {
-    auto found_resolution{false};
-    auto found_resolution_method{false};
-
-    if (auto resolution_value{GetFirstDataItemValue(state, "_em_3d_reconstruction.resolution")}) {
-        if (!IsMmCifMissingValue(*resolution_value)) {
-            state.data_block->SetResolution(*resolution_value);
-            found_resolution = true;
-        }
-    }
-    if (auto resolution_method_value{
-            GetFirstDataItemValue(state, "_em_3d_reconstruction.resolution_method")}) {
-        if (!IsMmCifMissingValue(*resolution_method_value)) {
-            state.data_block->SetResolutionMethod(*resolution_method_value);
-            found_resolution_method = true;
-        }
-    }
-
-    ParseLoopBlock(
-        state,
-        "_em_3d_reconstruction.",
-        [&state, &found_resolution, &found_resolution_method](
-            const CifColumnIndexMap& index_map,
-            const std::vector<std::string>& token_list) {
-            if (!found_resolution) {
-                auto resolution_value{GetTokenOptional(index_map, token_list, {"resolution"})};
-                if (resolution_value.has_value() && !IsMmCifMissingValue(*resolution_value)) {
-                    state.data_block->SetResolution(*resolution_value);
-                    found_resolution = true;
-                }
-            }
-            if (!found_resolution_method) {
-                auto resolution_method_value{
-                    GetTokenOptional(index_map, token_list, {"resolution_method"})};
-                if (resolution_method_value.has_value() &&
-                    !IsMmCifMissingValue(*resolution_method_value)) {
-                    state.data_block->SetResolutionMethod(*resolution_method_value);
-                    found_resolution_method = true;
-                }
-            }
-        });
-
-    if (!found_resolution || !found_resolution_method) {
-        LoadXRayResolutionInfo(state);
-    }
+    // An incomplete EM pair allows refine to replace either field it supplies.
+    if (!LoadResolutionInfo(state, "_em_3d_reconstruction.", "resolution", "resolution_method"))
+        LoadResolutionInfo(state, "_refine.", "ls_d_res_high", "pdbx_refine_id");
 }
 
 void LoadAtomTypeBlock(CifFormatState& state) {
@@ -958,40 +881,41 @@ void LoadAtomTypeBlock(CifFormatState& state) {
         });
 }
 
+bool ReadStructureRange(const CifColumnIndexMap& columns, const std::vector<std::string>& tokens,
+                        auto& range, std::string_view invalid_range_warning) {
+    const auto begin_chain{GetTokenOptional(columns, tokens, {"beg_label_asym_id"})};
+    const auto begin_sequence{GetTokenOptional(columns, tokens, {"beg_label_seq_id"})};
+    const auto end_chain{GetTokenOptional(columns, tokens, {"end_label_asym_id"})};
+    const auto end_sequence{GetTokenOptional(columns, tokens, {"end_label_seq_id"})};
+    if (!begin_chain || !begin_sequence || !end_chain || !end_sequence) return false;
+
+    const auto begin{TryParseInt(*begin_sequence)};
+    const auto end{TryParseInt(*end_sequence)};
+    if (!begin || !end) {
+        Logger::Log(LogLevel::Warning, invalid_range_warning);
+        return false;
+    }
+    range.chain_id_beg = *begin_chain;
+    range.seq_id_beg = *begin;
+    range.chain_id_end = *end_chain;
+    range.seq_id_end = *end;
+    return true;
+}
+
 void LoadStructureConformationBlock(CifFormatState& state) {
     ParseLoopBlock(
         state,
         "_struct_conf.",
         [&state](const CifColumnIndexMap& index_map, const std::vector<std::string>& token_list) {
-            auto helix_id_opt{GetTokenOptional(index_map, token_list, {"id"})};
-            auto conf_type_opt{GetTokenOptional(index_map, token_list, {"conf_type_id"})};
-            auto chain_id_beg_opt{GetTokenOptional(index_map, token_list, {"beg_label_asym_id"})};
-            auto residue_id_beg_opt{GetTokenOptional(index_map, token_list, {"beg_label_seq_id"})};
-            auto chain_id_end_opt{GetTokenOptional(index_map, token_list, {"end_label_asym_id"})};
-            auto residue_id_end_opt{GetTokenOptional(index_map, token_list, {"end_label_seq_id"})};
-            if (!helix_id_opt.has_value() || !conf_type_opt.has_value() ||
-                !chain_id_beg_opt.has_value() || !residue_id_beg_opt.has_value() ||
-                !chain_id_end_opt.has_value() || !residue_id_end_opt.has_value()) {
-                return;
-            }
-
-            auto residue_id_beg{TryParseInt(*residue_id_beg_opt)};
-            auto residue_id_end{TryParseInt(*residue_id_end_opt)};
-            if (!residue_id_beg.has_value() || !residue_id_end.has_value()) {
-                Logger::Log(
-                    LogLevel::Warning,
-                    "LoadStructureConformationBlock(): invalid residue range in _struct_conf. "
-                    "row is skipped.");
-                return;
-            }
-
+            const auto helix_id{GetTokenOptional(index_map, token_list, {"id"})};
+            const auto conf_type{GetTokenOptional(index_map, token_list, {"conf_type_id"})};
+            if (!helix_id || !conf_type) return;
             HelixRange range;
-            range.chain_id_beg = *chain_id_beg_opt;
-            range.seq_id_beg = *residue_id_beg;
-            range.chain_id_end = *chain_id_end_opt;
-            range.seq_id_end = *residue_id_end;
-            range.conf_type = *conf_type_opt;
-            state.data_block->AddHelixRange(*helix_id_opt, range);
+            if (!ReadStructureRange(index_map, token_list, range,
+                    "LoadStructureConformationBlock(): invalid residue range in _struct_conf. row is skipped."))
+                return;
+            range.conf_type = *conf_type;
+            state.data_block->AddHelixRange(*helix_id, range);
         });
 }
 
@@ -1126,35 +1050,14 @@ void LoadStructureSheetBlock(CifFormatState& state) {
         state,
         "_struct_sheet_range.",
         [&state](const CifColumnIndexMap& index_map, const std::vector<std::string>& token_list) {
-            auto sheet_id_opt{GetTokenOptional(index_map, token_list, {"sheet_id"})};
-            auto range_id_opt{GetTokenOptional(index_map, token_list, {"id"})};
-            auto chain_id_beg_opt{GetTokenOptional(index_map, token_list, {"beg_label_asym_id"})};
-            auto residue_id_beg_opt{GetTokenOptional(index_map, token_list, {"beg_label_seq_id"})};
-            auto chain_id_end_opt{GetTokenOptional(index_map, token_list, {"end_label_asym_id"})};
-            auto residue_id_end_opt{GetTokenOptional(index_map, token_list, {"end_label_seq_id"})};
-            if (!sheet_id_opt.has_value() || !range_id_opt.has_value() ||
-                !chain_id_beg_opt.has_value() || !residue_id_beg_opt.has_value() ||
-                !chain_id_end_opt.has_value() || !residue_id_end_opt.has_value()) {
-                return;
-            }
-
-            auto residue_id_beg{TryParseInt(*residue_id_beg_opt)};
-            auto residue_id_end{TryParseInt(*residue_id_end_opt)};
-            if (!residue_id_beg.has_value() || !residue_id_end.has_value()) {
-                Logger::Log(
-                    LogLevel::Warning,
-                    "LoadStructureSheetBlock(): invalid residue range in _struct_sheet_range. "
-                    "row is skipped.");
-                return;
-            }
-
-            auto composite_sheet_id{*sheet_id_opt + *range_id_opt};
+            const auto sheet_id{GetTokenOptional(index_map, token_list, {"sheet_id"})};
+            const auto range_id{GetTokenOptional(index_map, token_list, {"id"})};
+            if (!sheet_id || !range_id) return;
             SheetRange range;
-            range.chain_id_beg = *chain_id_beg_opt;
-            range.seq_id_beg = *residue_id_beg;
-            range.chain_id_end = *chain_id_end_opt;
-            range.seq_id_end = *residue_id_end;
-            state.data_block->AddSheetRange(composite_sheet_id, range);
+            if (!ReadStructureRange(index_map, token_list, range,
+                    "LoadStructureSheetBlock(): invalid residue range in _struct_sheet_range. row is skipped."))
+                return;
+            state.data_block->AddSheetRange(*sheet_id + *range_id, range);
         });
 }
 
