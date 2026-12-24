@@ -285,8 +285,47 @@ TEST(DataObjectImportRegressionTest, JointCifRejectsIncompleteAtomSiteRows)
                              "_atom_site.Cartn_y\n_atom_site.Cartn_z\n"};
     std::istringstream truncated{header + "CA 1 2 3\nCB 4 5\n#\n"};
     EXPECT_THROW(rg::CifFormat{}.ReadGeometry(truncated, "truncated.cif"), std::runtime_error);
+    std::istringstream partial{truncated.str()};
+    EXPECT_EQ(rg::CifFormat{}.ReadModel(partial, "truncated.cif")->GetNumberOfAtom(), 1u);
     std::istringstream duplicate{header + "_atom_site.id\n_atom_site.id\nCA 1 2 3 4\n#\n"};
     EXPECT_THROW(rg::CifFormat{}.ReadGeometry(duplicate, "duplicate.cif"), std::runtime_error);
+}
+
+TEST(DataObjectImportRegressionTest, CifReadersMatchSitesAcrossLoopsAndDistinguishMissingColumns)
+{
+    const command_test::ScopedTempDir dir{"cif_site_loops"};
+    const auto path = dir.path() / "sites.cif";
+    std::ofstream(path)
+        << "data_sites\n_em_3d_reconstruction.resolution 2.0\n"
+        << "loop_\n_atom_site.Cartn_x\n_atom_site.Cartn_y\n_atom_site.Cartn_z\n"
+        << "0 0 0\n#\n"  // Missing atom ID column, still counted for fallback serials.
+        << "loop_\n_atom_site.label_atom_id\n_atom_site.label_alt_id\n_atom_site.label_comp_id\n"
+        << "_atom_site.label_asym_id\n_atom_site.auth_asym_id\n_atom_site.label_seq_id\n"
+        << "_atom_site.Cartn_x\n_atom_site.Cartn_y\n_atom_site.Cartn_z\n_atom_site.pdbx_PDB_model_num\n"
+        << "CA A ALA A A 1 2 0 0 0\n"  // Model 1 takes precedence over model 0.
+        << "CA B ALA A A 1 3 0 0 1\n"
+        << "? . ALA . BB 2 4 0 0 1\n#\n"  // Present columns retain their missing-value tokens.
+        << "loop_\n_atom_site.id\n_atom_site.Cartn_z\n_atom_site.Cartn_y\n_atom_site.Cartn_x\n"
+        << "_atom_site.auth_atom_id\n_atom_site.label_alt_id\n_atom_site.label_comp_id\n"
+        << "_atom_site.label_asym_id\n_atom_site.label_seq_id\n"
+        << "8abc 0 0 5.25xyz CA A ALA A 1\n#\n"
+        << "loop_\n_atom_site.auth_atom_id\n_atom_site.auth_asym_id\n"
+        << "_atom_site.Cartn_x\n_atom_site.Cartn_y\n_atom_site.Cartn_z\nN BB 9 0 0\n#\n";
+    const auto model = rg::ReadModel(path);
+    const auto geometry = rg::ReadJointGeometry(path);
+    for (const auto * reader : {model.get(), geometry.get()})
+    {
+        const auto & atoms = reader->GetAtomList();
+        ASSERT_EQ(atoms.size(), 3u);
+        EXPECT_EQ(atoms[0]->GetSerialID(), 4);
+        EXPECT_EQ(atoms[0]->GetChainID(), ".");
+        EXPECT_EQ(atoms[1]->GetSerialID(), 8);
+        EXPECT_DOUBLE_EQ(atoms[1]->GetPositionRef()[0], 5.25);
+        EXPECT_EQ(atoms[2]->GetSerialID(), 6);
+        EXPECT_EQ(atoms[2]->GetChainID(), "BB");
+    }
+    EXPECT_EQ(model->FindAtomPtr(8)->GetAlternatePositions().at("B")[0], 3.);
+    EXPECT_TRUE(geometry->FindAtomPtr(8)->GetAlternatePositions().empty());
 }
 
 TEST(DataObjectImportRegressionTest, JointCifRetainsUnpairedAndPreferredConformersInSourceOrder)

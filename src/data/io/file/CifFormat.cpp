@@ -68,9 +68,8 @@ bool IsMmCifMissingValue(const std::string& value) {
     return value.empty() || value == "." || value == "?";
 }
 
-template <typename IndexMap>
 std::optional<std::string> GetTokenOptional(
-    const IndexMap& index_map,
+    const CifColumnIndexMap& index_map,
     const std::vector<std::string>& token_list,
     std::initializer_list<std::string_view> name_candidates) {
     for (const auto& name : name_candidates) {
@@ -84,23 +83,6 @@ std::optional<std::string> GetTokenOptional(
     return std::nullopt;
 }
 
-int ParseIntOrDefault(
-    const std::string& value,
-    int default_value,
-    const std::string& field_name,
-    const std::string& log_context) {
-    if (IsMmCifMissingValue(value))
-        return default_value;
-    try {
-        return std::stoi(value);
-    } catch (const std::exception&) {
-        Logger::Log(
-            LogLevel::Warning,
-            log_context + " Invalid integer in " + field_name + ": " + value + ", fallback = " + std::to_string(default_value));
-        return default_value;
-    }
-}
-
 std::optional<int> TryParseInt(const std::string& value) {
     if (IsMmCifMissingValue(value))
         return std::nullopt;
@@ -109,6 +91,20 @@ std::optional<int> TryParseInt(const std::string& value) {
     } catch (const std::exception&) {
         return std::nullopt;
     }
+}
+
+int ParseIntOrDefault(
+    const std::string& value,
+    int default_value,
+    const std::string& field_name,
+    const std::string& log_context) {
+    if (auto parsed{TryParseInt(value)}) return *parsed;
+    if (!IsMmCifMissingValue(value)) {
+        Logger::Log(
+            LogLevel::Warning,
+            log_context + " Invalid integer in " + field_name + ": " + value + ", fallback = " + std::to_string(default_value));
+    }
+    return default_value;
 }
 
 std::optional<double> TryParseDouble(const std::string& value) {
@@ -1176,6 +1172,45 @@ struct AtomAltLocKey {
     auto operator<=>(const AtomAltLocKey&) const = default;
 };
 
+struct AtomSiteGeometry {
+    int model_number;
+    std::string element_type;
+    std::unique_ptr<AtomObject> atom;
+};
+
+std::optional<AtomSiteGeometry> ReadAtomSiteGeometry(
+    const CifColumnIndexMap& columns, const std::vector<std::string>& tokens,
+    size_t row, const std::string& context, bool warn_on_skip) {
+    // Require an ID column without reading atom names on the geometry-only path.
+    if (!columns.contains("label_atom_id") && !columns.contains("auth_atom_id")) {
+        if (warn_on_skip) Logger::Log(LogLevel::Warning, context + " Missing atom id, skip this row.");
+        return std::nullopt;
+    }
+    const auto x{TryParseDouble(GetTokenOptional(columns, tokens, {"Cartn_x"}).value_or("?"))};
+    const auto y{TryParseDouble(GetTokenOptional(columns, tokens, {"Cartn_y"}).value_or("?"))};
+    const auto z{TryParseDouble(GetTokenOptional(columns, tokens, {"Cartn_z"}).value_or("?"))};
+    if (!x || !y || !z) {
+        if (warn_on_skip)
+            Logger::Log(LogLevel::Warning, context + " Invalid/missing Cartesian coordinates, skip this row.");
+        return std::nullopt;
+    }
+    const int model{ParseIntOrDefault(GetTokenOptional(columns, tokens, {"pdbx_PDB_model_num"}).value_or("1"),
+                                      1, "_atom_site.pdbx_PDB_model_num", context)};
+    auto atom{std::make_unique<AtomObject>()};
+    atom->SetSerialID(ParseIntOrDefault(GetTokenOptional(columns, tokens, {"id"}).value_or("?"),
+                                        static_cast<int>(row), "_atom_site.id", context));
+    atom->SetChainID(GetTokenOptional(columns, tokens, {"label_asym_id", "auth_asym_id"}).value_or("?"));
+    atom->SetPosition(*x, *y, *z);
+    return AtomSiteGeometry{model, GetTokenOptional(columns, tokens, {"type_symbol"}).value_or("UNK"),
+                            std::move(atom)};
+}
+
+std::string ReadAlternateIndicator(const CifColumnIndexMap& columns, const std::vector<std::string>& tokens) {
+    auto indicator{GetTokenOptional(columns, tokens, {"label_alt_id"}).value_or(".")};
+    if (IsMmCifMissingValue(indicator)) indicator = ".";
+    return indicator;
+}
+
 struct AtomSiteNames {
     std::string comp_id;
     std::string atom_id;
@@ -1185,10 +1220,8 @@ struct AtomSiteNames {
 AtomSiteNames ReadAtomSiteNames(const CifColumnIndexMap& columns, const std::vector<std::string>& tokens) {
     auto atom_id{GetTokenOptional(columns, tokens, {"label_atom_id", "auth_atom_id"}).value()};
     string_helper::EraseCharFromString(atom_id, '\"');
-    auto indicator{GetTokenOptional(columns, tokens, {"label_alt_id"}).value_or(".")};
-    if (IsMmCifMissingValue(indicator)) indicator = ".";
     return {GetTokenOptional(columns, tokens, {"label_comp_id", "auth_comp_id"}).value_or("UNK"),
-            std::move(atom_id), std::move(indicator)};
+            std::move(atom_id), ReadAlternateIndicator(columns, tokens)};
 }
 
 class AtomSiteConformers {
@@ -1254,59 +1287,25 @@ void LoadAtomSiteBlock(CifFormatState& state) {
             const std::string context{
                 "LoadAtomSiteBlock[row " + std::to_string(atom_site_row_count) + "]"};
 
-            auto group_type{GetTokenOptional(index_map, token_list, {"group_PDB"}).value_or("ATOM")};
-            auto element_type{GetTokenOptional(index_map, token_list, {"type_symbol"}).value_or("UNK")};
+            auto site{ReadAtomSiteGeometry(index_map, token_list, atom_site_row_count, context, true)};
+            if (!site) {
+                ++atom_site_skip_count;
+                return;
+            }
+            auto& [model_number_id, element_type, atom_object] = *site;
+            const auto group_type{GetTokenOptional(index_map, token_list, {"group_PDB"}).value_or("ATOM")};
+            const auto occupancy{ParseDoubleOrDefault(
+                GetTokenOptional(index_map, token_list, {"occupancy"}).value_or("?"), 1.0,
+                "_atom_site.occupancy", context)};
+            const auto temperature{ParseDoubleOrDefault(
+                GetTokenOptional(index_map, token_list, {"B_iso_or_equiv"}).value_or("?"), 0.0,
+                "_atom_site.B_iso_or_equiv", context)};
             auto sequence_id_token{
                 GetTokenOptional(index_map, token_list, {"label_seq_id", "auth_seq_id"}).value_or(".")};
-            auto serial_id{
-                GetTokenOptional(index_map, token_list, {"id"}).value_or(std::to_string(atom_site_row_count))};
-            auto chain_id{
-                GetTokenOptional(index_map, token_list, {"label_asym_id", "auth_asym_id"}).value_or("?")};
-            auto position_x_str{GetTokenOptional(index_map, token_list, {"Cartn_x"})};
-            auto position_y_str{GetTokenOptional(index_map, token_list, {"Cartn_y"})};
-            auto position_z_str{GetTokenOptional(index_map, token_list, {"Cartn_z"})};
-            auto occupancy_str{GetTokenOptional(index_map, token_list, {"occupancy"})};
-            auto temperature_str{GetTokenOptional(index_map, token_list, {"B_iso_or_equiv"})};
-            auto model_number_str{GetTokenOptional(index_map, token_list, {"pdbx_PDB_model_num"})};
-
-            if (!index_map.contains("label_atom_id") && !index_map.contains("auth_atom_id")) {
-                Logger::Log(LogLevel::Warning, context + " Missing atom id, skip this row.");
-                ++atom_site_skip_count;
-                return;
-            }
-
-            auto parsed_x{TryParseDouble(position_x_str.value_or("?"))};
-            auto parsed_y{TryParseDouble(position_y_str.value_or("?"))};
-            auto parsed_z{TryParseDouble(position_z_str.value_or("?"))};
-            if (!parsed_x.has_value() || !parsed_y.has_value() || !parsed_z.has_value()) {
-                Logger::Log(
-                    LogLevel::Warning,
-                    context + " Invalid/missing Cartesian coordinates, skip this row.");
-                ++atom_site_skip_count;
-                return;
-            }
-
-            auto occupancy{
-                ParseDoubleOrDefault(occupancy_str.value_or("?"), 1.0, "_atom_site.occupancy", context)};
-            auto temperature{
-                ParseDoubleOrDefault(
-                    temperature_str.value_or("?"), 0.0, "_atom_site.B_iso_or_equiv", context)};
-            auto model_number_id{
-                ParseIntOrDefault(
-                    model_number_str.value_or("1"),
-                    1,
-                    "_atom_site.pdbx_PDB_model_num",
-                    context)};
             if (IsMmCifMissingValue(sequence_id_token))
                 sequence_id_token = ".";
             auto sequence_id_value{
                 ParseIntOrDefault(sequence_id_token, -1, "_atom_site.(label/auth)_seq_id", context)};
-            auto serial_id_value{
-                ParseIntOrDefault(
-                    serial_id,
-                    static_cast<int>(atom_site_row_count),
-                    "_atom_site.id",
-                    context)};
 
             const auto names{ReadAtomSiteNames(index_map, token_list)};
             const auto& [comp_id, atom_id, indicator] = names;
@@ -1333,7 +1332,6 @@ void LoadAtomSiteBlock(CifFormatState& state) {
             state.data_block->GetAtomKeySystemPtr()->RegisterAtom(atom_id);
             auto atom_key{state.data_block->GetAtomKeySystemPtr()->GetAtomKey(atom_id)};
 
-            auto atom_object{std::make_unique<AtomObject>()};
             atom_object->SetComponentID(comp_id);
             atom_object->SetComponentKey(component_key);
             atom_object->SetAtomID(atom_id);
@@ -1341,9 +1339,6 @@ void LoadAtomSiteBlock(CifFormatState& state) {
             atom_object->SetElement(element_enum);
             atom_object->SetIndicator(indicator);
             atom_object->SetSequenceID(sequence_id_value);
-            atom_object->SetSerialID(serial_id_value);
-            atom_object->SetChainID(chain_id);
-            atom_object->SetPosition(*parsed_x, *parsed_y, *parsed_z);
             atom_object->SetOccupancy(occupancy);
             atom_object->SetTemperature(temperature);
             atom_object->SetSpecialAtomFlag(is_special_atom);
@@ -1525,26 +1520,14 @@ std::unique_ptr<ModelObject> CifFormat::ReadGeometry(
     ParseLoopBlock(state, "_atom_site.", [&](const CifColumnIndexMap& columns,
                                              const std::vector<std::string>& tokens) {
         ++row;
-        // The full importer skips loops without an atom ID column.
-        if (!columns.contains("label_atom_id") && !columns.contains("auth_atom_id")) return;
-        const auto x{TryParseDouble(GetTokenOptional(columns, tokens, {"Cartn_x"}).value_or("?"))};
-        const auto y{TryParseDouble(GetTokenOptional(columns, tokens, {"Cartn_y"}).value_or("?"))};
-        const auto z{TryParseDouble(GetTokenOptional(columns, tokens, {"Cartn_z"}).value_or("?"))};
-        if (!x || !y || !z) return;
-        const auto context{"Joint geometry row " + std::to_string(row)};
-        const int number{ParseIntOrDefault(GetTokenOptional(columns, tokens, {"pdbx_PDB_model_num"}).value_or("1"),
-                                           1, "_atom_site.pdbx_PDB_model_num", context)};
-        const auto indicator{GetTokenOptional(columns, tokens, {"label_alt_id"}).value_or(".")};
-        auto& model{models[number]};
-        if (!IsMmCifMissingValue(indicator) && indicator != "A") model.has_alternates = true;
-        auto atom{std::make_unique<AtomObject>()};
-        atom->SetSerialID(ParseIntOrDefault(GetTokenOptional(columns, tokens, {"id"}).value_or("?"),
-                                            static_cast<int>(row), "_atom_site.id", context));
-        atom->SetChainID(GetTokenOptional(columns, tokens, {"label_asym_id", "auth_asym_id"}).value_or("?"));
-        atom->SetPosition(*x, *y, *z);
-        if (GetTokenOptional(columns, tokens, {"type_symbol"}) == "H") atom->SetElement(Element::HYDROGEN);
+        auto site{ReadAtomSiteGeometry(columns, tokens, row, "Joint geometry row " + std::to_string(row), false)};
+        if (!site) return;
+        auto& model{models[site->model_number]};
+        const auto indicator{ReadAlternateIndicator(columns, tokens)};
+        if (indicator != "." && indicator != "A") model.has_alternates = true;
+        if (site->element_type == "H") site->atom->SetElement(Element::HYDROGEN);
         model.site_rows.push_back(row);
-        model.atoms.emplace_back(std::move(atom));
+        model.atoms.emplace_back(std::move(site->atom));
     }, true);
     if (models.empty()) throw std::runtime_error("No usable atom sites in the mmCIF model.");
     const int number{models.contains(1) ? 1 : models.begin()->first};
