@@ -11,7 +11,8 @@
 #include <istream>
 #include <cstdio>
 #include <stdexcept>
-#include <unordered_map>
+#include <string_view>
+#include <unordered_set>
 #include <vector>
 
 namespace rhbm_gem {
@@ -20,38 +21,80 @@ PdbFormat::PdbFormat(std::istream * displacements, double sigma)
     : m_displacements(displacements), m_sigma(sigma) {
 }
 
-PdbFormat::~PdbFormat() {
-}
-
 std::unique_ptr<ModelObject> PdbFormat::ReadModel(
     std::istream& stream, const std::string& source_name) {
-    m_data_block = std::make_unique<ModelImportState>();
-    // PDB atom records carry no resolution. Keep the model's unknown value.
-    m_data_block->SetResolution("-1");
     if (!stream) {
         Logger::Log(LogLevel::Error, "Cannot read the file stream: " + source_name);
         throw std::runtime_error("PdbFormat::Read() failed: invalid input stream.");
     }
-    LoadAtomSiteData(stream);
-    if (m_displacements && !(*m_displacements >> std::ws).eof())
-        throw std::runtime_error("Unexpected extra PDB displacement rows.");
-    return m_data_block->TakeModelObject();
+    ModelImportState model;
+    model.SetResolution("-1");
+    return ReadAtomSites(stream, &model);
 }
 
-void PdbFormat::LoadAtomSiteData(std::istream& stream) {
+std::unique_ptr<ModelObject> PdbFormat::ReadGeometry(std::istream& stream) {
+    return PdbFormat{}.ReadAtomSites(stream, nullptr);
+}
+
+std::unique_ptr<ModelObject> PdbFormat::ReadAtomSites(std::istream& stream, ModelImportState* full_model) {
+    static const std::unordered_set<std::string_view> ignored_headers{
+        "END", "HEADER", "OBSLTE", "TITLE ", "SPLT  ", "CAVEAT", "COMPND", "SOURCE",
+        "KEYWDS", "EXPDTA", "NUMMDL", "MDLTYP", "AUTHOR", "REVDAT", "SPRSDE", "JRNL  ",
+        "REMARK", "DBREF ", "SEQADV", "SEQRES", "MODRES", "HET   ", "HETNAM", "HETSYN",
+        "FORMUL", "HELIX ", "SHEET ", "SSBOND", "LINK  ", "CISPEP", "SITE  ", "CRYST1",
+        "ORIGX1", "ORIGX2", "ORIGX3", "SCALE1", "SCALE2", "SCALE3", "MTRIX1", "MTRIX2",
+        "MTRIX3", "MODEL ", "ANISOU", "TER   ", "CONECT", "MASTER", "END   ",
+    };
+    std::vector<std::unique_ptr<AtomObject>> geometry;
     std::string line;
     auto model_number{1};
     while (std::getline(stream, line)) {
         string_helper::StripCarriageReturn(line);
-        const auto header{MapToHeaderType(std::string_view{line}.substr(0, 6))};
-        if (header == PDB_HEADER::ENDMDL) {
-            model_number++;
-        } else if (header == PDB_HEADER::ATOM || header == PDB_HEADER::HETATM) {
-            // Missing trailing fields are blank in fixed-width PDB records.
-            if (line.size() < 80) line.resize(80, ' ');
-            ScanAtomEntry(line.data(), header == PDB_HEADER::HETATM, model_number);
+        const auto header{std::string_view{line}.substr(0, 6)};
+        if (header == "ENDMDL") {
+            // Joint stops after the first nonempty model. Full imports validate all records.
+            if (!full_model && !geometry.empty()) break;
+            ++model_number;
+            continue;
         }
+        const bool is_special{header == "HETATM"};
+        if (!is_special && header != "ATOM  ") {
+            if (full_model && !ignored_headers.contains(header))
+                Logger::Log(LogLevel::Error, "Failed to map header type: " + std::string(header));
+            continue;
+        }
+
+        // Missing trailing fields are blank in fixed-width PDB records.
+        if (line.size() < 80) line.resize(80, ' ');
+        AtomSite site{};
+        ScanGeometryFields(line.c_str(), site);
+        auto atom{std::make_unique<AtomObject>()};
+        atom->SetSerialID(site.serial_id);
+        atom->SetChainID(std::string(1, site.chain_id));
+        const auto element{string_helper::ConvertCharArrayToString(site.element)};
+        if (full_model) {
+            atom->SetElement(ChemicalDataHelper::GetElementFromString(element));
+            ReadAnnotations(line.c_str(), site, *atom);
+            atom->SetSpecialAtomFlag(is_special);
+        } else if (element == "H") {
+            atom->SetElement(Element::HYDROGEN);
+        }
+        if (m_displacements) {
+            double dx, dy, dz;
+            if (!(*m_displacements >> dx >> dy >> dz))
+                throw std::runtime_error("Missing PDB displacement row.");
+            site.position_x += m_sigma * dx;
+            site.position_y += m_sigma * dy;
+            site.position_z += m_sigma * dz;
+        }
+        atom->SetPosition(site.position_x, site.position_y, site.position_z);
+        if (full_model) full_model->AddAtomObject(model_number, std::move(atom));
+        else geometry.emplace_back(std::move(atom));
     }
+    if (m_displacements && !(*m_displacements >> std::ws).eof())
+        throw std::runtime_error("Unexpected extra PDB displacement rows.");
+    if (full_model) return full_model->TakeModelObject();
+    return std::make_unique<ModelObject>(std::move(geometry));
 }
 
 void PdbFormat::ScanGeometryFields(const char* line, AtomSite& atom) {
@@ -68,96 +111,23 @@ void PdbFormat::ScanGeometryFields(const char* line, AtomSite& atom) {
     std::sscanf(&line[static_cast<int>(ATOM::ELEMENT)], "%2c", &atom.element[0]);
 }
 
-std::unique_ptr<ModelObject> PdbFormat::ReadGeometry(std::istream& stream) {
-    std::vector<std::unique_ptr<AtomObject>> atoms;
-    std::string line;
-    while (std::getline(stream, line)) {
-        // Like ModelImportState, take the first nonempty model in ENDMDL order.
-        if (line.starts_with("ENDMDL") && !atoms.empty()) break;
-        if (!line.starts_with("ATOM  ") && !line.starts_with("HETATM")) continue;
-        string_helper::StripCarriageReturn(line);
-        line.resize(80, ' ');
-        AtomSite site{};
-        ScanGeometryFields(line.c_str(), site);
-        auto atom{std::make_unique<AtomObject>()};
-        atom->SetSerialID(site.serial_id);
-        atom->SetPosition(site.position_x, site.position_y, site.position_z);
-        atom->SetChainID(std::string(1, site.chain_id));
-        if (string_helper::ConvertCharArrayToString(site.element) == "H")
-            atom->SetElement(Element::HYDROGEN);
-        atoms.emplace_back(std::move(atom));
-    }
-    return std::make_unique<ModelObject>(std::move(atoms));
+void PdbFormat::ReadAnnotations(const char* line, AtomSite& site, AtomObject& atom) {
+    std::sscanf(&line[static_cast<int>(ATOM::ATOM_NAME)], "%4c", &site.atom_name[0]);
+    std::sscanf(&line[static_cast<int>(ATOM::INDICATOR)], "%c", &site.indicator);
+    std::sscanf(&line[static_cast<int>(ATOM::RESIDUE_NAME)], "%3c", &site.residue_name[0]);
+    std::sscanf(&line[static_cast<int>(ATOM::RESIDUE_ID)], "%d", &site.sequence_id);
+    std::sscanf(&line[static_cast<int>(ATOM::OCCUPANCY)], "%8lf", &site.occupancy);
+    std::sscanf(&line[static_cast<int>(ATOM::TEMPERATURE)], "%8lf", &site.temperature);
+    std::sscanf(&line[static_cast<int>(ATOM::SEGMENT_ID)], "%4c", &site.segment_id[0]);
+
+    atom.SetComponentID(site.segment_id);
+    atom.SetAtomID(string_helper::ConvertCharArrayToString(site.atom_name));
+    atom.SetResidue(ChemicalDataHelper::GetResidueFromString(
+        string_helper::ConvertCharArrayToString(site.residue_name), false));
+    atom.SetIndicator(site.indicator == ' ' ? "." : std::string(1, site.indicator));
+    atom.SetSequenceID(site.sequence_id);
+    atom.SetOccupancy(site.occupancy);
+    atom.SetTemperature(site.temperature);
 }
 
-void PdbFormat::ScanAtomEntry(char* line, bool is_special, int model_number) {
-    AtomSite atom{};
-    ScanGeometryFields(line, atom);
-    std::sscanf(&line[static_cast<int>(ATOM::ATOM_NAME)], "%4c", &atom.atom_name[0]);
-    std::sscanf(&line[static_cast<int>(ATOM::INDICATOR)], "%c", &atom.indicator);
-    std::sscanf(&line[static_cast<int>(ATOM::RESIDUE_NAME)], "%3c", &atom.residue_name[0]);
-    std::sscanf(&line[static_cast<int>(ATOM::RESIDUE_ID)], "%d", &atom.sequence_id);
-    std::sscanf(&line[static_cast<int>(ATOM::OCCUPANCY)], "%8lf", &atom.occupancy);
-    std::sscanf(&line[static_cast<int>(ATOM::TEMPERATURE)], "%8lf", &atom.temperature);
-    std::sscanf(&line[static_cast<int>(ATOM::SEGMENT_ID)], "%4c", &atom.segment_id[0]);
-
-    auto atom_object{std::make_unique<AtomObject>()};
-    auto atom_name{string_helper::ConvertCharArrayToString(atom.atom_name)};
-    auto element_name{string_helper::ConvertCharArrayToString(atom.element)};
-    //if (element_name == "H") return; // Skip hydrogen atom
-    auto indicator{(atom.indicator == ' ') ? "." : std::string(1, atom.indicator)};
-    atom_object->SetElement(ChemicalDataHelper::GetElementFromString(element_name));
-    atom_object->SetComponentID(atom.segment_id);
-    atom_object->SetAtomID(atom_name);
-    atom_object->SetResidue(
-        ChemicalDataHelper::GetResidueFromString(
-            string_helper::ConvertCharArrayToString(atom.residue_name), false));
-    atom_object->SetIndicator(indicator);
-    atom_object->SetSequenceID(atom.sequence_id);
-    atom_object->SetSerialID(atom.serial_id);
-    atom_object->SetChainID(std::string(1, atom.chain_id));
-    if (m_displacements)
-    {
-        double dx, dy, dz;
-        if (!(*m_displacements >> dx >> dy >> dz))
-            throw std::runtime_error("Missing PDB displacement row.");
-        atom.position_x += m_sigma * dx;
-        atom.position_y += m_sigma * dy;
-        atom.position_z += m_sigma * dz;
-    }
-    atom_object->SetPosition(atom.position_x, atom.position_y, atom.position_z);
-    atom_object->SetOccupancy(atom.occupancy);
-    atom_object->SetTemperature(atom.temperature);
-    atom_object->SetSpecialAtomFlag(is_special);
-    m_data_block->AddAtomObject(model_number, std::move(atom_object));
-}
-
-PdbFormat::PDB_HEADER PdbFormat::MapToHeaderType(std::string_view name) {
-    static const std::unordered_map<std::string_view, PDB_HEADER> header_map{
-        {"END", PDB_HEADER::IGNORED}, {"HEADER", PDB_HEADER::IGNORED}, {"OBSLTE", PDB_HEADER::IGNORED},
-        {"TITLE ", PDB_HEADER::IGNORED}, {"SPLT  ", PDB_HEADER::IGNORED}, {"CAVEAT", PDB_HEADER::IGNORED},
-        {"COMPND", PDB_HEADER::IGNORED}, {"SOURCE", PDB_HEADER::IGNORED}, {"KEYWDS", PDB_HEADER::IGNORED},
-        {"EXPDTA", PDB_HEADER::IGNORED}, {"NUMMDL", PDB_HEADER::IGNORED}, {"MDLTYP", PDB_HEADER::IGNORED},
-        {"AUTHOR", PDB_HEADER::IGNORED}, {"REVDAT", PDB_HEADER::IGNORED}, {"SPRSDE", PDB_HEADER::IGNORED},
-        {"JRNL  ", PDB_HEADER::IGNORED}, {"REMARK", PDB_HEADER::IGNORED}, {"DBREF ", PDB_HEADER::IGNORED},
-        {"SEQADV", PDB_HEADER::IGNORED}, {"SEQRES", PDB_HEADER::IGNORED}, {"MODRES", PDB_HEADER::IGNORED},
-        {"HET   ", PDB_HEADER::IGNORED}, {"HETNAM", PDB_HEADER::IGNORED}, {"HETSYN", PDB_HEADER::IGNORED},
-        {"FORMUL", PDB_HEADER::IGNORED}, {"HELIX ", PDB_HEADER::IGNORED}, {"SHEET ", PDB_HEADER::IGNORED},
-        {"SSBOND", PDB_HEADER::IGNORED}, {"LINK  ", PDB_HEADER::IGNORED}, {"CISPEP", PDB_HEADER::IGNORED},
-        {"SITE  ", PDB_HEADER::IGNORED}, {"CRYST1", PDB_HEADER::IGNORED}, {"ORIGX1", PDB_HEADER::IGNORED},
-        {"ORIGX2", PDB_HEADER::IGNORED}, {"ORIGX3", PDB_HEADER::IGNORED}, {"SCALE1", PDB_HEADER::IGNORED},
-        {"SCALE2", PDB_HEADER::IGNORED}, {"SCALE3", PDB_HEADER::IGNORED}, {"MTRIX1", PDB_HEADER::IGNORED},
-        {"MTRIX2", PDB_HEADER::IGNORED}, {"MTRIX3", PDB_HEADER::IGNORED}, {"MODEL ", PDB_HEADER::IGNORED},
-        {"ATOM  ", PDB_HEADER::ATOM}, {"HETATM", PDB_HEADER::HETATM}, {"ANISOU", PDB_HEADER::IGNORED},
-        {"TER   ", PDB_HEADER::IGNORED}, {"ENDMDL", PDB_HEADER::ENDMDL}, {"CONECT", PDB_HEADER::IGNORED},
-        {"MASTER", PDB_HEADER::IGNORED}, {"END   ", PDB_HEADER::IGNORED},
-    };
-    try {
-        return header_map.at(name);
-    } catch (const std::exception& except) {
-        Logger::Log(LogLevel::Error, "Failed to map header type: " + std::string(name));
-        Logger::Log(LogLevel::Error, "Exception: " + std::string(except.what()));
-        return PDB_HEADER::IGNORED;
-    }
-}
 } // namespace rhbm_gem

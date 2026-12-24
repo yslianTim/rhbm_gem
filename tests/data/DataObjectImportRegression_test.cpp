@@ -360,7 +360,9 @@ TEST(DataObjectImportRegressionTest, JointPdbPreservesSourceOrderAndDoesNotGuess
     const auto errors = testing::internal::GetCapturedStderr();
     EXPECT_NE(errors.find("Failed to map header type: UNKNWN"), std::string::npos);
     EXPECT_EQ(errors.find("Failed to map header type: HEADER"), std::string::npos);
+    testing::internal::CaptureStderr();
     const auto geometry = rg::ReadJointGeometry(path);
+    EXPECT_EQ(testing::internal::GetCapturedStderr().find("UNKNWN"), std::string::npos);
     ASSERT_EQ(geometry->GetNumberOfAtom(), 3u);
     EXPECT_EQ(geometry->GetAtomList()[0]->GetSerialID(), 9);
     EXPECT_EQ(geometry->FindAtomPtr(3)->GetElement(), Element::HYDROGEN);
@@ -371,6 +373,8 @@ TEST(DataObjectImportRegressionTest, JointPdbPreservesSourceOrderAndDoesNotGuess
     EXPECT_EQ(model->FindAtomPtr(4)->GetElement(), Element::OXYGEN);
     EXPECT_EQ(model->FindAtomPtr(4)->GetComponentID(), "SEG1");
     EXPECT_EQ(model->FindAtomPtr(4)->GetSequenceID(), 9);
+    EXPECT_EQ(model->FindAtomPtr(4)->GetChainID(), "B");
+    EXPECT_EQ(geometry->FindAtomPtr(4)->GetChainID(), "B");
     const auto digest = rg::JointGeometrySha256(*geometry);
     EXPECT_EQ(digest, rg::JointGeometrySha256(*model));
     model->FindAtomPtr(4)->SetElement(Element::CARBON);
@@ -382,7 +386,39 @@ TEST(DataObjectImportRegressionTest, JointPdbPreservesSourceOrderAndDoesNotGuess
     EXPECT_NE(digest, rg::JointGeometrySha256(*geometry));
 }
 
-TEST(DataObjectImportRegressionTest, JointPdbRejectsMissingFixedWidthFields)
+TEST(DataObjectImportRegressionTest, PdbKeepsBothAlternatesInFirstNonemptySection)
+{
+    const command_test::ScopedTempDir dir{"pdb_sections"};
+    const auto path = dir.path() / "models.pdb";
+    std::ofstream(path)
+        << "MODEL        8\r\nENDMDL\r\nMODEL        4\r\n"
+        << "ATOM      7  CA BALA     2      17.443  20.335   1.213  0.60 10.00           C\r\n"
+        << "ATOM      5  CA AALA     2      18.443  20.335   1.213  0.40 11.00           C\r\n"
+        << "ENDMDL\r\nMODEL        1\r\n"
+        << "ATOM      3  CA  GLY B   3      19.443  20.335   1.213\r\nENDMDL\r\n";
+    const auto model = rg::ReadModel(path);
+    const auto geometry = rg::ReadJointGeometry(path);
+    ASSERT_EQ(model->GetNumberOfAtom(), 2u);
+    ASSERT_EQ(rg::JointGeometrySha256(*model), rg::JointGeometrySha256(*geometry));
+    EXPECT_EQ(model->GetResolution(), -1.);
+    EXPECT_EQ(model->GetAtomList()[0]->GetSerialID(), 7);
+    EXPECT_EQ(model->GetAtomList()[1]->GetSerialID(), 5);
+    EXPECT_EQ(model->FindAtomPtr(7)->GetIndicator(), "B");
+    EXPECT_EQ(model->FindAtomPtr(5)->GetIndicator(), "A");
+    EXPECT_DOUBLE_EQ(model->FindAtomPtr(5)->GetOccupancy(), 0.4);
+    EXPECT_DOUBLE_EQ(model->FindAtomPtr(5)->GetTemperature(), 11.);
+    EXPECT_EQ(model->FindAtomPtr(7)->GetChainID(), " ");
+    EXPECT_EQ(geometry->FindAtomPtr(7)->GetChainID(), " ");
+    EXPECT_TRUE(geometry->FindAtomPtr(7)->GetIndicator().empty());
+    EXPECT_TRUE(geometry->FindAtomPtr(7)->GetAtomID().empty());
+
+    // Full import still validates records beyond the selected section.
+    std::ofstream(path, std::ios::app) << "ATOM      1  CA  GLY\n";
+    EXPECT_THROW(rg::ReadModel(path), std::runtime_error);
+    EXPECT_EQ(rg::JointGeometrySha256(*rg::ReadJointGeometry(path)), rg::JointGeometrySha256(*geometry));
+}
+
+TEST(DataObjectImportRegressionTest, PdbRejectsMissingFixedWidthFields)
 {
     const command_test::ScopedTempDir dir{"missing_pdb_fields"};
     const auto path = dir.path() / "input.pdb";
@@ -391,6 +427,7 @@ TEST(DataObjectImportRegressionTest, JointPdbRejectsMissingFixedWidthFields)
     {
         const auto length = start == 6 ? 5u : 8u;
         std::ofstream(path) << std::string(row).replace(start, length, length, ' ') << '\n';
+        EXPECT_THROW(rg::ReadModel(path), std::runtime_error);
         EXPECT_THROW(rg::ReadJointGeometry(path), std::runtime_error);
     }
 }

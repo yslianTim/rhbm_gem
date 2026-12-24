@@ -1,17 +1,16 @@
 #pragma once
 
-#include <string>
+#include <iosfwd>
 #include <memory>
-#include <string_view>
+#include <string>
 
 namespace rhbm_gem {
 
+class AtomObject;
 class ModelImportState;
 class ModelObject;
 
 class PdbFormat {
-    enum class PDB_HEADER { IGNORED, ATOM, HETATM, ENDMDL };
-
     enum class ATOM : unsigned int {
         SERIAL_ID = 6,
         ATOM_NAME = 12,
@@ -42,21 +41,17 @@ class PdbFormat {
         char element[3];
     };
 
-    std::unique_ptr<ModelImportState> m_data_block;
-
   public:
     explicit PdbFormat(std::istream * displacements = nullptr, double sigma = 0.);
-    ~PdbFormat();
     std::unique_ptr<ModelObject> ReadModel(std::istream& stream, const std::string& source_name);
     static std::unique_ptr<ModelObject> ReadGeometry(std::istream& stream);
 
   private:
     std::istream * m_displacements;
     double m_sigma;
-    void LoadAtomSiteData(std::istream& stream);
+    std::unique_ptr<ModelObject> ReadAtomSites(std::istream& stream, ModelImportState* full_model);
     static void ScanGeometryFields(const char* line, AtomSite& atom);
-    void ScanAtomEntry(char* line, bool is_special, int model_number);
-    static PDB_HEADER MapToHeaderType(std::string_view name);
+    static void ReadAnnotations(const char* line, AtomSite& site, AtomObject& atom);
 };
 
 } // namespace rhbm_gem
