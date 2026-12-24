@@ -29,7 +29,7 @@ enum class Spot : uint16_t
     // Pentose sugar (Ribose, Deoxyribose)
     C1p  = 11, C2p  = 12, C3p = 13, C4p = 14, C5p = 15,
     O2p  = 22, O3p  = 23, O4p = 24, O5p = 25,
-    H1p  = 31, H2p  = 32, H3p = 33, H4p = 32, H5p = 35,
+    H1p  = 31, H2p  = 32, H3p = 33, H4p = 34, H5p = 35,
     H2pp = 36, H5pp = 37,
     HO2p = 38, HO3p = 39,
 

@@ -31,6 +31,7 @@
 #include "data/io/sqlite/SQLiteWrapper.hpp"
 #include <rhbm_gem/data/io/DataRepository.hpp>
 #include <rhbm_gem/data/object/AtomObject.hpp>
+#include <rhbm_gem/data/object/ChemicalComponentEntry.hpp>
 #include <rhbm_gem/data/object/ModelAnalysisView.hpp>
 #include <rhbm_gem/data/object/ModelObject.hpp>
 
@@ -694,6 +695,8 @@ TEST(CommandApiPipelineTest, ProductionBoundedJointDefaultPersistsReloadsAndFeed
             << x << ' ' << y << " 3.0 1.0 0.0 1\n";
     }
     model_file << "ATOM 26 C CA . ALA B 26 3.5 4.5 3.0 1.0 0.0 1\n";
+    model_file << "ATOM 27 H H2' . G B 27 20 5 3 1.0 0.0 1\n"
+                  "ATOM 28 H H4' . G B 27 23 5 3 1.0 0.0 1\n";
     model_file << "#\n";
     model_file.close();
 
@@ -704,6 +707,7 @@ TEST(CommandApiPipelineTest, ProductionBoundedJointDefaultPersistsReloadsAndFeed
     simulation.output_dir=maps_dir;
     simulation.grid_spacing=.5;
     simulation.potential_model_choice=rgc::PotentialModel::SINGLE_GAUS;
+    simulation.exclude_hydrogen=true;
     simulation.blurring_width_list={.55};
     simulation.verbosity=0;
     ASSERT_TRUE(rgc::RunCommand(simulation).succeeded);
@@ -749,6 +753,17 @@ TEST(CommandApiPipelineTest, ProductionBoundedJointDefaultPersistsReloadsAndFeed
     EXPECT_THROW(repository.LoadModel(key),std::invalid_argument);
     const auto loaded=repository.LoadModel(key,database_path);
     ASSERT_NE(loaded,nullptr);
+    // Unselected hydrogens are still part of the RHBM structure and component dictionary.
+    const auto * h2=loaded->FindAtomPtr(27);
+    const auto * h4=loaded->FindAtomPtr(28);
+    ASSERT_NE(h2,nullptr);
+    ASSERT_NE(h4,nullptr);
+    EXPECT_EQ(h2->GetAtomKey(),32);
+    EXPECT_EQ(h4->GetAtomKey(),34);
+    const auto * guanine=loaded->FindChemicalComponentEntry(h2->GetComponentKey());
+    ASSERT_NE(guanine,nullptr);
+    EXPECT_EQ(guanine->AtomEntries().at(32).atom_id,"H2'");
+    EXPECT_EQ(guanine->AtomEntries().at(34).atom_id,"H4'");
     const auto & stored=*loaded->GetAnalysisView().GetJointResult();
     ASSERT_EQ(stored.joint_run_id,root.joint_run_id);
     EXPECT_EQ(stored.original_observations,root.original_observations);

@@ -1,8 +1,10 @@
 #include <gtest/gtest.h>
 #include <algorithm>
 #include <thread>
+#include <unordered_set>
 #include <utility>
 
+#include <rhbm_gem/utils/domain/AtomKeySystem.hpp>
 #include <rhbm_gem/utils/domain/ChemicalDataHelper.hpp>
 #include <rhbm_gem/utils/domain/GlobalEnumClass.hpp>
 #include <rhbm_gem/utils/domain/Logger.hpp>
@@ -126,6 +128,25 @@ TEST_F(ChemicalDataHelperTest, MapsKnownStringsToEnums) {
     EXPECT_EQ(ChemicalDataHelper::GetElementFromString("H"), Element::HYDROGEN);
     EXPECT_EQ(ChemicalDataHelper::GetStructureFromString("BEND"), Structure::BEND);
     EXPECT_EQ(ChemicalDataHelper::GetEntityFromString("polymer"), Entity::POLYMER);
+}
+
+TEST_F(ChemicalDataHelperTest, SugarHydrogensHaveDistinctStableKeysAndLabels) {
+    EXPECT_EQ(static_cast<AtomKey>(Spot::H2p), 32);
+    EXPECT_EQ(static_cast<AtomKey>(Spot::H4p), 34);
+    EXPECT_EQ(ChemicalDataHelper::GetSpotFromString("H2'"), Spot::H2p);
+    EXPECT_EQ(ChemicalDataHelper::GetSpotFromString("H4'"), Spot::H4p);
+    EXPECT_EQ(ChemicalDataHelper::GetLabel(Spot::H2p), "H2'");
+    EXPECT_EQ(ChemicalDataHelper::GetLabel(Spot::H4p), "H4'");
+}
+
+TEST_F(ChemicalDataHelperTest, BuiltInAtomKeysMatchSpotsAndAreUnique) {
+    AtomKeySystem keys;
+    std::unordered_set<AtomKey> seen;
+    for (const auto & [name, spot] : ChemicalDataHelper::GetSpotMap()) {
+        const auto key = keys.GetAtomKey(std::string{name});
+        EXPECT_EQ(key, static_cast<AtomKey>(spot)) << name;
+        EXPECT_TRUE(seen.insert(key).second) << name << " shares atom key " << key;
+    }
 }
 
 TEST_F(ChemicalDataHelperTest, MapsUnknownStringsToUNK) {

@@ -289,6 +289,86 @@ TEST(DataObjectImportRegressionTest, CifDefaultComponentsAccumulateDistinctAtoms
     }
 }
 
+TEST(DataObjectImportRegressionTest, CifRiboseHydrogensKeepDistinctKeysInEitherOrder)
+{
+    for (const std::string_view sites : {"2", "4", "24", "42"})
+    {
+        SCOPED_TRACE(sites);
+        for (const bool explicit_atoms : {false, true})
+        {
+            SCOPED_TRACE(explicit_atoms);
+            std::stringstream input;
+            input << "data_ribose\n";
+            if (explicit_atoms)
+            {
+                input << "loop_\n_chem_comp.id\n_chem_comp.name\n_chem_comp.type\n_chem_comp.formula\n"
+                         "_chem_comp.formula_weight\n_chem_comp.mon_nstd_flag\nG GUANOSINE RNA ? ? n\n#\n"
+                         "loop_\n_chem_comp_atom.comp_id\n_chem_comp_atom.atom_id\n_chem_comp_atom.type_symbol\n"
+                         "_chem_comp_atom.pdbx_aromatic_flag\n_chem_comp_atom.pdbx_stereo_config\nG O4' O N N\n";
+                for (const char site : sites) input << "G H" << site << "' H N N\n";
+                input << "#\n";
+            }
+            input << "loop_\n_atom_site.id\n_atom_site.type_symbol\n_atom_site.label_atom_id\n"
+                     "_atom_site.label_comp_id\n_atom_site.Cartn_x\n_atom_site.Cartn_y\n_atom_site.Cartn_z\n";
+            for (const char site : sites) input << site << " H H" << site << "' G " << site << " 0 0\n";
+            std::istringstream joint_input{input.str()};
+            const auto model = rg::CifFormat{}.ReadModel(input, "ribose.cif");
+            const auto geometry = rg::CifFormat{}.ReadGeometry(joint_input, "ribose.cif");
+            EXPECT_EQ(rg::JointGeometrySha256(*geometry), rg::JointGeometrySha256(*model));
+            const auto & atoms = model->GetAtomList();
+            ASSERT_EQ(atoms.size(), sites.size());
+            const auto * component = model->FindChemicalComponentEntry(atoms.front()->GetComponentKey());
+            ASSERT_NE(component, nullptr);
+            ASSERT_EQ(component->AtomEntries().size(), sites.size() + (explicit_atoms ? 1u : 0u));
+            for (std::size_t i = 0; i < sites.size(); ++i)
+            {
+                const auto & atom = *atoms[i];
+                EXPECT_EQ(atom.GetSerialID(), sites[i] - '0');
+                EXPECT_EQ(atom.GetAtomID(), sites[i] == '2' ? "H2'" : "H4'");
+                EXPECT_EQ(atom.GetSpot(), sites[i] == '2' ? Spot::H2p : Spot::H4p);
+                EXPECT_EQ(atom.GetAtomKey(), sites[i] == '2' ? 32u : 34u);
+                EXPECT_EQ(atom.GetElement(), Element::HYDROGEN);
+                const auto & entry = component->AtomEntries().at(atom.GetAtomKey());
+                EXPECT_EQ(entry.atom_id, atom.GetAtomID());
+                EXPECT_EQ(entry.element_type, Element::HYDROGEN);
+            }
+        }
+    }
+}
+
+TEST(DataObjectImportRegressionTest, CifRiboseBondsAndComponentAtomsSurviveRepeatedResidues)
+{
+    std::istringstream input{
+        "data_bonds\nloop_\n_chem_comp.id\n_chem_comp.name\n_chem_comp.type\n_chem_comp.formula\n"
+        "_chem_comp.formula_weight\n_chem_comp.mon_nstd_flag\nG GUANOSINE RNA ? ? n\n#\n"
+        "loop_\n_chem_comp_bond.comp_id\n_chem_comp_bond.atom_id_1\n_chem_comp_bond.atom_id_2\n"
+        "_chem_comp_bond.value_order\n_chem_comp_bond.pdbx_aromatic_flag\n_chem_comp_bond.pdbx_stereo_config\n"
+        "G C2' H2' sing N N\nG C4' H4' sing N N\n#\n"
+        "loop_\n_atom_site.id\n_atom_site.type_symbol\n_atom_site.label_atom_id\n_atom_site.label_comp_id\n"
+        "_atom_site.label_seq_id\n_atom_site.Cartn_x\n_atom_site.Cartn_y\n_atom_site.Cartn_z\n"
+        "1 C C2' G 1 0 0 0\n2 C C4' G 1 4 0 0\n3 H H2' G 1 1 0 0\n4 H H4' G 1 5 0 0\n"
+        "5 H H2' G 2 10 0 0\n6 H H4' A 3 16 0 0\n#\n"};
+    std::istringstream joint_input{input.str()};
+    const auto model = rg::CifFormat{}.ReadModel(input, "bonds.cif");
+    const auto geometry = rg::CifFormat{}.ReadGeometry(joint_input, "bonds.cif");
+    ASSERT_EQ(rg::JointGeometrySha256(*geometry), rg::JointGeometrySha256(*model));
+    ASSERT_EQ(model->GetNumberOfAtom(), 6u);
+    for (const auto & atom : geometry->GetAtomList())
+        EXPECT_EQ(atom->GetElement() == Element::HYDROGEN, atom->GetSerialID() >= 3);
+    const auto * guanosine = model->FindChemicalComponentEntry(model->GetAtomList()[4]->GetComponentKey());
+    const auto * adenosine = model->FindChemicalComponentEntry(model->GetAtomList()[5]->GetComponentKey());
+    ASSERT_NE(guanosine, nullptr);
+    ASSERT_NE(adenosine, nullptr);
+    EXPECT_EQ(guanosine->AtomEntries().size(), 4u);
+    ASSERT_EQ(adenosine->AtomEntries().size(), 1u);
+    EXPECT_EQ(adenosine->AtomEntries().at(34).atom_id, "H4'");
+    ASSERT_EQ(model->GetNumberOfBond(), 2u);
+    std::unordered_set<std::string> pairs;
+    for (const auto & bond : model->GetBondList())
+        pairs.insert(bond->GetAtomObject1()->GetAtomID() + "_" + bond->GetAtomObject2()->GetAtomID());
+    EXPECT_EQ(pairs, (std::unordered_set<std::string>{"C2'_H2'", "C4'_H4'"}));
+}
+
 TEST(DataObjectImportRegressionTest, CifPartialDictionariesKeepExplicitAtomsAndInferObservedBonds)
 {
     std::ifstream fixture{command_test::TestDataPath("test_model_modified_peptide_fallback.cif")};

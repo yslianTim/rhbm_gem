@@ -43,6 +43,60 @@ TEST(DataObjectPersistenceTest, SaveAndLoadModelWithoutRegistryState)
     EXPECT_EQ(loaded_model->GetNumberOfBond(), model->GetNumberOfBond());
 }
 
+TEST(DataObjectPersistenceTest, CifSugarHydrogensKeepDistinctAtomAndComponentKeys)
+{
+    const command_test::ScopedTempDir dir{ "cif_sugar_hydrogens" };
+    const auto input = dir.path() / "input.cif";
+    std::ofstream(input)
+        << "data_sugar\nloop_\n_atom_site.id\n_atom_site.type_symbol\n_atom_site.label_atom_id\n"
+           "_atom_site.label_comp_id\n_atom_site.label_seq_id\n_atom_site.Cartn_x\n"
+           "_atom_site.Cartn_y\n_atom_site.Cartn_z\n"
+           "1 H \"H2'\" G 1 0 0 0\n2 H \"H4'\" G 1 4 0 0\n#\n";
+    const auto path = dir.path() / "model.sqlite";
+    rg::DataRepository repository{ path };
+    repository.SaveModel(*rg::ReadModel(input), "model");
+    const auto loaded = repository.LoadModel("model");
+    ASSERT_EQ(loaded->GetNumberOfAtom(), 2u);
+    const auto * component = loaded->FindChemicalComponentEntry(loaded->GetAtomList().front()->GetComponentKey());
+    ASSERT_NE(component, nullptr);
+    ASSERT_EQ(component->AtomEntries().size(), 2u);
+
+    rg::SQLiteWrapper db{ path, true };
+    db.Prepare("SELECT atom_id, atom_key FROM model_atom JOIN model_component_atom "
+               "USING (key_tag, component_key, atom_id, atom_key) ORDER BY serial_id;");
+    rg::SQLiteWrapper::StatementGuard guard(db);
+    struct Expected { int serial; const char * name; AtomKey key; };
+    for (const auto & [serial, name, key] : {Expected{1, "H2'", 32}, Expected{2, "H4'", 34}})
+    {
+        ASSERT_EQ(db.StepNext(), rg::SQLiteWrapper::StepRow());
+        EXPECT_EQ(db.GetColumn<std::string>(0), name);
+        EXPECT_EQ(db.GetColumn<int>(1), key);
+        const auto * atom = loaded->FindAtomPtr(serial);
+        ASSERT_NE(atom, nullptr);
+        EXPECT_EQ(atom->GetAtomID(), name);
+        EXPECT_EQ(static_cast<int>(atom->GetSpot()), key);
+        EXPECT_EQ(atom->GetAtomKey(), key);
+        EXPECT_EQ(component->AtomEntries().at(key).atom_id, name);
+    }
+    EXPECT_EQ(db.StepNext(), rg::SQLiteWrapper::StepDone());
+}
+
+TEST(DataObjectPersistenceTest, PdbH4PrimeKeepsZeroAtomKeyAndRestoresSpot)
+{
+    const command_test::ScopedTempDir dir{ "pdb_h4_prime" };
+    const auto input = dir.path() / "input.pdb";
+    std::ofstream(input)
+        << "ATOM      1  H4'   G A   1       0.000   0.000   0.000  1.00 10.00           H  \nEND\n";
+    rg::DataRepository repository{ dir.path() / "model.sqlite" };
+    repository.SaveModel(*rg::ReadModel(input), "model");
+    const auto loaded = repository.LoadModel("model");
+    const auto * atom = loaded->FindAtomPtr(1);
+    ASSERT_NE(atom, nullptr);
+    EXPECT_EQ(atom->GetAtomID(), "H4'");
+    EXPECT_EQ(atom->GetAtomKey(), 0);
+    EXPECT_EQ(static_cast<int>(atom->GetSpot()), 34);
+}
+
 TEST(DataObjectPersistenceTest, StandardQScoresAndReferenceParametersRoundTripThroughRepository)
 {
     const command_test::ScopedTempDir temp_dir{ "standard_qscore_roundtrip" };
